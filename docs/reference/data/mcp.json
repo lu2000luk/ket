@@ -106164,6 +106164,98 @@
     {
       "_meta": {
         "io.ket/core": false,
+        "io.ket/op": "insights.sources",
+        "io.ket/permission": "insights:read",
+        "io.ket/risk": "read",
+        "io.ket/toolset": "insights"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Analytics sources"
+      },
+      "description": "Analytics sources.\n\nThe analytics sources of one environment that `insights.query` and `insights.web` take as `source`: Ket's SDK\n(`sdk`), everything (`all`), each analytics import kind (`import:umami`, ...) and each enabled import (`int_...`).\n`aggregate_only` sources (Plausible; Matomo while its Visits Log is off) answer web analytics and trends of the\nimported numbers only; other insights refuse them with `details.reason: \"aggregate_only\"`. `primary` is the\nenvironment's primary analytics source (`ingest.update_settings`).\n\nRisk: read. Permission: insights:read.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "env_id": {
+            "description": "Environment id (`env_...`)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "env_id"
+        ],
+        "type": "object"
+      },
+      "name": "insights_sources",
+      "outputSchema": {
+        "properties": {
+          "sources": {
+            "items": {
+              "properties": {
+                "aggregate_only": {
+                  "description": "only web analytics and trends work: no events, no users",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "kind": {
+                  "description": "integration kind; null for sdk and all",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "primary": {
+                  "description": "what queries without `source` count",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "source": {
+                  "description": "what a query's `source` takes: sdk, all, import:<kind> or int_...",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "status": {
+                  "description": "of one install: ok, degraded, failing, ...",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Analytics sources"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
         "io.ket/op": "insights.summarize",
         "io.ket/permission": "insights:read",
         "io.ket/risk": "read",
@@ -120829,7 +120921,7 @@
         "readOnlyHint": true,
         "title": "List an integration's runs"
       },
-      "description": "List an integration's runs.\n\nThe runs of one install, newest first: health checks, tests, sync and backfill imports, with status (running,\nok, partial, error, cancelled), stats (rows read, written, deduped, skipped, pages, rate-limit waits) and the\nerror. Filter by kind; paged with limit/after. Health runs are kept 2 days, the others 30.\n\nRisk: read. Permission: integrations:read.\nExample input: {\"id\":\"posthog\",\"kind\":\"sync\",\"org_id\":\"org_01h455vb4pex5vsknk084sn02q\",\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\"}",
+      "description": "List an integration's runs.\n\nThe runs of one install, newest first: health checks, tests, sync and backfill imports, with status (running,\nok, partial, error, cancelled), stats (rows read, written, deduped, skipped, pages, rate-limit waits) and the\nerror. Filter by kind; paged with limit/after. Health runs and scheduled polls are kept 2 days, the others 30.\n\nRisk: read. Permission: integrations:read.\nExample input: {\"id\":\"posthog\",\"kind\":\"sync\",\"org_id\":\"org_01h455vb4pex5vsknk084sn02q\",\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\"}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -120986,7 +121078,7 @@
         "readOnlyHint": false,
         "title": "Backfill an integration's history"
       },
-      "description": "Backfill an integration's history.\n\nStarts a backfill run of an install whose kind imports data: the history between from and to (default now),\nindependent of the saved cursor; imported rows dedupe against what is already stored. One import run per\ninstall at a time (conflict otherwise); cancel it with integrations.cancel_run.\n\nRisk: write. Permission: integrations:write.\nExample input: {\"from\":\"2026-09-01T00:00:00Z\",\"id\":\"posthog\",\"org_id\":\"org_01h455vb4pex5vsknk084sn02q\",\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\"}",
+      "description": "Backfill an integration's history.\n\nStarts a backfill run of an install whose kind imports data: the history between from and to (default now),\nindependent of the saved cursor; imported rows dedupe against what is already stored. One backfill per\ninstall at a time (conflict otherwise; for PostHog no sync either); live polls go on meanwhile. The same from/to\nresumes an unfinished backfill; cancel it with integrations.cancel_run.\n\nRisk: write. Permission: integrations:write.\nExample input: {\"from\":\"2026-09-01T00:00:00Z\",\"id\":\"posthog\",\"org_id\":\"org_01h455vb4pex5vsknk084sn02q\",\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\"}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {

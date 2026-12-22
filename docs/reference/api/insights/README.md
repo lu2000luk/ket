@@ -65,6 +65,7 @@
 | [`insights.query_result`](insights.query_result.md) | `GET /api/v1/environments/{env_id}/queries/{query_id}` | Get a long insight query's result |
 | [`insights.release_adoption`](insights.release_adoption.md) | `POST /api/v1/environments/{env_id}/release_adoption` | Release adoption |
 | [`insights.run`](insights.run.md) | `POST /api/v1/environments/{env_id}/insights/{id}/run` | Run a saved insight |
+| [`insights.sources`](insights.sources.md) | `GET /api/v1/environments/{env_id}/analytics-sources` | Analytics sources |
 | [`insights.summarize`](insights.summarize.md) | `POST /api/v1/environments/{env_id}/insights/summarize` | Explain this chart |
 | [`insights.update`](insights.update.md) | `PATCH /api/v1/projects/{project_id}/insights/{id}` | Update a saved insight |
 | [`insights.web`](insights.web.md) | `POST /api/v1/environments/{env_id}/web` | Web analytics dashboard |

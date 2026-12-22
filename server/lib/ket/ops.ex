@@ -899,6 +899,7 @@ defmodule Ket.Ops do
     Ket.Ops.Insights.List,
     Ket.Ops.Insights.Run,
     Ket.Ops.Insights.Update,
+    Ket.Ops.Insights.Sources,
     Ket.Ops.Insights.Web,
     Ket.Ops.Insights.WebLive,
     Ket.Ops.Integrations.Backfill,

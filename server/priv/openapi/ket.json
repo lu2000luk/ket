@@ -42412,6 +42412,74 @@
         "x-struct": "Elixir.Ket.Ops.AI.Budgets.Status.Output",
         "x-validate": null
       },
+      "InsightsSourcesOutput": {
+        "properties": {
+          "sources": {
+            "items": {
+              "properties": {
+                "aggregate_only": {
+                  "description": "only web analytics and trends work: no events, no users",
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "kind": {
+                  "description": "integration kind; null for sdk and all",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "name": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "primary": {
+                  "description": "what queries without `source` count",
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "source": {
+                  "description": "what a query's `source` takes: sdk, all, import:<kind> or int_...",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "status": {
+                  "description": "of one install: ok, degraded, failing, ...",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "required": [
+                "source",
+                "name",
+                "kind",
+                "aggregate_only",
+                "status",
+                "primary"
+              ],
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "sources"
+        ],
+        "title": "InsightsSourcesOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Insights.Sources.Output",
+        "x-validate": null
+      },
       "KrmInstanceSettingsOutput": {
         "properties": {
           "krm_bin": {
@@ -92158,7 +92226,7 @@
     "/api/v1/orgs/{org_id}/integrations/{id}/backfill": {
       "post": {
         "callbacks": {},
-        "description": "Starts a backfill run of an install whose kind imports data: the history between from and to (default now),\nindependent of the saved cursor; imported rows dedupe against what is already stored. One import run per\ninstall at a time (conflict otherwise); cancel it with integrations.cancel_run.\n",
+        "description": "Starts a backfill run of an install whose kind imports data: the history between from and to (default now),\nindependent of the saved cursor; imported rows dedupe against what is already stored. One backfill per\ninstall at a time (conflict otherwise; for PostHog no sync either); live polls go on meanwhile. The same from/to\nresumes an unfinished backfill; cancel it with integrations.cancel_run.\n",
         "operationId": "integrations.backfill",
         "parameters": [
           {
@@ -92499,7 +92567,7 @@
     "/api/v1/orgs/{org_id}/integrations/{id}/runs": {
       "get": {
         "callbacks": {},
-        "description": "The runs of one install, newest first: health checks, tests, sync and backfill imports, with status (running,\nok, partial, error, cancelled), stats (rows read, written, deduped, skipped, pages, rate-limit waits) and the\nerror. Filter by kind; paged with limit/after. Health runs are kept 2 days, the others 30.\n",
+        "description": "The runs of one install, newest first: health checks, tests, sync and backfill imports, with status (running,\nok, partial, error, cancelled), stats (rows read, written, deduped, skipped, pages, rate-limit waits) and the\nerror. Filter by kind; paged with limit/after. Health runs and scheduled polls are kept 2 days, the others 30.\n",
         "operationId": "integration_runs.list",
         "parameters": [
           {
@@ -226905,6 +226973,106 @@
         "tags": [
           "edge"
         ]
+      }
+    },
+    "/api/v1/environments/{env_id}/analytics-sources": {
+      "get": {
+        "callbacks": {},
+        "description": "The analytics sources of one environment that `insights.query` and `insights.web` take as `source`: Ket's SDK\n(`sdk`), everything (`all`), each analytics import kind (`import:umami`, ...) and each enabled import (`int_...`).\n`aggregate_only` sources (Plausible; Matomo while its Visits Log is off) answer web analytics and trends of the\nimported numbers only; other insights refuse them with `details.reason: \"aggregate_only\"`. `primary` is the\nenvironment's primary analytics source (`ingest.update_settings`).\n",
+        "operationId": "insights.sources",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "an environment with one Plausible import",
+                    "value": {
+                      "sources": [
+                        {
+                          "aggregate_only": false,
+                          "kind": null,
+                          "name": "Ket SDK",
+                          "primary": true,
+                          "source": "sdk",
+                          "status": null
+                        },
+                        {
+                          "aggregate_only": true,
+                          "kind": "plausible",
+                          "name": "Plausible",
+                          "primary": false,
+                          "source": "import:plausible",
+                          "status": null
+                        },
+                        {
+                          "aggregate_only": true,
+                          "kind": "plausible",
+                          "name": "Marketing site",
+                          "primary": false,
+                          "source": "int_01h455vb4pex5vsknk084sn02q",
+                          "status": "ok"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/InsightsSourcesOutput"
+                }
+              }
+            },
+            "description": "Analytics sources"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Analytics sources",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "an environment with one Plausible import"
+          }
+        ],
+        "x-ket-permission": "insights:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/environments/{env_id}/insights/export": {

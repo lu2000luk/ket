@@ -48,6 +48,26 @@ defmodule Ket.Insights.Web do
     )
   end
 
+  @doc """
+  The shaped answer of an aggregate-only source: without the tables it does not have (`names`), and without the goal
+  conversions of its other tables, which it does not report.
+  """
+  def without(shaped, names) do
+    gone = Enum.map(names, &String.to_existing_atom/1)
+
+    shaped |> trim(gone) |> Map.update!(:compare, &(&1 && trim(&1, gone)))
+  end
+
+  defp trim(part, gone) do
+    tables =
+      for {k, rows} <- part.tables,
+          k not in gone,
+          into: %{},
+          do: {k, Enum.map(rows, &Map.drop(&1, [:conversions, :conversion_rate]))}
+
+    %{part | tables: tables}
+  end
+
   # a part whose statement did not run (`sections`) is left out; overview, series and tables are always keys
   defp period(q, by, p) do
     r = &Map.get(by, {&1, p})

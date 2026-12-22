@@ -122,12 +122,12 @@ defmodule Ket.Ops.Insights.Query do
         config_version: target.env.config_version,
         env_id: target.env_id,
         timezone: Tenancy.get_project(target.project_id).timezone,
-        primary_source: Imports.primary_source(target),
         group_types: Ket.Groups.type_indexes(target.project_id),
         database: database(),
         request_id: actor.request_id,
         auto_sample: true
       )
+      |> Keyword.merge(Imports.query_opts(target, params[:source]))
 
     result =
       if params[:async] do

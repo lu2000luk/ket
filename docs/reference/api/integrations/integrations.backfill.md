@@ -19,8 +19,9 @@ POST /api/v1/orgs/{org_id}/integrations/{id}/backfill
 | MCP tool | [`integrations_backfill`](../../mcp/integrations.md#integrations_backfill) |
 
 Starts a backfill run of an install whose kind imports data: the history between from and to (default now),
-independent of the saved cursor; imported rows dedupe against what is already stored. One import run per
-install at a time (conflict otherwise); cancel it with integrations.cancel_run.
+independent of the saved cursor; imported rows dedupe against what is already stored. One backfill per
+install at a time (conflict otherwise; for PostHog no sync either); live polls go on meanwhile. The same from/to
+resumes an unfinished backfill; cancel it with integrations.cancel_run.
 
 ## Parameters
 

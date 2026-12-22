@@ -21,7 +21,7 @@ GET /api/v1/orgs/{org_id}/integrations/{id}/runs
 
 The runs of one install, newest first: health checks, tests, sync and backfill imports, with status (running,
 ok, partial, error, cancelled), stats (rows read, written, deduped, skipped, pages, rate-limit waits) and the
-error. Filter by kind; paged with limit/after. Health runs are kept 2 days, the others 30.
+error. Filter by kind; paged with limit/after. Health runs and scheduled polls are kept 2 days, the others 30.
 
 ## Parameters
 
