@@ -70,6 +70,8 @@ defmodule Ket.Integrations.Kinds.Cap do
           "type" => "string",
           "title" => "Share links",
           "description" => "One per site key, separated by commas",
+          # no single setting is required, but one of three is: the form starts with the usual one
+          "x-open" => true,
           "maxLength" => 8192,
           "writeOnly" => true
         },
@@ -161,8 +163,14 @@ defmodule Ket.Integrations.Kinds.Cap do
 
   @impl true
   def test(inst, _opts) do
-    with {:ok, sources, _names} <- sources(inst), :ok <- read_all(sources) do
-      {:ok, %{site_keys: length(sources), token_checks: inst.credentials["secret"] != nil}}
+    {sources, _names, errors} = sources(inst)
+
+    case readable(sources, errors) do
+      :ok ->
+        {:ok, %{site_keys: length(sources), token_checks: inst.credentials["secret"] != nil}}
+
+      {_, m} ->
+        {:error, m}
     end
   end
 
@@ -176,19 +184,35 @@ defmodule Ket.Integrations.Kinds.Cap do
     end)
 
     case sources(inst) do
-      {:ok, [], _} -> :skip
-      {:ok, sources, _} -> read_all(sources)
-      error -> error
+      {[], _, []} ->
+        :skip
+
+      # a `failing` install is not polled: only when nothing can be read
+      {sources, _, errors} ->
+        with {:some, m} <- readable(sources, errors),
+             do: {:degraded, m <> " (the others are imported)"}
     end
   end
 
-  defp read_all(sources) do
-    Enum.reduce_while(sources, :ok, fn src, :ok ->
-      case stats(src, "today") do
-        {:ok, _} -> {:cont, :ok}
-        {:error, m} -> {:halt, {:error, "#{label(src)}: #{m}"}}
-      end
+  # `:ok`, `{:some, first error}` when only a part can be read, else `{:error, first error}`; stops when that is clear
+  defp readable([], []), do: :ok
+
+  defp readable(sources, errors) do
+    sources
+    |> Enum.reduce_while({false, List.first(errors)}, fn src, {read?, error} ->
+      acc =
+        case stats(src, "today") do
+          {:ok, _} -> {true, error}
+          {:error, m} -> {read?, error || "#{src.label}: #{m}"}
+        end
+
+      if match?({true, e} when is_binary(e), acc), do: {:halt, acc}, else: {:cont, acc}
     end)
+    |> case do
+      {true, nil} -> :ok
+      {true, m} -> {:some, m}
+      {false, m} -> {:error, m}
+    end
   end
 
   # --- statistics ---------------------------------------------------------------------------------------------------
@@ -199,20 +223,20 @@ defmodule Ket.Integrations.Kinds.Cap do
     keys = (args.cursor || %{})["keys"] || %{}
 
     with {:ok, env_id} <- Imports.env_id(inst),
-         {:ok, sources, names} <- sources(inst),
-         :ok <- some(sources) do
+         {sources, names, errors} = sources(inst),
+         :ok <- some(sources, errors) do
       ctx = %{inst: inst, env: env_id, now: now, today: DateTime.to_date(now), args: args}
 
       sources
       |> Enum.map(&{&1, import_key(ctx, &1, keys[&1.dim] || %{})})
-      |> outcome(keys, names, now)
+      |> outcome(errors, keys, names, now)
     end
   end
 
   # one site key that fails does not hold up the others
-  defp outcome(results, keys, names, now) do
+  defp outcome(results, errors, keys, names, now) do
     done = for {src, {:ok, st, rows}} <- results, do: {src.dim, st, rows}
-    errors = for {src, {:error, m}} <- results, do: "#{label(src)}: #{m}"
+    errors = errors ++ for {src, {:error, m}} <- results, do: "#{src.label}: #{m}"
 
     if done == [] do
       {:error, hd(errors)}
@@ -229,8 +253,9 @@ defmodule Ket.Integrations.Kinds.Cap do
     end
   end
 
-  defp some([]), do: {:error, "set a share link or an API key to import statistics"}
-  defp some(_sources), do: :ok
+  defp some([], []), do: {:error, "set a share link or an API key to import statistics"}
+  defp some([], [m | _]), do: {:error, m}
+  defp some(_sources, _errors), do: :ok
 
   defp import_key(%{args: %{kind: :backfill}} = ctx, src, st) do
     from = day_of(ctx.args.params["from"]) || ~D[1970-01-01]
@@ -415,17 +440,31 @@ defmodule Ket.Integrations.Kinds.Cap do
 
   # --- capd's API ---------------------------------------------------------------------------------------------------
 
-  # what there is to read: `{:ok, [%{via, base, dim, headers}], %{dim => name}}`
+  # what there is to read and what cannot be: `{[%{via, base, dim, headers, label}], %{dim => name}, [error]}`
   defp sources(inst) do
+    links = links(inst.credentials)
+
     shares =
-      for link <- links(inst.credentials), {:ok, base, token} <- [share(link)] do
+      for {link, n} <- Enum.with_index(links, 1), {:ok, base, token} <- [share(link)] do
         hash = :crypto.hash(:sha256, token) |> Base.encode16(case: :lower) |> binary_part(0, 12)
-        %{via: :share, base: "#{base}/share/#{token}", dim: "share:" <> hash, headers: []}
+        label = if match?([_], links), do: "share link", else: "share link #{n}"
+
+        %{
+          via: :share,
+          base: "#{base}/share/#{token}",
+          dim: "share:" <> hash,
+          headers: [],
+          label: label
+        }
       end
 
     case inst.credentials["api_key"] do
-      nil -> {:ok, shares, %{}}
-      key -> with {:ok, keys, names} <- listed(inst, key), do: {:ok, shares ++ keys, names}
+      nil ->
+        {shares, %{}, []}
+
+      key ->
+        {keys, names, errors} = listed(inst, key)
+        {shares ++ keys, names, errors}
     end
   end
 
@@ -434,22 +473,31 @@ defmodule Ket.Integrations.Kinds.Cap do
     headers = [{"authorization", "Bot " <> key}]
     only = inst.config["site_keys"] || []
 
-    with {:ok, list} <- call(base, headers),
-         found =
-           for(row <- List.wrap(list), k = listed_key(row), only == [] or k in only, do: {k, row}),
-         keys = Enum.map(found, &elem(&1, 0)),
-         :ok <- all_seen(only -- keys) do
-      names = for {k, %{"name" => n}} <- found, is_binary(n), into: %{}, do: {k, n}
+    case call(base, headers) do
+      {:ok, list} ->
+        found =
+          for row <- List.wrap(list), k = listed_key(row), only == [] or k in only, do: {k, row}
 
-      {:ok, Enum.map(keys, &%{via: :key, base: "#{base}/#{&1}", dim: &1, headers: headers}),
-       names}
+        keys = Enum.map(found, &elem(&1, 0))
+        names = for {k, %{"name" => n}} <- found, is_binary(n), into: %{}, do: {k, n}
+        {Enum.map(keys, &key_source(base, headers, &1)), names, unseen(only -- keys)}
+
+      {:error, m} ->
+        {[], %{}, [m]}
     end
   end
 
-  defp all_seen([]), do: :ok
+  defp key_source(base, headers, key),
+    do: %{
+      via: :key,
+      base: "#{base}/#{key}",
+      dim: key,
+      headers: headers,
+      label: "site key #{key}"
+    }
 
-  defp all_seen(gone),
-    do: {:error, "the API key does not see site key #{Enum.join(gone, ", ")}"}
+  defp unseen([]), do: []
+  defp unseen(gone), do: ["the API key does not see site key #{Enum.join(gone, ", ")}"]
 
   defp listed_key(%{"siteKey" => k}) when is_binary(k), do: if(k =~ ~r/#{@site_key}/, do: k)
   defp listed_key(_row), do: nil
@@ -493,9 +541,6 @@ defmodule Ket.Integrations.Kinds.Cap do
 
   defp rate_wait_ms,
     do: Keyword.get(Application.get_env(:ket, __MODULE__, []), :rate_wait_ms, 10_000)
-
-  defp label(%{via: :share}), do: "share link"
-  defp label(%{dim: k}), do: "site key #{k}"
 
   defp links(creds), do: split(creds["share_link"])
 

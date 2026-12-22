@@ -88,7 +88,7 @@ also test settings before saving them (`integrations.test` with `kind`, `config`
 
 Every five minutes Ket checks each enabled install whose kind has a cheap health check. Three failed checks in a
 row mark it `failing` and send the organization webhook event `integration.failing`; the next success marks it
-`ok` and sends `integration.recovered`. Notification kinds have no free check (a check would post a message), so
+`ok` (or `degraded` when only a part of it works) and sends `integration.recovered`. Notification kinds have no free check (a check would post a message), so
 a check only records its time and their status stays `unknown`; use "Send test" to try one. Health runs are kept
 2 days, other runs 30 days.
 

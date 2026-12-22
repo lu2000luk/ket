@@ -130,10 +130,31 @@ defmodule Ket.Integrations.Kinds.UptimeKuma do
 
   @impl true
   def health(inst, _opts) do
-    case {page?(inst.config), (inst.cursor || %{})["push_error"]} do
-      {_, error} when is_binary(error) -> {:error, error}
-      {true, _} -> with {:ok, _} <- page(inst), do: :ok
-      {false, _} -> if(inst.credentials["push_url"], do: :ok, else: :skip)
+    push = push_health(inst)
+
+    if "event_source" in (inst.provides || []) and page?(inst.config),
+      do: page_health(inst, push),
+      else: push
+  end
+
+  # the last push's outcome outlives its settings: it counts only while a push is set up
+  defp push_health(inst) do
+    if "status_target" in (inst.provides || []) and inst.credentials["push_url"] != nil do
+      case (inst.cursor || %{})["push_error"] do
+        nil -> :ok
+        error -> {:error, error}
+      end
+    else
+      :skip
+    end
+  end
+
+  # a `failing` install is not polled: a refused push alone must not stop the page's import
+  defp page_health(inst, push) do
+    case {page(inst), push} do
+      {{:ok, _}, {:error, m}} -> {:degraded, m}
+      {{:ok, _}, _} -> :ok
+      {error, _} -> error
     end
   end
 

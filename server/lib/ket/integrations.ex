@@ -609,7 +609,7 @@ defmodule Ket.Integrations do
 
   @doc """
   One health check of `i` (the job and Op `integrations.check_now`): records `last_check_at`, the run row and the
-  status transition (3 failures in a row → `failing` + `integration.failing`; a success after `failing` →
+  status transition (3 failures in a row → `failing` + `integration.failing`; the first check after `failing` that does not fail →
   `integration.recovered`). Returns the updated install; `:skip` checks change nothing but `last_check_at`.
   """
   @spec check(Integration.t()) :: Integration.t()
@@ -633,8 +633,27 @@ defmodule Ket.Integrations do
     record_health(i, result, started)
   end
 
-  defp mask_result({:error, msg}, creds), do: {:error, mask(msg, creds)}
+  defp mask_result({tag, msg}, creds) when tag in [:error, :degraded], do: {tag, mask(msg, creds)}
   defp mask_result(other, _creds), do: other
+
+  # nothing is left to check (the failing part was taken out of the settings): `failing` would stay for good
+  defp record_health(%{status: :failing} = i, :skip, started) do
+    Repo.transact_write(fn ->
+      {:ok, updated} =
+        i
+        |> Ecto.Changeset.change(
+          status: :unknown,
+          failures: 0,
+          last_error: nil,
+          last_check_at: started
+        )
+        |> Repo.update()
+
+      transition(:failing, :unknown, updated)
+      {:ok, updated}
+    end)
+    |> elem(1)
+  end
 
   defp record_health(i, :skip, started) do
     {:ok, i} = i |> Ecto.Changeset.change(last_check_at: started) |> Repo.update()
@@ -655,14 +674,18 @@ defmodule Ket.Integrations do
         finished_at: DateTime.utc_now()
       })
 
-      i
-      |> Ecto.Changeset.change(
-        status: :degraded,
-        failures: 0,
-        last_error: msg,
-        last_check_at: started
-      )
-      |> Repo.update()
+      {:ok, updated} =
+        i
+        |> Ecto.Changeset.change(
+          status: :degraded,
+          failures: 0,
+          last_error: msg,
+          last_check_at: started
+        )
+        |> Repo.update()
+
+      transition(i.status, :degraded, updated)
+      {:ok, updated}
     end)
     |> elem(1)
   end
@@ -734,7 +757,8 @@ defmodule Ket.Integrations do
       else: :ok
   end
 
-  defp transition(:failing, :ok, i), do: event("integration.recovered", i)
+  # `degraded` too: an alert on `integration.failing` ends only with this event
+  defp transition(:failing, new, i) when new != :failing, do: event("integration.recovered", i)
   defp transition(old, :failing, i) when old != :failing, do: event("integration.failing", i)
   defp transition(_old, _new, _i), do: :ok
 
@@ -845,6 +869,7 @@ defmodule Ket.Integrations do
 
       due
       |> Task.async_stream(&push_heartbeat(&1, beat, now),
+        max_concurrency: 16,
         timeout: 40_000,
         on_timeout: :kill_task
       )
@@ -889,7 +914,7 @@ defmodule Ket.Integrations do
 
   @doc """
   The health of the whole cluster as a heartbeat: down when a node's readiness checks (`Ket.Health`) fail or it does
-  not answer, `text` naming node and checks; `ping_ms` is one round trip to the app database and the analytics
+  not answer, `text` naming node and checks (a node shutting down counts only when no other is ready); `ping_ms` is one round trip to the app database and the analytics
   database.
   """
   @spec cluster_health() :: %{up?: boolean(), text: String.t(), ping_ms: non_neg_integer()}
@@ -901,11 +926,7 @@ defmodule Ket.Integrations do
     down =
       nodes
       |> Enum.zip(:erpc.multicall(nodes, health, :report, [], 8_000))
-      |> Enum.flat_map(fn
-        {_node, {:ok, {true, _, _}}} -> []
-        {node, {:ok, {false, checks, _}}} -> ["#{node}: #{failing(checks)}"]
-        {node, _} -> ["#{node}: no answer"]
-      end)
+      |> unready()
 
     t0 = System.monotonic_time(:millisecond)
     _ = Repo.query("SELECT 1")
@@ -913,6 +934,20 @@ defmodule Ket.Integrations do
     ping = System.monotonic_time(:millisecond) - t0
 
     %{up?: down == [], text: if(down == [], do: "OK", else: Enum.join(down, "; ")), ping_ms: ping}
+  end
+
+  @doc false
+  # what is wrong with the nodes, from `[{node, erpc result of Ket.Health.report/0}]`
+  def unready(answers) do
+    ready? = Enum.any?(answers, &match?({_, {:ok, {true, _, _}}}, &1))
+
+    Enum.flat_map(answers, fn
+      {_node, {:ok, {true, _, _}}} -> []
+      # a rolling deploy: the other nodes serve
+      {_node, {:ok, {false, %{draining: :down}, _}}} when ready? -> []
+      {node, {:ok, {false, checks, _}}} -> ["#{node}: #{failing(checks)}"]
+      {node, _} -> ["#{node}: no answer"]
+    end)
   end
 
   # the readiness checks judge the store; here only its time counts

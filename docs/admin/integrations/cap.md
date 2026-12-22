@@ -45,7 +45,8 @@ How the numbers are kept:
   time, so Ket stores how much each country grew during the day: they start with the first import and have no history.
 - A share link does not tell its site key. Ket names it `share:<12 characters>` and shows the name you gave the key
   in Cap.
-- Three missed imports mark the integration `degraded`.
+- Three missed imports mark the integration `degraded`. So does a share link or site key that cannot be read while
+  others can: those are still imported.
 
 ## Dashboards, queries and alerts
 

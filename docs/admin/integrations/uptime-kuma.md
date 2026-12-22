@@ -54,11 +54,12 @@ Add the "Uptime" widget (`uptime.monitors`) to a dashboard, query `imported_metr
    60 seconds by default.
 
 Every push checks the readiness of all of Ket's nodes, as `/_health/ready` does. It reports `up`, or `down` with the
-node and the failing checks in the message (`ket@10.0.0.4: clickhouse`), and as response time the round trip to the
+node and the failing checks in the message (`ket@10.0.0.4: clickhouse`; a node shutting down for a rolling deploy does
+not count while another is ready), and as response time the round trip to the
 app database and the analytics database. When Ket is down altogether the pushes stop, and Kuma alerts on their
 absence.
 
 A push Kuma refuses (`Monitor not found or not active.`) shows on the integration and marks it `failing` after three
-checks. "Test connection" sends one `up`.
+checks, or `degraded` when it also reads a status page, whose import goes on. "Test connection" sends one `up`.
 
 One such install is enough: an organization install covers the whole server.

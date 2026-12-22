@@ -18,6 +18,7 @@ defmodule Ket.Integrations.UptimeKumaTest do
   alias Ket.QueryFixture, as: F
   alias Ket.Test.ConnectorsFixture
   alias Ket.Test.FakeStatusTools, as: Fake
+  alias Ket.Webhooks.Dispatch
   alias KetWeb.PathDispatch
 
   @now ~U[2026-12-22 10:00:30.000Z]
@@ -39,14 +40,14 @@ defmodule Ket.Integrations.UptimeKumaTest do
     Map.put(c, :fake, Fake.start())
   end
 
-  defp create(c, kind, config \\ %{}, creds \\ %{}) do
+  defp create(c, kind, config \\ %{}, creds \\ %{}, name \\ "status") do
     {:ok, i} =
       Ops.run("integrations.create", c.admin, %{
         org_id: c.org,
         project_id: c.project,
         env_id: c.env,
         kind: kind,
-        name: "status",
+        name: name,
         config: config,
         credentials: creds
       })
@@ -115,7 +116,8 @@ defmodule Ket.Integrations.UptimeKumaTest do
     assert post(i, auth, String.replace(firing, "http://alertmanager:9093", "http://am-2:9093")) in 200..299
 
     assert [disk, load] = incidents()
-    assert %{severity: "critical", dedup_key: "alertmanager:b3c2a4f0e1d29f77", value: 2.0} = load
+    assert %{severity: "critical", value: 2.0} = load
+    assert load.dedup_key == "alertmanager:#{i.id}:b3c2a4f0e1d29f77"
     assert load.summary == "HighLoad on db-1"
     assert load.labels["instance"] == "db-1:9100"
     assert load.labels["annotation.description"] =~ "above 8"
@@ -124,6 +126,11 @@ defmodule Ket.Integrations.UptimeKumaTest do
 
     assert post(i, auth, Fake.fixture("alertmanager/resolved.json")) in 200..299
     assert [%{state: :firing}, %{state: :resolved}] = incidents()
+
+    # another Alertmanager with the same labels, so the same fingerprints: incidents of its own
+    other = create(c, "alertmanager_receiver", %{}, %{}, "staging")
+    assert post(other, "Bearer " <> other.inbound_secret, firing) in 200..299
+    assert length(incidents()) == 4
 
     v3 = firing |> Jason.decode!() |> Map.put("version", "3")
 
@@ -239,5 +246,65 @@ defmodule Ket.Integrations.UptimeKumaTest do
     again.(beat)
     row = Integrations.check(Repo.get!(Integration, i.id))
     assert row.last_error == "Uptime Kuma: Monitor not found or not active."
+
+    assert %{status: :failing} = row |> Integrations.check() |> Integrations.check()
+
+    # the push is gone from the settings: nothing is left to fail
+    target = %{org_id: c.org, project_id: c.project, env_id: c.env}
+    no_push = %{credentials: %{"push_url" => nil}}
+    assert {:ok, row, _} = Integrations.update(target, i.id, no_push)
+    assert %{status: :unknown, failures: 0, last_error: nil} = Integrations.check(row)
+    assert recovered?()
+  end
+
+  test "a refused push degrades an install whose status page is still imported", c do
+    i =
+      create(c, "uptime_kuma", %{"url" => c.fake.url, "status_page" => "main"}, %{
+        "push_url" => c.fake.url <> "/api/push/gone"
+      })
+
+    now = System.system_time(:millisecond)
+    Integrations.save_cursor(i.id, %{"pulled_at" => now})
+    Integrations.push_heartbeats(%{up?: true, text: "OK", ping_ms: 1})
+    check = fn -> Integrations.check(Repo.get!(Integration, i.id)) end
+
+    for _ <- 1..3, do: assert(%{status: :degraded, failures: 0} = check.())
+    assert check.().last_error =~ "Monitor not found"
+    assert Integrations.start_due_pulls(now + 600_000) == 1
+
+    # the push is no longer one of its uses: the old refusal does not count
+    target = %{org_id: c.org, project_id: c.project, env_id: c.env}
+    {:ok, _, _} = Integrations.update(target, i.id, %{provides: ["event_source"]})
+    assert %{status: :ok, last_error: nil} = check.()
+
+    Fake.put(c.fake, "/api/status-page/heartbeat/main", {404, %{ok: false}})
+    assert %{status: :failing} = Enum.reduce(1..3, nil, fn _, _ -> check.() end)
+  end
+
+  test "a tick orphaned by a dead node does not hold up the next one" do
+    {:ok, orphan} = Oban.insert(Heartbeat.new(%{}))
+    Repo.update_all(from(j in Oban.Job, where: j.id == ^orphan.id), set: [state: "executing"])
+
+    assert {:ok, %{conflict?: false, id: id}} = Oban.insert(Heartbeat.new(%{}))
+    assert {:ok, %{conflict?: true, id: ^id}} = Oban.insert(Heartbeat.new(%{}))
+  end
+
+  test "a draining node counts as down only when no other node is ready" do
+    ready = {:a@h, {:ok, {true, %{app_db: :ok}, %{}}}}
+    draining = {:b@h, {:ok, {false, %{draining: :down, app_db: :ok}, %{}}}}
+    broken = {:c@h, {:ok, {false, %{clickhouse: :down, app_db: :ok}, %{}}}}
+
+    assert Integrations.unready([ready, draining]) == []
+    assert Integrations.unready([draining]) == ["b@h: draining"]
+    assert Integrations.unready([draining, broken]) == ["b@h: draining", "c@h: clickhouse"]
+
+    assert Integrations.unready([ready, broken, {:d@h, {:error, {:erpc, :timeout}}}]) ==
+             ["c@h: clickhouse", "d@h: no answer"]
+  end
+
+  defp recovered? do
+    [repo: Repo.impl(), worker: Dispatch]
+    |> Oban.Testing.all_enqueued()
+    |> Enum.any?(&(&1.args["type"] == "integration.recovered"))
   end
 end

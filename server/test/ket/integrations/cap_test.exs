@@ -15,6 +15,7 @@ defmodule Ket.Integrations.CapTest do
   alias Ket.QueryFixture, as: F
   alias Ket.Test.ConnectorsFixture
   alias Ket.Test.FakeStatusTools, as: Fake
+  alias Ket.Webhooks.Dispatch
 
   @now ~U[2026-12-22 10:20:00.000Z]
   @day {~U[2026-12-22 00:00:00.000Z], ~U[2026-12-23 00:00:00.000Z]}
@@ -258,6 +259,57 @@ defmodule Ket.Integrations.CapTest do
 
     assert %{status: :degraded, last_error: "the last import is" <> _} =
              Integrations.check(Repo.get!(Integration, i.id))
+  end
+
+  test "one revoked link or missing site key degrades the install, the others go on; none left is failing",
+       c do
+    good = "#{c.fake.url}/share/#{Fake.token()}"
+    gone = "#{c.fake.url}/share/#{String.duplicate("x", 32)}"
+    i = install(c, %{}, %{"share_link" => "#{gone}, #{good}"})
+    check = fn -> Integrations.check(Repo.get!(Integration, i.id)) end
+
+    for _ <- 1..3, do: assert(%{status: :degraded, failures: 0} = check.())
+    assert check.().last_error =~ "share link 1: Cap does not know it (HTTP 404)"
+    assert Integrations.start_due_pulls() == 1
+
+    path = "/share/#{Fake.token()}"
+    Fake.put(c.fake, path, {404, %{success: false}})
+    assert %{status: :failing} = Enum.reduce(1..3, nil, fn _, _ -> check.() end)
+
+    # back in part: the alert on integration.failing ends
+    Fake.put(c.fake, path, {200, Fake.fixture("cap/share_today.json")})
+    assert %{status: :degraded} = check.()
+
+    assert Enum.any?(
+             Oban.Testing.all_enqueued(repo: Repo.impl(), worker: Dispatch),
+             &(&1.args["type"] == "integration.recovered")
+           )
+
+    keys =
+      install(
+        c,
+        %{"url" => c.fake.url, "site_keys" => [@key, "nope"]},
+        %{"api_key" => "good"},
+        "keys"
+      )
+
+    missing = "the API key does not see site key nope"
+    assert {:ok, %{"site_keys" => 1, "errors" => [^missing]}, _} = sync(keys)
+
+    assert %{status: :degraded, last_error: ^missing <> _} =
+             Integrations.check(Repo.get!(Integration, keys.id))
+
+    # a refused API key does not stop the share link
+    both =
+      install(
+        c,
+        %{"url" => c.fake.url},
+        %{"api_key" => "wrong", "share_link" => good},
+        "both"
+      )
+
+    assert {:ok, %{"site_keys" => 1, "errors" => ["Cap refused the API key" <> _]}, _} =
+             sync(both)
   end
 
   test "cap.verify: accepted once, refused, expired, unavailable, not ours", c do
