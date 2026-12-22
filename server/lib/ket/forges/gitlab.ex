@@ -8,7 +8,7 @@ defmodule Ket.Forges.GitLab do
   """
   use Ket.Forges.Forge, kind: "gitlab"
 
-  alias Ket.Forges.{GitHub, HTTP}
+  alias Ket.Forges.{Forge, GitHub, HTTP, Releases}
 
   @default "https://gitlab.com/api/v4"
   @warn_days 14
@@ -301,6 +301,124 @@ defmodule Ket.Forges.GitLab do
     end
   end
 
+  # --- writes (14 §7.3) --------------------------------------------------------------------------------------------
+
+  defp post(inst, path, json) do
+    with {:ok, h} <- auth(inst),
+         do: HTTP.request("POST", base(inst), path, headers: h, json: json, tries: 1)
+  end
+
+  @impl Ket.Forges.Forge
+  def remote(inst, repo) do
+    with {:ok, %{body: b}} <- get(inst, project(repo)) do
+      {:ok,
+       %{
+         clone_url: b["http_url_to_repo"],
+         web_url: b["web_url"],
+         default_branch: b["default_branch"]
+       }}
+    end
+  end
+
+  @impl Ket.Forges.Forge
+  def git_auth(inst) do
+    with {:ok, [{_, token}]} <- auth(inst), do: {:ok, {"oauth2", token}}
+  end
+
+  # `push_access_levels` with nothing but "No one" (0) means merge requests only; other levels depend on the token's
+  # role, which the push itself finds out. Push rules exist on Premium only (404 elsewhere)
+  @impl Ket.Forges.Forge
+  def protection(inst, repo, branch) do
+    rules =
+      inst
+      |> paged(project(repo) <> "/protected_branches", [], 500)
+      |> Forge.rules()
+      |> Enum.filter(&Releases.glob?(&1["name"], branch))
+
+    signed =
+      case get(inst, project(repo) <> "/push_rule", tries: 1) do
+        {:ok, %{body: %{"reject_unsigned_commits" => true}}} -> true
+        _ -> false
+      end
+
+    {:ok, %{review: rules != [] and Enum.all?(rules, &no_one?/1), signed: signed}}
+  end
+
+  defp no_one?(%{"push_access_levels" => levels}),
+    do: Enum.all?(levels, &(&1["access_level"] == 0 and is_nil(&1["user_id"])))
+
+  defp no_one?(_rule), do: false
+
+  # the Commits API checks each changed file against the commit that last touched it, not the branch head
+  @impl Ket.Forges.Forge
+  def commit_files(inst, repo, c) do
+    body = %{
+      branch: c.branch,
+      commit_message: c.message,
+      author_name: c.author.name,
+      author_email: c.author.email
+    }
+
+    body = if c.create, do: Map.put(body, :start_sha, c.parent), else: body
+
+    with {:ok, actions} <- HTTP.collect(c.files, &actions(inst, repo, c.parent, &1)),
+         {:ok, %{body: %{"id" => sha}}} <-
+           post(inst, project(repo) <> "/repository/commits", Map.put(body, :actions, actions)) do
+      {:ok, sha}
+    else
+      {:ok, _} -> {:error, "unexpected answer of the Commits API"}
+      error -> error
+    end
+  end
+
+  defp actions(inst, repo, parent, f) do
+    with {:ok, last} <- last_commit(inst, repo, parent, f) do
+      base = %{file_path: f.path, last_commit_id: last}
+
+      {:ok,
+       if f.content == nil do
+         [Map.put(base, :action, "delete")]
+       else
+         write =
+           Map.merge(base, %{
+             action: if(f.old, do: "update", else: "create"),
+             content: Base.encode64(f.content),
+             encoding: "base64"
+           })
+
+         if f.mode == "100755",
+           do: [write, %{action: "chmod", file_path: f.path, execute_filemode: true}],
+           else: [write]
+       end}
+    end
+  end
+
+  defp last_commit(_inst, _repo, _parent, %{old: nil}), do: {:ok, nil}
+
+  defp last_commit(inst, repo, parent, f) do
+    path = "#{project(repo)}/repository/files/#{URI.encode_www_form(f.path)}"
+
+    case get(inst, path, query: %{"ref" => parent}) do
+      {:ok, %{body: %{"last_commit_id" => id}}} -> {:ok, id}
+      {:ok, _} -> {:ok, nil}
+      error -> error
+    end
+  end
+
+  @impl Ket.Forges.Forge
+  def create_pr(inst, repo, pr) do
+    body = %{
+      title: pr.title,
+      description: pr.body,
+      source_branch: pr.source,
+      target_branch: pr.target,
+      remove_source_branch: true
+    }
+
+    with {:ok, %{body: b}} <- post(inst, project(repo) <> "/merge_requests", body),
+         do: {:ok, %{number: b["iid"], url: b["web_url"]}}
+  end
+
   # --- webhooks ---------------------------------------------------------------------------------------------------
 
   @impl Ket.Forges.Forge
@@ -309,6 +427,7 @@ defmodule Ket.Forges.GitLab do
   @impl Ket.Forges.Forge
   def events(headers, nil) do
     if headers["x-gitlab-event"] in [
+         "Push Hook",
          "Release Hook",
          "Tag Push Hook",
          "Deployment Hook",
@@ -326,6 +445,7 @@ defmodule Ket.Forges.GitLab do
     do: [{:release, release(Map.put(b, "tag_name", b["tag"]), b["url"] || "")}]
 
   defp event("Tag Push Hook", _b), do: [:sync]
+  defp event("Push Hook", _b), do: [:push]
 
   defp event("Deployment Hook", %{"status" => "success"} = b),
     do: [

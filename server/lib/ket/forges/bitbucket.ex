@@ -7,7 +7,7 @@ defmodule Ket.Forges.Bitbucket do
   """
   use Ket.Forges.Forge, kind: "bitbucket"
 
-  alias Ket.Forges.{GitHub, HTTP}
+  alias Ket.Forges.{Forge, GitHub, HTTP, Releases}
 
   @default "https://api.bitbucket.org/2.0"
   @app_password_hint "Bitbucket app passwords no longer work (disabled on 2026-06-09): create an API token with " <>
@@ -248,6 +248,106 @@ defmodule Ket.Forges.Bitbucket do
     end
   end
 
+  # --- writes (14 §7.3) --------------------------------------------------------------------------------------------
+
+  @impl Ket.Forges.Forge
+  def remote(inst, repo) do
+    with {:ok, h} <- auth(inst),
+         {:ok, %{body: b}} <-
+           HTTP.request("GET", base(inst), "/repositories/#{repo}", headers: h) do
+      https =
+        for %{"name" => "https", "href" => url} <- get_in(b, ["links", "clone"]) || [], do: url
+
+      {:ok,
+       %{
+         clone_url: https |> List.first() |> without_user(),
+         web_url: get_in(b, ["links", "html", "href"]),
+         default_branch: get_in(b, ["mainbranch", "name"])
+       }}
+    end
+  end
+
+  # Bitbucket puts the caller's user name into the clone link
+  defp without_user(nil), do: nil
+  defp without_user(url), do: url |> URI.parse() |> Map.put(:userinfo, nil) |> URI.to_string()
+
+  @impl Ket.Forges.Forge
+  def git_auth(inst) do
+    with {:ok, _} <- auth(inst) do
+      user =
+        if inst.config["token_type"] == "api_token",
+          do: "x-bitbucket-api-token-auth",
+          else: "x-token-auth"
+
+      {:ok, {user, inst.credentials["token"]}}
+    end
+  end
+
+  # a `push` restriction nobody is exempt from means pull requests only
+  @impl Ket.Forges.Forge
+  def protection(inst, repo, branch) do
+    rules =
+      inst
+      |> paged("/repositories/#{repo}/branch-restrictions", [query: %{"kind" => "push"}], 500)
+      |> Forge.rules()
+
+    review =
+      Enum.any?(rules, fn r ->
+        r["kind"] == "push" and Releases.glob?(r["pattern"] || "", branch) and
+          r["users"] in [nil, []] and r["groups"] in [nil, []]
+      end)
+
+    {:ok, %{review: review, signed: false}}
+  end
+
+  # one form: a field per written file named by its absolute path, `files` per deleted one, `parents` the head the
+  # branch must still have; the new commit is in the Location header
+  @impl Ket.Forges.Forge
+  def commit_files(inst, repo, c) do
+    form =
+      [
+        {"message", c.message},
+        {"branch", c.branch},
+        {"parents", c.parent},
+        {"author", "#{c.author.name} <#{c.author.email}>"}
+      ] ++
+        for f <- c.files,
+            do: if(f.content, do: {"/" <> f.path, f.content}, else: {"files", "/" <> f.path})
+
+    with {:ok, h} <- auth(inst),
+         {:ok, r} <-
+           HTTP.request("POST", base(inst), "/repositories/#{repo}/src",
+             headers: h,
+             form: form,
+             tries: 1
+           ) do
+      case Regex.run(~r"/commit/([0-9a-f]{40})", HTTP.header(r.headers, "location") || "") do
+        [_, sha] -> {:ok, sha}
+        nil -> {:error, "Bitbucket did not say which commit it made"}
+      end
+    end
+  end
+
+  @impl Ket.Forges.Forge
+  def create_pr(inst, repo, pr) do
+    body = %{
+      title: pr.title,
+      description: pr.body,
+      source: %{branch: %{name: pr.source}},
+      destination: %{branch: %{name: pr.target}},
+      close_source_branch: true
+    }
+
+    with {:ok, h} <- auth(inst),
+         {:ok, %{body: b}} <-
+           HTTP.request("POST", base(inst), "/repositories/#{repo}/pullrequests",
+             headers: h,
+             json: body,
+             tries: 1
+           ),
+         do: {:ok, %{number: b["id"], url: get_in(b, ["links", "html", "href"])}}
+  end
+
   # --- webhooks ---------------------------------------------------------------------------------------------------
 
   @impl Ket.Forges.Forge
@@ -264,11 +364,16 @@ defmodule Ket.Forges.Bitbucket do
   def events(headers, body), do: event(headers["x-event-key"], body)
 
   defp event("repo:push", body) do
-    tags =
-      for %{"new" => %{"type" => "tag"} = n} <- get_in(body, ["push", "changes"]) || [],
-          do: tag(n)
+    changes = get_in(body, ["push", "changes"]) || []
+    tags = for %{"new" => %{"type" => "tag"} = n} <- changes, do: tag(n)
 
-    if tags == [], do: [], else: [{:tags, tags}]
+    branches? =
+      Enum.any?(
+        changes,
+        &(get_in(&1, ["new", "type"]) == "branch" or get_in(&1, ["old", "type"]) == "branch")
+      )
+
+    if(tags == [], do: [], else: [{:tags, tags}]) ++ if(branches?, do: [:push], else: [])
   end
 
   defp event("repo:commit_status_updated", %{"commit_status" => %{"state" => "SUCCESSFUL"} = s}) do
@@ -298,7 +403,7 @@ defmodule Ket.Forges.BitbucketDC do
   """
   use Ket.Forges.Forge, kind: "bitbucket_dc"
 
-  alias Ket.Forges.{GitHub, HTTP}
+  alias Ket.Forges.{Forge, GitHub, HTTP, Releases}
 
   @impl Ket.Integrations.Kind
   def meta,
@@ -466,6 +571,95 @@ defmodule Ket.Forges.BitbucketDC do
     end
   end
 
+  # --- writes (14 §7.3) --------------------------------------------------------------------------------------------
+
+  @impl Ket.Forges.Forge
+  def remote(inst, repo) do
+    with {:ok, %{body: b}} <- get(inst, repo_path(repo)) do
+      http =
+        for %{"name" => n, "href" => url} <- get_in(b, ["links", "clone"]) || [],
+            n in ["http", "https"],
+            do: url
+
+      default =
+        case get(inst, repo_path(repo) <> "/default-branch", tries: 1) do
+          {:ok, %{body: %{"displayId" => name}}} -> name
+          _ -> nil
+        end
+
+      {:ok,
+       %{
+         clone_url: List.first(http),
+         web_url: get_in(b, ["links", "self", Access.at(0), "href"]),
+         default_branch: default
+       }}
+    end
+  end
+
+  @impl Ket.Forges.Forge
+  def git_auth(inst) do
+    with {:ok, [{_, "Bearer " <> token}]} <- auth(inst), do: {:ok, {"x-token-auth", token}}
+  end
+
+  # branch permissions are a REST module of their own; signed commits are a server hook this API does not show
+  @impl Ket.Forges.Forge
+  def protection(inst, repo, branch) do
+    perms = String.replace(base(inst), "/rest/api/", "/rest/branch-permissions/")
+
+    rules =
+      case auth(inst) do
+        {:ok, h} ->
+          perms
+          |> HTTP.paged(
+            repo_path(repo) <> "/restrictions",
+            [headers: h, query: %{"limit" => 100}],
+            500
+          )
+          |> Forge.rules()
+
+        _ ->
+          []
+      end
+
+    review =
+      Enum.any?(rules, fn r ->
+        r["type"] in ["pull-request-only", "read-only"] and
+          Releases.glob?(get_in(r, ["matcher", "displayId"]) || "", branch) and
+          r["users"] in [nil, []] and r["groups"] in [nil, []]
+      end)
+
+    {:ok, %{review: review, signed: false}}
+  end
+
+  # the browse endpoint commits one file per call, so a change of several files would not be one commit
+  @impl Ket.Forges.Forge
+  def commit_files(_inst, _repo, _commit),
+    do:
+      {:error,
+       "Bitbucket Data Center has no API for a commit of several files: set write_via to push"}
+
+  @impl Ket.Forges.Forge
+  def create_pr(inst, repo, pr) do
+    [key, slug] = String.split(repo, "/", parts: 2)
+    ref = &%{id: "refs/heads/" <> &1, repository: %{slug: slug, project: %{key: key}}}
+
+    body = %{
+      title: pr.title,
+      description: pr.body,
+      fromRef: ref.(pr.source),
+      toRef: ref.(pr.target)
+    }
+
+    with {:ok, h} <- auth(inst),
+         {:ok, %{body: b}} <-
+           HTTP.request("POST", base(inst), repo_path(repo) <> "/pull-requests",
+             headers: h,
+             json: body,
+             tries: 1
+           ),
+         do: {:ok, %{number: b["id"], url: get_in(b, ["links", "self", Access.at(0), "href"])}}
+  end
+
   # --- webhooks ---------------------------------------------------------------------------------------------------
 
   @impl Ket.Forges.Forge
@@ -487,7 +681,9 @@ defmodule Ket.Forges.BitbucketDC do
             date: GitHub.parse_time(body["date"])
           }
 
-    if tags == [], do: [], else: [{:tags, tags}]
+    branches? = Enum.any?(body["changes"] || [], &(get_in(&1, ["ref", "type"]) == "BRANCH"))
+
+    if(tags == [], do: [], else: [{:tags, tags}]) ++ if(branches?, do: [:push], else: [])
   end
 
   def events(_headers, _body), do: []
