@@ -667,12 +667,12 @@ export const ENV_GROUPS: { group: string; vars: EnvVar[] }[] = [
       {
         "name": "KET_GRAFANA_IMPORT_MAX_KB",
         "def": "8192",
-        "help": "Grafana dashboards imported from a URL: the largest JSON file read (KB) and how long Ket waits for it (ms)"
+        "help": "the largest JSON file (KB) read when a Grafana dashboard is imported from a URL"
       },
       {
         "name": "KET_GRAFANA_IMPORT_TIMEOUT_MS",
         "def": "15000",
-        "help": ""
+        "help": "how long (ms) Ket waits for that file"
       },
       {
         "name": "KET_CONNECTORS_ALLOW_LOCAL_FILES",
