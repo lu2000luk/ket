@@ -7,7 +7,7 @@ defmodule Ket.Integrations.Kinds.Grafana do
       `timestamp_header`; `signature_header` defaults to `X-Grafana-Alerting-Signature`). Each element of
       `alerts[]` opens (firing) or resolves an incident of source `grafana` keyed by its `fingerprint`, labels,
       annotations and links kept; `forward: true` routes new and resolved incidents through the scope's default
-      alert routes (`Ket.AlertRules.forward_external/2`). An env install also runs the env's
+      alert routes. An env install also runs the env's
       `webhooks.receive:<install name>` handlers with `{source, status, incidents, raw}`.
     * `annotation_sink`: `POST <url>/api/annotations` with a service account token (Editor, `annotations:create`),
       `{time, timeEnd?, tags: ["ket", <env>, <kind>, …], text, dashboardUID?}` for the event kinds in `events`
@@ -20,22 +20,15 @@ defmodule Ket.Integrations.Kinds.Grafana do
       provision data sources). `ket_url` is Ket's URL as Grafana reaches it (default `KET_PUBLIC_URL`). `api/4` is
       the HTTP call `Ket.Grafana` makes.
 
-  Ket.AlertRules depends on this context, so its functions are named at run time (as `ScriptJob` does with the
-  script dispatcher). `config :ket, Ket.Integrations.Kinds.Grafana, allow_hosts: [...]` lets tests reach a fake.
+  Incidents and handlers are `Ket.Integrations.AlertSource`. `config :ket, Ket.Integrations.Kinds.Grafana, allow_hosts: [...]` lets tests reach a fake.
   """
   @behaviour Ket.Integrations.Kind
 
-  require Logger
-
-  alias Ket.Integrations.Annotations
+  alias Ket.Integrations.{AlertSource, Annotations}
   alias Ket.Integrations.Kinds.Channels
 
   @timeout 10_000
-  @max_alerts 200
-  @max_labels 64
-  @max_value 1000
   @header "^[A-Za-z0-9-]{1,100}$"
-  @severities ~w(critical error warning info)
   @links %{
     "generatorURL" => "url.generator",
     "dashboardURL" => "url.dashboard",
@@ -87,11 +80,7 @@ defmodule Ket.Integrations.Kinds.Grafana do
           "items" => %{"type" => "string", "minLength" => 1, "maxLength" => 100},
           "maxItems" => 20
         },
-        "forward" => %{
-          "type" => "boolean",
-          "title" => "Notify through the default alert routes",
-          "default" => false
-        },
+        "forward" => AlertSource.forward_property(),
         "signature_header" => %{
           "type" => "string",
           "title" => "Signature header",
@@ -207,17 +196,8 @@ defmodule Ket.Integrations.Kinds.Grafana do
   def receive(install, %{body: body}, _opts) do
     case Jason.decode(body) do
       {:ok, %{"alerts" => alerts} = payload} when is_list(alerts) ->
-        rules = alert_rules()
-
-        incidents =
-          alerts
-          |> Enum.take(@max_alerts)
-          |> Enum.filter(&is_map/1)
-          |> Enum.map(&incident(rules, install, &1))
-          |> Enum.reject(&is_nil/1)
-
-        scripts(install, payload, incidents)
-        {:ok, %{incidents: length(incidents)}}
+        entries = AlertSource.entries(alerts, &incident_attrs(install, &1))
+        {:ok, %{incidents: length(AlertSource.record(install, "grafana", entries, payload))}}
 
       _ ->
         {:error, "not a Grafana alert notification"}
@@ -229,140 +209,26 @@ defmodule Ket.Integrations.Kinds.Grafana do
   @doc false
   # the incident fields of one Grafana alert (also the fixture tests' view of the mapping)
   def incident_attrs(install, a) do
-    labels = strings(a["labels"])
-    notes = strings(a["annotations"])
+    labels = AlertSource.strings(a["labels"])
+    notes = AlertSource.strings(a["annotations"])
 
     links =
-      for {k, l} <- @links, is_binary(a[k]) and a[k] != "", into: %{}, do: {l, cut(a[k])}
+      for {k, l} <- @links,
+          is_binary(a[k]) and a[k] != "",
+          into: %{},
+          do: {l, AlertSource.cut(a[k])}
 
-    %{
-      source: "grafana",
-      org_id: install.org_id,
-      project_id: install.project_id,
-      env_id: install.env_id,
-      integration_id: install.id,
-      dedup_key: "grafana:" <> fingerprint(a, labels),
+    AlertSource.scoped(install, "grafana", %{
+      dedup_key: "grafana:" <> AlertSource.fingerprint(a, labels),
       title: labels["alertname"] || notes["summary"] || "Grafana alert",
       summary: notes["summary"] || notes["description"] || a["valueString"],
-      severity: severity(labels["severity"]),
+      severity: AlertSource.severity(labels["severity"]),
       labels:
         labels
         |> Map.merge(Map.new(notes, fn {k, v} -> {"annotation." <> k, v} end))
         |> Map.merge(links)
-        |> Map.put("grafana", install.name)
-        |> Enum.take(@max_labels)
-        |> Map.new()
-    }
+    })
   end
-
-  defp incident(rules, install, a) do
-    attrs = incident_attrs(install, a)
-    forward? = install.config["forward"] == true
-
-    if a["status"] == "resolved" do
-      closed = rules.close_external(install.org_id, "grafana", attrs.dedup_key)
-      if forward?, do: Enum.each(closed, &rules.forward_external(&1, :resolved))
-      List.first(closed) && view(List.first(closed), "resolved")
-    else
-      attrs |> rules.open_external() |> opened(rules, forward?)
-    end
-  end
-
-  # a new incident counts 1; a repeat of an open one counts up and is not sent again
-  defp opened({:ok, inc}, rules, forward?) do
-    if forward? and inc.value == 1.0, do: rules.forward_external(inc, :firing)
-    view(inc, "firing")
-  end
-
-  defp opened(_error, _rules, _forward?), do: nil
-
-  defp view(inc, status),
-    do: %{
-      "id" => inc.id,
-      "status" => status,
-      "title" => inc.title,
-      "severity" => inc.severity,
-      "dedup_key" => inc.dedup_key,
-      "labels" => inc.labels
-    }
-
-  defp fingerprint(%{"fingerprint" => f}, _labels) when is_binary(f) and f != "", do: cut(f)
-
-  defp fingerprint(_a, labels),
-    do:
-      :sha256
-      |> :crypto.hash(labels |> Enum.sort() |> Enum.map(&Tuple.to_list/1) |> Jason.encode!())
-      |> Base.encode16(case: :lower)
-      |> binary_part(0, 16)
-
-  defp severity(s) when is_binary(s) do
-    s = String.downcase(s)
-
-    cond do
-      s in @severities -> s
-      s in ~w(page high fatal) -> "critical"
-      s in ~w(warn medium) -> "warning"
-      s in ~w(low none) -> "info"
-      true -> "error"
-    end
-  end
-
-  defp severity(_s), do: "error"
-
-  # a Ket script reacts through the env's `webhooks.receive:<name>` handlers; best effort, never a retry of the
-  # incidents (they are recorded already)
-  defp scripts(%{env_id: nil}, _payload, _incidents), do: :ok
-
-  defp scripts(install, payload, incidents) do
-    body =
-      Jason.encode!(%{
-        source: "grafana",
-        status: payload["status"],
-        incidents: incidents,
-        raw: payload
-      })
-
-    ctx = fn ->
-      %{
-        webhook: %{
-          id: install.id,
-          name: install.name,
-          receivedAt: DateTime.to_iso8601(DateTime.utc_now()),
-          headers: %{"content-type" => "application/json"},
-          body: body,
-          verified: "integration:" <> install.id
-        },
-        invocation: %{attempt: 1}
-      }
-    end
-
-    dispatch = Module.concat(["Ket", "Scripts", "Dispatch"])
-
-    try do
-      dispatch.run_job(install.env_id, "webhooks.receive:" <> install.name, ctx,
-        trigger_id: "grafana:" <> install.id
-      )
-    rescue
-      e -> Logger.warning("grafana alert handlers failed: #{Exception.message(e)}")
-    catch
-      _, _ -> :ok
-    end
-
-    :ok
-  end
-
-  # Ket.AlertRules depends on Ket.Integrations: named at run time
-  defp alert_rules, do: Module.concat(["Ket", "AlertRules"])
-
-  defp strings(%{} = m) do
-    for {k, v} <- m, is_binary(k), v != nil, into: %{} do
-      {cut(k), cut(if(is_binary(v), do: v, else: Jason.encode!(v)))}
-    end
-  end
-
-  defp strings(_m), do: %{}
-
-  defp cut(s), do: String.slice(s, 0, @max_value)
 
   # --- HTTP ---------------------------------------------------------------------------------------------------------
 

@@ -1,0 +1,35 @@
+{
+  "countries": [
+    {
+      "code": "DE",
+      "count": 100
+    },
+    {
+      "code": "IT",
+      "count": 55
+    }
+  ],
+  "totalCountry": 155,
+  "asns": [
+    {
+      "name": "AS3320 Deutsche Telekom AG",
+      "count": 70
+    }
+  ],
+  "platforms": [
+    {
+      "name": "desktop",
+      "count": 100
+    }
+  ],
+  "oses": [
+    {
+      "name": "Windows",
+      "count": 90
+    }
+  ],
+  "range": {
+    "from": 1797897600000,
+    "to": 1797984000000
+  }
+}

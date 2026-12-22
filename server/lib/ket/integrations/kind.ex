@@ -21,6 +21,11 @@ defmodule Ket.Integrations.Kind do
     action}`), `receive/3` (a verified inbound request: `%{headers, body, received_at, verified}`), `sync/3` (one
     import run: `%{kind: :sync | :backfill, params, cursor}` → `{:ok, stats, new_cursor}`), `query/3`
     (`data_source` passthrough) and `annotate/3` (`annotation_sink`: one `Ket.Integrations.Annotations` payload).
+  - optional `poll_interval_s/2` (`config`, the names of the credentials that are set): how often the minute tick
+    starts a `sync` run, nil for never; `sync/3` keeps `pulled_at` (ms) in its cursor. An install whose last run is
+    three intervals old is `degraded`.
+  - optional `heartbeat/2` (`status_target`): sends Ket's health `%{up?, text, ping_ms}` to the other tool
+    (`Ket.Integrations.Jobs.Heartbeat`), at most every `config["push_interval_s"]`.
 
   The install a callback gets: `%{id, name, kind, org_id, project_id, env_id, provides, config, credentials, cursor}`
   with the env's override merged in and secret refs resolved (`Ket.Integrations.resolved/2`).
@@ -51,5 +56,15 @@ defmodule Ket.Integrations.Kind do
   @callback sync(install(), map(), keyword()) :: {:ok, map(), map()} | {:error, String.t()}
   @callback query(install(), map(), keyword()) :: {:ok, map()} | {:error, String.t()}
   @callback annotate(install(), map(), keyword()) :: :ok | {:error, String.t()}
-  @optional_callbacks deliver: 3, receive: 3, sync: 3, query: 3, annotate: 3, validate: 2
+  @callback poll_interval_s(map(), [String.t()]) :: pos_integer() | nil
+  @callback heartbeat(install(), %{up?: boolean(), text: String.t(), ping_ms: non_neg_integer()}) ::
+              :ok | {:error, String.t()}
+  @optional_callbacks deliver: 3,
+                      receive: 3,
+                      sync: 3,
+                      query: 3,
+                      annotate: 3,
+                      validate: 2,
+                      poll_interval_s: 2,
+                      heartbeat: 2
 end

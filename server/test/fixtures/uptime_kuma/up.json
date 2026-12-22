@@ -1,0 +1,33 @@
+{
+  "heartbeat": {
+    "monitorID": 7,
+    "status": 1,
+    "time": "2026-12-22 10:04:01.207",
+    "msg": "200 - OK",
+    "ping": 84,
+    "important": true,
+    "duration": 60,
+    "retries": 1,
+    "timezone": "UTC",
+    "timezoneOffset": "+00:00",
+    "localDateTime": "2026-12-22 10:04:01"
+  },
+  "monitor": {
+    "id": 7,
+    "name": "Checkout API",
+    "description": null,
+    "pathName": "Checkout API",
+    "parent": null,
+    "url": "https://api.example.com/health",
+    "method": "GET",
+    "hostname": null,
+    "port": null,
+    "maxretries": 1,
+    "weight": 2000,
+    "active": true,
+    "type": "http",
+    "interval": 60,
+    "timeout": 48
+  },
+  "msg": "[Checkout API] [\u2705 Up] 200 - OK"
+}
