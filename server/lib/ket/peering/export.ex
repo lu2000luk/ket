@@ -9,7 +9,8 @@ defmodule Ket.Peering.Export do
   except filtered `users`: their filter needs the merged row, so it is a condition of this module's own statement.
 
   Masking (`mask`: the PII-tagged keys, `policy`: the env's PII policy; nil with `pii: raw`): tagged properties read
-  `"[pii]"` in events and are left out of users, `ip` is empty, telemetry goes through `Ket.Compliance.PII.mask/3`
+  `"[pii]"` in events and are left out of users, the columns they are promoted to are empty (a tagged `$current_url`
+  or `$referrer` also those read from it, as at ingest: `covered/1`), `ip` is empty, telemetry goes through `Ket.Compliance.PII.mask/3`
   and loses its identity columns.
 
   An event also carries its `groups` by type name (`groups`: the project's `%{name => index}`), because the number of
@@ -18,12 +19,26 @@ defmodule Ket.Peering.Export do
   alias Ket.Analytics.Schema
   alias Ket.Compliance.{PII, Suppression}
   alias Ket.Error
-  alias Ket.Ingest.RateLimit
+  alias Ket.Ingest.{Enrich, RateLimit}
   alias Ket.Obs.TraceQL
   alias Ket.Peering.{Filters, FilterSQL, Rows, Scopes, Share}
+  alias Ket.Query.Prop
 
   @kinds ~w(events users traces logs metrics)
   @masked "[pii]"
+  # what ingest reads from a URL
+  @derived %{
+    "url" => ~w(host pathname utm_source utm_medium utm_campaign utm_content utm_term),
+    "referrer" => ~w(referring_domain)
+  }
+  # user columns that hold an event column's value
+  @from_events %{
+    "initial_referring_domain" => "referring_domain",
+    "initial_utm_source" => "utm_source",
+    "last_os" => "os",
+    "last_app_version" => "app_version",
+    "last_country" => "country_code"
+  }
 
   @type query :: %{
           kind: String.t(),
@@ -42,6 +57,7 @@ defmodule Ket.Peering.Export do
   def page(share, env_id, q, ctx) do
     per_min = Share.effective_limits(share)["export_rows_per_min"]
     limit = min(q.limit, per_min)
+    ctx = if ctx[:mask], do: Map.update!(ctx, :mask, &Map.merge(&1, covered(&1.keys))), else: ctx
 
     read = fn creds ->
       with {:ok, rows} <- rows(share, creds, env_id, %{q | limit: limit + 1}),
@@ -64,7 +80,7 @@ defmodule Ket.Peering.Export do
 
   # merged users are filtered by this module, on the full table
   defp scoped(%{row_filters: %{"users" => _}} = share, env_id, "users", fun),
-    do: Scopes.run(%{share | row_filters: Map.delete(share.row_filters, "users")}, env_id, fun)
+    do: Scopes.run(Scopes.unfiltered_users(share), env_id, fun)
 
   defp scoped(share, env_id, _kind, fun), do: Scopes.run(share, env_id, fun)
 
@@ -342,21 +358,37 @@ defmodule Ket.Peering.Export do
 
   defp wrap(kind, row, ctx), do: Rows.wrap(kind, mask(kind, row, ctx[:mask]))
 
-  @doc false
-  def mask(_kind, row, nil), do: row
+  @doc "What the PII-tagged `keys` cover: these and the click ids of a tagged URL, and the promoted `events` columns."
+  @spec covered(Enumerable.t()) :: %{keys: MapSet.t(), columns: MapSet.t()}
+  def covered(keys) do
+    columns = for k <- keys, c = Prop.column(k), c <- [c | Map.get(@derived, c, [])], do: c
+    clicks = if "url" in columns, do: Enrich.click_ids(), else: []
+    %{keys: MapSet.union(MapSet.new(keys), MapSet.new(clicks)), columns: MapSet.new(columns)}
+  end
 
-  def mask("events", row, %{keys: keys}) do
+  @doc "Whether property `name` shows a value that `covered/1` covers, under any of its names."
+  @spec covered?(String.t(), map()) :: boolean()
+  def covered?(name, %{keys: keys, columns: columns}),
+    do: name in keys or Prop.column(name) in columns
+
+  defp mask(_kind, row, nil), do: row
+
+  defp mask("events", row, mask) do
     row
     |> Map.put("ip", "::")
-    |> Map.update("properties", %{}, &masked(&1, keys))
-    |> Map.update("user_set", "", &user_set(&1, keys))
+    |> Map.update("properties", %{}, &masked(&1, fn k -> covered?(k, mask) end))
+    |> Map.update("user_set", "", &user_set(&1, mask))
+    |> blanked(mask.columns)
   end
 
   # an imported "[pii]" would overwrite what the other side knows of the user
-  def mask("users", row, %{keys: keys}),
-    do: Map.update(row, "properties", %{}, &Map.reject(&1, fn {k, _} -> k in keys end))
+  defp mask("users", row, mask) do
+    row
+    |> Map.update("properties", %{}, &Map.reject(&1, fn {k, _} -> covered?(k, mask) end))
+    |> blanked(for {name, c} <- @from_events, c in mask.columns, do: name)
+  end
 
-  def mask(_otel, row, %{keys: keys, policy: policy}) do
+  defp mask(_otel, row, %{keys: keys, policy: policy}) do
     row
     |> Map.new(fn
       {k, v} when k in ["attrs", "resource_attrs"] ->
@@ -370,6 +402,10 @@ defmodule Ket.Peering.Export do
     end)
     |> Map.merge(identity(row))
   end
+
+  # empty, not "[pii]": the importing side would take that for a URL or a country
+  defp blanked(row, columns),
+    do: Enum.reduce(columns, row, &if(is_map_key(&2, &1), do: Map.put(&2, &1, ""), else: &2))
 
   defp identity(row),
     do:
@@ -392,22 +428,22 @@ defmodule Ket.Peering.Export do
 
   # gone, not "[pii]": the importing side links rows to people by these
   defp attributes(m, keys, policy) when is_map(m),
-    do: m |> Map.drop(TraceQL.identity_keys()) |> masked(keys) |> PII.mask(policy)
+    do: m |> Map.drop(TraceQL.identity_keys()) |> masked(&(&1 in keys)) |> PII.mask(policy)
 
   defp attributes(v, _keys, _policy), do: v
 
-  defp masked(props, keys) when is_map(props),
-    do: Map.new(props, fn {k, v} -> {k, if(k in keys, do: @masked, else: v)} end)
+  defp masked(props, tagged?) when is_map(props),
+    do: Map.new(props, fn {k, v} -> {k, if(tagged?.(k), do: @masked, else: v)} end)
 
-  defp masked(v, _keys), do: v
+  defp masked(v, _tagged?), do: v
 
   # `{"set": {…}, "set_once": {…}, "unset": […]}`
-  defp user_set(text, keys) when is_binary(text) and text != "" do
+  defp user_set(text, mask) when is_binary(text) and text != "" do
     case Jason.decode(text) do
       {:ok, %{} = m} ->
         m
         |> Map.new(fn {k, v} ->
-          {k, if(is_map(v), do: Map.reject(v, fn {p, _} -> p in keys end), else: v)}
+          {k, if(is_map(v), do: Map.reject(v, fn {p, _} -> covered?(p, mask) end), else: v)}
         end)
         |> Jason.encode!()
 
@@ -416,5 +452,5 @@ defmodule Ket.Peering.Export do
     end
   end
 
-  defp user_set(_text, _keys), do: ""
+  defp user_set(_text, _mask), do: ""
 end

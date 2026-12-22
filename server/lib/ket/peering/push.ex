@@ -208,7 +208,8 @@ defmodule Ket.Peering.Push do
   defp opened(_incident), do: :ok
 
   defp incident(share, a, env_id, labels) do
-    key = "peer:#{name(share)}:#{a.id}"
+    # not the name: the peer chooses it, and two may choose the same
+    key = "peer:#{share.id}:#{a.id}"
 
     case Ket.Tenancy.get_environment(env_id) do
       nil ->

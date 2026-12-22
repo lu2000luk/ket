@@ -139,6 +139,10 @@ defmodule Ket.Ingest.Enrich do
   @spec promoted() :: %{String.t() => atom()}
   def promoted, do: @promoted
 
+  @doc "The properties taken from a page URL's query (§3.6)."
+  @spec click_ids() :: [String.t()]
+  def click_ids, do: Enum.map(@click_ids, &("$" <> &1))
+
   @doc """
   Enriches the accepted events of one request: the WAL rows in order and the per-event warnings `{code, event}`
   (for a dropped event, the event as `redact/2` leaves it, so warning samples never carry the IP or PII). Never

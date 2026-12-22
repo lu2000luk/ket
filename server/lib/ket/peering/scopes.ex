@@ -47,6 +47,11 @@ defmodule Ket.Peering.Scopes do
     end
   end
 
+  @doc "`share` without its `users` filter: `peering.export` filters merged users itself, on the full table."
+  @spec unfiltered_users(map()) :: map()
+  def unfiltered_users(share),
+    do: %{share | row_filters: Map.delete(share.row_filters, "users")}
+
   defp tables(share) do
     Enum.reduce_while(share.data_kinds, {:ok, []}, fn kind, {:ok, acc} ->
       case kind_tables(kind, share.row_filters[kind]) do
@@ -153,7 +158,9 @@ defmodule Ket.Peering.Scopes do
       for share <- Repo.all(from(s in Share, where: is_nil(s.revoked_at))),
           not expired?(share),
           env <- Shares.environments(share),
-          {:ok, scope} <- [scope(share, env.id)],
+          # the second is the one of an export of filtered users
+          variant <- Enum.uniq([share, unfiltered_users(share)]),
+          {:ok, scope} <- [scope(variant, env.id)],
           do: scope
 
     # an unreachable database is swept the next hour

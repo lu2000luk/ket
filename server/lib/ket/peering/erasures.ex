@@ -4,7 +4,8 @@ defmodule Ket.Peering.Erasures do
   (`peering.dsr_log`: salted hashes of erased distinct ids) are matched against the rows this integration wrote,
   and the matching rows go. A person who has nothing here from anywhere else is erased whole, with a local `erase`
   request (`reference` `peer:<int_ id>`); where data subject requests do not run (DuckDB, Doris), the tables that
-  name the user are cleared directly.
+  name the user are cleared directly. The synced rows go last: they alone say who the hashes name, so a run that
+  failed before that starts over (a second request for the same person changes nothing).
 
   `dsr_forward` (install option, default off): this instance's own tombstones of the mapped environment go to the
   peer (`peering.dsr_forward`), which files a `manual` request for the subjects it knows (`receive/4`). Hashes of
@@ -15,8 +16,6 @@ defmodule Ket.Peering.Erasures do
   alias Ket.Analytics.Schema
   alias Ket.Compliance.{DSR, Tombstones}
   alias Ket.Peering.{Filters, FilterSQL, Instance, Remote}
-
-  require Logger
 
   @page 1000
   @max_page 5000
@@ -87,11 +86,19 @@ defmodule Ket.Peering.Erasures do
     env = uuid(m.env.id, "env")
 
     with {:ok, people} <- people(env, synced("events", inst), salt, hashes),
-         :ok <- delete_synced(inst, env, salt, hashes),
-         {:ok, others} <- others(env, people) do
-      people |> Enum.reject(&(&1 in others)) |> Enum.each(&erase_person(inst, m.env, &1))
-      :ok
-    end
+         {:ok, others} <- others(inst, env, {salt, hashes}, people),
+         :ok <- each(Enum.reject(people, &(&1 in others)), &erase_person(inst, m.env, &1)),
+         do: delete_synced(inst, env, salt, hashes)
+  end
+
+  # stops at the first error
+  defp each(list, fun) do
+    Enum.reduce_while(list, :ok, fn x, :ok ->
+      case fun.(x) do
+        :ok -> {:cont, :ok}
+        error -> {:halt, error}
+      end
+    end)
   end
 
   # the distinct ids (`{app_user_id | nil, anonymous_id | nil}`) of the rows of `cond` that a hash names
@@ -121,7 +128,7 @@ defmodule Ket.Peering.Erasures do
     params = %{"env" => env, "salt" => salt, "hashes" => hashes}
 
     # metrics name no user
-    Enum.reduce_while(~w(events traces logs), :ok, fn kind, :ok ->
+    each(~w(events traces logs), fn kind ->
       {cond, more} = synced(kind, inst)
 
       who =
@@ -131,31 +138,39 @@ defmodule Ket.Peering.Erasures do
 
       cond = "env_id = {env:UUID} AND #{cond} AND #{who}"
 
-      case delete(Filters.tables()[kind], cond, Map.merge(params, more)) do
-        :ok -> {:cont, :ok}
-        error -> {:halt, error}
-      end
+      delete(Filters.tables()[kind], cond, Map.merge(params, more))
     end)
   end
 
   defp delete(table, cond, params),
     do: Analytics.delete(table, {cond, params}, conn: :write, mark: true)
 
-  # those of `people` that still have events: theirs are this instance's own
-  defp others(_env, []), do: {:ok, MapSet.new()}
+  # those of `people` with events that `delete_synced/4` leaves: theirs are this instance's own
+  defp others(_inst, _env, _named, []), do: {:ok, MapSet.new()}
 
-  defp others(env, people) do
+  defp others(inst, env, {salt, hashes}, people) do
+    {synced, params} = synced("events", inst)
+
     sql = """
     SELECT DISTINCT app_user_id, anonymous_id FROM #{Analytics.database()}.events
     WHERE env_id = {env:UUID} AND (app_user_id IN {apps:Array(String)} OR anonymous_id IN {anons:Array(String)})
+      AND NOT coalesce(#{synced} AND (#{hashed("app_user_id")} OR #{hashed("anonymous_id")}), false)
     LIMIT 100000
     """
 
     apps = for {a, _} <- people, a != nil, uniq: true, do: a
     anons = for {_, a} <- people, a != nil, uniq: true, do: a
 
-    with {:ok, %{rows: rows}} <-
-           Analytics.query({sql, %{"env" => env, "apps" => apps, "anons" => anons}}, conn: :read) do
+    params =
+      Map.merge(params, %{
+        "env" => env,
+        "apps" => apps,
+        "anons" => anons,
+        "salt" => salt,
+        "hashes" => hashes
+      })
+
+    with {:ok, %{rows: rows}} <- Analytics.query({sql, params}, conn: :read) do
       left =
         for [app, anon] <- rows,
             id <- [app, anon],
@@ -175,11 +190,12 @@ defmodule Ket.Peering.Erasures do
       {:ok, _, _} ->
         :ok
 
-      {:error, %Error{code: :unsupported_feature}} ->
+      # no requests on this backend, or an id no request takes (too long): filing it again would fail for ever
+      {:error, %Error{code: code}} when code in [:unsupported_feature, :invalid_input] ->
         clear(env.id, app, anon)
 
-      {:error, %Error{message: msg}} ->
-        Logger.warning("peer erasure in #{env.id} not filed: #{msg}")
+      error ->
+        error
     end
   end
 
@@ -191,11 +207,10 @@ defmodule Ket.Peering.Erasures do
 
     params = %{"env" => uuid(env_id, "env"), "users" => users}
 
-    for t <- Schema.tables(), {:subject, cols, _} <- [Schema.table(t).dsr], "user_id" in cols do
-      with {:error, e} <-
-             delete(t, "env_id = {env:UUID} AND user_id IN {users:Array(UUID)}", params),
-           do: Logger.warning("peer erasure in #{t} failed: #{inspect(e)}")
-    end
+    tables =
+      for t <- Schema.tables(), {:subject, cols, _} <- [Schema.table(t).dsr], "user_id" in cols, do: t
+
+    each(tables, &delete(&1, "env_id = {env:UUID} AND user_id IN {users:Array(UUID)}", params))
   end
 
   defp uuid(id, prefix) do

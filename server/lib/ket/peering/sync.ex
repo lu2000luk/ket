@@ -7,7 +7,8 @@ defmodule Ket.Peering.Sync do
     * **sync** (every `interval_s`): per mapping and kind the pages of `peering.export` from the last position minus
       `KET_PEERING_SYNC_OVERLAP_S` to now. Then the peer's erasures (`Ket.Peering.Erasures`), and every `KET_PEERING_RECONCILE_H` the hourly counts of the last
       `KET_PEERING_RECONCILE_DAYS` days: an hour that differs is pulled again, once per remote count (a row this
-      instance refused would otherwise come back every day). The first run reconciles too, so a new mapping starts
+      instance refused would otherwise come back every day). The hours this run pulled wait for the next reconcile:
+      their rows may not be in the tables yet. The first run reconciles too, so a new mapping starts
       with those days; what is older is a backfill.
     * **backfill** (`integrations.backfill`): the range day by day, newest first. A run that stopped continues where
       it was when it is started again with the same range.
@@ -33,7 +34,7 @@ defmodule Ket.Peering.Sync do
   @doc "One import run (`Ket.Integrations.Kind` `sync/3`)."
   @spec run(Remote.inst(), map(), keyword()) :: {:ok, map(), map()} | {:error, String.t()}
   def run(inst, %{kind: kind, params: params, cursor: cursor}, _opts \\ []) do
-    st = %{inst: inst, cursor: cursor || %{}, stats: @zero, errors: [], now: now()}
+    st = %{inst: inst, cursor: cursor || %{}, stats: @zero, errors: [], now: now(), pulled: %{}}
 
     with {:ok, maps} <- mappings(inst) do
       st = if kind == :backfill, do: backfill(st, maps, params), else: continuous(st, maps)
@@ -109,6 +110,7 @@ defmodule Ket.Peering.Sync do
     key = key(m, kind)
     at = get_in(st.cursor, ["at", key])
     from = (at || st.now) - Instance.setting(:peering_sync_overlap_s) * 1000
+    st = put_in(st.pulled[key], from)
 
     case pages(st, m, kind, {from, st.now}, :live, &at(&1, key, &2)) do
       {:ok, st} -> at(st, key, st.now)
@@ -156,6 +158,12 @@ defmodule Ket.Peering.Sync do
   end
 
   defp reconcile_kind({m, kind}, st, {from, to}) do
+    # what this run pulled is still on its way through the WAL: counted now it would look missing and come twice
+    to = min(to, div(st.pulled[key(m, kind)], @hour) * @hour)
+    if to > from, do: compare({m, kind}, st, {from, to}), else: st
+  end
+
+  defp compare({m, kind}, st, {from, to}) do
     key = key(m, kind)
     body = %{env_id: m.remote, kind: kind, from: from, to: to, counts: true}
 

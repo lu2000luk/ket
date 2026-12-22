@@ -36,7 +36,7 @@ defmodule Ket.Ops.Peering.Query do
   alias Ket.Integrations.Imports
   alias Ket.Ops.Peering.Schemas
   alias Ket.Ops.SQL.Common, as: SQLCommon
-  alias Ket.Peering.Scopes
+  alias Ket.Peering.{Export, Scopes}
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -207,11 +207,17 @@ defmodule Ket.Ops.Peering.Query do
      )}
   end
 
-  # a breakdown or a filter by a tagged property shows its values
+  # a breakdown or a filter by a tagged property shows its values, whichever of its names it uses
   defp unmasked(_ast, nil), do: :ok
 
   defp unmasked(ast, keys) do
-    named = ast |> props() |> Enum.filter(&(&1 in keys or hd(String.split(&1, ".")) in keys))
+    covered = Export.covered(keys)
+
+    named =
+      Enum.filter(
+        props(ast) ++ nodes(ast),
+        &(Export.covered?(&1, covered) or hd(String.split(&1, ".")) in keys)
+      )
 
     cond do
       named != [] -> {:error, masked(Enum.uniq(named))}
@@ -230,6 +236,17 @@ defmodule Ket.Ops.Peering.Query do
 
   defp props(l) when is_list(l), do: Enum.flat_map(l, &props/1)
   defp props(_), do: []
+
+  # the nodes of a path are page paths and screen names (`Ket.Query.Ast.Paths`)
+  defp nodes(ast) do
+    if (ast["kind"] || ast[:kind]) == "paths" do
+      paths = ast["paths"] || ast[:paths] || %{}
+      types = paths["types"] || paths[:types] || ~w(page screen)
+      for {t, prop} <- [{"page", "$pathname"}, {"screen", "$screen_name"}], t in types, do: prop
+    else
+      []
+    end
+  end
 
   defp every_property?(ast) do
     case ast["correlation"] || ast[:correlation] do

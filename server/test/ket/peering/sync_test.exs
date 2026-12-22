@@ -6,6 +6,7 @@ defmodule Ket.Peering.SyncTest do
 
   import Ket.Test.PeerWorld, except: [world: 0, world: 1, world: 2]
 
+  alias Ket.Analytics.DuckDB.{Conn, Owner}
   alias Ket.Compliance.{DSR, Subject, Tombstones}
   alias Ket.Compliance.DSR.Request
   alias Ket.Integrations
@@ -157,6 +158,38 @@ defmodule Ket.Peering.SyncTest do
     assert {:ok, %{"written" => 0, "read" => 0}, _} = sync(c, due)
     # two kinds: a page each and the counts each
     assert exports(c) - before == 4
+  end
+
+  test "a catch-up of hours with the reconcile due writes each row once", _ do
+    c = world(%{"data_kinds" => ["events", "traces"]})
+    assert {:ok, _, cursor} = sync(c)
+
+    # the link was down for six hours
+    for h <- 1..5 do
+      events(c.remote.env, [%{"event" => "e", "ts" => ago(c, h * @hour), "app_user_id" => "u"}])
+      otlp(c.remote.env, :traces, spans([{"c#{h}", "#{h}", "shop", %{}, ago(c, h * @hour)}]))
+    end
+
+    back = fn cursor ->
+      cursor
+      |> Map.update!("at", &Map.new(&1, fn {k, ms} -> {k, ms - 6 * @hour} end))
+      |> Map.update!("reconciled_at", &(&1 - 25 * @hour))
+    end
+
+    counted = fn ->
+      [[n]] =
+        q("SELECT sum(event_count) FROM db.users WHERE env_id = {e:UUID}", %{"e" => c.local.uuid})
+
+      {count(c.local, "events"), count(c.local, "otel_spans"), n}
+    end
+
+    assert {:ok, %{"written" => 10}, cursor} = sync(c, back.(cursor))
+    assert counted.() == {5, 5, 5}
+
+    # those hours are compared the next time
+    due = Map.update!(cursor, "reconciled_at", &(&1 - 25 * @hour))
+    assert {:ok, %{"written" => 0}, _} = sync(c, due)
+    assert counted.() == {5, 5, 5}
   end
 
   test "a backfill that stopped continues where it was", _ do
@@ -316,6 +349,56 @@ defmodule Ket.Peering.SyncTest do
       assert {:ok, _, _} = sync(c, cursor)
       assert {by(c.local, "both"), by(c.local, "kept")} == {1, 1}
       assert length(Repo.all(from r in Request, where: r.env_id == ^c.local.env)) == length(reqs)
+    end
+
+    test "an erasure that failed half-way is done by the next run", ctx do
+      c = world(%{"data_kinds" => ["events"]})
+      events(c.remote.env, [%{"event" => "e", "app_user_id" => "gone"}])
+      assert {:ok, _, cursor} = sync(c)
+      erase_there(c, ["gone"])
+
+      # the person's own erasure fails: no key to file the request with, or a table that is away
+      inst = inst(c)
+      broken = fn -> Sync.run(inst, %{kind: :sync, params: %{}, cursor: cursor}) end
+
+      result =
+        if ctx.backend == :clickhouse do
+          boot = Application.get_env(:ket, :boot)
+          Application.put_env(:ket, :boot, Keyword.put(boot, :encryption_keys, []))
+
+          try do
+            broken.()
+          after
+            Application.put_env(:ket, :boot, boot)
+          end
+        else
+          rename("users", "users_away")
+
+          try do
+            broken.()
+          after
+            rename("users_away", "users")
+          end
+        end
+
+      assert {:error, msg} = result
+      assert msg =~ "erasures of env_"
+      flush()
+
+      saved = Repo.get!(Integrations.Integration, c.int).cursor
+      assert saved["dsr"] == cursor["dsr"]
+      assert {:ok, _, _} = sync(c, saved)
+      assert by(c.local, "gone") == 0
+
+      if ctx.backend == :clickhouse do
+        assert [%{type: "erase"}] = Repo.all(from r in Request, where: r.env_id == ^c.local.env)
+      else
+        assert count(c.local, "users") == 0
+      end
+    end
+
+    defp rename(from, to) do
+      Owner.write(Owner, &Conn.exec!(&1, "ALTER TABLE ket.#{from} RENAME TO #{to}"))
     end
 
     test "the log holds salted hashes, by environment, and forgets after its days", _ do

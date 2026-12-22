@@ -170,14 +170,15 @@ curl -X PATCH https://local.example.com/api/v1/orgs/<org_id>/integrations/<int_i
 
 - **Each row once.** A run starts 10 minutes before the last one ended, so rows that arrived late are found, and rows
   that are already here are left out. Once a day the hourly counts of the last 7 days are compared, and an hour that
-  differs is copied again. The first run copies those 7 days.
+  differs is copied again; hours the same run copied wait for the next comparison. The first run copies those 7 days.
 - **Older data.** `integrations.backfill` copies a time range, newest day first. A backfill that stopped continues where
   it was when you start it again with the same range.
 - **How it looks here.** Events have the source `import:ket`, telemetry `peer:<integration>`. Events keep their id. People
   are matched by app user id and anonymous id. The property rules of your environment apply. Rows the other instance
   copied from somebody else are not passed on.
 - **What a masked share gives.** Tagged properties read `[pii]`, telemetry has no user, and users come without tagged
-  properties.
+  properties. A tagged `$current_url` also hides the host, path, UTM values and click ids that came from it, a tagged
+  `$referrer` its domain.
 - **Not copied:** region, city and the bot mark of events, and users without an app user id.
 
 ### Erasures

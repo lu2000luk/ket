@@ -283,6 +283,82 @@ defmodule Ket.Peering.AbilitiesTest do
     assert is_atom(c.backend)
   end
 
+  test "a tagged URL or referrer is masked in its columns too, under every name", _ do
+    w = filtered(%{"pii" => "masked", "data_kinds" => ["events"], "row_filters" => %{}})
+
+    events(w.remote.env, [
+      %{
+        "event" => "$pageview",
+        "app_user_id" => "u9",
+        "properties" => %{
+          "$current_url" => "https://shop.test/#{@hidden}?utm_source=#{@hidden}&gclid=#{@hidden}",
+          "$referrer" => "https://#{@hidden}.test/",
+          "$os" => "iOS"
+        }
+      }
+    ])
+
+    for key <- ["$current_url", "$referrer"],
+        do: Repo.insert!(%PropertyDefinition{project_id: w.remote.project, key: key, pii: "hash"})
+
+    assert {:ok, %{"rows" => rows}} = export(w, "events")
+    assert row = Enum.find(rows, &(&1["event"] == "$pageview"))
+    refute inspect(row) =~ @hidden
+    assert row["url"] == "" and row["pathname"] == "" and row["referring_domain"] == ""
+    assert row["os"] == "iOS"
+
+    for prop <- ~w(url current_url $current_url $pathname utm_source referrer $referring_domain) do
+      breakdown = %{"breakdown" => %{"scope" => "event", "prop" => prop}}
+      assert {:error, e} = trends(w, %{"event" => "$pageview"}, breakdown), prop
+      assert e.message =~ "masks personal data, and the insight reads #{prop}"
+    end
+
+    os = %{"breakdown" => %{"scope" => "event", "prop" => "$os"}}
+    assert total(trends(w, %{"event" => "$pageview"}, os)) == 1
+
+    paths = fn types ->
+      run(w, :local, "ket_peers.query", %{
+        "integration" => "partner",
+        "insight" => %{
+          "kind" => "paths",
+          "date_range" => %{"from" => "-2d"},
+          "paths" => types
+        }
+      })
+    end
+
+    assert {:error, e} = paths.(%{})
+    assert e.message =~ "the insight reads $pathname"
+    assert {:ok, _} = paths.(%{"types" => ["event"]})
+  end
+
+  test "the sweep keeps the scope of an export of filtered users", ctx do
+    c =
+      filtered(%{
+        "data_kinds" => ["events", "users"],
+        "row_filters" => %{"users" => ~s(row.app_user_id == "u1")}
+      })
+
+    schemas = fn ->
+      if(ctx.backend == :clickhouse,
+        do: "SELECT name FROM system.users WHERE startsWith(name, 'ket_shr')",
+        else: "SELECT DISTINCT schema_name FROM duckdb_schemas() WHERE schema_name LIKE 'ket_shr%'"
+      )
+      |> q()
+      |> List.flatten()
+      |> MapSet.new()
+    end
+
+    before = schemas.()
+    assert {:ok, %{"rows" => [%{"app_user_id" => "u1"}]}} = export(c, "users")
+    # beside other tests' users on the same server
+    made = MapSet.difference(schemas.(), before)
+    assert MapSet.size(made) > 0
+    Scopes.sweep()
+    assert MapSet.subset?(made, schemas.())
+    assert {:ok, %{"rows" => [_]}} = export(c, "users")
+  end
+
   test "export pages without gaps or repeats and stays inside its rate", _ do
     c = PeerWorld.world(%{"limits" => %{"export_rows_per_min" => 100}})
     now = System.os_time(:millisecond)

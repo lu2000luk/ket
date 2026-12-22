@@ -37,6 +37,14 @@ defmodule Ket.Query.Prop do
   @type ref ::
           {:column, String.t()} | {:expr, String.t()} | {:json, String.t()} | {:user, String.t()}
 
+  @doc "The promoted `events` column an event property is read from, or nil."
+  @spec column(String.t()) :: String.t() | nil
+  def column(name) do
+    bare = String.trim_leading(name, "$")
+    col = Map.get(@aliases, bare, bare)
+    if col in @promoted, do: col
+  end
+
   @doc "Resolves a property reference to its storage."
   @spec resolve(String.t(), String.t() | nil) :: {:ok, ref} | {:error, Ket.Error.t()}
   # query-time channel classification (02 §3.6), an expression over promoted columns
@@ -46,11 +54,10 @@ defmodule Ket.Query.Prop do
   def resolve("event", "$source"), do: {:ok, {:column, "source"}}
 
   def resolve("event", name) when is_binary(name) do
-    bare = String.trim_leading(name, "$")
-    col = Map.get(@aliases, bare, bare)
+    col = column(name)
 
     cond do
-      col in @promoted ->
+      col != nil ->
         {:ok, {:column, col}}
 
       Regex.match?(@json_key, name) ->

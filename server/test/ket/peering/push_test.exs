@@ -283,6 +283,8 @@ defmodule Ket.Peering.PushTest do
 
     assert env == c.remote.env
     assert %{"service" => "checkout", "ket_peer" => _} = got.labels
+    # by the share: two peers may have one name
+    assert "peer:#{c.share}:" <> _ = got.dedup_key
 
     AlertRules.close_external(c.local.org, "ket_rule", i.dedup_key)
     wait(fn -> match?([%{state: :resolved}], there.()) end)
