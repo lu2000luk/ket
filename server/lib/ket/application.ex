@@ -20,6 +20,7 @@ defmodule Ket.Application do
       Ket.Behavior,
       Ket.Boot,
       Ket.CLI,
+      Ket.Cloudflare,
       Ket.Cluster,
       Ket.Cohorts,
       Ket.Compliance,
@@ -274,6 +275,7 @@ defmodule Ket.Application do
       ObsFederation.child_specs() ++
       Ket.AlertRules.child_specs() ++
       Ket.Integrations.child_specs() ++
+      Ket.Cloudflare.child_specs() ++
       Ket.Annotations.child_specs() ++
       MessagingLog.child_specs() ++
       MessagingTemplates.child_specs() ++

@@ -147,6 +147,18 @@ defmodule Ket.Ingest.RateLimit do
       if :ets.whereis(@table) == :undefined, do: :ok, else: reraise(e, __STACKTRACE__)
   end
 
+  @doc "Gives back what `check_bucket/3` took with the same arguments, for work that was refused after it."
+  @spec give_back(term(), pos_integer(), {pos_integer(), pos_integer()}) :: :ok
+  def give_back(key, cost, rate_burst) do
+    {_rate, burst} = share(rate_burst, max(length(Ket.Cluster.members(:edge)), 1))
+    full = burst * 1000
+    :ets.update_counter(@table, {:custom, key}, {2, min(cost, burst) * 1000, full, full})
+    :ok
+  rescue
+    # swept, or the table owner is restarting: the bucket starts full again
+    ArgumentError -> :ok
+  end
+
   @doc """
   Takes one request from bucket `key` at `rate` per second (a fraction is fine, e.g. `10 / 3600` for 10 an hour)
   with `burst`, counted on this node only (the OAuth server's registration and token limits, 07 §4.12).

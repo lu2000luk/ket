@@ -1,0 +1,269 @@
+{
+  "resourceSpans": [
+    {
+      "resource": {
+        "attributes": [
+          {
+            "key": "cloud.provider",
+            "value": {
+              "stringValue": "cloudflare"
+            }
+          },
+          {
+            "key": "cloud.platform",
+            "value": {
+              "stringValue": "cloudflare.workers"
+            }
+          },
+          {
+            "key": "telemetry.sdk.language",
+            "value": {
+              "stringValue": "javascript"
+            }
+          },
+          {
+            "key": "telemetry.sdk.name",
+            "value": {
+              "stringValue": "cloudflare"
+            }
+          }
+        ],
+        "droppedAttributesCount": 0
+      },
+      "scopeSpans": [
+        {
+          "scope": {
+            "name": "cloudflare-workers",
+            "version": "1"
+          },
+          "spans": [
+            {
+              "traceId": "7b2f9c0d1e3a4b5c6d7e8f9012345678",
+              "spanId": "a1b2c3d4e5f60718",
+              "name": "fetch",
+              "kind": 2,
+              "startTimeUnixNano": "1793491200000000000",
+              "endTimeUnixNano": "1793491200052000000",
+              "attributes": [
+                {
+                  "key": "service.name",
+                  "value": {
+                    "stringValue": "shop-api"
+                  }
+                },
+                {
+                  "key": "faas.name",
+                  "value": {
+                    "stringValue": "shop-api"
+                  }
+                },
+                {
+                  "key": "faas.invocation_id",
+                  "value": {
+                    "stringValue": "inv-1"
+                  }
+                },
+                {
+                  "key": "faas.trigger",
+                  "value": {
+                    "stringValue": "http"
+                  }
+                },
+                {
+                  "key": "faas.version",
+                  "value": {
+                    "stringValue": "v42"
+                  }
+                },
+                {
+                  "key": "faas.invoked_region",
+                  "value": {
+                    "stringValue": "weur"
+                  }
+                },
+                {
+                  "key": "cloudflare.colo",
+                  "value": {
+                    "stringValue": "AMS"
+                  }
+                },
+                {
+                  "key": "cloudflare.script_name",
+                  "value": {
+                    "stringValue": "shop-api"
+                  }
+                },
+                {
+                  "key": "cloudflare.ray_id",
+                  "value": {
+                    "stringValue": "8f3a1c2d4e5f6071"
+                  }
+                },
+                {
+                  "key": "cloudflare.handler_type",
+                  "value": {
+                    "stringValue": "fetch"
+                  }
+                },
+                {
+                  "key": "cloudflare.outcome",
+                  "value": {
+                    "stringValue": "exceededCpu"
+                  }
+                },
+                {
+                  "key": "cloudflare.cpu_time_ms",
+                  "value": {
+                    "intValue": "50"
+                  }
+                },
+                {
+                  "key": "cloudflare.wall_time_ms",
+                  "value": {
+                    "intValue": 52
+                  }
+                },
+                {
+                  "key": "user.id",
+                  "value": {
+                    "stringValue": "user-42"
+                  }
+                }
+              ],
+              "status": {}
+            },
+            {
+              "traceId": "7b2f9c0d1e3a4b5c6d7e8f9012345678",
+              "spanId": "a1b2c3d4e5f60719",
+              "name": "KV GET",
+              "kind": 3,
+              "startTimeUnixNano": "1793491200005000000",
+              "endTimeUnixNano": "1793491200009000000",
+              "attributes": [
+                {
+                  "key": "faas.invocation_id",
+                  "value": {
+                    "stringValue": "inv-1"
+                  }
+                },
+                {
+                  "key": "cloudflare.binding.type",
+                  "value": {
+                    "stringValue": "KV"
+                  }
+                }
+              ],
+              "status": {},
+              "parentSpanId": "a1b2c3d4e5f60718"
+            },
+            {
+              "traceId": "7b2f9c0d1e3a4b5c6d7e8f9012345678",
+              "spanId": "a1b2c3d4e5f6071a",
+              "name": "GET api.example.com",
+              "kind": 3,
+              "startTimeUnixNano": "1793491200010000000",
+              "endTimeUnixNano": "1793491200040000000",
+              "attributes": [
+                {
+                  "key": "faas.invocation_id",
+                  "value": {
+                    "stringValue": "inv-1"
+                  }
+                },
+                {
+                  "key": "cloudflare.script_name",
+                  "value": {
+                    "stringValue": "shop-api"
+                  }
+                },
+                {
+                  "key": "url.full",
+                  "value": {
+                    "stringValue": "https://api.example.com/stock"
+                  }
+                },
+                {
+                  "key": "http.request.method",
+                  "value": {
+                    "stringValue": "GET"
+                  }
+                },
+                {
+                  "key": "http.response.status_code",
+                  "value": {
+                    "intValue": "503"
+                  }
+                }
+              ],
+              "status": {
+                "code": 2,
+                "message": "bad gateway"
+              },
+              "parentSpanId": "a1b2c3d4e5f60718"
+            },
+            {
+              "traceId": "0123456789abcdef0123456789abcdef",
+              "spanId": "b1b2c3d4e5f60718",
+              "name": "scheduled",
+              "kind": 1,
+              "startTimeUnixNano": "1793491200100000000",
+              "endTimeUnixNano": "1793491200130000000",
+              "attributes": [
+                {
+                  "key": "service.name",
+                  "value": {
+                    "stringValue": "image-resizer"
+                  }
+                },
+                {
+                  "key": "faas.invocation_id",
+                  "value": {
+                    "stringValue": "inv-2"
+                  }
+                },
+                {
+                  "key": "cloudflare.script_name",
+                  "value": {
+                    "stringValue": "image-resizer"
+                  }
+                },
+                {
+                  "key": "faas.trigger",
+                  "value": {
+                    "stringValue": "cron"
+                  }
+                },
+                {
+                  "key": "cloudflare.outcome",
+                  "value": {
+                    "stringValue": "ok"
+                  }
+                }
+              ],
+              "status": {
+                "code": 1
+              }
+            },
+            {
+              "traceId": "fedcba9876543210fedcba9876543210",
+              "spanId": "c1b2c3d4e5f60718",
+              "name": "queue",
+              "kind": 5,
+              "startTimeUnixNano": "1793491200200000000",
+              "endTimeUnixNano": "1793491200201000000",
+              "attributes": [
+                {
+                  "key": "cloudflare.outcome",
+                  "value": {
+                    "stringValue": "ok"
+                  }
+                }
+              ],
+              "status": {}
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

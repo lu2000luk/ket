@@ -52,6 +52,7 @@ Response `200`:
 
 ```json
 {
+  "binding": null,
   "client_id": null,
   "created_at": "2026-03-01T10:00:00.000Z",
   "created_by": "mem_01h455vb4pex5vsknk084sn02q",

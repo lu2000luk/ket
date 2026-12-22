@@ -9830,6 +9830,30 @@
         "x-struct": "Elixir.Ket.Ops.Integrations.View",
         "x-validate": null
       },
+      "CloudflareDestinationsListOutput": {
+        "properties": {
+          "destinations": {
+            "description": "the destinations, oldest first",
+            "items": {
+              "$ref": "#/components/schemas/CloudflareDestination"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "CloudflareDestinationsListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.CloudflareDestinations.List.Output",
+        "x-validate": null
+      },
       "ScriptHandlersStatsOutput": {
         "description": "{hooks: {hook_id: {counts: {status: n}, cache: {hit, miss, bypass}, p50: {deployment_id: {p50_us, samples}}}}}",
         "properties": {},
@@ -12862,6 +12886,31 @@
       "ApiKey": {
         "description": "an API key's metadata (01 §4.3); the token is never part of it",
         "properties": {
+          "binding": {
+            "description": "a secret key that works only on the ingest path of one resource; null = a general key",
+            "nullable": true,
+            "properties": {
+              "id": {
+                "description": "the resource's id, e.g. a `cfd_` id",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "kind": {
+                "description": "the kind of resource",
+                "enum": [
+                  "cloudflare_destination",
+                  "cloudflare_logpush"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
           "client_id": {
             "nullable": true,
             "type": "string",
@@ -20357,6 +20406,219 @@
         "x-struct": "Elixir.Ket.Ops.BehaviorSpaces.Models.Output",
         "x-validate": null
       },
+      "CloudflareTokenCheckOutput": {
+        "description": "what a Cloudflare API token reaches",
+        "properties": {
+          "accounts": {
+            "description": "the accounts it reaches",
+            "items": {
+              "properties": {
+                "id": {
+                  "description": "account id",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "name": {
+                  "description": "account name; null when unknown",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "can": {
+            "description": "per feature: true (allowed in every account), false (refused), null (unknown). Ket never tests a write by writing, so a `*_write` is false or null",
+            "properties": {
+              "analytics_read": {
+                "description": "read worker metrics",
+                "nullable": true,
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "destinations_read": {
+                "description": "list the account's OTLP destinations",
+                "nullable": true,
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "destinations_write": {
+                "description": "create and change them",
+                "nullable": true,
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "logpush_read": {
+                "description": "list the account's Logpush jobs",
+                "nullable": true,
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "logpush_write": {
+                "description": "create account Logpush jobs",
+                "nullable": true,
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "scripts_read": {
+                "description": "list workers",
+                "nullable": true,
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "scripts_write": {
+                "description": "turn the export on for a worker",
+                "nullable": true,
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "zone_logpush_read": {
+                "description": "list a zone's Logpush jobs",
+                "nullable": true,
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "zone_logpush_write": {
+                "description": "create zone Logpush jobs",
+                "nullable": true,
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "expires_at": {
+            "description": "when the token stops working; null = never",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "kind": {
+            "description": "whose token it is: a user's, or owned by an account",
+            "enum": [
+              "user",
+              "account"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "missing": {
+            "description": "the refused features with the permission to add to the token",
+            "items": {
+              "properties": {
+                "feature": {
+                  "description": "a key of `can`",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "permission": {
+                  "description": "the permission, as Cloudflare's token page names it",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "not_checked": {
+            "description": "the reads that got no answer (null in `can`), with why: Cloudflare failed, or the check ran out of time",
+            "items": {
+              "properties": {
+                "feature": {
+                  "description": "a key of `can`",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "reason": {
+                  "description": "what happened and what to do",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "truncated": {
+            "description": "more accounts or zones exist than were listed",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "zones": {
+            "description": "the zones (domains) it reaches; empty without the permission Zone Read",
+            "items": {
+              "properties": {
+                "account_id": {
+                  "description": "the zone's account",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "id": {
+                  "description": "zone id",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "name": {
+                  "description": "domain name",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "CloudflareTokenCheckOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Cloudflare.TokenCheck.Output",
+        "x-validate": null
+      },
       "RailwayOAuthGetOutput": {
         "properties": {
           "client_id": {
@@ -21459,6 +21721,23 @@
         "title": "UsersDevicesOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Users.Devices.Output",
+        "x-validate": null
+      },
+      "CloudflareDestinationsCreateOutput": {
+        "properties": {
+          "destinations": {
+            "description": "the new destinations with token and header, shown once",
+            "items": {
+              "$ref": "#/components/schemas/CloudflareDestination"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "CloudflareDestinationsCreateOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.CloudflareDestinations.Create.Output",
         "x-validate": null
       },
       "MetricsListOutput": {
@@ -24122,6 +24401,362 @@
         "title": "LinkClickFilters",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Links.Filters",
+        "x-validate": null
+      },
+      "CloudflareConnectOutput": {
+        "properties": {
+          "check": {
+            "description": "what a Cloudflare API token reaches",
+            "properties": {
+              "accounts": {
+                "description": "the accounts it reaches",
+                "items": {
+                  "properties": {
+                    "id": {
+                      "description": "account id",
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "name": {
+                      "description": "account name; null when unknown",
+                      "nullable": true,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    }
+                  },
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "can": {
+                "description": "per feature: true (allowed in every account), false (refused), null (unknown). Ket never tests a write by writing, so a `*_write` is false or null",
+                "properties": {
+                  "analytics_read": {
+                    "description": "read worker metrics",
+                    "nullable": true,
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "destinations_read": {
+                    "description": "list the account's OTLP destinations",
+                    "nullable": true,
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "destinations_write": {
+                    "description": "create and change them",
+                    "nullable": true,
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "logpush_read": {
+                    "description": "list the account's Logpush jobs",
+                    "nullable": true,
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "logpush_write": {
+                    "description": "create account Logpush jobs",
+                    "nullable": true,
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "scripts_read": {
+                    "description": "list workers",
+                    "nullable": true,
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "scripts_write": {
+                    "description": "turn the export on for a worker",
+                    "nullable": true,
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "zone_logpush_read": {
+                    "description": "list a zone's Logpush jobs",
+                    "nullable": true,
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "zone_logpush_write": {
+                    "description": "create zone Logpush jobs",
+                    "nullable": true,
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "expires_at": {
+                "description": "when the token stops working; null = never",
+                "format": "date-time",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "kind": {
+                "description": "whose token it is: a user's, or owned by an account",
+                "enum": [
+                  "user",
+                  "account"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "missing": {
+                "description": "the refused features with the permission to add to the token",
+                "items": {
+                  "properties": {
+                    "feature": {
+                      "description": "a key of `can`",
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "permission": {
+                      "description": "the permission, as Cloudflare's token page names it",
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    }
+                  },
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "not_checked": {
+                "description": "the reads that got no answer (null in `can`), with why: Cloudflare failed, or the check ran out of time",
+                "items": {
+                  "properties": {
+                    "feature": {
+                      "description": "a key of `can`",
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "reason": {
+                      "description": "what happened and what to do",
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    }
+                  },
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "truncated": {
+                "description": "more accounts or zones exist than were listed",
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "zones": {
+                "description": "the zones (domains) it reaches; empty without the permission Zone Read",
+                "items": {
+                  "properties": {
+                    "account_id": {
+                      "description": "the zone's account",
+                      "nullable": true,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "id": {
+                      "description": "zone id",
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "name": {
+                      "description": "domain name",
+                      "nullable": true,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    }
+                  },
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "connection": {
+            "description": "a `cloudflare` integration install",
+            "properties": {
+              "account_ids": {
+                "description": "the Cloudflare accounts it uses",
+                "items": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "enabled": {
+                "description": "false = turned off",
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "env_id": {
+                "description": "the environment Cloudflare data goes to by default",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "failures": {
+                "description": "failed checks in a row",
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "id": {
+                "description": "install id (`int_...`)",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "last_check_at": {
+                "description": "the last health check",
+                "format": "date-time",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "last_error": {
+                "description": "why the last check failed or warned",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "name": {
+                "description": "install name",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "org_id": {
+                "description": "its organization",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "project_id": {
+                "description": "its project; null for an organization install",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "rate_limit": {
+                "description": "Cloudflare's API limit as this node last saw it (1,200 calls per 5 minutes for each user); null before a call",
+                "nullable": true,
+                "properties": {
+                  "paused_until": {
+                    "description": "after a 429 no call goes out before this time",
+                    "format": "date-time",
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "remaining": {
+                    "description": "calls left in the window",
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "reset_at": {
+                    "description": "when the window starts again",
+                    "format": "date-time",
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "status": {
+                "description": "the health check every 5 minutes: failing after three failed checks in a row, degraded when the token expires soon (`KET_CLOUDFLARE_TOKEN_WARN_DAYS`, 7)",
+                "enum": [
+                  "unknown",
+                  "ok",
+                  "degraded",
+                  "failing",
+                  "disabled"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "token_kind": {
+                "description": "user or account",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "token_set": {
+                "description": "a token is stored; the token itself is never returned",
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "CloudflareConnectOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Cloudflare.Connect.Output",
         "x-validate": null
       },
       "ComplianceReapplyErasuresOutput": {
@@ -44286,6 +44921,133 @@
         "x-struct": "Elixir.Ket.Ops.SQL.Download.Output",
         "x-validate": null
       },
+      "CloudflareDestinationsGuideOutput": {
+        "properties": {
+          "dashboard_url": {
+            "description": "Cloudflare's destinations page",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "destinations": {
+            "description": "what to enter at Cloudflare for each destination, in the order of its form",
+            "items": {
+              "properties": {
+                "endpoint": {
+                  "description": "OTLP endpoint",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "header_name": {
+                  "description": "Custom header: name",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "header_value": {
+                  "description": "Custom header: value, with the key cut; create and rotate_key show it in full once",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "id": {
+                  "description": "the destination (`cfd_...`); null when it is not created yet",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "name": {
+                  "description": "Destination name",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "signal": {
+                  "description": "the signal",
+                  "enum": [
+                    "traces",
+                    "logs"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": {
+                  "description": "Destination type",
+                  "enum": [
+                    "Traces",
+                    "Logs"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "verified_at": {
+                  "description": "the first request that arrived; null = none yet",
+                  "format": "date-time",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "docs_url": {
+            "description": "Cloudflare's guide to the export",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "notes": {
+            "description": "what is wrong or still to do",
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "pricing_url": {
+            "description": "Cloudflare's observability prices",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "token_url": {
+            "description": "Cloudflare's API token page with Ket's permissions filled in, for cloudflare.connect",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "wrangler_jsonc": {
+            "description": "the same for wrangler.jsonc",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "wrangler_toml": {
+            "description": "the block for the worker's wrangler.toml",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "CloudflareDestinationsGuideOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.CloudflareDestinations.Guide.Output",
+        "x-validate": null
+      },
       "MessagesSendOutput": {
         "properties": {
           "delivery_id": {
@@ -51094,6 +51856,240 @@
         "title": "CohortsImportCsvOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Cohorts.ImportCsv.Output",
+        "x-validate": null
+      },
+      "CloudflareDestination": {
+        "description": "a Cloudflare OTLP destination that delivers to Ket",
+        "properties": {
+          "cloudflare_ref": {
+            "description": "its id at Cloudflare, when Ket made it there",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "counters": {
+            "description": "totals since it was created, written every `KET_CLOUDFLARE_FLUSH_S` (60)",
+            "properties": {
+              "bytes": {
+                "description": "bytes received, as sent",
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "deduped": {
+                "description": "repeated requests recognised and not stored again",
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "items": {
+                "description": "spans or logs stored",
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "limited": {
+                "description": "items refused with 429 over items_per_min",
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "rejected": {
+                "description": "items Ket could not take (malformed ids, over a limit, dropped by the PII policy)",
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "requests": {
+                "description": "requests received",
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "sampled": {
+                "description": "items left out by sample_ratio",
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "created_at": {
+            "description": "creation time",
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "created_by": {
+            "description": "the member who created it (`mem_...`)",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "endpoint": {
+            "description": "the OTLP endpoint to enter at Cloudflare",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "description": "the environment its data goes to",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "header": {
+            "description": "the value of the Authorization header to enter at Cloudflare, shown once with token",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`cfd_` id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "integration_id": {
+            "description": "the Cloudflare connection it uses; null for a pasted one",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "items_per_min": {
+            "description": "spans or logs per minute before Ket answers 429",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "items_per_min_default": {
+            "description": "the limit is the instance default",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "key_id": {
+            "description": "its secret key, which works for this destination only",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "key_live": {
+            "description": "false: the key is revoked or expired, so Cloudflare gets 401",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "key_prefix": {
+            "description": "the first 12 characters of the key's token",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "last_delivery_at": {
+            "description": "the last stored delivery, written every `KET_CLOUDFLARE_FLUSH_S` (60)",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "last_error": {
+            "description": "why Ket last refused a delivery",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "last_error_at": {
+            "description": "when that was",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "mode": {
+            "description": "paste: entered at Cloudflare by hand; api: made through Cloudflare's API; tail: a Tail Worker sends to it",
+            "enum": [
+              "paste",
+              "api",
+              "tail"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "name": {
+            "description": "the destination's name at Cloudflare, used in the worker's Wrangler config",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "sample_ratio": {
+            "description": "the share of traces (and of logs outside a trace) Ket keeps, after Cloudflare's own sampling; errors are always kept. 1 keeps everything",
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "service_map": {
+            "additionalProperties": {
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "description": "worker (script) name to the service name Ket shows; a worker left out keeps its own `service.name`, else its script name",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "signal": {
+            "description": "what it carries: a Cloudflare destination takes traces or logs, not both",
+            "enum": [
+              "traces",
+              "logs"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "token": {
+            "description": "the key's token: only in the create and rotate_key results, shown once",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "description": "last change",
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "verified_at": {
+            "description": "the first request that arrived, Cloudflare's empty test included; null = none yet",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "CloudflareDestination",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Cloudflare.Destination",
         "x-validate": null
       },
       "CrashesSymbolicateOutput": {
@@ -62257,6 +63253,159 @@
         "title": "RailwayEdgeListInstanceOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.RailwayEdge.ListInstance.Output",
+        "x-validate": null
+      },
+      "CloudflareStatusOutput": {
+        "properties": {
+          "connection": {
+            "description": "a `cloudflare` integration install",
+            "properties": {
+              "account_ids": {
+                "description": "the Cloudflare accounts it uses",
+                "items": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "enabled": {
+                "description": "false = turned off",
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "env_id": {
+                "description": "the environment Cloudflare data goes to by default",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "failures": {
+                "description": "failed checks in a row",
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "id": {
+                "description": "install id (`int_...`)",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "last_check_at": {
+                "description": "the last health check",
+                "format": "date-time",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "last_error": {
+                "description": "why the last check failed or warned",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "name": {
+                "description": "install name",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "org_id": {
+                "description": "its organization",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "project_id": {
+                "description": "its project; null for an organization install",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "rate_limit": {
+                "description": "Cloudflare's API limit as this node last saw it (1,200 calls per 5 minutes for each user); null before a call",
+                "nullable": true,
+                "properties": {
+                  "paused_until": {
+                    "description": "after a 429 no call goes out before this time",
+                    "format": "date-time",
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "remaining": {
+                    "description": "calls left in the window",
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "reset_at": {
+                    "description": "when the window starts again",
+                    "format": "date-time",
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "status": {
+                "description": "the health check every 5 minutes: failing after three failed checks in a row, degraded when the token expires soon (`KET_CLOUDFLARE_TOKEN_WARN_DAYS`, 7)",
+                "enum": [
+                  "unknown",
+                  "ok",
+                  "degraded",
+                  "failing",
+                  "disabled"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "token_kind": {
+                "description": "user or account",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "token_set": {
+                "description": "a token is stored; the token itself is never returned",
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "destinations": {
+            "description": "the destinations that use this connection, in every environment",
+            "items": {
+              "$ref": "#/components/schemas/CloudflareDestination"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "CloudflareStatusOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Cloudflare.Status.Output",
         "x-validate": null
       },
       "EventPermissionsSetOutput": {
@@ -74265,6 +75414,7 @@
                   "example1": {
                     "summary": "the revoked key",
                     "value": {
+                      "binding": null,
                       "client_id": null,
                       "created_at": "2026-03-01T10:00:00.000Z",
                       "created_by": "mem_01h455vb4pex5vsknk084sn02q",
@@ -74394,6 +75544,7 @@
                   "example1": {
                     "summary": "a service account token",
                     "value": {
+                      "binding": null,
                       "client_id": null,
                       "created_at": "2026-03-01T10:00:00.000Z",
                       "created_by": "mem_01h455vb4pex5vsknk084sn02q",
@@ -74623,6 +75774,7 @@
                   "example1": {
                     "summary": "pin the key to one address",
                     "value": {
+                      "binding": null,
                       "client_id": null,
                       "created_at": "2026-03-01T10:00:00.000Z",
                       "created_by": "mem_01h455vb4pex5vsknk084sn02q",
@@ -83304,6 +84456,204 @@
         "x-ket-permission": "insights:read",
         "x-ket-risk": "read",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/orgs/{org_id}/cloudflare/connect": {
+      "post": {
+        "callbacks": {},
+        "description": "Checks a Cloudflare API token like cloudflare.token_check, then stores it in the vault as a cloudflare\nintegration of the organization, usable by every project. With id it replaces the token of an existing\nconnection (rotation): the new token must reach the accounts the connection uses. Refused tokens are\ninvalid_input with the reason. The connection is checked every five minutes. Audited without the token.\n",
+        "operationId": "cloudflare.connect",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "account_ids": {
+                    "description": "the accounts to use (default: every account the token reaches), at most `KET_CLOUDFLARE_MAX_ACCOUNTS` (20)",
+                    "items": {
+                      "maxLength": 64,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 200,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "env_id": {
+                    "description": "the environment (`env_...`) Cloudflare data goes to by default",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "id": {
+                    "description": "an existing Cloudflare connection (id or name): replaces its token; the new one must reach its accounts",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "description": "name of a new connection (default cloudflare)",
+                    "maxLength": 63,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "token": {
+                    "description": "a Cloudflare API token (user or account-owned); the Global API Key is refused. Never echoed",
+                    "maxLength": 512,
+                    "minLength": 8,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "token"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Cloudflare.Connect.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a new connection for every account of the token",
+                    "value": {
+                      "check": {
+                        "accounts": [
+                          {
+                            "id": "9a7806061c88ada191ed06f989cc3dac",
+                            "name": "Shop"
+                          }
+                        ],
+                        "can": {
+                          "analytics_read": true,
+                          "destinations_read": true,
+                          "destinations_write": null,
+                          "logpush_read": false,
+                          "logpush_write": false,
+                          "scripts_read": true,
+                          "scripts_write": null,
+                          "zone_logpush_read": true,
+                          "zone_logpush_write": null
+                        },
+                        "expires_at": "2027-06-30T23:59:59Z",
+                        "kind": "user",
+                        "missing": [
+                          {
+                            "feature": "logpush_read",
+                            "permission": "Account · Logs · Read"
+                          },
+                          {
+                            "feature": "logpush_write",
+                            "permission": "Account · Logs · Edit"
+                          }
+                        ],
+                        "not_checked": [],
+                        "truncated": false,
+                        "zones": [
+                          {
+                            "account_id": "9a7806061c88ada191ed06f989cc3dac",
+                            "id": "023e105f4ecef8ad9ca31a8372d0c353",
+                            "name": "example.com"
+                          }
+                        ]
+                      },
+                      "connection": {
+                        "account_ids": [
+                          "9a7806061c88ada191ed06f989cc3dac"
+                        ],
+                        "enabled": true,
+                        "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                        "failures": 0,
+                        "id": "int_01h455vb4pex5vsknk084sn02q",
+                        "last_check_at": "2027-02-01T10:05:00Z",
+                        "last_error": null,
+                        "name": "cloudflare",
+                        "org_id": "org_01h455vb4pex5vsknk084sn02q",
+                        "project_id": null,
+                        "rate_limit": {
+                          "paused_until": null,
+                          "remaining": 1187,
+                          "reset_at": "2027-02-01T10:10:00Z"
+                        },
+                        "status": "ok",
+                        "token_kind": "user",
+                        "token_set": true
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/CloudflareConnectOutput"
+                }
+              }
+            },
+            "description": "Connect Cloudflare with an API token"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Connect Cloudflare with an API token",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q",
+              "token": "cfut_exampleexampleexampleexampleexample"
+            },
+            "note": "a new connection for every account of the token"
+          }
+        ],
+        "x-ket-permission": "integrations:admin",
+        "x-ket-risk": "write",
+        "x-ket-scope": "org"
       }
     },
     "/api/v1/environments/{env_id}/surveys/{survey_id}/link": {
@@ -109771,6 +111121,14 @@
                     "x-struct": null,
                     "x-validate": null
                   },
+                  "cloudflare_max_accounts": {
+                    "description": "KET_CLOUDFLARE_MAX_ACCOUNTS; null clears back to the default",
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "docs_auto_refresh": {
                     "description": "KET_DOCS_AUTO_REFRESH; null clears back to the default",
                     "enum": [
@@ -109780,6 +111138,14 @@
                     ],
                     "nullable": true,
                     "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "cloudflare_api_timeout_ms": {
+                    "description": "KET_CLOUDFLARE_API_TIMEOUT_MS; null clears back to the default",
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
                     "x-struct": null,
                     "x-validate": null
                   },
@@ -109822,10 +111188,26 @@
                     "x-struct": null,
                     "x-validate": null
                   },
+                  "cloudflare_max_services": {
+                    "description": "KET_CLOUDFLARE_MAX_SERVICES; null clears back to the default",
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "plugins_enabled": {
                     "description": "KET_PLUGINS_ENABLED; null clears back to the default",
                     "nullable": true,
                     "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "cloudflare_flush_s": {
+                    "description": "KET_CLOUDFLARE_FLUSH_S; null clears back to the default",
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
                     "x-struct": null,
                     "x-validate": null
                   },
@@ -109896,6 +111278,22 @@
                     "x-struct": null,
                     "x-validate": null
                   },
+                  "cloudflare_dedupe_s": {
+                    "description": "KET_CLOUDFLARE_DEDUPE_S; null clears back to the default",
+                    "minimum": 0,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "cloudflare_token_warn_days": {
+                    "description": "KET_CLOUDFLARE_TOKEN_WARN_DAYS; null clears back to the default",
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "ingest_region_header": {
                     "description": "KET_INGEST_REGION_HEADER; null clears back to the default",
                     "nullable": true,
@@ -109934,6 +111332,14 @@
                     "x-struct": null,
                     "x-validate": null
                   },
+                  "cloudflare_items_per_min": {
+                    "description": "KET_CLOUDFLARE_ITEMS_PER_MIN; null clears back to the default",
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "scripts_wal_hook_max_lag_s": {
                     "description": "KET_SCRIPTS_WAL_HOOK_MAX_LAG_S; null clears back to the default",
                     "minimum": 1,
@@ -109966,6 +111372,14 @@
                   },
                   "crash_spool_max_bytes": {
                     "description": "KET_CRASH_SPOOL_MAX_BYTES; null clears back to the default",
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "cloudflare_token_check_timeout_ms": {
+                    "description": "KET_CLOUDFLARE_TOKEN_CHECK_TIMEOUT_MS; null clears back to the default",
                     "minimum": 1,
                     "nullable": true,
                     "type": "integer",
@@ -110025,6 +111439,14 @@
                     "x-struct": null,
                     "x-validate": null
                   },
+                  "cloudflare_api_max_pages": {
+                    "description": "KET_CLOUDFLARE_API_MAX_PAGES; null clears back to the default",
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "ingest_region_subdivision_header": {
                     "description": "KET_INGEST_REGION_SUBDIVISION_HEADER; null clears back to the default",
                     "nullable": true,
@@ -110053,6 +111475,22 @@
                     },
                     "nullable": true,
                     "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "cloudflare_max_destinations": {
+                    "description": "KET_CLOUDFLARE_MAX_DESTINATIONS; null clears back to the default",
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "cloudflare_max_installs": {
+                    "description": "KET_CLOUDFLARE_MAX_INSTALLS; null clears back to the default",
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
                     "x-struct": null,
                     "x-validate": null
                   }
@@ -111479,6 +112917,7 @@
                     "value": {
                       "keys": [
                         {
+                          "binding": null,
                           "client_id": null,
                           "created_at": "2026-03-01T10:00:00.000Z",
                           "created_by": "mem_01h455vb4pex5vsknk084sn02q",
@@ -111737,6 +113176,7 @@
                   "example1": {
                     "summary": "a non-expiring CI token for staging deploys of checkout scripts",
                     "value": {
+                      "binding": null,
                       "client_id": null,
                       "created_at": "2026-03-01T10:00:00.000Z",
                       "created_by": "mem_01h455vb4pex5vsknk084sn02q",
@@ -128558,6 +129998,7 @@
                   "example1": {
                     "summary": "the new key; the old one works one more hour",
                     "value": {
+                      "binding": null,
                       "client_id": null,
                       "created_at": "2026-03-01T10:00:00.000Z",
                       "created_by": "mem_01h455vb4pex5vsknk084sn02q",
@@ -150265,6 +151706,388 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/cloudflare/destinations": {
+      "get": {
+        "callbacks": {},
+        "description": "The Cloudflare OTLP destinations that deliver Workers traces and logs to this environment, oldest first, `limit`\nper page (pass `next` as `after`): name at Cloudflare, signal, endpoint, key, sampling and limit, when the first\nrequest arrived (verified_at), the last delivery and error, and the totals of stored, rejected, repeated,\nsampled and refused items.\n",
+        "operationId": "cloudflare_destinations.list",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "only this signal",
+            "in": "query",
+            "name": "signal",
+            "required": false,
+            "schema": {
+              "description": "only this signal",
+              "enum": [
+                "traces",
+                "logs"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "one destination for traces",
+                    "value": {
+                      "destinations": [
+                        {
+                          "cloudflare_ref": null,
+                          "counters": {
+                            "bytes": 912004,
+                            "deduped": 1,
+                            "items": 1830,
+                            "limited": 0,
+                            "rejected": 0,
+                            "requests": 42,
+                            "sampled": 0
+                          },
+                          "created_at": "2027-02-01T10:00:00Z",
+                          "created_by": "mem_01h455vb4pex5vsknk084sn02q",
+                          "endpoint": "https://ket.example.com/otlp/v1/traces",
+                          "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                          "id": "cfd_01h455vb4pex5vsknk084sn02q",
+                          "integration_id": null,
+                          "items_per_min": 200000,
+                          "items_per_min_default": true,
+                          "key_id": "key_01h455vb4pex5vsknk084sn02q",
+                          "key_live": true,
+                          "key_prefix": "ket_sk_4fQ2x",
+                          "last_delivery_at": "2027-02-01T10:05:12Z",
+                          "last_error": null,
+                          "last_error_at": null,
+                          "mode": "paste",
+                          "name": "ket-production-traces",
+                          "sample_ratio": 1.0,
+                          "service_map": {
+                            "shop-api": "api"
+                          },
+                          "signal": "traces",
+                          "updated_at": "2027-02-01T10:00:00Z",
+                          "verified_at": "2027-02-01T10:01:00Z"
+                        }
+                      ],
+                      "next": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/CloudflareDestinationsListOutput"
+                }
+              }
+            },
+            "description": "List Cloudflare destinations"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List Cloudflare destinations",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "one destination for traces"
+          }
+        ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "destinations"
+        },
+        "x-ket-permission": "integrations:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      },
+      "post": {
+        "callbacks": {},
+        "description": "Prepares this environment to receive Cloudflare Workers traces and logs: one destination per signal, each with\nits own secret key that works for that destination only (no other endpoint, no API). Returns what to enter at\nCloudflare under Observability > Destinations: name, type, endpoint and the Authorization header (header), which\nis shown once. Then name the destinations in the worker's Wrangler config: cloudflare_destinations.guide has the\nsnippet. Changes nothing at Cloudflare and needs no Cloudflare token. Needs keys:write too.\n",
+        "operationId": "cloudflare_destinations.create",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "integration": {
+                    "description": "a Cloudflare connection (id or name) to link; needs integrations:admin where it lives",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "items_per_min": {
+                    "description": "spans or logs per minute before Ket answers 429 to Cloudflare; absent: the instance default (`KET_CLOUDFLARE_ITEMS_PER_MIN`, 200000)",
+                    "maximum": 100000000,
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "description": "start of the names at Cloudflare: `<name>-traces`, `<name>-logs` (a-z, 0-9 and -; default ket-<env slug>)",
+                    "maxLength": 57,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "sample_ratio": {
+                    "description": "the share of traces (and of logs outside a trace) Ket keeps, after Cloudflare's own sampling; errors are always kept. 1 keeps everything",
+                    "maximum": 1,
+                    "minimum": 0,
+                    "type": "number",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "service_map": {
+                    "additionalProperties": {
+                      "maxLength": 256,
+                      "minLength": 1,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "description": "worker (script) name to the service name Ket shows; a worker left out keeps its own `service.name`, else its script name",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "signals": {
+                    "description": "one destination is made for each (default both)",
+                    "items": {
+                      "description": "a signal",
+                      "enum": [
+                        "traces",
+                        "logs"
+                      ],
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 2,
+                    "minItems": 1,
+                    "type": "array",
+                    "uniqueItems": true,
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.CloudflareDestinations.Create.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "traces and logs with the default names",
+                    "value": {
+                      "destinations": [
+                        {
+                          "cloudflare_ref": null,
+                          "counters": {
+                            "bytes": 0,
+                            "deduped": 0,
+                            "items": 0,
+                            "limited": 0,
+                            "rejected": 0,
+                            "requests": 0,
+                            "sampled": 0
+                          },
+                          "created_at": "2027-02-01T10:00:00Z",
+                          "created_by": "mem_01h455vb4pex5vsknk084sn02q",
+                          "endpoint": "https://ket.example.com/otlp/v1/traces",
+                          "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                          "header": "Bearer ket_sk_4fQ2xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+                          "id": "cfd_01h455vb4pex5vsknk084sn02q",
+                          "integration_id": null,
+                          "items_per_min": 200000,
+                          "items_per_min_default": true,
+                          "key_id": "key_01h455vb4pex5vsknk084sn02q",
+                          "key_live": true,
+                          "key_prefix": "ket_sk_4fQ2x",
+                          "last_delivery_at": null,
+                          "last_error": null,
+                          "last_error_at": null,
+                          "mode": "paste",
+                          "name": "ket-production-traces",
+                          "sample_ratio": 1.0,
+                          "service_map": {},
+                          "signal": "traces",
+                          "token": "ket_sk_4fQ2xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+                          "updated_at": "2027-02-01T10:00:00Z",
+                          "verified_at": null
+                        },
+                        {
+                          "cloudflare_ref": null,
+                          "counters": {
+                            "bytes": 0,
+                            "deduped": 0,
+                            "items": 0,
+                            "limited": 0,
+                            "rejected": 0,
+                            "requests": 0,
+                            "sampled": 0
+                          },
+                          "created_at": "2027-02-01T10:00:00Z",
+                          "created_by": "mem_01h455vb4pex5vsknk084sn02q",
+                          "endpoint": "https://ket.example.com/otlp/v1/logs",
+                          "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                          "header": "Bearer ket_sk_4fQ2xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+                          "id": "cfd_01h455vb4pex5vsknk084sn02r",
+                          "integration_id": null,
+                          "items_per_min": 200000,
+                          "items_per_min_default": true,
+                          "key_id": "key_01h455vb4pex5vsknk084sn02r",
+                          "key_live": true,
+                          "key_prefix": "ket_sk_4fQ2x",
+                          "last_delivery_at": null,
+                          "last_error": null,
+                          "last_error_at": null,
+                          "mode": "paste",
+                          "name": "ket-production-logs",
+                          "sample_ratio": 1.0,
+                          "service_map": {},
+                          "signal": "logs",
+                          "token": "ket_sk_4fQ2xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+                          "updated_at": "2027-02-01T10:00:00Z",
+                          "verified_at": null
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/CloudflareDestinationsCreateOutput"
+                }
+              }
+            },
+            "description": "Create Cloudflare destinations"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Create Cloudflare destinations",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "traces and logs with the default names"
+          }
+        ],
+        "x-ket-permission": "integrations:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment",
+        "x-ket-secret-output": true
+      }
+    },
     "/api/v1/environments/{env_id}/scheduled-changes": {
       "get": {
         "callbacks": {},
@@ -164149,6 +165972,416 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/cloudflare/destinations/{id}": {
+      "delete": {
+        "callbacks": {},
+        "description": "Deletes the destination in Ket and revokes its key at once, an old key still in its grace included: Cloudflare's\nnext delivery gets 401 and its data is lost. The traces and logs already stored stay. The destination at\nCloudflare and the worker's Wrangler config are not touched: remove its name there too.\n",
+        "operationId": "cloudflare_destinations.delete",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "destination id (`cfd_...`)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "destination id (`cfd_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "stop taking traces from Cloudflare",
+                    "value": {
+                      "cloudflare_ref": null,
+                      "counters": {
+                        "bytes": 912004,
+                        "deduped": 1,
+                        "items": 1830,
+                        "limited": 0,
+                        "rejected": 0,
+                        "requests": 42,
+                        "sampled": 0
+                      },
+                      "created_at": "2027-02-01T10:00:00Z",
+                      "created_by": "mem_01h455vb4pex5vsknk084sn02q",
+                      "endpoint": "https://ket.example.com/otlp/v1/traces",
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "id": "cfd_01h455vb4pex5vsknk084sn02q",
+                      "integration_id": null,
+                      "items_per_min": 200000,
+                      "items_per_min_default": true,
+                      "key_id": "key_01h455vb4pex5vsknk084sn02q",
+                      "key_live": false,
+                      "key_prefix": "ket_sk_4fQ2x",
+                      "last_delivery_at": "2027-02-01T10:05:12Z",
+                      "last_error": null,
+                      "last_error_at": null,
+                      "mode": "paste",
+                      "name": "ket-production-traces",
+                      "sample_ratio": 1.0,
+                      "service_map": {
+                        "shop-api": "api"
+                      },
+                      "signal": "traces",
+                      "updated_at": "2027-02-01T10:00:00Z",
+                      "verified_at": "2027-02-01T10:01:00Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/CloudflareDestination"
+                }
+              }
+            },
+            "description": "Delete a Cloudflare destination"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Delete a Cloudflare destination",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "destructive",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "cfd_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "stop taking traces from Cloudflare"
+          }
+        ],
+        "x-ket-permission": "integrations:delete",
+        "x-ket-risk": "destructive",
+        "x-ket-scope": "environment"
+      },
+      "get": {
+        "callbacks": {},
+        "description": "One Cloudflare destination: its settings, whether a request has arrived yet (verified_at), the last delivery and\nerror, and its totals. Never its key's token.\n",
+        "operationId": "cloudflare_destinations.get",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "destination id (`cfd_...`)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "destination id (`cfd_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a destination that receives traces",
+                    "value": {
+                      "cloudflare_ref": null,
+                      "counters": {
+                        "bytes": 912004,
+                        "deduped": 1,
+                        "items": 1830,
+                        "limited": 0,
+                        "rejected": 0,
+                        "requests": 42,
+                        "sampled": 0
+                      },
+                      "created_at": "2027-02-01T10:00:00Z",
+                      "created_by": "mem_01h455vb4pex5vsknk084sn02q",
+                      "endpoint": "https://ket.example.com/otlp/v1/traces",
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "id": "cfd_01h455vb4pex5vsknk084sn02q",
+                      "integration_id": null,
+                      "items_per_min": 200000,
+                      "items_per_min_default": true,
+                      "key_id": "key_01h455vb4pex5vsknk084sn02q",
+                      "key_live": true,
+                      "key_prefix": "ket_sk_4fQ2x",
+                      "last_delivery_at": "2027-02-01T10:05:12Z",
+                      "last_error": null,
+                      "last_error_at": null,
+                      "mode": "paste",
+                      "name": "ket-production-traces",
+                      "sample_ratio": 1.0,
+                      "service_map": {
+                        "shop-api": "api"
+                      },
+                      "signal": "traces",
+                      "updated_at": "2027-02-01T10:00:00Z",
+                      "verified_at": "2027-02-01T10:01:00Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/CloudflareDestination"
+                }
+              }
+            },
+            "description": "Get a Cloudflare destination"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get a Cloudflare destination",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "cfd_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "a destination that receives traces"
+          }
+        ],
+        "x-ket-permission": "integrations:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Changes how Ket treats a destination's data: sample_ratio (the share of traces kept; errors always stay),\nitems_per_min (null = the instance default) and service_map (worker name to service name; replaces the whole\nmap). Applies on every node within seconds and only to data that arrives after it. The name and signal are fixed\nbecause Cloudflare refers to them: create a new destination instead.\n",
+        "operationId": "cloudflare_destinations.update",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "destination id (`cfd_...`)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "destination id (`cfd_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "items_per_min": {
+                    "description": "spans or logs per minute before Ket answers 429 to Cloudflare; null = the instance default (`KET_CLOUDFLARE_ITEMS_PER_MIN`, 200000)",
+                    "maximum": 100000000,
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "sample_ratio": {
+                    "description": "the share of traces (and of logs outside a trace) Ket keeps, after Cloudflare's own sampling; errors are always kept. 1 keeps everything",
+                    "maximum": 1,
+                    "minimum": 0,
+                    "type": "number",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "service_map": {
+                    "additionalProperties": {
+                      "maxLength": 256,
+                      "minLength": 1,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "description": "worker (script) name to the service name Ket shows; a worker left out keeps its own `service.name`, else its script name",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.CloudflareDestinations.Update.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "keep a quarter of the traces and rename a service",
+                    "value": {
+                      "cloudflare_ref": null,
+                      "counters": {
+                        "bytes": 912004,
+                        "deduped": 1,
+                        "items": 1830,
+                        "limited": 0,
+                        "rejected": 0,
+                        "requests": 42,
+                        "sampled": 0
+                      },
+                      "created_at": "2027-02-01T10:00:00Z",
+                      "created_by": "mem_01h455vb4pex5vsknk084sn02q",
+                      "endpoint": "https://ket.example.com/otlp/v1/traces",
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "id": "cfd_01h455vb4pex5vsknk084sn02q",
+                      "integration_id": null,
+                      "items_per_min": 200000,
+                      "items_per_min_default": true,
+                      "key_id": "key_01h455vb4pex5vsknk084sn02q",
+                      "key_live": true,
+                      "key_prefix": "ket_sk_4fQ2x",
+                      "last_delivery_at": "2027-02-01T10:05:12Z",
+                      "last_error": null,
+                      "last_error_at": null,
+                      "mode": "paste",
+                      "name": "ket-production-traces",
+                      "sample_ratio": 0.25,
+                      "service_map": {
+                        "shop-api": "api"
+                      },
+                      "signal": "traces",
+                      "updated_at": "2027-02-01T10:00:00Z",
+                      "verified_at": "2027-02-01T10:01:00Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/CloudflareDestination"
+                }
+              }
+            },
+            "description": "Update a Cloudflare destination"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Update a Cloudflare destination",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "production",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "cfd_01h455vb4pex5vsknk084sn02q",
+              "sample_ratio": 0.25,
+              "service_map": {
+                "shop-api": "api"
+              }
+            },
+            "note": "keep a quarter of the traces and rename a service"
+          }
+        ],
+        "x-ket-permission": "integrations:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/sql/assist": {
       "post": {
         "callbacks": {},
@@ -166613,6 +168846,176 @@
         "x-ket-permission": "monitors:read",
         "x-ket-risk": "read",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/orgs/{org_id}/cloudflare/connections/{id}": {
+      "get": {
+        "callbacks": {},
+        "description": "One Cloudflare connection: its health (failing after three failed checks in a row, degraded when the token\nexpires soon), the accounts it uses, what is left of Cloudflare's API limit, and the destinations that\nuse it with their delivery counters. Pasted destinations have no connection: cloudflare_destinations.list shows\nthose of an environment. Calls nothing at Cloudflare; integrations.check_now runs the check at once.\n",
+        "operationId": "cloudflare.status",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the Cloudflare connection (`int_...` or name)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "the Cloudflare connection (`int_...` or name)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install",
+            "in": "query",
+            "name": "env_id",
+            "required": false,
+            "schema": {
+              "description": "an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "description": "Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a healthy connection with one destination",
+                    "value": {
+                      "connection": {
+                        "account_ids": [
+                          "9a7806061c88ada191ed06f989cc3dac"
+                        ],
+                        "enabled": true,
+                        "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                        "failures": 0,
+                        "id": "int_01h455vb4pex5vsknk084sn02q",
+                        "last_check_at": "2027-02-01T10:05:00Z",
+                        "last_error": null,
+                        "name": "cloudflare",
+                        "org_id": "org_01h455vb4pex5vsknk084sn02q",
+                        "project_id": null,
+                        "rate_limit": {
+                          "paused_until": null,
+                          "remaining": 1187,
+                          "reset_at": "2027-02-01T10:10:00Z"
+                        },
+                        "status": "ok",
+                        "token_kind": "user",
+                        "token_set": true
+                      },
+                      "destinations": [
+                        {
+                          "cloudflare_ref": null,
+                          "counters": {
+                            "bytes": 912004,
+                            "deduped": 1,
+                            "items": 1830,
+                            "limited": 0,
+                            "rejected": 0,
+                            "requests": 42,
+                            "sampled": 0
+                          },
+                          "created_at": "2027-02-01T10:00:00Z",
+                          "created_by": "mem_01h455vb4pex5vsknk084sn02q",
+                          "endpoint": "https://ket.example.com/otlp/v1/traces",
+                          "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                          "id": "cfd_01h455vb4pex5vsknk084sn02q",
+                          "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+                          "items_per_min": 200000,
+                          "items_per_min_default": true,
+                          "key_id": "key_01h455vb4pex5vsknk084sn02q",
+                          "key_live": true,
+                          "key_prefix": "ket_sk_4fQ2x",
+                          "last_delivery_at": "2027-02-01T10:05:12Z",
+                          "last_error": null,
+                          "last_error_at": null,
+                          "mode": "api",
+                          "name": "ket-production-traces",
+                          "sample_ratio": 1.0,
+                          "service_map": {
+                            "shop-api": "api"
+                          },
+                          "signal": "traces",
+                          "updated_at": "2027-02-01T10:00:00Z",
+                          "verified_at": "2027-02-01T10:01:00Z"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/CloudflareStatusOutput"
+                }
+              }
+            },
+            "description": "State of a Cloudflare connection"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "State of a Cloudflare connection",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "id": "cloudflare",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "a healthy connection with one destination"
+          }
+        ],
+        "x-ket-permission": "integrations:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
       }
     },
     "/api/v1/environments/{env_id}/groups/{group_type}/{group_key}/users": {
@@ -189053,6 +191456,152 @@
         ]
       }
     },
+    "/api/v1/environments/{env_id}/cloudflare/guide": {
+      "get": {
+        "callbacks": {},
+        "description": "What to enter at Cloudflare so that Workers traces and logs reach this environment: for each destination the\nname, type, OTLP endpoint and Authorization header (the key is cut: only create and rotate_key show it), and the\nworker's Wrangler config in TOML and JSONC with the destination names filled in. persist, head_sampling_rate and\ninvocation_logs set those options in the snippet. notes says what would stop the data: no destination yet, a\npublic URL Cloudflare cannot reach, OTLP turned off, a revoked key.\n",
+        "operationId": "cloudflare_destinations.guide",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the share of requests Cloudflare exports (default 1)",
+            "in": "query",
+            "name": "head_sampling_rate",
+            "required": false,
+            "schema": {
+              "description": "the share of requests Cloudflare exports (default 1)",
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "one destination (default: the newest of each signal)",
+            "in": "query",
+            "name": "id",
+            "required": false,
+            "schema": {
+              "description": "one destination (default: the newest of each signal)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Cloudflare adds one log record per request (default true)",
+            "in": "query",
+            "name": "invocation_logs",
+            "required": false,
+            "schema": {
+              "description": "Cloudflare adds one log record per request (default true)",
+              "type": "boolean",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Cloudflare stores the data too (default false: it is kept in Ket only)",
+            "in": "query",
+            "name": "persist",
+            "required": false,
+            "schema": {
+              "description": "Cloudflare stores the data too (default false: it is kept in Ket only)",
+              "type": "boolean",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "the values of one destination",
+                    "value": {
+                      "dashboard_url": "https://dash.cloudflare.com/?to=/:account/observability/destinations",
+                      "destinations": [
+                        {
+                          "endpoint": "https://ket.example.com/otlp/v1/traces",
+                          "header_name": "Authorization",
+                          "header_value": "Bearer ket_sk_4fQ2x…",
+                          "id": "cfd_01h455vb4pex5vsknk084sn02q",
+                          "name": "ket-production-traces",
+                          "signal": "traces",
+                          "type": "Traces",
+                          "verified_at": null
+                        }
+                      ],
+                      "docs_url": "https://developers.cloudflare.com/workers/observability/exporting-opentelemetry-data/",
+                      "notes": [
+                        "Deploy the worker after the change. The first data can take several minutes to arrive."
+                      ],
+                      "pricing_url": "https://developers.cloudflare.com/observability/pricing/",
+                      "token_url": "https://dash.cloudflare.com/profile/api-tokens?name=Ket",
+                      "wrangler_jsonc": "{\n  \"observability\": {\n    \"enabled\": true,\n    \"traces\": {\n      \"enabled\": true,\n      \"destinations\": [\"ket-production-traces\"],\n      \"head_sampling_rate\": 1,\n      \"persist\": false\n    }\n  }\n}\n",
+                      "wrangler_toml": "[observability]\nenabled = true\n\n[observability.traces]\nenabled = true\ndestinations = [\"ket-production-traces\"]\nhead_sampling_rate = 1\npersist = false\n"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/CloudflareDestinationsGuideOutput"
+                }
+              }
+            },
+            "description": "Get the Cloudflare setup guide"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get the Cloudflare setup guide",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "cfd_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "the values of one destination"
+          }
+        ],
+        "x-ket-permission": "integrations:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/scripts/{script_id}/resume": {
       "post": {
         "callbacks": {},
@@ -192363,6 +194912,153 @@
         "x-ket-permission": "config:write",
         "x-ket-risk": "write",
         "x-ket-scope": "project"
+      }
+    },
+    "/api/v1/orgs/{org_id}/cloudflare/token-check": {
+      "post": {
+        "callbacks": {},
+        "description": "Verifies a Cloudflare API token with Cloudflare and answers what it reaches: the kind (user or account), when it\nexpires, its accounts and zones, and per feature whether its permissions allow it (can), with the permission to\nadd for each one that is missing. Each feature is probed with one harmless read; a write is never tried, so it\nshows null when only the read is known. The Global API Key is refused (reason global_api_key), as are revoked,\ndisabled and expired tokens. Stores nothing; the token is never echoed. Receiving Workers traces and logs needs\nno token at all: see cloudflare_destinations.create.\n",
+        "operationId": "cloudflare.token_check",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "account_id": {
+                    "description": "the account of an account-owned token that cannot list its account",
+                    "maxLength": 64,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "token": {
+                    "description": "a Cloudflare API token (user or account-owned); the Global API Key is refused. Never echoed",
+                    "maxLength": 512,
+                    "minLength": 8,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "token"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Cloudflare.TokenCheck.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a user token without the Logs permission",
+                    "value": {
+                      "accounts": [
+                        {
+                          "id": "9a7806061c88ada191ed06f989cc3dac",
+                          "name": "Shop"
+                        }
+                      ],
+                      "can": {
+                        "analytics_read": true,
+                        "destinations_read": true,
+                        "destinations_write": null,
+                        "logpush_read": false,
+                        "logpush_write": false,
+                        "scripts_read": true,
+                        "scripts_write": null,
+                        "zone_logpush_read": true,
+                        "zone_logpush_write": null
+                      },
+                      "expires_at": "2027-06-30T23:59:59Z",
+                      "kind": "user",
+                      "missing": [
+                        {
+                          "feature": "logpush_read",
+                          "permission": "Account · Logs · Read"
+                        },
+                        {
+                          "feature": "logpush_write",
+                          "permission": "Account · Logs · Edit"
+                        }
+                      ],
+                      "not_checked": [],
+                      "truncated": false,
+                      "zones": [
+                        {
+                          "account_id": "9a7806061c88ada191ed06f989cc3dac",
+                          "id": "023e105f4ecef8ad9ca31a8372d0c353",
+                          "name": "example.com"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/CloudflareTokenCheckOutput"
+                }
+              }
+            },
+            "description": "Check a Cloudflare API token"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Check a Cloudflare API token",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "org_id": "org_01h455vb4pex5vsknk084sn02q",
+              "token": "cfut_exampleexampleexampleexampleexample"
+            },
+            "note": "a user token without the Logs permission"
+          }
+        ],
+        "x-ket-permission": "integrations:admin",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
       }
     },
     "/api/v1/environments/{env_id}/sql/unbuild": {
@@ -241804,6 +244500,155 @@
         "x-ket-permission": "secrets:write",
         "x-ket-risk": "write",
         "x-ket-scope": "project"
+      }
+    },
+    "/api/v1/environments/{env_id}/cloudflare/destinations/{id}/rotate-key": {
+      "post": {
+        "callbacks": {},
+        "description": "Issues a new key for the destination and returns it once (token, and header to enter at Cloudflare). The old key\nworks for grace_s more seconds (default one day), so nothing is lost while the header is changed at Cloudflare;\na revoked or expired key is replaced at once. Needs keys:write too.\n",
+        "operationId": "cloudflare_destinations.rotate_key",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "destination id (`cfd_...`)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "destination id (`cfd_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "grace_s": {
+                    "description": "how long the old key keeps working (default 86400 = 1 day, at most 30 days); 0 = it stops now",
+                    "maximum": 2592000,
+                    "minimum": 0,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.CloudflareDestinations.RotateKey.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "the old key works one more hour",
+                    "value": {
+                      "cloudflare_ref": null,
+                      "counters": {
+                        "bytes": 912004,
+                        "deduped": 1,
+                        "items": 1830,
+                        "limited": 0,
+                        "rejected": 0,
+                        "requests": 42,
+                        "sampled": 0
+                      },
+                      "created_at": "2027-02-01T10:00:00Z",
+                      "created_by": "mem_01h455vb4pex5vsknk084sn02q",
+                      "endpoint": "https://ket.example.com/otlp/v1/traces",
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "header": "Bearer ket_sk_4fQ2xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+                      "id": "cfd_01h455vb4pex5vsknk084sn02q",
+                      "integration_id": null,
+                      "items_per_min": 200000,
+                      "items_per_min_default": true,
+                      "key_id": "key_01h455vb4pex5vsknk084sn02s",
+                      "key_live": true,
+                      "key_prefix": "ket_sk_4fQ2x",
+                      "last_delivery_at": "2027-02-01T10:05:12Z",
+                      "last_error": null,
+                      "last_error_at": null,
+                      "mode": "paste",
+                      "name": "ket-production-traces",
+                      "sample_ratio": 1.0,
+                      "service_map": {
+                        "shop-api": "api"
+                      },
+                      "signal": "traces",
+                      "token": "ket_sk_4fQ2xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+                      "updated_at": "2027-02-01T10:00:00Z",
+                      "verified_at": "2027-02-01T10:01:00Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/CloudflareDestination"
+                }
+              }
+            },
+            "description": "Rotate the key of a Cloudflare destination"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Rotate the key of a Cloudflare destination",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "grace_s": 3600,
+              "id": "cfd_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "the old key works one more hour"
+          }
+        ],
+        "x-ket-permission": "integrations:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment",
+        "x-ket-secret-output": true
       }
     },
     "/api/v1/environments/{env_id}/agent/changes": {
