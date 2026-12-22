@@ -8,7 +8,8 @@ defmodule Ket.Test.FakeCloudflare do
       `/user/tokens/verify`, an account-owned one at `/accounts/{id}/tokens/verify` only;
     * the success envelope, `result_info` paging (none on destinations, whose page size parameter is `perPage`,
       5 to 50), the `Ratelimit` header and `cf-ray` on every answer;
-    * `throttle/3` (429 with `retry-after`), `redirect/1` (302 to everything), `break/2` (500 for paths that match).
+    * `throttle/3` (429 with `retry-after`), `redirect/1` (302 to everything), `break/2` (500 for paths that match),
+      `hang/2` (no answer to paths that match).
 
   `calls/1` lists `%{method, path, query, body}` in order. `send_logpush/4` is the Logpush sender: it posts a gzipped
   NDJSON batch to a job's `destination_conf`, with its `header_*` parameters as request headers, as Cloudflare does.
@@ -28,12 +29,20 @@ defmodule Ket.Test.FakeCloudflare do
           retry_after: 30,
           redirect: false,
           break: nil,
+          hang: nil,
           used: 0
         }
       end)
 
     {:ok, bandit} =
-      Bandit.start_link(plug: {__MODULE__, agent}, port: 0, ip: :loopback, startup_log: false)
+      Bandit.start_link(
+        plug: {__MODULE__, agent},
+        port: 0,
+        ip: :loopback,
+        startup_log: false,
+        # a request `hang/2` holds must not hold up stop/1
+        thousand_island_options: [shutdown_timeout: 100]
+      )
 
     Process.unlink(bandit)
     {:ok, {_, port}} = ThousandIsland.listener_info(bandit)
@@ -74,6 +83,7 @@ defmodule Ket.Test.FakeCloudflare do
 
   def redirect(%{agent: a}), do: Agent.update(a, &%{&1 | redirect: true})
   def break(%{agent: a}, regex), do: Agent.update(a, &%{&1 | break: regex})
+  def hang(%{agent: a}, regex), do: Agent.update(a, &%{&1 | hang: regex})
   def calls(%{agent: a}), do: Agent.get(a, &Enum.reverse(&1.calls))
 
   @doc "Posts `lines` (maps; `:validate` = the job validation upload) to `destination_conf`; `{status, body}`."
@@ -131,6 +141,8 @@ defmodule Ket.Test.FakeCloudflare do
       conn
       |> put_resp_header("ratelimit", ~s("default";r=#{left};t=300))
       |> put_resp_header("cf-ray", "8f3a1c2d4e5f#{st.used}-AMS")
+
+    if st.hang && Regex.match?(st.hang, Enum.join(path, "/")), do: Process.sleep(:infinity)
 
     cond do
       st.redirect ->

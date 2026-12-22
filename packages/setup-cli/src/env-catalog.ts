@@ -723,6 +723,36 @@ export const ENV_GROUPS: { group: string; vars: EnvVar[] }[] = [
         "name": "KET_CLOUDFLARE_MAX_INSTALLS",
         "def": "10",
         "help": "the most Cloudflare connections (API tokens) of one organization"
+      },
+      {
+        "name": "KET_CLOUDFLARE_TOKEN_CHECK_TIMEOUT_MS",
+        "def": "30000",
+        "help": "how long one token check may take in all, in ms (1000 to 300000)"
+      },
+      {
+        "name": "KET_CLOUDFLARE_TOKEN_WARN_DAYS",
+        "def": "7",
+        "help": "days before a Cloudflare token expires that its connection shows as degraded"
+      },
+      {
+        "name": "KET_CLOUDFLARE_API_MAX_PAGES",
+        "def": "20",
+        "help": "the most pages (of 50) Ket reads of one Cloudflare list"
+      },
+      {
+        "name": "KET_CLOUDFLARE_MAX_ACCOUNTS",
+        "def": "20",
+        "help": "the most Cloudflare accounts one connection uses"
+      },
+      {
+        "name": "KET_CLOUDFLARE_MAX_SERVICES",
+        "def": "200",
+        "help": "the most Workers in the service_map of one destination"
+      },
+      {
+        "name": "KET_CLOUDFLARE_FLUSH_S",
+        "def": "60",
+        "help": "how often delivery counters are written to the database, in seconds (5 to 3600)"
       }
     ]
   }

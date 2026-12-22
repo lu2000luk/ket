@@ -85,7 +85,7 @@ Cloudflare may send the same request twice. Ket remembers each stored request fo
 - `sample_ratio` on a destination samples again in Ket, by trace id, so a trace stays whole. `ERROR` spans and logs at
   `ERROR` or above are always kept.
 - A destination takes 200,000 items per minute (`KET_CLOUDFLARE_ITEMS_PER_MIN`, or `items_per_min` on the
-  destination). Above that Ket answers 429 with `Retry-After`.
+  destination). Above that Ket answers 429 with `Retry-After`. Items Ket could not store (503) do not count.
 - The [OTLP limits](opentelemetry.md) and the environment's OpenTelemetry settings apply as well.
 
 ```sh
@@ -130,8 +130,12 @@ Ket never tests a write by writing, so an Edit permission shows as unknown (`nul
 and account-owned tokens both work; pass `account_id` for an account-owned token that cannot list its account. The
 Global API Key is refused, because it cannot be limited.
 
+The whole check takes at most 30 seconds (`KET_CLOUDFLARE_TOKEN_CHECK_TIMEOUT_MS`). Reads that got no answer show as
+`null` and are listed in `not_checked` with the reason: run it again when Cloudflare is slow. One connection uses up to
+20 accounts (`KET_CLOUDFLARE_MAX_ACCOUNTS`).
+
 Ket checks the token every 5 minutes. Three failures in a row mark the connection failing, and it shows as degraded
-in the week before the token expires. To replace the token, call `cloudflare.connect` with the connection's `id`: the
+in the 7 days before the token expires (`KET_CLOUDFLARE_TOKEN_WARN_DAYS`). To replace the token, call `cloudflare.connect` with the connection's `id`: the
 new token must reach the same accounts.
 
 ## Troubleshooting

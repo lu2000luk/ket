@@ -27,7 +27,7 @@ invalid_input with the reason. The connection is checked every five minutes. Aud
 | Name | In | Type | Required | Description |
 |---|---|---|---|---|
 | `org_id` | path | string | yes | Org id (`org_...`) |
-| `account_ids` | body | string[] |  | the accounts to use (default: every account the token reaches) |
+| `account_ids` | body | string[] |  | the accounts to use (default: every account the token reaches), at most `KET_CLOUDFLARE_MAX_ACCOUNTS` (20) |
 | `env_id` | body | string |  | the environment (`env_...`) Cloudflare data goes to by default |
 | `id` | body | string |  | an existing Cloudflare connection (id or name): replaces its token; the new one must reach its accounts |
 | `name` | body | string |  | name of a new connection (default cloudflare) |
@@ -79,6 +79,7 @@ Response `200`:
         "permission": "Account · Logs · Edit"
       }
     ],
+    "not_checked": [],
     "truncated": false,
     "zones": [
       {

@@ -35,8 +35,6 @@ defmodule Ket.Cloudflare do
   alias Ket.{Error, Integrations, Repo}
   alias Ket.Integrations.Integration
 
-  @max_accounts 20
-
   @doc "Supervised children: the ETS tables and counter flush, and the Valkey connection when `KET_VALKEY_URL` is set."
   @spec child_specs() :: [Supervisor.child_spec() | module()]
   def child_specs, do: [State | if(Valkey.url(), do: [Valkey], else: [])]
@@ -46,8 +44,9 @@ defmodule Ket.Cloudflare do
   def setting(key),
     do: Keyword.get(Application.get_env(:ket, :boot, []), key) || Ket.Config.default(key)
 
-  @doc "The most accounts one install may use."
-  def max_accounts, do: @max_accounts
+  @doc "The most accounts one install may use (`KET_CLOUDFLARE_MAX_ACCOUNTS`)."
+  @spec max_accounts() :: pos_integer()
+  def max_accounts, do: setting(:cloudflare_max_accounts)
 
   @doc """
   Stores a checked token (`TokenCheck.run/2`) as a `cloudflare` install of `target`'s org, or replaces the token of
@@ -129,6 +128,7 @@ defmodule Ket.Cloudflare do
   defp accounts(ids, check) do
     reach = Enum.map(check.accounts, & &1.id)
     ids = if ids in [nil, []], do: reach, else: Enum.uniq(ids)
+    max = max_accounts()
 
     cond do
       ids -- reach != [] ->
@@ -138,11 +138,11 @@ defmodule Ket.Cloudflare do
             "account resources at Cloudflare, or leave it out."
         )
 
-      length(ids) > @max_accounts ->
+      length(ids) > max ->
         invalid(
           "too_many_accounts",
-          "This token reaches #{length(ids)} accounts; one connection uses at most #{@max_accounts}. Name the " <>
-            "accounts to use in account_ids."
+          "That is #{length(ids)} accounts; one connection uses at most #{max}. Name the accounts to use in " <>
+            "account_ids, or raise KET_CLOUDFLARE_MAX_ACCOUNTS."
         )
 
       true ->

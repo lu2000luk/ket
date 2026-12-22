@@ -166,12 +166,12 @@ Nothing else is renamed: Cloudflare's attributes stay as sent, so `/traces`, `/l
 
 ### 5.3 Deduplication
 
-Cloudflare's delivery guarantees are not documented (§3.1). Logpush-style delivery can resend a batch after a timeout. Ket dedupes whole requests: the key `sha256(cfd_id, decompressed body)` is kept for 15 minutes in the edge node's ETS (and Valkey when configured, so a retry landing on another node is caught); a repeat answers 200 `{}` and writes nothing, counted as `deduped`. Spans are not deduped one by one: a request is the unit Cloudflare retries, and a per-span check would cost a read per span on the hot path.
+Cloudflare's delivery guarantees are not documented (§3.1). Logpush-style delivery can resend a batch after a timeout. Ket dedupes whole requests: the key `sha256(cfd_id, decompressed body)` is kept for 15 minutes in the edge node's ETS (and Valkey when configured, so a retry landing on another node is caught); a repeat answers an empty success in the request's own format (`{}` in JSON) and writes nothing, counted as `deduped`. Spans are not deduped one by one: a request is the unit Cloudflare retries, and a per-span check would cost a read per span on the hot path.
 
 ### 5.4 Limits
 
 - The #235 limits apply (10 MiB decompressed, 10 000 items per request, attribute and body caps).
-- Per destination: ≤ `limits.items_per_min` (default 200 000); above it Ket answers 429 with `Retry-After` and counts it, so one runaway worker cannot take an env's ingest. The env's `otel` settings (`enabled = false`) refuse Cloudflare data like any OTLP (the destination shows "Ket refused: OTLP disabled in env").
+- Per destination: ≤ `limits.items_per_min` (default 200 000); above it Ket answers 429 with `Retry-After` and counts it (items the WAL could not take are given back, so a resend after a 503 is not charged twice), so one runaway worker cannot take an env's ingest. The env's `otel` settings (`enabled = false`) refuse Cloudflare data like any OTLP (the destination shows "Ket refused: OTLP disabled in env").
 - Retention, DSR and PII are the OTel ones (12 §6.2): Cloudflare spans and logs expire with the env's `otel` retention.
 
 ## 6. The per-destination ingest key
@@ -223,7 +223,7 @@ Why not a new kind such as KRM's `ket_krm_`: a KRM token has its own agent API a
 **As built (Milestone H, #579).** `Ket.Cloudflare` (context), `Client`, `TokenCheck`, `Kind` and the test fake `Ket.Test.FakeCloudflare`. Ops: `cloudflare.token_check`, `cloudflare.connect` (creates an install, or with `id` replaces its token; the new token must reach the same accounts), `cloudflare.status` (install, health, Cloudflare's rate limit, its destinations).
 
 - Global API keys are recognised before any call: their `cfk` prefix, or the older 37 to 45 lowercase hex characters. User tokens (prefix `cfut`) verify at `/user/tokens/verify`, account-owned ones (prefix `cfat`) at `/accounts/{id}/tokens/verify`.
-- Health checks the token only; job status joins it in #581 and #582. A token that ends within 7 days makes the install `degraded`; a call held back by Cloudflare's rate limit counts neither way.
+- Health checks the token only; job status joins it in #581 and #582. A token that ends within 7 days (`KET_CLOUDFLARE_TOKEN_WARN_DAYS`) makes the install `degraded`; a call held back by Cloudflare's rate limit counts neither way.
 - A 429 pauses that token on the node until `Retry-After`; further calls fail locally with `rate_limited`.
 
 ## 8. Guided flow ("Connect Cloudflare")
@@ -582,6 +582,12 @@ Each is **included by default** (owner rule: features default yes) unless marked
 | `KET_CLOUDFLARE_DEDUPE_S` | 900 | how long a stored request is remembered; 0 turns dedupe off (#580) |
 | `KET_CLOUDFLARE_MAX_DESTINATIONS` | 50 | destinations per env (#580) |
 | `KET_CLOUDFLARE_MAX_INSTALLS` | 10 | installs per org, enforced by `cloudflare.connect` (#579) |
+| `KET_CLOUDFLARE_TOKEN_CHECK_TIMEOUT_MS` | 30000 | time limit of one whole token check; reads not reached are listed in `not_checked` (#579) |
+| `KET_CLOUDFLARE_TOKEN_WARN_DAYS` | 7 | days before a token's expiry that its install shows `degraded` (#579) |
+| `KET_CLOUDFLARE_API_MAX_PAGES` | 20 | pages (of 50) read of one Cloudflare list (#579) |
+| `KET_CLOUDFLARE_MAX_ACCOUNTS` | 20 | accounts per install (#579) |
+| `KET_CLOUDFLARE_MAX_SERVICES` | 200 | workers in one destination's `service_map` (#580) |
+| `KET_CLOUDFLARE_FLUSH_S` | 60 | how often delivery counters are written to the app DB (#580) |
 | `KET_LOGPUSH_MAX_BODY_MB` | 100 | largest decompressed Logpush request body accepted (§10.3) |
 
 ## 23. Limits (defaults; env or instance settings)

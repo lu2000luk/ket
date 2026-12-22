@@ -9,8 +9,8 @@ defmodule Ket.Cloudflare.Client do
     node until `retry-after`; the `Ratelimit` header is kept for `limits/1`.
   - **Errors** (`%Ket.Error{}`, `details.reason`): `token_rejected` (unauthenticated at Cloudflare: revoked,
     expired, mistyped), `not_authorized` (`forbidden`; `opts[:permission]` names what to add, in the message and
-    `details.permission`), `paused` / `rate_limited` (`rate_limited` with `retry_after`), `redirect`, `transport`,
-    `http`, `api` (`upstream_error`). `details.cf_code` is Cloudflare's error code.
+    `details.permission`), `paused` / `rate_limited` (`rate_limited` with `retry_after`), `deadline`,
+    `redirect`, `transport`, `http`, `api` (`upstream_error`). `details.cf_code` is Cloudflare's error code.
 
   `config :ket, Ket.Cloudflare, api_url: …, allow_hosts: […]` points it at a fake in tests.
   """
@@ -21,7 +21,6 @@ defmodule Ket.Cloudflare.Client do
   alias Ket.Error
 
   @max_body 16 * 1024 * 1024
-  @max_pages 20
   # 1000 Invalid API Token, 1001/6003/6111 malformed Authorization headers
   @rejected [1000, 1001, 6003, 6111]
   # 9109 Unauthorized to access requested resource, 10000 Authentication error (also a missing permission)
@@ -51,7 +50,8 @@ defmodule Ket.Cloudflare.Client do
 
   @doc """
   One REST call: `path` is a list of segments (each is percent-encoded). `opts`: `query` (keyword), `json` (a body),
-  `permission` (shown when Cloudflare refuses), `timeout`. `{:ok, result, meta}` with the envelope's `result`, its
+  `permission` (shown when Cloudflare refuses), `timeout`, `deadline` (monotonic ms shared by several calls: past it
+  the call fails with reason `deadline`). `{:ok, result, meta}` with the envelope's `result`, its
   `result_info` and the Cloudflare request id (`cf-ray`), for audit entries.
   """
   @spec request(String.t(), String.t(), [String.t()], keyword()) ::
@@ -76,7 +76,8 @@ defmodule Ket.Cloudflare.Client do
   end
 
   @doc """
-  Every page of a list call, at most #{@max_pages} pages: `{:ok, rows, truncated?}`. `opts` as `request/4` plus
+  Every page of a list call, at most `KET_CLOUDFLARE_API_MAX_PAGES` pages or as many as fit before `deadline`:
+  `{:ok, rows, truncated?}`. `opts` as `request/4` plus
   `per_page` (default 50) and `per_page_param` (the destinations API names it `perPage`). A short page ends the
   list where Cloudflare sends no `result_info`.
   """
@@ -87,30 +88,32 @@ defmodule Ket.Cloudflare.Client do
   defp list(token, path, opts, page, acc) do
     per = opts[:per_page] || 50
 
-    query =
-      Keyword.merge(opts[:query] || [], [
-        {:page, page},
-        {opts[:per_page_param] || :per_page, per}
-      ])
+    case request(token, "GET", path, paged(opts, page, per)) do
+      {:ok, rows, %{info: info}} ->
+        rows = List.wrap(rows)
+        acc = [rows | acc]
 
-    with {:ok, rows, %{info: info}} <-
-           request(token, "GET", path, Keyword.put(opts, :query, query)) do
-      rows = List.wrap(rows)
-      acc = [rows | acc]
-
-      more? =
-        case info["total_pages"] do
-          n when is_integer(n) -> page < n
-          _ -> length(rows) >= per
+        cond do
+          not more?(info["total_pages"], page, length(rows) >= per) -> {:ok, flat(acc), false}
+          page >= Cloudflare.setting(:cloudflare_api_max_pages) -> {:ok, flat(acc), true}
+          true -> list(token, path, opts, page + 1, acc)
         end
 
-      cond do
-        not more? -> {:ok, flat(acc), false}
-        page >= @max_pages -> {:ok, flat(acc), true}
-        true -> list(token, path, opts, page + 1, acc)
-      end
+      {:error, %Error{details: %{reason: "deadline"}}} when acc != [] ->
+        {:ok, flat(acc), true}
+
+      error ->
+        error
     end
   end
+
+  defp paged(opts, page, per) do
+    page = [{:page, page}, {opts[:per_page_param] || :per_page, per}]
+    Keyword.put(opts, :query, Keyword.merge(opts[:query] || [], page))
+  end
+
+  defp more?(total, page, _full?) when is_integer(total), do: page < total
+  defp more?(_total, _page, full?), do: full?
 
   defp flat(pages), do: pages |> Enum.reverse() |> Enum.concat()
 
@@ -136,7 +139,8 @@ defmodule Ket.Cloudflare.Client do
 
     result =
       with :ok <- unpaused(token),
-           {:ok, resp} <- send_request(token, method, url, body, opts) do
+           {:ok, timeout} <- timeout(opts),
+           {:ok, resp} <- send_request(token, method, url, body, timeout, opts[:deadline]) do
         observe(token, resp)
 
         cond do
@@ -164,7 +168,23 @@ defmodule Ket.Cloudflare.Client do
     mask(result, token)
   end
 
-  defp send_request(token, method, url, body, opts) do
+  defp timeout(opts) do
+    limit = opts[:timeout] || Cloudflare.setting(:cloudflare_api_timeout_ms)
+    left = if d = opts[:deadline], do: d - System.monotonic_time(:millisecond), else: limit
+    if left > 0, do: {:ok, min(limit, left)}, else: late()
+  end
+
+  defp late do
+    ms = Cloudflare.setting(:cloudflare_token_check_timeout_ms)
+
+    upstream(
+      "Not checked: Cloudflare's API took longer than the #{ms} ms one token check may take. Try again, or raise " <>
+        "KET_CLOUDFLARE_TOKEN_CHECK_TIMEOUT_MS.",
+      "deadline"
+    )
+  end
+
+  defp send_request(token, method, url, body, timeout, deadline) do
     headers = [
       {"authorization", "Bearer " <> token},
       {"content-type", "application/json"},
@@ -173,7 +193,7 @@ defmodule Ket.Cloudflare.Client do
     ]
 
     egress = [
-      timeout: opts[:timeout] || Cloudflare.setting(:cloudflare_api_timeout_ms),
+      timeout: timeout,
       max_body: @max_body,
       overflow: :error,
       allow_hosts: config(:allow_hosts) || []
@@ -186,13 +206,19 @@ defmodule Ket.Cloudflare.Client do
       {:error, reason} ->
         Logger.warning("Cloudflare API #{method}: #{describe(reason)}")
 
-        upstream(
-          "Ket could not reach Cloudflare's API (#{describe(reason)}). Check this server's outbound network and " <>
-            "KET_CLOUDFLARE_API_URL, then try again.",
-          "transport"
-        )
+        if deadline && System.monotonic_time(:millisecond) >= deadline,
+          do: late(),
+          else: unreachable(reason)
     end
   end
+
+  defp unreachable(reason),
+    do:
+      upstream(
+        "Ket could not reach Cloudflare's API (#{describe(reason)}). Check this server's outbound network and " <>
+          "KET_CLOUDFLARE_API_URL, then try again.",
+        "transport"
+      )
 
   defp describe({:blocked, r}), do: "blocked address: #{r}"
   defp describe(r) when is_atom(r), do: Atom.to_string(r)

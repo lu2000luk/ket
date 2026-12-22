@@ -10,15 +10,13 @@ defmodule Ket.Cloudflare.Kind do
   data by default). The Global API Key is refused on every write.
 
   `health/2` verifies the token every five minutes; three failures in a row mark the install `failing`. A token that
-  ends within 7 days shows `degraded`; a call Cloudflare's own limit held back changes nothing.
+  ends within `KET_CLOUDFLARE_TOKEN_WARN_DAYS` shows `degraded`; a call Cloudflare's own limit held back changes nothing.
   """
   @behaviour Ket.Integrations.Kind
 
   alias Ket.Cloudflare
   alias Ket.Cloudflare.TokenCheck
   alias Ket.Error
-
-  @expiring_days 7
 
   @impl true
   def meta,
@@ -109,7 +107,9 @@ defmodule Ket.Cloudflare.Kind do
   defp expiring(at) do
     with true <- is_binary(at),
          {:ok, at, _} <- DateTime.from_iso8601(at),
-         days when days <= @expiring_days <- DateTime.diff(at, DateTime.utc_now(), :day) do
+         true <-
+           DateTime.diff(at, DateTime.utc_now(), :day) <=
+             Cloudflare.setting(:cloudflare_token_warn_days) do
       {:degraded,
        "The API token expires on #{DateTime.to_date(at)}. Create a new one at Cloudflare and replace it here."}
     else

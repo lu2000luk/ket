@@ -110,7 +110,7 @@ defmodule Ket.Ops.Cloudflare.Schemas do
             }
           }
         },
-        truncated: bool("more accounts or zones exist than were listed (1000 of each)"),
+        truncated: bool("more accounts or zones exist than were listed"),
         can: %Schema{
           type: :object,
           description:
@@ -129,6 +129,18 @@ defmodule Ket.Ops.Cloudflare.Schemas do
             properties: %{
               feature: str("a key of `can`"),
               permission: str("the permission, as Cloudflare's token page names it")
+            }
+          }
+        },
+        not_checked: %Schema{
+          type: :array,
+          description:
+            "the reads that got no answer (null in `can`), with why: Cloudflare failed, or the check ran out of time",
+          items: %Schema{
+            type: :object,
+            properties: %{
+              feature: str("a key of `can`"),
+              reason: str("what happened and what to do")
             }
           }
         }
@@ -158,7 +170,8 @@ defmodule Ket.Ops.Cloudflare.Schemas do
       missing: [
         %{feature: "logpush_read", permission: "Account · Logs · Read"},
         %{feature: "logpush_write", permission: "Account · Logs · Edit"}
-      ]
+      ],
+      not_checked: []
     }
 
   def connection,
@@ -175,7 +188,7 @@ defmodule Ket.Ops.Cloudflare.Schemas do
           enum: ["unknown", "ok", "degraded", "failing", "disabled"],
           description:
             "the health check every 5 minutes: failing after three failed checks in a row, degraded when the token " <>
-              "expires within 7 days"
+              "expires soon (`KET_CLOUDFLARE_TOKEN_WARN_DAYS`, 7)"
         },
         failures: int("failed checks in a row"),
         last_error: nstr("why the last check failed or warned"),
@@ -386,12 +399,13 @@ defmodule Ket.Ops.Cloudflare.Destination do
       service_map: S.service_map(),
       verified_at:
         S.nts("the first request that arrived, Cloudflare's empty test included; null = none yet"),
-      last_delivery_at: S.nts("the last stored delivery, up to a minute late"),
+      last_delivery_at:
+        S.nts("the last stored delivery, written every `KET_CLOUDFLARE_FLUSH_S` (60)"),
       last_error: S.nstr("why Ket last refused a delivery"),
       last_error_at: S.nts("when that was"),
       counters: %Schema{
         type: :object,
-        description: "totals since it was created, up to a minute late",
+        description: "totals since it was created, written every `KET_CLOUDFLARE_FLUSH_S` (60)",
         properties: %{
           requests: S.int("requests received"),
           items: S.int("spans or logs stored"),
@@ -511,9 +525,10 @@ defmodule Ket.Ops.Cloudflare.Connect do
         },
         account_ids: %Schema{
           type: :array,
-          maxItems: 20,
+          maxItems: 200,
           items: %Schema{type: :string, maxLength: 64},
-          description: "the accounts to use (default: every account the token reaches)"
+          description:
+            "the accounts to use (default: every account the token reaches), at most `KET_CLOUDFLARE_MAX_ACCOUNTS` (20)"
         },
         env_id: %Schema{
           type: :string,
@@ -633,7 +648,7 @@ defmodule Ket.Ops.Cloudflare.Status do
     summary: "State of a Cloudflare connection",
     description: """
     One Cloudflare connection: its health (failing after three failed checks in a row, degraded when the token
-    expires within a week), the accounts it uses, what is left of Cloudflare's API limit, and the destinations that
+    expires soon), the accounts it uses, what is left of Cloudflare's API limit, and the destinations that
     use it with their delivery counters. Pasted destinations have no connection: cloudflare_destinations.list shows
     those of an environment. Calls nothing at Cloudflare; integrations.check_now runs the check at once.
     """,

@@ -8,7 +8,11 @@ defmodule Ket.Cloudflare.TokenCheck do
      refuses) at `/accounts/{id}/tokens/verify`, with the account it lists or `account_id`.
   3. One harmless read per feature and account: destinations, scripts, Logpush jobs of the account and of one of its
      zones, and a GraphQL query over the last five minutes. `can` is true when every account allows it, false when
-     one refuses, null when the read failed for another reason or there is nothing to read.
+     one refuses, null when the read failed for another reason (`not_checked` says which) or there is nothing to
+     read.
+
+  All calls together take at most `KET_CLOUDFLARE_TOKEN_CHECK_TIMEOUT_MS`: reads not answered by then are in
+  `not_checked`, and lists cut short are `truncated`.
 
   Ket never tests a write by writing: `*_write` is false when even the read is refused, else null. The token is
   never part of the result or of an error.
@@ -48,11 +52,17 @@ defmodule Ket.Cloudflare.TokenCheck do
   @doc "Checks `token`; `opts`: `account_id` (for an account-owned token that cannot list its account)."
   @spec run(String.t(), keyword()) :: {:ok, map()} | {:error, Error.t()}
   def run(token, opts \\ []) do
+    deadline =
+      System.monotonic_time(:millisecond) + Cloudflare.setting(:cloudflare_token_check_timeout_ms)
+
+    call = [deadline: deadline]
+
     with {:ok, token} <- clean(token),
-         {:ok, v} <- verify(token, opts[:account_id]),
-         {:ok, accounts, cut?} <- accounts(token, v, opts[:account_id]) do
-      {zones, zones_cut?} = zones(token)
-      can = probe(token, accounts, zones)
+         {:ok, v} <- verify(token, opts[:account_id], call),
+         {:ok, accounts, cut?} <- accounts(token, v, opts[:account_id], call) do
+      {zones, zones_cut?, no_zones} = zones(token, call)
+      reads = probe(token, accounts, zones, no_zones, call)
+      can = can(reads)
 
       {:ok,
        %{
@@ -66,7 +76,9 @@ defmodule Ket.Cloudflare.TokenCheck do
            for(
              {f, false} <- Enum.sort(can),
              do: %{feature: to_string(f), permission: @permissions[f]}
-           )
+           ),
+         not_checked:
+           for({f, {:unknown, why}} <- Enum.sort(reads), do: %{feature: "#{f}_read", reason: why})
        }}
     end
   end
@@ -98,17 +110,19 @@ defmodule Ket.Cloudflare.TokenCheck do
   def clean(_token), do: clean("")
 
   @doc "The token's state at Cloudflare: its `kind` (user or account) and `expires_at`, or why it does not work."
-  @spec verify(String.t(), String.t() | nil) :: {:ok, map()} | {:error, Error.t()}
-  def verify("cfat_" <> _ = token, account_id), do: verify_account(token, account_id)
+  @spec verify(String.t(), String.t() | nil, keyword()) :: {:ok, map()} | {:error, Error.t()}
+  def verify(token, account_id, call \\ [])
 
-  def verify(token, account_id) do
-    case Client.request(token, "GET", ["user", "tokens", "verify"]) do
+  def verify("cfat_" <> _ = token, account_id, call), do: verify_account(token, account_id, call)
+
+  def verify(token, account_id, call) do
+    case Client.request(token, "GET", ["user", "tokens", "verify"], call) do
       {:ok, result, _} ->
         active(result, "user")
 
       # account-owned tokens made before the prefixes look like user tokens
       {:error, %Error{details: %{reason: r}} = e} when r in ["token_rejected", "not_authorized"] ->
-        case verify_account(token, account_id) do
+        case verify_account(token, account_id, call) do
           {:ok, _} = ok -> ok
           _ -> {:error, e}
         end
@@ -118,10 +132,10 @@ defmodule Ket.Cloudflare.TokenCheck do
     end
   end
 
-  defp verify_account(token, nil) do
-    case Client.list(token, ["accounts"]) do
+  defp verify_account(token, nil, call) do
+    case Client.list(token, ["accounts"], call) do
       {:ok, [%{"id" => id} | _], _} ->
-        verify_account(token, id)
+        verify_account(token, id, call)
 
       {:error, %Error{details: %{reason: "token_rejected"}}} = e ->
         e
@@ -138,9 +152,9 @@ defmodule Ket.Cloudflare.TokenCheck do
     end
   end
 
-  defp verify_account(token, account_id) do
+  defp verify_account(token, account_id, call) do
     with {:ok, result, _} <-
-           Client.request(token, "GET", ["accounts", account_id, "tokens", "verify"]),
+           Client.request(token, "GET", ["accounts", account_id, "tokens", "verify"], call),
          do: active(result, "account")
   end
 
@@ -156,8 +170,8 @@ defmodule Ket.Cloudflare.TokenCheck do
     )
   end
 
-  defp accounts(token, v, account_id) do
-    case Client.list(token, ["accounts"]) do
+  defp accounts(token, v, account_id, call) do
+    case Client.list(token, ["accounts"], call) do
       {:ok, rows, cut?} ->
         rows = for %{"id" => id} = a <- rows, do: %{id: id, name: a["name"]}
 
@@ -190,33 +204,39 @@ defmodule Ket.Cloudflare.TokenCheck do
   defp given(_token, _v, account_id, _rows, _cut?),
     do: invalid("account_not_visible", "This token does not reach account #{account_id}.")
 
-  defp zones(token) do
-    case Client.list(token, ["zones"]) do
+  # the zones, whether some are left out, and why none could be listed
+  defp zones(token, call) do
+    case Client.list(token, ["zones"], [permission: "Zone · Zone · Read"] ++ call) do
       {:ok, rows, cut?} ->
         {for(
            %{"id" => id} = z <- rows,
            do: %{id: id, name: z["name"], account_id: get_in(z, ["account", "id"])}
-         ), cut?}
+         ), cut?, nil}
 
-      {:error, _} ->
-        {[], false}
+      {:error, e} ->
+        {[], e.details[:reason] == "deadline", e.message}
     end
   end
 
   # --- probes -------------------------------------------------------------------------------------------------------
 
-  defp probe(token, accounts, zones) do
+  # per read: true, false, nil (nothing to read) or `{:unknown, why}`
+  defp probe(token, accounts, zones, no_zones, call) do
     results =
       accounts
       |> Enum.take(Cloudflare.max_accounts())
-      |> Task.async_stream(&probe_account(token, &1, zones),
+      |> Task.async_stream(&probe_account(token, &1, zones, no_zones, call),
         max_concurrency: 4,
+        # every call ends at the deadline
         timeout: :infinity
       )
       |> Enum.map(fn {:ok, r} -> r end)
 
-    read =
-      Map.new(~w(destinations scripts logpush analytics zone_logpush)a, &{&1, all(results, &1)})
+    Map.new(~w(destinations scripts logpush analytics zone_logpush)a, &{&1, all(results, &1)})
+  end
+
+  defp can(reads) do
+    read = Map.new(reads, fn {k, v} -> {k, if(is_boolean(v), do: v)} end)
 
     %{
       destinations_read: read.destinations,
@@ -236,8 +256,9 @@ defmodule Ket.Cloudflare.TokenCheck do
 
     cond do
       false in values -> false
-      true in values and nil not in values -> true
-      true -> nil
+      why = Enum.find(values, &is_tuple/1) -> why
+      nil in values -> nil
+      true -> true
     end
   end
 
@@ -245,27 +266,36 @@ defmodule Ket.Cloudflare.TokenCheck do
   defp write(false), do: false
   defp write(_read), do: nil
 
-  defp probe_account(token, %{id: id}, zones) do
+  defp probe_account(token, %{id: id}, zones, no_zones, call) do
     now = DateTime.utc_now() |> DateTime.truncate(:second)
     vars = %{account: id, since: DateTime.add(now, -300), until: now}
     zone = Enum.find(zones, &(&1.account_id == id))
 
     %{
       destinations:
-        get(token, ["accounts", id, "workers", "observability", "destinations"], perPage: 5),
-      scripts: get(token, ["accounts", id, "workers", "scripts"]),
-      logpush: get(token, ["accounts", id, "logpush", "jobs"]),
-      zone_logpush: zone && get(token, ["zones", zone.id, "logpush", "jobs"]),
-      analytics: allowed(Client.graphql(token, @analytics, vars))
+        get(
+          token,
+          ["accounts", id, "workers", "observability", "destinations"],
+          [query: [perPage: 5]] ++ call
+        ),
+      scripts: get(token, ["accounts", id, "workers", "scripts"], call),
+      logpush: get(token, ["accounts", id, "logpush", "jobs"], call),
+      zone_logpush: zone_logpush(token, zone, no_zones, call),
+      analytics: allowed(Client.graphql(token, @analytics, vars, call))
     }
   end
 
-  defp get(token, path, query \\ nil),
-    do: allowed(Client.request(token, "GET", path, if(query, do: [query: query], else: [])))
+  defp zone_logpush(_token, nil, nil, _call), do: nil
+  defp zone_logpush(_token, nil, why, _call), do: {:unknown, why}
+
+  defp zone_logpush(token, zone, _why, call),
+    do: get(token, ["zones", zone.id, "logpush", "jobs"], call)
+
+  defp get(token, path, call), do: allowed(Client.request(token, "GET", path, call))
 
   defp allowed({:ok, _, _}), do: true
   defp allowed({:error, %Error{code: :forbidden}}), do: false
-  defp allowed({:error, _}), do: nil
+  defp allowed({:error, e}), do: {:unknown, e.message}
 
   defp invalid(reason, message),
     do: {:error, Error.new(:invalid_input, message, %{reason: reason})}

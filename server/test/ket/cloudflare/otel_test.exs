@@ -235,6 +235,17 @@ defmodule Ket.Cloudflare.OtelTest do
 
     assert conn.status == 200
     assert [%{service_name: "edge", status_code: 2, status_message: "exception"}] = columns()
+
+    # a resend is answered in the request's format too
+    again =
+      send!(:traces, c.traces, Decode.encode(:traces, msg), [
+        {"content-type", "application/x-protobuf"}
+      ])
+
+    assert again.status == 200
+    assert [_] = columns()
+    assert ["application/x-protobuf" <> _] = get_resp_header(again, "content-type")
+    assert Decode.decode_response(:traces, :proto, again.resp_body) == {0, ""}
   end
 
   test "malformed ids still fail, and junk is no crash", c do
@@ -424,6 +435,23 @@ defmodule Ket.Cloudflare.OtelTest do
     # null goes back to the instance default
     assert %{items_per_min: 200_000, items_per_min_default: true} =
              run!(c, "update", id: c.traces.id, items_per_min: nil)
+  end
+
+  test "items the WAL did not take are not charged: the resend is stored", c do
+    run!(c, "update", id: c.traces.id, items_per_min: 5)
+    body = Fixtures.body(:traces)
+
+    IngestWALMemory.fail(true)
+    assert send!(:traces, c.traces, body).status == 503
+    IngestWALMemory.fail(false)
+    IngestWALMemory.set_pressure(true)
+    assert send!(:traces, c.traces, body).status == 503
+    IngestWALMemory.set_pressure(false)
+
+    assert send!(:traces, c.traces, body).status == 200
+    assert length(entries()) == 5
+    # given back once each, not more
+    assert send!(:traces, c.traces, Fixtures.body(:traces, :snake)).status == 429
   end
 
   test "sampling keeps whole traces and every error", c do

@@ -77,6 +77,7 @@ Response `200`:
       "permission": "Account · Logs · Edit"
     }
   ],
+  "not_checked": [],
   "truncated": false,
   "zones": [
     {

@@ -19,7 +19,7 @@ GET /api/v1/orgs/{org_id}/cloudflare/connections/{id}
 | MCP tool | [`cloudflare_status`](../../mcp/integrations.md#cloudflare_status) |
 
 One Cloudflare connection: its health (failing after three failed checks in a row, degraded when the token
-expires within a week), the accounts it uses, what is left of Cloudflare's API limit, and the destinations that
+expires soon), the accounts it uses, what is left of Cloudflare's API limit, and the destinations that
 use it with their delivery counters. Pasted destinations have no connection: cloudflare_destinations.list shows
 those of an environment. Calls nothing at Cloudflare; integrations.check_now runs the check at once.
 

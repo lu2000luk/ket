@@ -3598,7 +3598,14 @@ export interface Schemas {
         /** the permission, as Cloudflare's token page names it */
         permission?: string;
       }>;
-      /** more accounts or zones exist than were listed (1000 of each) */
+      /** the reads that got no answer (null in `can`), with why: Cloudflare failed, or the check ran out of time */
+      not_checked?: Array<{
+        /** a key of `can` */
+        feature?: string;
+        /** what happened and what to do */
+        reason?: string;
+      }>;
+      /** more accounts or zones exist than were listed */
       truncated?: boolean;
       /** the zones (domains) it reaches; empty without the permission Zone Read */
       zones?: Array<{
@@ -3641,7 +3648,7 @@ export interface Schemas {
         /** when the window starts again */
         reset_at?: string | null;
       } | null;
-      /** the health check every 5 minutes: failing after three failed checks in a row, degraded when the token expires within 7 days */
+      /** the health check every 5 minutes: failing after three failed checks in a row, degraded when the token expires soon (`KET_CLOUDFLARE_TOKEN_WARN_DAYS`, 7) */
       status?: "unknown" | "ok" | "degraded" | "failing" | "disabled";
       /** user or account */
       token_kind?: string | null;
@@ -3653,7 +3660,7 @@ export interface Schemas {
   CloudflareDestination: {
     /** its id at Cloudflare, when Ket made it there */
     cloudflare_ref?: string | null;
-    /** totals since it was created, up to a minute late */
+    /** totals since it was created, written every `KET_CLOUDFLARE_FLUSH_S` (60) */
     counters?: {
       /** bytes received, as sent */
       bytes?: number;
@@ -3694,7 +3701,7 @@ export interface Schemas {
     key_live?: boolean;
     /** the first 12 characters of the key's token */
     key_prefix?: string | null;
-    /** the last stored delivery, up to a minute late */
+    /** the last stored delivery, written every `KET_CLOUDFLARE_FLUSH_S` (60) */
     last_delivery_at?: string | null;
     /** why Ket last refused a delivery */
     last_error?: string | null;
@@ -3794,7 +3801,7 @@ export interface Schemas {
         /** when the window starts again */
         reset_at?: string | null;
       } | null;
-      /** the health check every 5 minutes: failing after three failed checks in a row, degraded when the token expires within 7 days */
+      /** the health check every 5 minutes: failing after three failed checks in a row, degraded when the token expires soon (`KET_CLOUDFLARE_TOKEN_WARN_DAYS`, 7) */
       status?: "unknown" | "ok" | "degraded" | "failing" | "disabled";
       /** user or account */
       token_kind?: string | null;
@@ -3845,7 +3852,14 @@ export interface Schemas {
       /** the permission, as Cloudflare's token page names it */
       permission?: string;
     }>;
-    /** more accounts or zones exist than were listed (1000 of each) */
+    /** the reads that got no answer (null in `can`), with why: Cloudflare failed, or the check ran out of time */
+    not_checked?: Array<{
+      /** a key of `can` */
+      feature?: string;
+      /** what happened and what to do */
+      reason?: string;
+    }>;
+    /** more accounts or zones exist than were listed */
     truncated?: boolean;
     /** the zones (domains) it reaches; empty without the permission Zone Read */
     zones?: Array<{
@@ -18792,7 +18806,7 @@ export interface Ops {
   /** Connect Cloudflare with an API token */
   "cloudflare.connect": {
     input: {
-      /** the accounts to use (default: every account the token reaches) */
+      /** the accounts to use (default: every account the token reaches), at most `KET_CLOUDFLARE_MAX_ACCOUNTS` (20) */
       account_ids?: Array<string>;
       /** the environment (`env_...`) Cloudflare data goes to by default */
       env_id?: string;
@@ -23853,16 +23867,28 @@ export interface Ops {
     input: {
       /** KET_CLIENT_IP_HEADERS; null clears back to the default */
       client_ip_headers?: Array<string> | null;
+      /** KET_CLOUDFLARE_API_MAX_PAGES; null clears back to the default */
+      cloudflare_api_max_pages?: number | null;
       /** KET_CLOUDFLARE_API_TIMEOUT_MS; null clears back to the default */
       cloudflare_api_timeout_ms?: number | null;
       /** KET_CLOUDFLARE_DEDUPE_S; null clears back to the default */
       cloudflare_dedupe_s?: number | null;
+      /** KET_CLOUDFLARE_FLUSH_S; null clears back to the default */
+      cloudflare_flush_s?: number | null;
       /** KET_CLOUDFLARE_ITEMS_PER_MIN; null clears back to the default */
       cloudflare_items_per_min?: number | null;
+      /** KET_CLOUDFLARE_MAX_ACCOUNTS; null clears back to the default */
+      cloudflare_max_accounts?: number | null;
       /** KET_CLOUDFLARE_MAX_DESTINATIONS; null clears back to the default */
       cloudflare_max_destinations?: number | null;
       /** KET_CLOUDFLARE_MAX_INSTALLS; null clears back to the default */
       cloudflare_max_installs?: number | null;
+      /** KET_CLOUDFLARE_MAX_SERVICES; null clears back to the default */
+      cloudflare_max_services?: number | null;
+      /** KET_CLOUDFLARE_TOKEN_CHECK_TIMEOUT_MS; null clears back to the default */
+      cloudflare_token_check_timeout_ms?: number | null;
+      /** KET_CLOUDFLARE_TOKEN_WARN_DAYS; null clears back to the default */
+      cloudflare_token_warn_days?: number | null;
       /** KET_CONNECTORS_ALLOW_LOCAL_FILES; null clears back to the default */
       connectors_allow_local_files?: boolean | null;
       /** KET_CRASH_SPOOL_MAX_BYTES; null clears back to the default */

@@ -144,7 +144,13 @@ defmodule Ket.Config do
     cloudflare_items_per_min: [type: {:in, 1..100_000_000}, default: 200_000],
     cloudflare_dedupe_s: [type: {:in, 0..86_400}, default: 900],
     cloudflare_max_destinations: [type: {:in, 1..1_000}, default: 50],
-    cloudflare_max_installs: [type: {:in, 1..100}, default: 10]
+    cloudflare_max_installs: [type: {:in, 1..100}, default: 10],
+    cloudflare_token_check_timeout_ms: [type: {:in, 1_000..300_000}, default: 30_000],
+    cloudflare_token_warn_days: [type: {:in, 1..90}, default: 7],
+    cloudflare_api_max_pages: [type: {:in, 1..200}, default: 20],
+    cloudflare_max_accounts: [type: {:in, 1..200}, default: 20],
+    cloudflare_max_services: [type: {:in, 1..10_000}, default: 200],
+    cloudflare_flush_s: [type: {:in, 5..3_600}, default: 60]
   ]
 
   # {key, env var, parser, required in prod?}
@@ -325,13 +331,21 @@ defmodule Ket.Config do
     {:railway_token, "KET_RAILWAY_TOKEN", :secret_any, false},
     {:railway_api_url, "KET_RAILWAY_API_URL", :url, false},
     # Cloudflare (28 §22, Ket.Cloudflare): the REST and GraphQL base URL (tests point it at a fake) and how long one
-    # call may take; the defaults of an OTLP destination and what an env or org may have
+    # call may take; the defaults of an OTLP destination and what an env or org may have;
+    # the limits of a token check, a connection and the counters
     {:cloudflare_api_url, "KET_CLOUDFLARE_API_URL", :url, false},
     {:cloudflare_api_timeout_ms, "KET_CLOUDFLARE_API_TIMEOUT_MS", :pos_int, false},
     {:cloudflare_items_per_min, "KET_CLOUDFLARE_ITEMS_PER_MIN", :pos_int, false},
     {:cloudflare_dedupe_s, "KET_CLOUDFLARE_DEDUPE_S", :non_neg_int, false},
     {:cloudflare_max_destinations, "KET_CLOUDFLARE_MAX_DESTINATIONS", :pos_int, false},
-    {:cloudflare_max_installs, "KET_CLOUDFLARE_MAX_INSTALLS", :pos_int, false}
+    {:cloudflare_max_installs, "KET_CLOUDFLARE_MAX_INSTALLS", :pos_int, false},
+    {:cloudflare_token_check_timeout_ms, "KET_CLOUDFLARE_TOKEN_CHECK_TIMEOUT_MS", :pos_int,
+     false},
+    {:cloudflare_token_warn_days, "KET_CLOUDFLARE_TOKEN_WARN_DAYS", :pos_int, false},
+    {:cloudflare_api_max_pages, "KET_CLOUDFLARE_API_MAX_PAGES", :pos_int, false},
+    {:cloudflare_max_accounts, "KET_CLOUDFLARE_MAX_ACCOUNTS", :pos_int, false},
+    {:cloudflare_max_services, "KET_CLOUDFLARE_MAX_SERVICES", :pos_int, false},
+    {:cloudflare_flush_s, "KET_CLOUDFLARE_FLUSH_S", :pos_int, false}
   ]
 
   # boot settings an instance admin may also store in the app DB (`Ket.Config.Instance`): a set env var wins, then the
@@ -375,7 +389,13 @@ defmodule Ket.Config do
     cloudflare_items_per_min: :live,
     cloudflare_dedupe_s: :live,
     cloudflare_max_destinations: :live,
-    cloudflare_max_installs: :live
+    cloudflare_max_installs: :live,
+    cloudflare_token_check_timeout_ms: :live,
+    cloudflare_token_warn_days: :live,
+    cloudflare_api_max_pages: :live,
+    cloudflare_max_accounts: :live,
+    cloudflare_max_services: :live,
+    cloudflare_flush_s: :live
   ]
 
   # KET_TRUSTED_PROXIES presets (Ket.Proxy.Presets.names/0, kept equal by Ket.ProxyTest)

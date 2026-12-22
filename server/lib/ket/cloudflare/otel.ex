@@ -9,7 +9,7 @@ defmodule Ket.Cloudflare.Otel do
       acknowledged the data. A repeat answers 200 and writes nothing. shortcut: two copies in flight at the same
       moment are both written; mark requests before the write if Cloudflare turns out to send them in parallel.
     * **mapping** (`map/3`, 28 §4.3) of the decoded message, before normalization, linking and the PII policy;
-    * the destination's **limit** (429 with `Retry-After`) and **sampling** (by trace id, so a trace stays whole;
+    * the destination's **limit** (429 with `Retry-After`; items the WAL did not take are not charged) and **sampling** (by trace id, so a trace stays whole;
       `ERROR` spans and logs at `ERROR` or above are always kept);
     * `source` and `integration_id` on every row, the counters, and `verified_at` for the first request, an empty
       preflight included.
@@ -93,13 +93,13 @@ defmodule Ket.Cloudflare.Otel do
 
     if seen?(d.id, digest) do
       State.count(d.id, %{requests: 1, bytes: size, deduped: 1})
-      # the answer of a full success (`Decode.response/4`)
-      {:ok, "{}", "application/json"}
+      Ket.Otel.empty_response(req.signal, req.content_type)
     else
       auth =
         Map.merge(req.auth, %{
           prepare: &map(&1, req.signal, d),
           route: &route(&1, d),
+          unstored: &unstored(&1, d),
           accepted: &accepted(&1, d, digest, size)
         })
 
@@ -156,9 +156,7 @@ defmodule Ket.Cloudflare.Otel do
   defp route(%{items: 0} = result, _d), do: {:ok, result}
 
   defp route(%{items: n} = result, d) do
-    per_min = d.items_per_min || Cloudflare.setting(:cloudflare_items_per_min)
-
-    case RateLimit.check_bucket({:cloudflare, d.id}, n, {max(div(per_min, 60), 1), per_min}) do
+    case RateLimit.check_bucket({:cloudflare, d.id}, n, rate(d)) do
       :ok ->
         entries = Enum.filter(result.entries, &keep?(&1, d.sample_ratio))
 
@@ -173,12 +171,19 @@ defmodule Ket.Cloudflare.Otel do
         {:error,
          Error.new(
            :rate_limited,
-           "The destination #{d.name} is over its limit of #{per_min} items per minute. Lower the worker's " <>
+           "The destination #{d.name} is over its limit of #{per_min(d)} items per minute. Lower the worker's " <>
              "head_sampling_rate, or raise items_per_min on the destination.",
            %{retry_after: retry}
          )}
     end
   end
+
+  # the resend must not be charged twice
+  defp unstored(%{items: 0}, _d), do: :ok
+  defp unstored(%{items: n}, d), do: RateLimit.give_back({:cloudflare, d.id}, n, rate(d))
+
+  defp rate(d), do: {max(div(per_min(d), 60), 1), per_min(d)}
+  defp per_min(d), do: d.items_per_min || Cloudflare.setting(:cloudflare_items_per_min)
 
   defp stamp(entries, d) do
     source = if d.mode == :tail, do: "cloudflare:tail", else: "cloudflare"

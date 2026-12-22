@@ -89,6 +89,11 @@ defmodule Ket.Cloudflare.TokenCheckTest do
       FakeCloudflare.put_token(c.fake, c.token, accounts: for(i <- 1..30, do: {"a#{i}", "A"}))
       assert {:ok, got, true} = Client.list(c.token, ["accounts"], per_page: 1)
       assert length(got) == 20
+
+      boot = Application.get_env(:ket, :boot, [])
+      Application.put_env(:ket, :boot, Keyword.put(boot, :cloudflare_api_max_pages, 2))
+      on_exit(fn -> Application.put_env(:ket, :boot, boot) end)
+      assert {:ok, [_, _], true} = Client.list(c.token, ["accounts"], per_page: 1)
     end
 
     test "refusals name the permission; a 429 pauses the token; no redirect is followed", c do
@@ -205,6 +210,51 @@ defmodule Ket.Cloudflare.TokenCheckTest do
       assert {:ok, check} = TokenCheck.run(c.token)
       assert check.can.scripts_read == nil
       assert check.missing == []
+
+      assert [%{feature: "scripts_read", reason: "Cloudflare's API answered" <> _}] =
+               check.not_checked
+
+      # without the permission to list zones there is no zone to try
+      FakeCloudflare.put_token(c.fake, c.token, can: FakeCloudflare.permissions() -- [:zones])
+      {:ok, check} = TokenCheck.run(c.token)
+      zone = Enum.find(check.not_checked, &(&1.feature == "zone_logpush_read"))
+      assert zone.reason =~ "Zone · Zone · Read"
+    end
+
+    test "one time limit for the whole check: what was not reached is reported", c do
+      boot = Application.get_env(:ket, :boot, [])
+      on_exit(fn -> Application.put_env(:ket, :boot, boot) end)
+
+      limit =
+        &Application.put_env(
+          :ket,
+          :boot,
+          Keyword.put(boot, :cloudflare_token_check_timeout_ms, &1)
+        )
+
+      limit.(2_000)
+      FakeCloudflare.hang(c.fake, ~r"workers/scripts")
+
+      capture_log(fn ->
+        assert {:ok, check} = op(c, "token_check", %{"token" => c.token})
+        assert %{destinations_read: true, scripts_read: nil, logpush_read: nil} = check.can
+
+        assert Enum.map(check.not_checked, & &1.feature) ==
+                 ~w(analytics_read logpush_read scripts_read zone_logpush_read)
+
+        for %{reason: r} <- check.not_checked,
+            do: assert(r =~ "KET_CLOUDFLARE_TOKEN_CHECK_TIMEOUT_MS")
+
+        # nothing is asked after the limit
+        assert %{path: ["accounts", "acc-1", "workers", "scripts"]} =
+                 List.last(FakeCloudflare.calls(c.fake))
+
+        limit.(200)
+        FakeCloudflare.hang(c.fake, ~r"tokens/verify")
+
+        assert {:error, %Error{code: :upstream_error, details: %{reason: "deadline"}}} =
+                 TokenCheck.run(c.token)
+      end)
     end
 
     test "account-owned tokens verify at their account", c do

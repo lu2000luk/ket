@@ -58,7 +58,8 @@ defmodule Ket.Otel do
 
   An `auth` made by another context may carry hooks: `prepare` (`fun/1` over the decoded message, run in the
   heap-capped process before it is normalized), `route` (`fun/1` over the normalized result: `{:ok, result}` or an
-  error) and `accepted` (`fun/1` over the result the WAL acknowledged). `Ket.Krm.Otlp` and `Ket.Cloudflare.Otel`
+  error), `accepted` (`fun/1` over the result the WAL acknowledged) and `unstored` (`fun/1` over a routed result the
+  WAL did not take). `Ket.Krm.Otlp` and `Ket.Cloudflare.Otel`
   use them.
   """
   @type request :: %{
@@ -116,11 +117,19 @@ defmodule Ket.Otel do
          {:ok, result} <- route(auth, result),
          :ok <- rate(auth, req.ip, result.items),
          result = series(auth.env_id, result, settings),
-         :ok <- append(auth.env_id, result.entries) do
+         :ok <- store(auth, result) do
       warn(auth.env_id, signal, result)
       accepted(auth, result)
       {:ok, Decode.response(signal, format, result.rejected, message(result)), mime(format)}
     end
+  end
+
+  @doc "The answer of a request whose data is already stored: a full success, in the format of its `content_type`."
+  @spec empty_response(signal(), String.t() | nil) ::
+          {:ok, iodata(), String.t()} | {:error, Error.t()}
+  def empty_response(signal, content_type) do
+    with {:ok, format} <- format(content_type),
+         do: {:ok, Decode.response(signal, format, 0, ""), mime(format)}
   end
 
   @doc """
@@ -309,6 +318,16 @@ defmodule Ket.Otel do
         }
     end
   end
+
+  defp store(auth, result) do
+    with {:error, _} = error <- append(auth.env_id, result.entries) do
+      unstored(auth, result)
+      error
+    end
+  end
+
+  defp unstored(%{unstored: fun}, result) when is_function(fun, 1), do: fun.(result)
+  defp unstored(_auth, _result), do: :ok
 
   defp append(_env_id, []), do: :ok
 

@@ -2,7 +2,7 @@ defmodule Ket.Cloudflare.State do
   @moduledoc """
   The node-local state of the Cloudflare context in one ETS table this process owns: API rate limits per token
   (`Client`), cached destinations (`Destinations.fetch/1`) and delivery counters (`count/3`, `error/2`), added to
-  `cloudflare_destinations` every minute and on shutdown. Changed destinations are dropped from every node's cache by
+  `cloudflare_destinations` every `KET_CLOUDFLARE_FLUSH_S` and on shutdown. Changed destinations are dropped from every node's cache by
   a broadcast.
   """
   use GenServer
@@ -11,12 +11,12 @@ defmodule Ket.Cloudflare.State do
 
   require Logger
 
+  alias Ket.Cloudflare
   alias Ket.Cloudflare.Destination
   alias Ket.Repo
 
   @table __MODULE__
   @topic "cloudflare"
-  @tick_ms 60_000
   @counters ~w(requests items bytes rejected deduped sampled limited)a
 
   @doc false
@@ -33,7 +33,7 @@ defmodule Ket.Cloudflare.State do
     if ops != [], do: :ets.update_counter(@table, {:count, id}, ops, zero)
     :ok
   rescue
-    # the owner restarts: a minute of counters is not worth a refused delivery
+    # the owner restarts: an interval of counters is not worth a refused delivery
     ArgumentError -> :ok
   end
 
@@ -164,7 +164,8 @@ defmodule Ket.Cloudflare.State do
 
   # config :ket, Ket.Cloudflare, flush_ms: :infinity (tests call flush/0)
   defp tick do
-    case Application.get_env(:ket, Ket.Cloudflare, [])[:flush_ms] || @tick_ms do
+    case Application.get_env(:ket, Cloudflare, [])[:flush_ms] ||
+           Cloudflare.setting(:cloudflare_flush_s) * 1000 do
       :infinity -> nil
       ms -> Process.send_after(self(), :flush, ms)
     end

@@ -20549,8 +20549,33 @@
             "x-struct": null,
             "x-validate": null
           },
+          "not_checked": {
+            "description": "the reads that got no answer (null in `can`), with why: Cloudflare failed, or the check ran out of time",
+            "items": {
+              "properties": {
+                "feature": {
+                  "description": "a key of `can`",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "reason": {
+                  "description": "what happened and what to do",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
           "truncated": {
-            "description": "more accounts or zones exist than were listed (1000 of each)",
+            "description": "more accounts or zones exist than were listed",
             "type": "boolean",
             "x-struct": null,
             "x-validate": null
@@ -24523,8 +24548,33 @@
                 "x-struct": null,
                 "x-validate": null
               },
+              "not_checked": {
+                "description": "the reads that got no answer (null in `can`), with why: Cloudflare failed, or the check ran out of time",
+                "items": {
+                  "properties": {
+                    "feature": {
+                      "description": "a key of `can`",
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "reason": {
+                      "description": "what happened and what to do",
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    }
+                  },
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              },
               "truncated": {
-                "description": "more accounts or zones exist than were listed (1000 of each)",
+                "description": "more accounts or zones exist than were listed",
                 "type": "boolean",
                 "x-struct": null,
                 "x-validate": null
@@ -24673,7 +24723,7 @@
                 "x-validate": null
               },
               "status": {
-                "description": "the health check every 5 minutes: failing after three failed checks in a row, degraded when the token expires within 7 days",
+                "description": "the health check every 5 minutes: failing after three failed checks in a row, degraded when the token expires soon (`KET_CLOUDFLARE_TOKEN_WARN_DAYS`, 7)",
                 "enum": [
                   "unknown",
                   "ok",
@@ -51819,7 +51869,7 @@
             "x-validate": null
           },
           "counters": {
-            "description": "totals since it was created, up to a minute late",
+            "description": "totals since it was created, written every `KET_CLOUDFLARE_FLUSH_S` (60)",
             "properties": {
               "bytes": {
                 "description": "bytes received, as sent",
@@ -51945,7 +51995,7 @@
             "x-validate": null
           },
           "last_delivery_at": {
-            "description": "the last stored delivery, up to a minute late",
+            "description": "the last stored delivery, written every `KET_CLOUDFLARE_FLUSH_S` (60)",
             "format": "date-time",
             "nullable": true,
             "type": "string",
@@ -63313,7 +63363,7 @@
                 "x-validate": null
               },
               "status": {
-                "description": "the health check every 5 minutes: failing after three failed checks in a row, degraded when the token expires within 7 days",
+                "description": "the health check every 5 minutes: failing after three failed checks in a row, degraded when the token expires soon (`KET_CLOUDFLARE_TOKEN_WARN_DAYS`, 7)",
                 "enum": [
                   "unknown",
                   "ok",
@@ -84434,14 +84484,14 @@
                 "additionalProperties": false,
                 "properties": {
                   "account_ids": {
-                    "description": "the accounts to use (default: every account the token reaches)",
+                    "description": "the accounts to use (default: every account the token reaches), at most `KET_CLOUDFLARE_MAX_ACCOUNTS` (20)",
                     "items": {
                       "maxLength": 64,
                       "type": "string",
                       "x-struct": null,
                       "x-validate": null
                     },
-                    "maxItems": 20,
+                    "maxItems": 200,
                     "type": "array",
                     "x-struct": null,
                     "x-validate": null
@@ -84523,6 +84573,7 @@
                             "permission": "Account · Logs · Edit"
                           }
                         ],
+                        "not_checked": [],
                         "truncated": false,
                         "zones": [
                           {
@@ -111070,6 +111121,14 @@
                     "x-struct": null,
                     "x-validate": null
                   },
+                  "cloudflare_max_accounts": {
+                    "description": "KET_CLOUDFLARE_MAX_ACCOUNTS; null clears back to the default",
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "docs_auto_refresh": {
                     "description": "KET_DOCS_AUTO_REFRESH; null clears back to the default",
                     "enum": [
@@ -111129,10 +111188,26 @@
                     "x-struct": null,
                     "x-validate": null
                   },
+                  "cloudflare_max_services": {
+                    "description": "KET_CLOUDFLARE_MAX_SERVICES; null clears back to the default",
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "plugins_enabled": {
                     "description": "KET_PLUGINS_ENABLED; null clears back to the default",
                     "nullable": true,
                     "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "cloudflare_flush_s": {
+                    "description": "KET_CLOUDFLARE_FLUSH_S; null clears back to the default",
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
                     "x-struct": null,
                     "x-validate": null
                   },
@@ -111206,6 +111281,14 @@
                   "cloudflare_dedupe_s": {
                     "description": "KET_CLOUDFLARE_DEDUPE_S; null clears back to the default",
                     "minimum": 0,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "cloudflare_token_warn_days": {
+                    "description": "KET_CLOUDFLARE_TOKEN_WARN_DAYS; null clears back to the default",
+                    "minimum": 1,
                     "nullable": true,
                     "type": "integer",
                     "x-struct": null,
@@ -111295,6 +111378,14 @@
                     "x-struct": null,
                     "x-validate": null
                   },
+                  "cloudflare_token_check_timeout_ms": {
+                    "description": "KET_CLOUDFLARE_TOKEN_CHECK_TIMEOUT_MS; null clears back to the default",
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "ingest_trusted_proxies": {
                     "description": "KET_INGEST_TRUSTED_PROXIES; null clears back to the default",
                     "items": {
@@ -111345,6 +111436,14 @@
                     "description": "KET_PUBLIC_URL; null clears back to the default",
                     "nullable": true,
                     "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "cloudflare_api_max_pages": {
+                    "description": "KET_CLOUDFLARE_API_MAX_PAGES; null clears back to the default",
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
                     "x-struct": null,
                     "x-validate": null
                   },
@@ -168752,7 +168851,7 @@
     "/api/v1/orgs/{org_id}/cloudflare/connections/{id}": {
       "get": {
         "callbacks": {},
-        "description": "One Cloudflare connection: its health (failing after three failed checks in a row, degraded when the token\nexpires within a week), the accounts it uses, what is left of Cloudflare's API limit, and the destinations that\nuse it with their delivery counters. Pasted destinations have no connection: cloudflare_destinations.list shows\nthose of an environment. Calls nothing at Cloudflare; integrations.check_now runs the check at once.\n",
+        "description": "One Cloudflare connection: its health (failing after three failed checks in a row, degraded when the token\nexpires soon), the accounts it uses, what is left of Cloudflare's API limit, and the destinations that\nuse it with their delivery counters. Pasted destinations have no connection: cloudflare_destinations.list shows\nthose of an environment. Calls nothing at Cloudflare; integrations.check_now runs the check at once.\n",
         "operationId": "cloudflare.status",
         "parameters": [
           {
@@ -194904,6 +195003,7 @@
                           "permission": "Account · Logs · Edit"
                         }
                       ],
+                      "not_checked": [],
                       "truncated": false,
                       "zones": [
                         {

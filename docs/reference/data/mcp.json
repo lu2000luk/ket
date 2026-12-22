@@ -119231,7 +119231,7 @@
         "readOnlyHint": true,
         "title": "State of a Cloudflare connection"
       },
-      "description": "State of a Cloudflare connection.\n\nOne Cloudflare connection: its health (failing after three failed checks in a row, degraded when the token\nexpires within a week), the accounts it uses, what is left of Cloudflare's API limit, and the destinations that\nuse it with their delivery counters. Pasted destinations have no connection: cloudflare_destinations.list shows\nthose of an environment. Calls nothing at Cloudflare; integrations.check_now runs the check at once.\n\nRisk: read. Permission: integrations:read.\nExample input: {\"id\":\"cloudflare\",\"org_id\":\"org_01h455vb4pex5vsknk084sn02q\"}",
+      "description": "State of a Cloudflare connection.\n\nOne Cloudflare connection: its health (failing after three failed checks in a row, degraded when the token\nexpires soon), the accounts it uses, what is left of Cloudflare's API limit, and the destinations that\nuse it with their delivery counters. Pasted destinations have no connection: cloudflare_destinations.list shows\nthose of an environment. Calls nothing at Cloudflare; integrations.check_now runs the check at once.\n\nRisk: read. Permission: integrations:read.\nExample input: {\"id\":\"cloudflare\",\"org_id\":\"org_01h455vb4pex5vsknk084sn02q\"}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -119370,7 +119370,7 @@
                 ]
               },
               "status": {
-                "description": "the health check every 5 minutes: failing after three failed checks in a row, degraded when the token expires within 7 days",
+                "description": "the health check every 5 minutes: failing after three failed checks in a row, degraded when the token expires soon (`KET_CLOUDFLARE_TOKEN_WARN_DAYS`, 7)",
                 "type": [
                   "string",
                   "null"
@@ -119409,7 +119409,7 @@
                   ]
                 },
                 "counters": {
-                  "description": "totals since it was created, up to a minute late",
+                  "description": "totals since it was created, written every `KET_CLOUDFLARE_FLUSH_S` (60)",
                   "properties": {
                     "bytes": {
                       "description": "bytes received, as sent",
@@ -119551,7 +119551,7 @@
                   ]
                 },
                 "last_delivery_at": {
-                  "description": "the last stored delivery, up to a minute late",
+                  "description": "the last stored delivery, written every `KET_CLOUDFLARE_FLUSH_S` (60)",
                   "type": [
                     "string",
                     "null"
@@ -119829,8 +119829,37 @@
               "null"
             ]
           },
+          "not_checked": {
+            "description": "the reads that got no answer (null in `can`), with why: Cloudflare failed, or the check ran out of time",
+            "items": {
+              "properties": {
+                "feature": {
+                  "description": "a key of `can`",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "reason": {
+                  "description": "what happened and what to do",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "truncated": {
-            "description": "more accounts or zones exist than were listed (1000 of each)",
+            "description": "more accounts or zones exist than were listed",
             "type": [
               "boolean",
               "null"
@@ -119927,7 +119956,7 @@
             ]
           },
           "counters": {
-            "description": "totals since it was created, up to a minute late",
+            "description": "totals since it was created, written every `KET_CLOUDFLARE_FLUSH_S` (60)",
             "properties": {
               "bytes": {
                 "description": "bytes received, as sent",
@@ -120069,7 +120098,7 @@
             ]
           },
           "last_delivery_at": {
-            "description": "the last stored delivery, up to a minute late",
+            "description": "the last stored delivery, written every `KET_CLOUDFLARE_FLUSH_S` (60)",
             "type": [
               "string",
               "null"
@@ -120202,7 +120231,7 @@
             ]
           },
           "counters": {
-            "description": "totals since it was created, up to a minute late",
+            "description": "totals since it was created, written every `KET_CLOUDFLARE_FLUSH_S` (60)",
             "properties": {
               "bytes": {
                 "description": "bytes received, as sent",
@@ -120344,7 +120373,7 @@
             ]
           },
           "last_delivery_at": {
-            "description": "the last stored delivery, up to a minute late",
+            "description": "the last stored delivery, written every `KET_CLOUDFLARE_FLUSH_S` (60)",
             "type": [
               "string",
               "null"
@@ -120675,7 +120704,7 @@
                   ]
                 },
                 "counters": {
-                  "description": "totals since it was created, up to a minute late",
+                  "description": "totals since it was created, written every `KET_CLOUDFLARE_FLUSH_S` (60)",
                   "properties": {
                     "bytes": {
                       "description": "bytes received, as sent",
@@ -120817,7 +120846,7 @@
                   ]
                 },
                 "last_delivery_at": {
-                  "description": "the last stored delivery, up to a minute late",
+                  "description": "the last stored delivery, written every `KET_CLOUDFLARE_FLUSH_S` (60)",
                   "type": [
                     "string",
                     "null"
@@ -120996,7 +121025,7 @@
             ]
           },
           "counters": {
-            "description": "totals since it was created, up to a minute late",
+            "description": "totals since it was created, written every `KET_CLOUDFLARE_FLUSH_S` (60)",
             "properties": {
               "bytes": {
                 "description": "bytes received, as sent",
@@ -121138,7 +121167,7 @@
             ]
           },
           "last_delivery_at": {
-            "description": "the last stored delivery, up to a minute late",
+            "description": "the last stored delivery, written every `KET_CLOUDFLARE_FLUSH_S` (60)",
             "type": [
               "string",
               "null"
@@ -164623,6 +164652,14 @@
               "null"
             ]
           },
+          "cloudflare_api_max_pages": {
+            "description": "KET_CLOUDFLARE_API_MAX_PAGES; null clears back to the default",
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "cloudflare_api_timeout_ms": {
             "description": "KET_CLOUDFLARE_API_TIMEOUT_MS; null clears back to the default",
             "minimum": 1,
@@ -164639,8 +164676,24 @@
               "null"
             ]
           },
+          "cloudflare_flush_s": {
+            "description": "KET_CLOUDFLARE_FLUSH_S; null clears back to the default",
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "cloudflare_items_per_min": {
             "description": "KET_CLOUDFLARE_ITEMS_PER_MIN; null clears back to the default",
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "cloudflare_max_accounts": {
+            "description": "KET_CLOUDFLARE_MAX_ACCOUNTS; null clears back to the default",
             "minimum": 1,
             "type": [
               "integer",
@@ -164657,6 +164710,30 @@
           },
           "cloudflare_max_installs": {
             "description": "KET_CLOUDFLARE_MAX_INSTALLS; null clears back to the default",
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "cloudflare_max_services": {
+            "description": "KET_CLOUDFLARE_MAX_SERVICES; null clears back to the default",
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "cloudflare_token_check_timeout_ms": {
+            "description": "KET_CLOUDFLARE_TOKEN_CHECK_TIMEOUT_MS; null clears back to the default",
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "cloudflare_token_warn_days": {
+            "description": "KET_CLOUDFLARE_TOKEN_WARN_DAYS; null clears back to the default",
             "minimum": 1,
             "type": [
               "integer",

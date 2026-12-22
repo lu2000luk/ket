@@ -340,11 +340,17 @@ Store instance settings. Permission `instance:admin`, risk write (idempotent) ·
 | Argument | Type | Required | Description |
 |---|---|---|---|
 | `client_ip_headers` | string[] \| null |  | KET_CLIENT_IP_HEADERS; null clears back to the default |
+| `cloudflare_api_max_pages` | integer \| null |  | KET_CLOUDFLARE_API_MAX_PAGES; null clears back to the default |
 | `cloudflare_api_timeout_ms` | integer \| null |  | KET_CLOUDFLARE_API_TIMEOUT_MS; null clears back to the default |
 | `cloudflare_dedupe_s` | integer \| null |  | KET_CLOUDFLARE_DEDUPE_S; null clears back to the default |
+| `cloudflare_flush_s` | integer \| null |  | KET_CLOUDFLARE_FLUSH_S; null clears back to the default |
 | `cloudflare_items_per_min` | integer \| null |  | KET_CLOUDFLARE_ITEMS_PER_MIN; null clears back to the default |
+| `cloudflare_max_accounts` | integer \| null |  | KET_CLOUDFLARE_MAX_ACCOUNTS; null clears back to the default |
 | `cloudflare_max_destinations` | integer \| null |  | KET_CLOUDFLARE_MAX_DESTINATIONS; null clears back to the default |
 | `cloudflare_max_installs` | integer \| null |  | KET_CLOUDFLARE_MAX_INSTALLS; null clears back to the default |
+| `cloudflare_max_services` | integer \| null |  | KET_CLOUDFLARE_MAX_SERVICES; null clears back to the default |
+| `cloudflare_token_check_timeout_ms` | integer \| null |  | KET_CLOUDFLARE_TOKEN_CHECK_TIMEOUT_MS; null clears back to the default |
+| `cloudflare_token_warn_days` | integer \| null |  | KET_CLOUDFLARE_TOKEN_WARN_DAYS; null clears back to the default |
 | `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
 | `connectors_allow_local_files` | boolean \| null |  | KET_CONNECTORS_ALLOW_LOCAL_FILES; null clears back to the default |
 | `crash_spool_max_bytes` | integer \| null |  | KET_CRASH_SPOOL_MAX_BYTES; null clears back to the default |

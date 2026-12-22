@@ -4,14 +4,12 @@ defmodule Ket.Cloudflare.Destination do
   destinations carry one), `name` (the destination's name at Cloudflare, unique in the env), `key_id` (the `sk` key
   bound to this row), `mode` (`paste`: the admin entered the values; `api`: Ket made it, #581; `tail`: the Tail
   Worker template), `integration_id` and `cloudflare_ref` (API mode). `items_per_min` nil is the instance default.
-  `verified_at` is the first request that arrived; the counters are totals, up to a minute late
-  (`Ket.Cloudflare.State`).
+  `verified_at` is the first request that arrived; the counters are totals, written every
+  `KET_CLOUDFLARE_FLUSH_S` (`Ket.Cloudflare.State`).
   """
   use Ket.ID.Schema, prefix: "cfd"
 
   @type t :: %__MODULE__{}
-
-  @max_services 200
 
   schema "cloudflare_destinations" do
     field :env_id, Ket.ID.Type, prefix: "env"
@@ -61,15 +59,17 @@ defmodule Ket.Cloudflare.Destination do
   end
 
   defp services(:service_map, map) do
+    max = Ket.Cloudflare.setting(:cloudflare_max_services)
+
     ok? =
-      is_map(map) and map_size(map) <= @max_services and
+      is_map(map) and map_size(map) <= max and
         Enum.all?(map, fn {k, v} -> name?(k) and name?(v) end)
 
     if ok?,
       do: [],
       else: [
         service_map:
-          "must map at most #{@max_services} worker names to service names of 1 to 256 characters"
+          "must map at most #{max} worker names (KET_CLOUDFLARE_MAX_SERVICES) to service names of 1 to 256 characters"
       ]
   end
 
