@@ -1,6 +1,6 @@
 # Git forges: releases and debug files
 
-Ket reads releases, deploys and debug files from GitHub, GitLab, Bitbucket (Cloud and Data Center), Gitea and Forgejo.
+Ket reads releases, deploys and debug files from GitHub, GitLab, Bitbucket (Cloud and Data Center), Gitea and Forgejo. A forge can also hold a project's scripts: see [Keep your scripts on a git forge](git-forge-primary.md).
 
 ## Connect a forge
 
@@ -21,11 +21,11 @@ Create an integration of kind `github`, `gitlab`, `bitbucket`, `bitbucket_dc`, `
 Each forge integration has an inbound endpoint (its URL and secret are on the integration). Add it as a repository webhook with the secret:
 
 - GitHub: the App's webhook is set by the manifest; with a token, add a webhook (JSON, secret) for `release`, `create`, `push`, `deployment_status`, `workflow_run`.
-- GitLab: a webhook with the secret as **signing token** (preferred) or secret token, for Tag push, Release, Deployment, Pipeline and Job events.
+- GitLab: a webhook with the secret as **signing token** (preferred) or secret token, for Push (if the project's [scripts are there](git-forge-primary.md)), Tag push, Release, Deployment, Pipeline and Job events.
 - Bitbucket Cloud/DC: a webhook with a secret for repository push (Cloud `repo:push`, DC `repo:refs_changed`).
 - Gitea/Forgejo: a webhook with a secret for push, create, release and workflow runs.
 
-Webhooks are optional: every source is also polled (5 minutes, Bitbucket Cloud 10).
+Webhooks are optional: every source is also polled (5 minutes, Bitbucket Cloud 10; a [git source](git-forge-primary.md) every minute).
 
 ## Release source
 
