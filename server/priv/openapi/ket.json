@@ -112435,6 +112435,14 @@
                     "x-struct": null,
                     "x-validate": null
                   },
+                  "logpush_max_annotations": {
+                    "description": "KET_LOGPUSH_MAX_ANNOTATIONS; null clears back to the default",
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "workerd_procs": {
                     "description": "KET_WORKERD_PROCS; null clears back to the default",
                     "minimum": 1,
@@ -112691,6 +112699,14 @@
                     "x-struct": null,
                     "x-validate": null
                   },
+                  "logpush_upload_interval_s": {
+                    "description": "KET_LOGPUSH_UPLOAD_INTERVAL_S; null clears back to the default",
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "mcp_profile": {
                     "description": "KET_MCP_PROFILE; null clears back to the default",
                     "enum": [
@@ -112721,6 +112737,14 @@
                     "description": "KET_INGEST_REGION_SUBDIVISION_HEADER; null clears back to the default",
                     "nullable": true,
                     "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "logpush_max_ratio": {
+                    "description": "KET_LOGPUSH_MAX_RATIO; null clears back to the default",
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
                     "x-struct": null,
                     "x-validate": null
                   },

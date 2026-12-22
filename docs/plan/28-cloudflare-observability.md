@@ -354,14 +354,14 @@ Every dataset passes the env's PII policy at ingest (06 §5.4) like OTLP logs; `
 
 **As built (Milestone H, #582; §10–§12).** `KetWeb.Edge.Logpush` (the endpoint), `Ket.Cloudflare.Logpush` (`authenticate/3`, `admit/0`, `open/1`, `feed/2`, `finish/1`), `Logpush.Mapper`, `Logpush.Datasets`, `LogpushJob`, `LogpushJobs`; `BoundKey` and `Dedupe` are shared with the destinations, and `Ket.Traces.Edge` (the match of edge request ids to kept traces) with Railway. Migrations `20270201240001` and analytics `0582`. Ops: `cloudflare_logpush.list`, `get`, `create`, `update`, `adopt`, `rotate_key`, `delete`, `guide`; `cloudflare.status` lists the jobs, and the health check reads their state every 5 minutes. Differences:
 
-- **Dedupe is per chunk**, not per compressed body (§10.3): the body is stored while it streams, so its hash is known only at the end. Chunks are cut by lines alone (2,000 lines or 2 MiB), so a retry gives the same chunks, and one of a half-stored body writes only the missing ones.
+- **Dedupe is per chunk**, not per compressed body (§10.3): the body is stored while it streams, so its hash is known only at the end. Chunks are cut by lines alone (2,000 lines or 2 MiB), so a retry gives the same chunks, and one of a half-stored body writes only the missing ones. A chunk of several WAL records writes its edge rows first (their tables replace by ray id) and remembers each record of logs, so a failure between them repeats no log.
 - **Refusals on a valid key** besides the WAL's 503: 413 over a limit, 400 for broken gzip, 415 for another encoding and 404 for the wrong dataset. The first carries the job setting to lower; Ket sets `max_upload_bytes` and `max_upload_records` from its own limits.
 - **Test upload and ownership.** Cloudflare's page documents `{"content": "test"}`; `test` and `tests` are both taken. An ownership file is a lone token or `{"content": "<token>"}`. HTTP destinations need none today; `create` answers a challenge when Cloudflare asks for one.
 - **`guide` creates nothing**: it is a read. `create` without `integration` makes the row and the key and returns `destination_conf`, the body of the jobs API and a `curl` once.
 - **Scopes.** Cloudflare has `http_requests` and `firewall_events` per zone and per account now; a job takes either, the zone being the default. The dataset file has 36 datasets, generated from Cloudflare's field lists by `scripts/cloudflare/logpush-datasets.mjs` (run by hand, its output is checked in). Left out: `dlp_forensic_copies` (request bodies), and `ai_gateway_events` and `zaraz_events`, which are #587's.
 - **`firewall_events`** whose rule ended the request write an edge-only row unless `http_requests` already brought the request; the other events are logs only. A row that both bring keeps the later of the two.
 - **Edge rows** match a kept trace of the ray id with or without its data center, in an env of the job's org. What has no column (origin status, worker status and CPU time, rule, TTFB, zone) is JSON in `response_details`. The rate cap drops whole chunks of rows over it and counts them (`limited`).
-- **Annotations** use kind `deploy` for workers and the new automatic kind `infra` (22 §19) for the rest; `page_rules` and `logpush` are off unless the job asks. At most 50 per chunk.
+- **Annotations** use kind `deploy` for workers and the new automatic kind `infra` (22 §19) for the rest; `page_rules` and `logpush` are off unless the job asks. At most `KET_LOGPUSH_MAX_ANNOTATIONS` (50) per chunk; `last_error` counts the rest.
 - **API mode writes outside the Op's transaction** (`prepare/3`), because Cloudflare uploads the test file before it answers: these Ops refuse to run inside an atomic batch. A PUT with `filter: ""` clears a filter **[verify: Cloudflare's reference does not say how a filter is removed]**.
 - Not here: the `cloudflare.delivery` series and the silence alert (#581), the `cloudflare.security` series (#585), crash occurrences of worker exceptions (#587).
 
@@ -601,6 +601,9 @@ Each is **included by default** (owner rule: features default yes) unless marked
 | `KET_LOGPUSH_TIMEOUT_S` | 120 | how long one Logpush request may take (#582) |
 | `KET_LOGPUSH_EDGE_ROWS_PER_S` | 500 | edge rows without a kept trace stored per second and env (#582) |
 | `KET_LOGPUSH_MAX_JOBS` | 50 | Logpush jobs per env (#582) |
+| `KET_LOGPUSH_MAX_RATIO` | 200 | decompressed to compressed size above which a body over 8 MiB is refused (#582) |
+| `KET_LOGPUSH_MAX_ANNOTATIONS` | 50 | annotations per chunk of 2,000 lines (#582) |
+| `KET_LOGPUSH_UPLOAD_INTERVAL_S` | 30 | `max_upload_interval_seconds` of the jobs Ket creates or updates (#582) |
 
 ## 23. Limits (defaults; env or instance settings)
 

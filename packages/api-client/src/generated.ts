@@ -24195,14 +24195,20 @@ export interface Ops {
       ingest_trusted_proxies?: Array<string> | null;
       /** KET_LOGPUSH_EDGE_ROWS_PER_S; null clears back to the default */
       logpush_edge_rows_per_s?: number | null;
+      /** KET_LOGPUSH_MAX_ANNOTATIONS; null clears back to the default */
+      logpush_max_annotations?: number | null;
       /** KET_LOGPUSH_MAX_BODY_MB; null clears back to the default */
       logpush_max_body_mb?: number | null;
       /** KET_LOGPUSH_MAX_JOBS; null clears back to the default */
       logpush_max_jobs?: number | null;
       /** KET_LOGPUSH_MAX_LINES; null clears back to the default */
       logpush_max_lines?: number | null;
+      /** KET_LOGPUSH_MAX_RATIO; null clears back to the default */
+      logpush_max_ratio?: number | null;
       /** KET_LOGPUSH_TIMEOUT_S; null clears back to the default */
       logpush_timeout_s?: number | null;
+      /** KET_LOGPUSH_UPLOAD_INTERVAL_S; null clears back to the default */
+      logpush_upload_interval_s?: number | null;
       /** KET_MCP_PROFILE; null clears back to the default */
       mcp_profile?: "full" | "docs-only" | null;
       /** KET_MCP_PUBLIC_DOCS; null clears back to the default */

@@ -167330,6 +167330,14 @@
               "null"
             ]
           },
+          "logpush_max_annotations": {
+            "description": "KET_LOGPUSH_MAX_ANNOTATIONS; null clears back to the default",
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "logpush_max_body_mb": {
             "description": "KET_LOGPUSH_MAX_BODY_MB; null clears back to the default",
             "minimum": 1,
@@ -167354,8 +167362,24 @@
               "null"
             ]
           },
+          "logpush_max_ratio": {
+            "description": "KET_LOGPUSH_MAX_RATIO; null clears back to the default",
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "logpush_timeout_s": {
             "description": "KET_LOGPUSH_TIMEOUT_S; null clears back to the default",
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "logpush_upload_interval_s": {
+            "description": "KET_LOGPUSH_UPLOAD_INTERVAL_S; null clears back to the default",
             "minimum": 1,
             "type": [
               "integer",

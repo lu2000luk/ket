@@ -167,7 +167,8 @@ key in its destination.
   500 a second per environment (`KET_LOGPUSH_EDGE_ROWS_PER_S`).
 - **Annotations.** Successful changes in the audit logs mark the charts: Worker deploys as `deploy`, and WAF rules, DNS
   records and cache purges as `infra`. `annotate` chooses among `workers`, `waf`, `dns`, `cache`, `page_rules` and
-  `logpush`; the actor's email is masked.
+  `logpush`; the actor's email is masked. Of 2,000 lines at most 50 changes are marked
+  (`KET_LOGPUSH_MAX_ANNOTATIONS`); the logs have them all, and `last_error` says how many were left out.
 - **Privacy.** IP addresses follow the environment's IP setting, URLs and paths lose their query string, and the PII
   policy applies.
 - **Repeats.** Cloudflare uploads a file again after a failed delivery. Ket recognizes what it stored of it for 15
@@ -179,12 +180,16 @@ key in its destination.
 |---|---|---|
 | Size, decompressed | 100 MB | `KET_LOGPUSH_MAX_BODY_MB` |
 | Lines | 500,000 | `KET_LOGPUSH_MAX_LINES` |
+| Decompressed to compressed size, above 8 MiB | 200 to 1 | `KET_LOGPUSH_MAX_RATIO` |
 | Time | 120 s | `KET_LOGPUSH_TIMEOUT_S` |
 | One line | 1 MiB; longer ones are left out | |
 | Jobs per environment | 50 | `KET_LOGPUSH_MAX_JOBS` |
 
-Ket sets the first two on the jobs it creates, so Cloudflare cuts its files to fit. After lowering them, send
-`{"enabled": true}` to `cloudflare_logpush.update` for each job. Cloudflare drops what a failing job could not deliver, so Ket refuses an upload only over these limits, for a wrong
+Ket sets the first two on the jobs it creates, so Cloudflare cuts its files to fit. It also sets how long Cloudflare
+collects logs before an upload: 30 seconds (`KET_LOGPUSH_UPLOAD_INTERVAL_S`, 30 to 300). After changing any of the
+three, send `{"enabled": true}` to `cloudflare_logpush.update` for each job.
+
+Cloudflare drops what a failing job could not deliver, so Ket refuses an upload only over these limits, for a wrong
 key or dataset, or while it is over its write limit (503, sent again). A record it cannot read is counted in `rejected`,
 with the reason in `last_error`.
 

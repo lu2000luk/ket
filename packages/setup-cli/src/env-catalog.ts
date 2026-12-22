@@ -748,6 +748,21 @@ export const ENV_GROUPS: { group: string; vars: EnvVar[] }[] = [
         "name": "KET_LOGPUSH_MAX_JOBS",
         "def": "50",
         "help": "the most Logpush jobs of one environment"
+      },
+      {
+        "name": "KET_LOGPUSH_MAX_RATIO",
+        "def": "200",
+        "help": "how many times larger than its gzip a Logpush upload may be; above it Ket takes it for a zip bomb (10 to 1032)"
+      },
+      {
+        "name": "KET_LOGPUSH_MAX_ANNOTATIONS",
+        "def": "50",
+        "help": "annotations written for the changes of 2,000 audit log lines; the job's last_error counts the rest (1 to 2000)"
+      },
+      {
+        "name": "KET_LOGPUSH_UPLOAD_INTERVAL_S",
+        "def": "30",
+        "help": "seconds Cloudflare collects logs before an upload, set on the jobs Ket creates or updates (30 to 300)"
       }
     ]
   }

@@ -296,3 +296,6 @@ docker compose exec ket /opt/ket/bin/ket-entry doctor
 | <a id="ket_logpush_timeout_s"></a>`KET_LOGPUSH_TIMEOUT_S` | integer ≥ 1, live | `120` | how long one Logpush upload may take, in seconds (10 to 3600) |
 | <a id="ket_logpush_edge_rows_per_s"></a>`KET_LOGPUSH_EDGE_ROWS_PER_S` | integer ≥ 1, live | `500` | edge requests from Logpush without a kept trace stored per second and environment. |
 | <a id="ket_logpush_max_jobs"></a>`KET_LOGPUSH_MAX_JOBS` | integer ≥ 1, live | `50` | the most Logpush jobs of one environment. |
+| <a id="ket_logpush_max_ratio"></a>`KET_LOGPUSH_MAX_RATIO` | integer ≥ 1, live | `200` | how many times larger than its gzip a Logpush upload may be; above it Ket takes it for a zip bomb (10 to 1032) |
+| <a id="ket_logpush_max_annotations"></a>`KET_LOGPUSH_MAX_ANNOTATIONS` | integer ≥ 1, live | `50` | annotations written for the changes of 2,000 audit log lines; the job's last_error counts the rest (1 to 2000) |
+| <a id="ket_logpush_upload_interval_s"></a>`KET_LOGPUSH_UPLOAD_INTERVAL_S` | integer ≥ 1, live | `30` | seconds Cloudflare collects logs before an upload, set on the jobs Ket creates or updates (30 to 300) |

@@ -54,10 +54,13 @@ admin; audited.
 | `ingest_sync_hook_max_ms` | body | integer \| null |  | KET_INGEST_SYNC_HOOK_MAX_MS; null clears back to the default |
 | `ingest_trusted_proxies` | body | string[] |  | KET_INGEST_TRUSTED_PROXIES; null clears back to the default |
 | `logpush_edge_rows_per_s` | body | integer \| null |  | KET_LOGPUSH_EDGE_ROWS_PER_S; null clears back to the default |
+| `logpush_max_annotations` | body | integer \| null |  | KET_LOGPUSH_MAX_ANNOTATIONS; null clears back to the default |
 | `logpush_max_body_mb` | body | integer \| null |  | KET_LOGPUSH_MAX_BODY_MB; null clears back to the default |
 | `logpush_max_jobs` | body | integer \| null |  | KET_LOGPUSH_MAX_JOBS; null clears back to the default |
 | `logpush_max_lines` | body | integer \| null |  | KET_LOGPUSH_MAX_LINES; null clears back to the default |
+| `logpush_max_ratio` | body | integer \| null |  | KET_LOGPUSH_MAX_RATIO; null clears back to the default |
 | `logpush_timeout_s` | body | integer \| null |  | KET_LOGPUSH_TIMEOUT_S; null clears back to the default |
+| `logpush_upload_interval_s` | body | integer \| null |  | KET_LOGPUSH_UPLOAD_INTERVAL_S; null clears back to the default |
 | `mcp_profile` | body | "full" \| "docs-only" \| null |  | KET_MCP_PROFILE; null clears back to the default |
 | `mcp_public_docs` | body | boolean \| null |  | KET_MCP_PUBLIC_DOCS; null clears back to the default |
 | `plugins_enabled` | body | boolean \| null |  | KET_PLUGINS_ENABLED; null clears back to the default |

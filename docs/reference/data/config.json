@@ -1830,6 +1830,48 @@
       "setting": "live",
       "type": "integer ≥ 1",
       "values": null
+    },
+    {
+      "compose_only": false,
+      "default": "200",
+      "example": null,
+      "group": "Cloudflare",
+      "key": "logpush_max_ratio",
+      "meaning": "how many times larger than its gzip a Logpush upload may be; above it Ket takes it for a zip bomb (10 to 1032)",
+      "name": "KET_LOGPUSH_MAX_RATIO",
+      "required": false,
+      "secret": false,
+      "setting": "live",
+      "type": "integer ≥ 1",
+      "values": null
+    },
+    {
+      "compose_only": false,
+      "default": "50",
+      "example": null,
+      "group": "Cloudflare",
+      "key": "logpush_max_annotations",
+      "meaning": "annotations written for the changes of 2,000 audit log lines; the job's last_error counts the rest (1 to 2000)",
+      "name": "KET_LOGPUSH_MAX_ANNOTATIONS",
+      "required": false,
+      "secret": false,
+      "setting": "live",
+      "type": "integer ≥ 1",
+      "values": null
+    },
+    {
+      "compose_only": false,
+      "default": "30",
+      "example": null,
+      "group": "Cloudflare",
+      "key": "logpush_upload_interval_s",
+      "meaning": "seconds Cloudflare collects logs before an upload, set on the jobs Ket creates or updates (30 to 300)",
+      "name": "KET_LOGPUSH_UPLOAD_INTERVAL_S",
+      "required": false,
+      "secret": false,
+      "setting": "live",
+      "type": "integer ≥ 1",
+      "values": null
     }
   ]
 }
