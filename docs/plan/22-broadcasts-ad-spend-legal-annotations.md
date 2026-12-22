@@ -540,9 +540,19 @@ Adapter-neutral (01 §5.3); every table is in the backup registry (13 §3.3); pe
 - **Custom templates.** Any Markdown document with the same variables, signature blocks (`{% signature "party" %}`, `{% signature "owner" %}`, `{% initials "party" %}`, `{% date_signed "party" %}`) and conditionals; `type = 'custom'`. The editor validates Liquid, the schema and the signature roles.
 - **Versioning.** Editing a template creates a draft; publishing bumps `version`. Documents pin the template version they were issued from; "Update to the latest template" re-renders a draft document and shows the diff.
 
+As built (Milestone H, #424): `Ket.Legal` (`Templates`, `Parties`, `Documents`, `Settings`, `Facts`, `Render`, `Markdown`, `Source`, `Builtin`, `RepoSource`, `Sealed`), migration `20270201140001`.
+
+- **Tables.** Template versions have their own table `legal_template_versions` (`template_id`, `version`, `content`, `digest`, `commit`): built-in and repo templates get a version when their text changes, found again by digest, so a rollback reuses the old one and documents always find the text they pinned. `legal_settings` holds `company`, `default_locale` and `paper` until #426 and #427 add signing authorities and the seal. A party's `signatory` and `contacts` are one sealed value; a version's text, variables and file key are another (`Ket.Vault` envelopes bound to the row, moved to a new key by `vault.rewrap`).
+- **Files.** The built-in texts are in `server/priv/legal/templates` in the repo file format: `<key>.md` (front matter `name`, `title`, `type`, `audience`, `locale`), `<key>.<locale>.md`, `<key>.json` (`vars_schema`, `filled_by`). Their keys start with `ket-`, a prefix no other template can use. `filled_by` marks a variable `owner` (default), `party` or `public`; `generated` is a name of its own, not a mark. A push to an env branch refuses invalid `legal/` files (a `Ket.Scripts.GitDeploy` plugin).
+- **Strictness.** Unknown names, Liquid errors, wrong signature roles, a DPA or BAA without both signatures and `raw` on a value from outside are refused on save. Printing an empty value stops the render and names it (`owner.*`, `party.*`, `vars.*`); a `default` filter or an `{% if %}` allows it. Values are Markdown-escaped, so a counterparty's text never becomes markup or a signature box.
+- **Text.** The DPA has the SCC annex, the UK Addendum and the Swiss adaptations as the switches `include_scc`, `include_uk`, `include_swiss`. The BAA was checked against 45 CFR 164.504(e) in the eCFR; the SCC and UK Addendum parts incorporate the official texts by reference. No counsel reviewed them: every template says so.
+- **Reminders.** `renewal_days` before `expires_at`, the daily job sends the org webhook `legal_document.expiring` once.
+
 ## 13. Generated documents and facts
 
 `Ket.Legal.Facts` collects what the install does, per project (and per env where it differs), as one JSON snapshot that templates read and that each document version stores (so a signed DPA keeps the facts it was signed with).
+
+As built (Milestone H, #424): `Ket.Legal.Facts.snapshot/2` reads what `Ket.Compliance` already knows: `env`, `subprocessors` and `infrastructure` (split by category, each entry with its `host`; hosts inside the install, loopback or a bare name, are left out; Annex III, the privacy policy and the RoPA print both lists), `toms`, `processing`, `retention`, `purposes`, `consent` and an empty `cookies`. #425 adds the other sources, overrides, manual entries and the cookie inventory to the same map; a new key is available to templates once it is in `keys/0`.
 
 ### 13.1 Sub-processor list
 
@@ -611,6 +621,8 @@ Every verification step is a `legal_events` row.
 - **Storage.** Original and final PDFs in `Ket.Storage.Encrypted` under `<org>/<prj>/legal/<lgd>/<ldv>/`; their `sha256` on the version and the envelope.
 - **Verification page.** `GET /p/v1/legal/verify` (public, no JS needed): upload a PDF (≤ 25 MiB, hashed in the browser when JS is on, else on the server and discarded) or paste a hash; the answer says whether this instance issued that exact file, for which document and when, and nothing else.
 
+As built (Milestone H, #424): the `legal-pdf` pipeline is a second bundle, `priv/runtime/render/legal.js`, with its own PDF writer (`runtime/render/src/{pdf,ttf,legal}.ts`) instead of `pdf-lib` and `@pdf-lib/fontkit`: it embeds subsets of Inter Regular and Bold (OFL, Latin, Greek, Cyrillic), writes no dates or random ids, and returns the field boxes, so the same text is always the same bytes. Characters Inter lacks come from the `.ttf` files of `KET_RENDER_FONTS_DIR`; one no font has is an error that names it. No shaping for complex scripts and no right-to-left layout. Paper is the project setting `paper` (`a4` or `letter`), not the locale. PDFs are at `<org>/<prj>/legal/<lgd>/<ldv>/document.pdf`, encrypted with a key of their version (`Ket.Legal.Sealed`) rather than an env data key, because a legal document belongs to the project and must outlive its environment; #426 stores its files beside it with the same key. Uploads go through `legal_documents.create_from_pdf` (base64 in JSON, `KET_LEGAL_PDF_MAX_MB`, default 25).
+
 ### 14.6 Uploaded PDFs
 
 For agreements drafted elsewhere, `legal_documents.create_from_pdf` takes a PDF (≤ 25 MiB). The envelope editor shows it page by page (pdf.js in the dashboard **[verify the pinned pdfjs-dist version at build time]**) and the member places signature, initials, date and text fields per signer by drag and drop; the rest of the flow is the same.
@@ -678,6 +690,8 @@ Rules: the agent never sends envelopes, signs, approves requests or publishes; t
 | `legal.verify_hash` | public (rate-limited) | §14.5 verification page |
 
 The public signing, request and policy endpoints are not member Ops; they are rate-limited public routes on the `KetWeb.Public` family (14 §16.1). Scripts: `utils.legal.documents(…)`, `.issue(…)` and `.status(…)` with capability `legal: "read" | "write"` (no send, void or sign from scripts; sending stays a member action unless a member pre-approves a template for scripted sending with `legal_templates.update` `script_send: true`, which allows `utils.legal.send(…)` for that template).
+
+As built (Milestone H, #424): `legal_templates.*`, `legal_parties.*`, `legal_documents.*` without publish, unpublish, void and public_url (#425, #426), `legal_documents.diff` in addition, `legal_facts.*`, and `legal_settings.get`/`.update` for the company facts, locale and paper. Documents are addressed by id or number, templates by id or key. `legal_parties.delete` and `legal_templates.delete` need `legal:delete` (org owner and admin). Without `pii:read`, people read as `•••` in the text and the PDF is refused; `legal_documents.download` is audited, and so is each use of its link. `utils.legal.issue` renders at once and returns the document with its `sha256`; `utils.legal.send` and `script_send` come with #426.
 
 # Part D — Annotations (H, feature 12)
 
@@ -831,6 +845,8 @@ ORDER BY (env_id, source_id, date, campaign_id, ad_group_id, ad_id);
 
 Objects (`Ket.Storage`): list uploads and unmatched files (7 days), spend uploads (7 days), legal PDFs, signature images and uploaded PDFs (encrypted, kept with the document).
 
+As built (Milestone H, #424): plus `legal_template_versions` (§12); all legal tables are in the backup registry.
+
 ## 24. Permissions
 
 - New permission resource **`ad_spend`** (`read`, `write`, `delete`; 01 §4.5): spend is financial data, so it has its own grant. Defaults: `analyst` read; `developer` read and write; `project_admin`, org `admin` and `owner` all.
@@ -846,6 +862,8 @@ Objects (`Ket.Storage`): list uploads and unmatched files (7 days), spend upload
 - **Legal**: counterparty contacts and signer data are business contact data of the owner's customers, encrypted at rest, masked without `pii:read`. A DSR naming a signer's email exports their signer rows and trail and keeps them on erasure under the legal-claims exemption (GDPR Art 17(3)(e)), recorded in the DSR report as "retained: signed agreement"; request-page requests that never led to a signature are erased. IPs in the trail are kept for the life of the document (evidence), encrypted; the retention of void, declined and expired envelopes is 1 year (setting). Store registrations: `app:legal_signers`, `app:legal_requests`, `app:legal_parties`, `app:subprocessor_subscribers`.
 - **Annotations** may contain free text written by members; they are not scanned for PII (members are trusted, R-1) but `text` is included in DSR text search like other member-written notes.
 - **Public pages** (signing, requests, policies, verification) follow 14 §19–§20: rate limits, no enumeration, no identity in URLs or logs, strict CSP.
+
+As built (Milestone H, #424): DSR requests name a user, distinct or device id, never an email address, so `app:legal_parties` is not registered as a DSR store: `legal_parties.delete` erases the people of a counterparty. #426 and #428 register their stores once requests can name an email.
 
 ## 26. Limits (defaults; env or project settings)
 
@@ -995,6 +1013,8 @@ As built (Milestone G, #422): `AdSpendRow` and `AdSpendUtils` (`upsert`, `query`
 As built (Milestone G, #423): `AdSpendGoal`, `AdSpendReportQuery`, `AdSpendReport` and `utils.adSpend.report()` (camelCase in, snake_case to the Op) are in `index.d.ts`; `diagnose` lands with #544.
 
 As built (Milestone G, #544): `AdSpendFix`, `AdSpendDiagnosis`, `utils.adSpend.diagnose(q?)` and `utils.adSpend.audit(q?)` (`dateRange`, default the last 30 days) are in `index.d.ts`. `diagnose` returns `{ready, total, readiness, sources, coverage, issues, detected, fixes, currency, analytics_error}` rather than the `{ready, of, items}` sketched above, the Op's own shape, so the agent, MCP and scripts read one result. Like #423, the 03 §7 block is not synced here: it already differs from `index.d.ts` in the journeys part, which its own row settles.
+
+As built (Milestone H, #424): `LegalDocument`, `LegalParty` and `LegalUtils` (`documents`, `issue`, `status`) and the capability `legal` are in `index.d.ts` and the 03 §7 block. `documents` returns typed rows, `issue` and `status` return the document (`id`, `number`, `status`, `version`, dates, party) with the `sha256` of its current PDF; `party` is optional because records and policies have none. `send`, `envelope` and `signedAt` land with #426.
 
 ## 31. Risks and open questions (defaults chosen)
 

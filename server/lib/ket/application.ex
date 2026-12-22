@@ -44,6 +44,7 @@ defmodule Ket.Application do
       Ket.Jobs,
       Ket.Keys,
       Ket.Krm,
+      Ket.Legal,
       Ket.Live,
       Ket.Maintenance,
       Ket.Messaging,
@@ -329,7 +330,8 @@ defmodule Ket.Application do
       Ket.Forges.jobs(),
       Ket.Docs.jobs(),
       Ket.DataRequests.jobs(),
-      Ket.Peering.jobs()
+      Ket.Peering.jobs(),
+      Ket.Legal.jobs()
     ]
 
   # tests exercise the plug directly; the listener would collide on the fixed port

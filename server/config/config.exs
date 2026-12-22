@@ -55,9 +55,9 @@ config :ket, Ket.Scripts.Deployments,
 # validates the UI Kit items it holds, UI changes to protected envs wait for a deploy request and the env's UI
 # versions follow its deployed commit (19 §4.2); pushes compile new UI items before the ref update (19 §6)
 config :ket, Ket.Scripts.GitDeploy,
-  tree_checks: [Ket.Messaging.Templates.RepoSource, Ket.UiKit.Source],
+  tree_checks: [Ket.Messaging.Templates.RepoSource, Ket.UiKit.Source, Ket.Legal.RepoSource],
   deploy_gates: [Ket.UiKit.Source],
-  deploy_hooks: [Ket.UiKit.Source],
+  deploy_hooks: [Ket.UiKit.Source, Ket.Legal.RepoSource],
   prebuilds: [Ket.UiKit.Source]
 
 # R-15: a branch flag write is a deploy (Ket.Flags cannot depend on Ket.Scripts, which evaluates flags)

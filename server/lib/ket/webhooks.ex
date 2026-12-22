@@ -123,7 +123,7 @@ defmodule Ket.Webhooks do
                       integration.recovered backup.succeeded backup.failed backup.verify_failed
                       restore.started restore.finished restore.failed ad_spend.token_refresh_failed
                       release.created annotation.created annotation.updated annotation.deleted
-                      release.imported)
+                      release.imported legal_document.expiring)
 
   @member_example %{
     member_id: "mem_01h455vb4pex5vsknk084sn02q",
@@ -273,6 +273,23 @@ defmodule Ket.Webhooks do
       description:
         "A manual or API annotation was deleted; the object is the row before deletion.",
       example: @annotation_example
+    },
+    "legal_document.expiring" => %{
+      description:
+        "A legal document's renewal reminder is due (22 §12): `expires_at` is at most `renewal_days` away. Sent " <>
+          "once per document (again after `expires_at` or `renewal_days` changed).",
+      example: %{
+        id: "lgd_01h455vb4pex5vsknk084sn02q",
+        project_id: "prj_01h455vb4pex5vsknk084sn02q",
+        number: "DPA-2026-0001",
+        type: "dpa",
+        title: "Data Processing Agreement",
+        status: "ready",
+        party_id: "lgp_01h455vb4pex5vsknk084sn02q",
+        effective_at: "2026-01-01",
+        expires_at: "2027-01-01",
+        renewal_days: 60
+      }
     },
     "restore.started" => %{
       description:

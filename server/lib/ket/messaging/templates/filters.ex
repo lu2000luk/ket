@@ -30,6 +30,9 @@ defmodule Ket.Messaging.Templates.Filters do
     fn name, args -> filter(name, args, o) end
   end
 
+  defp filter("ket_escape", [v, name], %{mode: :markdown}) when v in [nil, ""],
+    do: {:ok, "\u{E002}" <> name <> "\u{E003}"}
+
   defp filter("ket_escape", [v | _], o), do: {:ok, escape(o.mode, v)}
   defp filter("raw", [v | _], _o), do: {:ok, v}
   defp filter("json", [v | _], _o), do: {:ok, Jason.encode!(v)}
@@ -62,7 +65,29 @@ defmodule Ket.Messaging.Templates.Filters do
   # a zero-width space after `@` stops @everyone, @here and <@id> / <@&role> mentions
   def escape(:discord, v), do: v |> str() |> String.replace("@", "@​")
 
+  # private-use U+E000..U+E003 mark signature fields and empty variables; no value may hold them
+  def escape(:markdown, v) do
+    v
+    |> str()
+    |> String.replace(~r/\r\n?/, "\n")
+    |> String.replace(~r/[\x00-\x09\x0B-\x1F\x7F\x{E000}-\x{E003}]/u, " ")
+    |> String.replace(~r/[\\`*_{}\[\]<>|~#]/, "\\\\\\0")
+    # a value at the start of a line must not read as a list marker: "- x", "(a) x", "1. x"
+    |> String.replace(~r/\A(\s*)(?=[-+](\s|\z)|\()/, "\\1\\")
+    |> String.replace(~r/\A(\s*\d+)(?=[.)](\s|\z))/, "\\1\\")
+    |> String.replace("\n", "<br>")
+  end
+
   def escape(_mode, v), do: str(v)
+
+  @doc "The names of the empty variables a `:markdown` render printed, in order."
+  @spec missing(String.t()) :: [String.t()]
+  def missing(out),
+    do:
+      ~r/\x{E002}([^\x{E003}]*)\x{E003}/u
+      |> Regex.scan(out, capture: :all_but_first)
+      |> List.flatten()
+      |> Enum.uniq()
 
   defp str(nil), do: ""
   defp str(v) when is_binary(v), do: v

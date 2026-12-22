@@ -1,5 +1,6 @@
 defmodule Ket.Ops.Vault.Schemas do
   @moduledoc false
+  alias Ket.Legal.Sealed
   alias OpenApiSpex.Schema
 
   @org "org_01h455vb4pex5vsknk084sn02q"
@@ -22,9 +23,9 @@ defmodule Ket.Ops.Vault.Schemas do
         "values still wrapped by a non-active keyring key, plus connector credentials still unencrypted"
     }
 
-  @doc "Secret values and connector credential envelopes per kid, merged."
+  @doc "Secret values, connector credentials and legal personal data per kid, merged."
   def kids do
-    (Ket.Secrets.kids() ++ Ket.Connectors.kids())
+    (Ket.Secrets.kids() ++ Ket.Connectors.kids() ++ Sealed.kids())
     |> Enum.group_by(& &1.kid)
     |> Enum.map(fn {_kid, [k | _] = rows} ->
       %{k | values: rows |> Enum.map(& &1.values) |> Enum.sum()}
@@ -88,7 +89,8 @@ defmodule Ket.Ops.Vault.Status do
         },
         kids: %Schema{
           type: :array,
-          description: "stored secret values and connector credentials per kid",
+          description:
+            "stored secret values, connector credentials and legal data (parties, document texts) per kid",
           items: %Schema{
             type: :object,
             properties: %{
@@ -121,8 +123,8 @@ defmodule Ket.Ops.Vault.Status do
     summary: "Show the encryption key inventory",
     description: """
     The key inventory of secrets at rest: the backend that wraps new data keys (keyring KET_ENCRYPTION_KEYS or
-    KMS KET_KMS_URI), the active kid, the keyring's kids, and how many stored values (script secrets and connector
-    credentials) each kid wraps. rewrap_pending counts values still on an old keyring key plus unsealed connector
+    KMS KET_KMS_URI), the active kid, the keyring's kids, and how many stored values (script secrets, connector
+    credentials, legal parties and document texts) each kid wraps. rewrap_pending counts values still on an old keyring key plus unsealed connector
     credentials (vault.rewrap moves and seals them); an old key may be dropped from the keyring once it wraps
     nothing. unreadable counts values no configured key can open (a key was dropped too early).
     Never returns key material.
@@ -173,6 +175,7 @@ end
 
 defmodule Ket.Ops.Vault.Rewrap do
   @moduledoc "Op `vault.rewrap`: queue the rewrap job now (01 §13)."
+  alias Ket.Legal.Jobs.Daily
   alias Ket.Ops.Vault.Schemas
   alias Ket.Secrets.Jobs.Rewrap
   alias OpenApiSpex.Schema
@@ -199,6 +202,11 @@ defmodule Ket.Ops.Vault.Rewrap do
           type: :integer,
           description: "the connector credentials' Oban job (an already queued one is reused)"
         },
+        legal_job_id: %Schema{
+          type: :integer,
+          description:
+            "the Oban job of the legal parties and document texts (an already queued one is reused)"
+        },
         rewrap_pending: Schemas.pending()
       }
     })
@@ -209,8 +217,8 @@ defmodule Ket.Ops.Vault.Rewrap do
     summary: "Re-wrap secrets under the active key",
     description: """
     Queues the vault.rewrap jobs at once (they also run daily): they erase revoked secret versions, seal connector
-    credentials still stored unencrypted, then re-wrap the data key of every secret value and connector credential
-    still on a non-active keyring key under the active backend (the new first key of KET_ENCRYPTION_KEYS, or
+    credentials still stored unencrypted, then re-wrap the data key of every secret value, connector credential
+    and legal text still on a non-active keyring key under the active backend (the new first key of KET_ENCRYPTION_KEYS, or
     KET_KMS_URI); payloads are untouched. Keyring rotation: prepend a new key, restart,
     call this, wait until vault.status shows rewrap_pending 0, then drop the old key. Only one job runs at a time.
     """,
@@ -226,7 +234,7 @@ defmodule Ket.Ops.Vault.Rewrap do
     examples: [
       %{
         input: %{org_id: Schemas.org()},
-        output: %{job_id: 4211, connectors_job_id: 4212, rewrap_pending: 3},
+        output: %{job_id: 4211, connectors_job_id: 4212, legal_job_id: 4213, rewrap_pending: 3},
         note: "after prepending k2 to the keyring"
       }
     ]
@@ -235,12 +243,14 @@ defmodule Ket.Ops.Vault.Rewrap do
   def run(_actor, _input, _opts) do
     {:ok, job} = Oban.insert(Rewrap.new(%{}))
     {:ok, cjob} = Oban.insert(Ket.Connectors.Jobs.Rewrap.new(%{}))
+    {:ok, ljob} = Oban.insert(Daily.new(%{}))
 
     {:ok,
      %{
        job_id: job.id,
        connectors_job_id: cjob.id,
+       legal_job_id: ljob.id,
        rewrap_pending: Schemas.pending(Schemas.kids())
-     }, %{job_id: [nil, job.id], connectors_job_id: [nil, cjob.id]}}
+     }, %{job_id: [nil, job.id], connectors_job_id: [nil, cjob.id], legal_job_id: [nil, ljob.id]}}
   end
 end

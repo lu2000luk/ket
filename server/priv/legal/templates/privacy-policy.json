@@ -1,0 +1,37 @@
+{
+  "vars_schema": {
+    "type": "object",
+    "properties": {
+      "service_name": {
+        "type": "string",
+        "description": "The apps and websites the policy covers",
+        "default": "our apps and websites",
+        "maxLength": 300
+      },
+      "other_processing": {
+        "type": "string",
+        "description": "Personal data you process outside this installation, for example payments",
+        "maxLength": 10000
+      },
+      "transfers": {
+        "type": "string",
+        "description": "Transfers outside the EEA, the UK and Switzerland and their safeguards",
+        "default": "Some providers process data outside the European Economic Area. We transfer data only to countries with an adequacy decision or under the Standard Contractual Clauses of the European Commission. You can ask us for a copy of them.",
+        "maxLength": 5000
+      },
+      "sells_data": {
+        "type": "boolean",
+        "description": "You sell personal data or share it for advertising as US state laws define it",
+        "default": false
+      },
+      "minimum_age": {
+        "type": "integer",
+        "description": "Youngest age the service is meant for",
+        "default": 16,
+        "minimum": 0,
+        "maximum": 21
+      }
+    }
+  },
+  "filled_by": {}
+}

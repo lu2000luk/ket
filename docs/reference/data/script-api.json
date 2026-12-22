@@ -325,6 +325,14 @@
           "doc": "utils.annotations: read = list, write = create/update/delete (22 §20)"
         },
         {
+          "name": "legal",
+          "kind": "property",
+          "optional": true,
+          "type": "\"read\" | \"write\"",
+          "signature": "legal?: \"read\" | \"write\"",
+          "doc": "utils.legal: read = documents, status; write = issue (22 §18)"
+        },
+        {
           "name": "metrics",
           "kind": "property",
           "optional": true,
@@ -10089,6 +10097,14 @@
           "doc": "Chart annotations of the script's project (22 §20); needs capabilities({ annotations: \"read\" | \"write\" })."
         },
         {
+          "name": "legal",
+          "kind": "property",
+          "optional": false,
+          "type": "LegalUtils",
+          "signature": "legal: LegalUtils",
+          "doc": "Legal documents of the script's project (22 §18); needs capabilities({ legal: \"read\" | \"write\" })."
+        },
+        {
           "name": "metrics",
           "kind": "property",
           "optional": false,
@@ -11529,6 +11545,216 @@
         }
       ]
     },
+    "LegalDocument": {
+      "doc": "",
+      "extends": [],
+      "members": [
+        {
+          "name": "id",
+          "kind": "property",
+          "optional": false,
+          "type": "string",
+          "signature": "id: string",
+          "doc": ""
+        },
+        {
+          "name": "number",
+          "kind": "property",
+          "optional": false,
+          "type": "string",
+          "signature": "number: string",
+          "doc": ""
+        },
+        {
+          "name": "type",
+          "kind": "property",
+          "optional": false,
+          "type": "string",
+          "signature": "type: string",
+          "doc": ""
+        },
+        {
+          "name": "title",
+          "kind": "property",
+          "optional": false,
+          "type": "string",
+          "signature": "title: string",
+          "doc": ""
+        },
+        {
+          "name": "status",
+          "kind": "property",
+          "optional": false,
+          "type": "string",
+          "signature": "status: string",
+          "doc": ""
+        },
+        {
+          "name": "partyId",
+          "kind": "property",
+          "optional": false,
+          "type": "string | null",
+          "signature": "partyId: string | null",
+          "doc": ""
+        },
+        {
+          "name": "partyName",
+          "kind": "property",
+          "optional": false,
+          "type": "string | null",
+          "signature": "partyName: string | null",
+          "doc": ""
+        },
+        {
+          "name": "version",
+          "kind": "property",
+          "optional": false,
+          "type": "number",
+          "signature": "version: number",
+          "doc": ""
+        },
+        {
+          "name": "effectiveAt",
+          "kind": "property",
+          "optional": false,
+          "type": "string | null",
+          "signature": "effectiveAt: string | null",
+          "doc": ""
+        },
+        {
+          "name": "expiresAt",
+          "kind": "property",
+          "optional": false,
+          "type": "string | null",
+          "signature": "expiresAt: string | null",
+          "doc": ""
+        },
+        {
+          "name": "tags",
+          "kind": "property",
+          "optional": false,
+          "type": "ReadonlyArray<string>",
+          "signature": "tags: ReadonlyArray<string>",
+          "doc": ""
+        }
+      ]
+    },
+    "LegalParty": {
+      "doc": "",
+      "extends": [],
+      "members": [
+        {
+          "name": "legalName",
+          "kind": "property",
+          "optional": false,
+          "type": "string",
+          "signature": "legalName: string",
+          "doc": ""
+        },
+        {
+          "name": "address",
+          "kind": "property",
+          "optional": true,
+          "type": "string",
+          "signature": "address?: string",
+          "doc": ""
+        },
+        {
+          "name": "country",
+          "kind": "property",
+          "optional": true,
+          "type": "string",
+          "signature": "country?: string",
+          "doc": ""
+        },
+        {
+          "name": "registrationNumber",
+          "kind": "property",
+          "optional": true,
+          "type": "string",
+          "signature": "registrationNumber?: string",
+          "doc": ""
+        },
+        {
+          "name": "vatNumber",
+          "kind": "property",
+          "optional": true,
+          "type": "string",
+          "signature": "vatNumber?: string",
+          "doc": ""
+        },
+        {
+          "name": "website",
+          "kind": "property",
+          "optional": true,
+          "type": "string",
+          "signature": "website?: string",
+          "doc": ""
+        },
+        {
+          "name": "groupType",
+          "kind": "property",
+          "optional": true,
+          "type": "string",
+          "signature": "groupType?: string",
+          "doc": ""
+        },
+        {
+          "name": "groupKey",
+          "kind": "property",
+          "optional": true,
+          "type": "string",
+          "signature": "groupKey?: string",
+          "doc": "the customer account in Ket it stands for"
+        },
+        {
+          "name": "contacts",
+          "kind": "property",
+          "optional": true,
+          "type": "ReadonlyArray<{ name?: string; email?: string; phone?: string; role?: string }>",
+          "signature": "contacts?: ReadonlyArray<{ name?: string; email?: string; phone?: string; role?: string }>",
+          "doc": ""
+        },
+        {
+          "name": "signatory",
+          "kind": "property",
+          "optional": true,
+          "type": "{ name?: string; title?: string; email?: string }",
+          "signature": "signatory?: { name?: string; title?: string; email?: string }",
+          "doc": ""
+        }
+      ]
+    },
+    "LegalUtils": {
+      "doc": "",
+      "extends": [],
+      "members": [
+        {
+          "name": "documents",
+          "kind": "method",
+          "optional": false,
+          "type": "Promise<ReadonlyArray<LegalDocument>>",
+          "signature": "documents(q?: { type?: string; party?: string; status?: string; tag?: string; limit?: number }): Promise<ReadonlyArray<LegalDocument>>",
+          "doc": "Documents of the project, newest first (one page, at most 200). party is an lgp_ id. Needs legal: \"read\"."
+        },
+        {
+          "name": "issue",
+          "kind": "method",
+          "optional": false,
+          "type": "Promise<LegalDocument & { sha256: string }>",
+          "signature": "issue(template: string, o?: { party?: string | LegalParty; vars?: JsonObject; title?: string; locale?: string; effectiveAt?: string; expiresAt?: string; renewalDays?: number; tags?: ReadonlyArray<string>; }): Promise<LegalDocument & { sha256: string }>",
+          "doc": "Issues and renders a document from a template key or id, e.g. \"ket-dpa\"; party is an lgp_ id or a new counterparty.\nDates are YYYY-MM-DD. Nothing is sent: sending and signing stay with members. Needs legal: \"write\"."
+        },
+        {
+          "name": "status",
+          "kind": "method",
+          "optional": false,
+          "type": "Promise<LegalDocument & { sha256: string | null }>",
+          "signature": "status(document: string): Promise<LegalDocument & { sha256: string | null }>",
+          "doc": "One document by id or number, with the SHA-256 of its current PDF (null before the first render). Needs legal: \"read\"."
+        }
+      ]
+    },
     "ScratchContext": {
       "doc": "",
       "extends": [],
@@ -11901,7 +12127,7 @@
         {
           "name": "Capabilities",
           "doc": "",
-          "code": "interface Capabilities {\n  kv?: \"read\" | \"write\";\n  users?: \"read\" | \"write\";\n  events?: ReadonlyArray<EventName> | \"*\";               // names this script may trigger\n  connectors?: { [name: string]: \"read\" | \"write\" };\n  computed?: \"read\" | \"write\";\n  jobs?: boolean;\n  ai?: ReadonlyArray<\"decide\" | \"complete\" | \"prompts\">;\n  flags?: \"read\" | \"override\" | \"write\";\n  offers?: boolean;                                       // ctx.user.offers.grant / revoke\n  journeys?: boolean;                                     // journeys.enroll (permission messaging:send, R-28)\n  messaging?: boolean;                                    // messaging.send: transactional sends (permission messaging:send, R-28)\n  pii?: boolean;                                          // receive raw PII-tagged props (else masked)\n  experiments?: \"read\" | \"write\";                     // read: get/list/results/compute/power; write: analyze/start/stop/conclude\n  policies?: \"read\" | \"write\";                        // policies.policy(k): read = assignment/explain, write = update (05 §8.6)\n  insights?: \"read\";                                  // insights.run / insights.export of saved insights and dashboards (R-33, 15 §10)\n  notify?: ReadonlyArray<string> | \"*\";               // integrations utils.notify may send through (12 §2.5)\n  adSpend?: \"read\" | \"write\";                         // utils.adSpend: read = query, write = upsert and the source's state (22 §9.4)\n  annotations?: \"read\" | \"write\";                     // utils.annotations: read = list, write = create/update/delete (22 §20)\n  metrics?: \"read\";                                   // utils.metrics: KRM series, PromQL and monitors (26 §15.2)\n  railway?: \"read\" | \"admin\";                         // utils.railway: read = status, replicas, edge logs, scale preview; admin = scale.apply (27 §18.1; `all` gives read)\n  // No net or secrets entries: any host and any project secret are allowed (R-1, §5.5, §11).\n}"
+          "code": "interface Capabilities {\n  kv?: \"read\" | \"write\";\n  users?: \"read\" | \"write\";\n  events?: ReadonlyArray<EventName> | \"*\";               // names this script may trigger\n  connectors?: { [name: string]: \"read\" | \"write\" };\n  computed?: \"read\" | \"write\";\n  jobs?: boolean;\n  ai?: ReadonlyArray<\"decide\" | \"complete\" | \"prompts\">;\n  flags?: \"read\" | \"override\" | \"write\";\n  offers?: boolean;                                       // ctx.user.offers.grant / revoke\n  journeys?: boolean;                                     // journeys.enroll (permission messaging:send, R-28)\n  messaging?: boolean;                                    // messaging.send: transactional sends (permission messaging:send, R-28)\n  pii?: boolean;                                          // receive raw PII-tagged props (else masked)\n  experiments?: \"read\" | \"write\";                     // read: get/list/results/compute/power; write: analyze/start/stop/conclude\n  policies?: \"read\" | \"write\";                        // policies.policy(k): read = assignment/explain, write = update (05 §8.6)\n  insights?: \"read\";                                  // insights.run / insights.export of saved insights and dashboards (R-33, 15 §10)\n  notify?: ReadonlyArray<string> | \"*\";               // integrations utils.notify may send through (12 §2.5)\n  adSpend?: \"read\" | \"write\";                         // utils.adSpend: read = query, write = upsert and the source's state (22 §9.4)\n  annotations?: \"read\" | \"write\";                     // utils.annotations: read = list, write = create/update/delete (22 §20)\n  legal?: \"read\" | \"write\";                           // utils.legal: read = documents, status; write = issue (22 §18)\n  metrics?: \"read\";                                   // utils.metrics: KRM series, PromQL and monitors (26 §15.2)\n  railway?: \"read\" | \"admin\";                         // utils.railway: read = status, replicas, edge logs, scale preview; admin = scale.apply (27 §18.1; `all` gives read)\n  // No net or secrets entries: any host and any project secret are allowed (R-1, §5.5, §11).\n}"
         }
       ]
     },
@@ -13180,7 +13406,7 @@
         {
           "name": "Utils",
           "doc": "",
-          "code": "interface Utils {\n  now(): EpochMs;                    // coarse: advances on I/O\n  /** Start of today in the project timezone. */\n  today(): EpochMs;\n  days(n: number): number; hours(n: number): number; minutes(n: number): number; seconds(n: number): number;\n  /** Parse epoch-s, epoch-ms or ISO-8601 into epoch ms; null when unparseable (for app-sent dates like props.creation_date). */\n  time(v: unknown): EpochMs | null;\n  int(v: unknown, fallback?: number): number;          // parseInt-like, NaN → fallback (default 0)\n  float(v: unknown, fallback?: number): number;\n  bool(v: unknown): boolean;\n  clamp(n: number, min: number, max: number): number;\n  hash(input: string, algo?: \"sha256\" | \"murmur3\"): string;\n  /** Same bucketing as flags: 0..9999 */\n  bucket(key: string, salt?: string): number;\n  uuid(): string;\n  app: { db<N extends Open<Extract<keyof ConnectorMap, string>>>(name: N): ConnectorClient<N extends keyof ConnectorMap ? ConnectorMap[N] : unknown> };\n  /** fetch with secret refs, timeout and JSON helpers. Sent as {url_ref, …} straight to bridge op net.fetch (no global fetch);\n   *  global fetch() also works for plain URLs via the Egress entrypoint. */\n  fetch(url: string | SecretRef, init?: Omit<RequestInit, \"headers\" | \"cache\"> & { headers?: Record<string, string | SecretRef>; timeoutMs?: number; /** Response cache (R-35, 16 §15; planned, #319): off unless set; \"http\" follows the response's cache headers (RFC 9111). The response carries ket-cache: hit | stale | revalidated | miss | bypass */ cache?: \"http\" | FetchCacheOptions; json?: JsonValue; /** response body cap in bytes (≤ 8 MiB); a larger body fails with quota_exceeded */ maxBytes?: number; /** Standard Webhooks signature headers from a named secret, computed server side */ sign?: { secret: string; id?: string } }): Promise<Response>;\n  /** Built on utils.fetch; multipart when files are present. */\n  discordWebhook(url: string | SecretRef, msg: DiscordMessage): Promise<WebhookResult>;\n  slackWebhook(url: string | SecretRef, msg: SlackMessage): Promise<WebhookResult>;\n  /** sign: Standard Webhooks (webhook-id / webhook-timestamp / webhook-signature \"v1,<base64 HMAC-SHA256>\"), same as every Ket-originated webhook (08 §3.3). */\n  webhook(url: string | SecretRef, body: JsonValue, opts?: { method?: \"POST\" | \"PUT\"; headers?: Record<string, string | SecretRef>;\n          sign?: { secret: SecretName } }): Promise<WebhookResult>;\n  /** Sends through a notification_channel integration of the env (Discord, Slack, ntfy, Telegram, …). Background and durable hooks only:\n   *  a sync request-path hook gets forbidden_capability (reason notify). Needs capabilities({ notify: [\"<name>\"] }). */\n  notify(integration: string, msg: NotifyMessage): Promise<{ ok: true } | { ok: false; error: string }>;\n  file(name: string, content: string | ArrayBuffer | Uint8Array, contentType?: string): KetFile;\n  /** scheme \"standard-webhooks\" checks webhook-id/timestamp/signature headers (5 min tolerance); \"raw\" checks one HMAC over payload. */\n  verifyHmac(opts: { secret: SecretName; payload: string; scheme?: \"standard-webhooks\" | \"raw\"; headers?: Record<string, string>;\n                     signature?: string; algo?: \"sha256\" | \"sha1\"; encoding?: \"hex\" | \"base64\" }): Promise<boolean>;\n  /** Resolves undefined on timeout or failure (= keep the requested model / no decision). Never throws for deadline. */\n  smartDecide(req: DecideBase & { mode: \"pickModel\"; models: DecidingSet | ReadonlyArray<ModelRef> }): Promise<ModelRef | undefined>;\n  smartDecide<T extends string>(req: DecideBase & { mode: \"classify\"; labels: ReadonlyArray<T> | Readonly<Record<T, string>> }): Promise<T | undefined>;\n  smartDecide(req: DecideBase & { mode: \"boolean\"; question: string }): Promise<boolean | undefined>;\n  /** Functions exposed by Elixir hook modules via ext_functions/0 (§13). */\n  ext: { readonly [name: string]: (args: JsonObject) => Promise<JsonValue> };\n  /** Scratch runs only (§22); elsewhere every call throws forbidden_capability. */\n  scratchpad: ScratchpadUtils;\n  /** The script's own spans in its invocation's request trace (13 §23); no capability; no-ops outside a recorded request. */\n  trace: TraceUtils;\n  /** Ad spend rows of spend sources (22 §9.4); needs capabilities({ adSpend: \"read\" | \"write\" }). */\n  adSpend: AdSpendUtils;\n  /** Chart annotations of the script's project (22 §20); needs capabilities({ annotations: \"read\" | \"write\" }). */\n  annotations: AnnotationsUtils;\n  /** KRM series, PromQL and monitors of the env (26 §15.2); needs capabilities({ metrics: \"read\" }). */\n  metrics: MetricsApi;\n  /** Ket on Railway (27 §18.1); needs capabilities({ railway: \"read\" }), scale.apply needs railway: \"admin\". */\n  railway: RailwayApi;\n  /** Surveys linked to form platforms (14 §10.4); no capability. */\n  surveys: SurveysUtils;\n}"
+          "code": "interface Utils {\n  now(): EpochMs;                    // coarse: advances on I/O\n  /** Start of today in the project timezone. */\n  today(): EpochMs;\n  days(n: number): number; hours(n: number): number; minutes(n: number): number; seconds(n: number): number;\n  /** Parse epoch-s, epoch-ms or ISO-8601 into epoch ms; null when unparseable (for app-sent dates like props.creation_date). */\n  time(v: unknown): EpochMs | null;\n  int(v: unknown, fallback?: number): number;          // parseInt-like, NaN → fallback (default 0)\n  float(v: unknown, fallback?: number): number;\n  bool(v: unknown): boolean;\n  clamp(n: number, min: number, max: number): number;\n  hash(input: string, algo?: \"sha256\" | \"murmur3\"): string;\n  /** Same bucketing as flags: 0..9999 */\n  bucket(key: string, salt?: string): number;\n  uuid(): string;\n  app: { db<N extends Open<Extract<keyof ConnectorMap, string>>>(name: N): ConnectorClient<N extends keyof ConnectorMap ? ConnectorMap[N] : unknown> };\n  /** fetch with secret refs, timeout and JSON helpers. Sent as {url_ref, …} straight to bridge op net.fetch (no global fetch);\n   *  global fetch() also works for plain URLs via the Egress entrypoint. */\n  fetch(url: string | SecretRef, init?: Omit<RequestInit, \"headers\" | \"cache\"> & { headers?: Record<string, string | SecretRef>; timeoutMs?: number; /** Response cache (R-35, 16 §15; planned, #319): off unless set; \"http\" follows the response's cache headers (RFC 9111). The response carries ket-cache: hit | stale | revalidated | miss | bypass */ cache?: \"http\" | FetchCacheOptions; json?: JsonValue; /** response body cap in bytes (≤ 8 MiB); a larger body fails with quota_exceeded */ maxBytes?: number; /** Standard Webhooks signature headers from a named secret, computed server side */ sign?: { secret: string; id?: string } }): Promise<Response>;\n  /** Built on utils.fetch; multipart when files are present. */\n  discordWebhook(url: string | SecretRef, msg: DiscordMessage): Promise<WebhookResult>;\n  slackWebhook(url: string | SecretRef, msg: SlackMessage): Promise<WebhookResult>;\n  /** sign: Standard Webhooks (webhook-id / webhook-timestamp / webhook-signature \"v1,<base64 HMAC-SHA256>\"), same as every Ket-originated webhook (08 §3.3). */\n  webhook(url: string | SecretRef, body: JsonValue, opts?: { method?: \"POST\" | \"PUT\"; headers?: Record<string, string | SecretRef>;\n          sign?: { secret: SecretName } }): Promise<WebhookResult>;\n  /** Sends through a notification_channel integration of the env (Discord, Slack, ntfy, Telegram, …). Background and durable hooks only:\n   *  a sync request-path hook gets forbidden_capability (reason notify). Needs capabilities({ notify: [\"<name>\"] }). */\n  notify(integration: string, msg: NotifyMessage): Promise<{ ok: true } | { ok: false; error: string }>;\n  file(name: string, content: string | ArrayBuffer | Uint8Array, contentType?: string): KetFile;\n  /** scheme \"standard-webhooks\" checks webhook-id/timestamp/signature headers (5 min tolerance); \"raw\" checks one HMAC over payload. */\n  verifyHmac(opts: { secret: SecretName; payload: string; scheme?: \"standard-webhooks\" | \"raw\"; headers?: Record<string, string>;\n                     signature?: string; algo?: \"sha256\" | \"sha1\"; encoding?: \"hex\" | \"base64\" }): Promise<boolean>;\n  /** Resolves undefined on timeout or failure (= keep the requested model / no decision). Never throws for deadline. */\n  smartDecide(req: DecideBase & { mode: \"pickModel\"; models: DecidingSet | ReadonlyArray<ModelRef> }): Promise<ModelRef | undefined>;\n  smartDecide<T extends string>(req: DecideBase & { mode: \"classify\"; labels: ReadonlyArray<T> | Readonly<Record<T, string>> }): Promise<T | undefined>;\n  smartDecide(req: DecideBase & { mode: \"boolean\"; question: string }): Promise<boolean | undefined>;\n  /** Functions exposed by Elixir hook modules via ext_functions/0 (§13). */\n  ext: { readonly [name: string]: (args: JsonObject) => Promise<JsonValue> };\n  /** Scratch runs only (§22); elsewhere every call throws forbidden_capability. */\n  scratchpad: ScratchpadUtils;\n  /** The script's own spans in its invocation's request trace (13 §23); no capability; no-ops outside a recorded request. */\n  trace: TraceUtils;\n  /** Ad spend rows of spend sources (22 §9.4); needs capabilities({ adSpend: \"read\" | \"write\" }). */\n  adSpend: AdSpendUtils;\n  /** Chart annotations of the script's project (22 §20); needs capabilities({ annotations: \"read\" | \"write\" }). */\n  annotations: AnnotationsUtils;\n  /** Legal documents of the script's project (22 §18); needs capabilities({ legal: \"read\" | \"write\" }). */\n  legal: LegalUtils;\n  /** KRM series, PromQL and monitors of the env (26 §15.2); needs capabilities({ metrics: \"read\" }). */\n  metrics: MetricsApi;\n  /** Ket on Railway (27 §18.1); needs capabilities({ railway: \"read\" }), scale.apply needs railway: \"admin\". */\n  railway: RailwayApi;\n  /** Surveys linked to form platforms (14 §10.4); no capability. */\n  surveys: SurveysUtils;\n}"
         },
         {
           "name": "SurveysUtils",
@@ -13310,6 +13536,27 @@
           "name": "AnnotationsUtils",
           "doc": "",
           "code": "interface AnnotationsUtils {\n  /** A moment (at, default now) or a range (endAt); env defaults to the script's env, null = every env. Needs annotations: \"write\". */\n  create(a: { text: string; at?: EpochMs; endAt?: EpochMs; scope?: \"project\" | \"dashboard\" | \"insight\"; scopeId?: string; env?: string | null; tags?: ReadonlyArray<string> }): Promise<Annotation>;\n  /** Visible annotations overlapping from..to, newest first (one page). Needs annotations: \"read\". */\n  list(q?: { from?: EpochMs; to?: EpochMs; kinds?: ReadonlyArray<string>; scope?: string; scopeId?: string; tags?: ReadonlyArray<string> }): Promise<ReadonlyArray<Annotation>>;\n  /** Manual and API annotations only; automatic ones are hidden, not edited. Needs annotations: \"write\". */\n  update(id: string, patch: { text?: string; at?: EpochMs; endAt?: EpochMs | null; tags?: ReadonlyArray<string> }): Promise<Annotation>;\n  delete(id: string): Promise<void>;\n}"
+        }
+      ]
+    },
+    {
+      "slug": "legal",
+      "title": "legal",
+      "decls": [
+        {
+          "name": "LegalDocument",
+          "doc": "",
+          "code": "interface LegalDocument {\n  id: string; number: string; type: string; title: string; status: string;\n  partyId: string | null; partyName: string | null; version: number;\n  effectiveAt: string | null; expiresAt: string | null; tags: ReadonlyArray<string>;\n}"
+        },
+        {
+          "name": "LegalParty",
+          "doc": "",
+          "code": "interface LegalParty {\n  legalName: string; address?: string; country?: string; registrationNumber?: string; vatNumber?: string; website?: string;\n  groupType?: string; groupKey?: string;                  // the customer account in Ket it stands for\n  contacts?: ReadonlyArray<{ name?: string; email?: string; phone?: string; role?: string }>;\n  signatory?: { name?: string; title?: string; email?: string };\n}"
+        },
+        {
+          "name": "LegalUtils",
+          "doc": "",
+          "code": "interface LegalUtils {\n  /** Documents of the project, newest first (one page, at most 200). party is an lgp_ id. Needs legal: \"read\". */\n  documents(q?: { type?: string; party?: string; status?: string; tag?: string; limit?: number }): Promise<ReadonlyArray<LegalDocument>>;\n  /** Issues and renders a document from a template key or id, e.g. \"ket-dpa\"; party is an lgp_ id or a new counterparty.\n   *  Dates are YYYY-MM-DD. Nothing is sent: sending and signing stay with members. Needs legal: \"write\". */\n  issue(template: string, o?: {\n    party?: string | LegalParty; vars?: JsonObject; title?: string; locale?: string;\n    effectiveAt?: string; expiresAt?: string; renewalDays?: number; tags?: ReadonlyArray<string>;\n  }): Promise<LegalDocument & { sha256: string }>;\n  /** One document by id or number, with the SHA-256 of its current PDF (null before the first render). Needs legal: \"read\". */\n  status(document: string): Promise<LegalDocument & { sha256: string | null }>;\n}"
         }
       ]
     },
@@ -14568,6 +14815,19 @@
           "signature": "annotations: AnnotationsUtils",
           "doc": "Chart annotations of the script's project (22 §20); needs capabilities({ annotations: \"read\" | \"write\" }).",
           "examples": []
+        },
+        {
+          "name": "legal",
+          "kind": "property",
+          "optional": false,
+          "signature": "legal: LegalUtils",
+          "doc": "Legal documents of the script's project (22 §18); needs capabilities({ legal: \"read\" | \"write\" }).",
+          "examples": [
+            {
+              "source": "docs/guides/legal-documents.md",
+              "code": "events.event(\"company_signed_up\").trigger.background = async (ctx) => {\n  const dpa = await utils.legal.issue(\"ket-dpa\", {\n    party: { legalName: String(ctx.event.props.company), address: String(ctx.event.props.address) },\n  });\n  console.log(`issued ${dpa.number}, sha256 ${dpa.sha256}`);\n};"
+            }
+          ]
         },
         {
           "name": "metrics",

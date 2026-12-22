@@ -140,6 +140,10 @@ defmodule Ket.Scripts.Bridge.Catalog do
     "annotations.create" => {"annotations:write", {:op, "annotations.create", "insights:write"}},
     "annotations.update" => {"annotations:write", {:op, "annotations.update", "insights:write"}},
     "annotations.delete" => {"annotations:write", {:op, "annotations.delete", "insights:write"}},
+    # utils.legal (22 §18, #424): issue and look up documents; sending and signing stay with members
+    "legal_documents.list" => {"legal:read", {:op, "legal_documents.list", "legal:read"}},
+    "legal_documents.get" => {"legal:read", {:op, "legal_documents.get", "legal:read"}},
+    "legal_documents.create" => {"legal:write", {:op, "legal_documents.create", "legal:write"}},
     # utils.metrics (26 §15.2, #554): KRM series, PromQL and the monitors; read only (configuration Ops need
     # monitors:write through their own grants)
     "krm_metrics.query" => {"metrics:read", {:op, "krm_metrics.query", "analytics:read"}},

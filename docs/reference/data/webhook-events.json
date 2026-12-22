@@ -3720,6 +3720,59 @@
       "type": "integration.recovered"
     },
     {
+      "description": "A legal document's renewal reminder is due: `expires_at` is at most `renewal_days` away. Sent once per document (again after `expires_at` or `renewal_days` changed).",
+      "example": {
+        "effective_at": "2026-01-01",
+        "expires_at": "2027-01-01",
+        "id": "lgd_01h455vb4pex5vsknk084sn02q",
+        "number": "DPA-2026-0001",
+        "party_id": "lgp_01h455vb4pex5vsknk084sn02q",
+        "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+        "renewal_days": 60,
+        "status": "ready",
+        "title": "Data Processing Agreement",
+        "type": "dpa"
+      },
+      "schema": {
+        "properties": {
+          "effective_at": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "number": {
+            "type": "string"
+          },
+          "party_id": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "renewal_days": {
+            "type": "integer"
+          },
+          "status": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "org",
+      "subscribable": true,
+      "type": "legal_document.expiring"
+    },
+    {
       "description": "Not sent yet (no Op emits it in this version). A member joined the org or one of its projects (invite accepted, SCIM or SSO provisioning); `role` is the granted role, `project_id` null for an org-level membership.",
       "example": {
         "email": "ada@example.com",

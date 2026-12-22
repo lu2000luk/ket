@@ -63,6 +63,9 @@ defmodule Ket.Config do
     scripts_max_inflight: [type: :pos_integer, default: 256],
     scripts_sandbox_procs: [type: :non_neg_integer, default: 1],
     render_max_concurrency: [type: :pos_integer, default: 2],
+    render_fonts_dir: [type: {:or, [:string, nil]}],
+    legal_template_max_kb: [type: {:in, 1..4096}, default: 256],
+    legal_pdf_max_mb: [type: {:in, 1..100}, default: 25],
     scripts_wal_hook_max_bytes: [type: :pos_integer, default: 2 * 1024 * 1024 * 1024],
     scripts_wal_hook_max_lag_s: [type: :pos_integer, default: 3600],
     plugins_enabled: [type: :boolean, default: true],
@@ -232,6 +235,11 @@ defmodule Ket.Config do
     {:scripts_sandbox_procs, "KET_SCRIPTS_SANDBOX_PROCS", :non_neg_int, false},
     # export renders per node on the sandbox pool (15 §6.3); the rest wait up to 10 s
     {:render_max_concurrency, "KET_RENDER_MAX_CONCURRENCY", :pos_int, false},
+    # TrueType fonts for characters the bundled ones lack (legal PDFs, 22 §14.5)
+    {:render_fonts_dir, "KET_RENDER_FONTS_DIR", :string, false},
+    # legal documents (22 §26): one template body, one uploaded PDF
+    {:legal_template_max_kb, "KET_LEGAL_TEMPLATE_MAX_KB", :pos_int, false},
+    {:legal_pdf_max_mb, "KET_LEGAL_PDF_MAX_MB", :pos_int, false},
     # hook WAL consumer budget (03 §10.1): past it, durable event hook invocations spill to Oban
     {:scripts_wal_hook_max_bytes, "KET_SCRIPTS_WAL_HOOK_MAX_BYTES", :pos_int, false},
     {:scripts_wal_hook_max_lag_s, "KET_SCRIPTS_WAL_HOOK_MAX_LAG_S", :pos_int, false},

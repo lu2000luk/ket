@@ -31,6 +31,7 @@ defmodule KetWeb do
       Ket.Integrations,
       Ket.AI,
       Ket.Keys,
+      Ket.Legal,
       Ket.Krm,
       Ket.Live,
       Ket.Maintenance,

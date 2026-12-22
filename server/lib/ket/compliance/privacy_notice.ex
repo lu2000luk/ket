@@ -90,6 +90,14 @@ defmodule Ket.Compliance.PrivacyNotice do
   @doc "The retention kinds the notice leaves out on purpose (no end-user data)."
   def excluded, do: @excluded
 
+  @doc "The plain words for a data kind, nil for one without end-user data (also `Ket.Legal.Facts`)."
+  @spec label(String.t()) :: String.t() | nil
+  def label(kind), do: @labels[kind]
+
+  @doc "The plain words for a consent mode."
+  @spec mode_text(atom()) :: String.t() | nil
+  def mode_text(mode), do: @modes[mode]
+
   @doc "The data kinds the notice labels."
   def labelled, do: Map.keys(@labels)
 

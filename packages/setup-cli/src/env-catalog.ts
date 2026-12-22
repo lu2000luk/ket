@@ -540,6 +540,21 @@ export const ENV_GROUPS: { group: string; vars: EnvVar[] }[] = [
         "help": "chart/table export renders per node on the sandbox pool (15 §6.3); the rest wait up to 10 s, then 429 render_busy"
       },
       {
+        "name": "KET_RENDER_FONTS_DIR",
+        "def": "",
+        "help": "a directory of TrueType (.ttf) fonts for characters the bundled Inter fonts lack in legal PDFs (Chinese, Arabic, …); at most 8 MiB are used per render"
+      },
+      {
+        "name": "KET_LEGAL_TEMPLATE_MAX_KB",
+        "def": "256",
+        "help": "largest body of one legal template, KiB (1..4096)"
+      },
+      {
+        "name": "KET_LEGAL_PDF_MAX_MB",
+        "def": "25",
+        "help": "largest PDF legal_documents.create_from_pdf takes, MiB (1..100)"
+      },
+      {
         "name": "KET_SCRIPTS_WAL_HOOK_MAX_BYTES",
         "def": "2147483648",
         "help": "edge hook WAL consumer budget for durable event hooks: past 2 GiB or 1 h of lag they spill to Oban"

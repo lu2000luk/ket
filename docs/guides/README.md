@@ -53,6 +53,11 @@ settings, see the [reference](../reference/README.md).
 - [Data request forms](data-request-form.md): a public form for access, deletion and opt-out requests, verification,
   deadlines, the inbox
 
+## Legal
+
+- [Legal documents](legal-documents.md): DPAs, BAAs, sub-processor lists, records of processing and policies from
+  templates filled with your install's facts
+
 ## UI Kit
 
 - [UI Kit](ui-kit/README.md): your own surveys, consent banner, feedback widget, crash dialog, in-app UIs and React

@@ -1,0 +1,102 @@
+{
+  "vars_schema": {
+    "type": "object",
+    "properties": {
+      "main_agreement": {
+        "type": "string",
+        "description": "The agreement this DPA belongs to, as it reads in a sentence",
+        "default": "the agreement under which the Processor provides the Services to the Controller",
+        "maxLength": 500
+      },
+      "services": {
+        "type": "string",
+        "description": "The services you provide",
+        "default": "the services described in the Main Agreement",
+        "maxLength": 1000
+      },
+      "other_data_subjects": {
+        "type": "string",
+        "description": "Further groups of people whose data you process",
+        "default": "the Controller's staff who use the Services",
+        "maxLength": 1000
+      },
+      "special_categories": {
+        "type": "string",
+        "description": "Special categories of data (Art 9 GDPR) and the restrictions that apply to them",
+        "default": "none; the Controller does not send special categories of personal data",
+        "maxLength": 1000
+      },
+      "breach_hours": {
+        "type": "integer",
+        "description": "Hours to notify the customer of a personal data breach",
+        "default": 48,
+        "minimum": 1,
+        "maximum": 168
+      },
+      "subprocessor_notice_days": {
+        "type": "integer",
+        "description": "Days of notice before a sub-processor is added or replaced",
+        "default": 30,
+        "minimum": 1,
+        "maximum": 365
+      },
+      "deletion_days": {
+        "type": "integer",
+        "description": "Days after the end of the services until the data is deleted",
+        "default": 30,
+        "minimum": 0,
+        "maximum": 365
+      },
+      "audit_notice_days": {
+        "type": "integer",
+        "description": "Days of notice before an inspection",
+        "default": 30,
+        "minimum": 1,
+        "maximum": 180
+      },
+      "organisational_measures": {
+        "type": "array",
+        "description": "Your organisational measures, added to the technical ones in Annex II",
+        "items": { "type": "string", "maxLength": 500 },
+        "default": [
+          "staff are trained in data protection and information security",
+          "access is granted by role and removed when a person leaves or changes role",
+          "incidents are handled by a documented procedure with named owners"
+        ],
+        "maxItems": 50
+      },
+      "include_scc": {
+        "type": "boolean",
+        "description": "Add the EU Standard Contractual Clauses (Annex IV)",
+        "default": true
+      },
+      "include_uk": {
+        "type": "boolean",
+        "description": "Add the UK Addendum to Annex IV",
+        "default": true
+      },
+      "include_swiss": {
+        "type": "boolean",
+        "description": "Add the Swiss adaptations to Annex IV",
+        "default": true
+      },
+      "scc_member_state": {
+        "type": "string",
+        "description": "EU Member State whose law and courts apply to the SCCs; its law must allow third-party beneficiary rights",
+        "default": "Ireland",
+        "maxLength": 100
+      },
+      "scc_supervisory_authority": {
+        "type": "string",
+        "description": "Competent supervisory authority (Clause 13, Annex I.C)",
+        "default": "the supervisory authority of the EU Member State in which the Controller is established or, if it is not established in the EU, in which its representative under Article 27 GDPR is established",
+        "maxLength": 500
+      }
+    }
+  },
+  "filled_by": {
+    "main_agreement": "owner",
+    "services": "owner",
+    "special_categories": "party"
+  }
+}

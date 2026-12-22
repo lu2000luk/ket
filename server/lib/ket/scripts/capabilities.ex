@@ -13,7 +13,8 @@ defmodule Ket.Scripts.Capabilities do
   `insights` and `sql` take `"read"` too, so the bridge's read ops of those resources can be granted.
   As built (Milestone G, #422): `adSpend: "read" | "write"` grants `ad_spend:read` / `ad_spend:write`
   (`utils.adSpend`). As built (#431): `annotations: "read" | "write"` grants `annotations:read` /
-  `annotations:write` (`utils.annotations`, 22 §20). As built (#554, 26 §15.2): `metrics: "read"` grants
+  `annotations:write` (`utils.annotations`, 22 §20). As built (#424): `legal: "read" | "write"` grants `legal:read` /
+  `legal:write` (`utils.legal`, 22 §18). As built (#554, 26 §15.2): `metrics: "read"` grants
   `metrics:read` (`utils.metrics`: KRM series, PromQL and the monitors, each bridge op adding the Op permission it
   runs with). As built (#565, 27 §18.1):
   `railway: "read" | "admin"` grants `railway:read` / `railway:admin` (`utils.railway`); `all` includes `read` only,
@@ -38,6 +39,7 @@ defmodule Ket.Scripts.Capabilities do
     "sql" => ~w(read),
     "adSpend" => @rw,
     "annotations" => @rw,
+    "legal" => @rw,
     "metrics" => ~w(read),
     "railway" => ~w(read admin)
   }
@@ -60,6 +62,7 @@ defmodule Ket.Scripts.Capabilities do
     "sql" => "read",
     "adSpend" => "write",
     "annotations" => "write",
+    "legal" => "write",
     "metrics" => "read",
     "railway" => "read",
     "events" => "*",
