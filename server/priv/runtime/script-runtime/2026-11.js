@@ -1066,6 +1066,12 @@ var surveys = {
     params: o.params
   })).url
 };
+var cap = {
+  verify: async (integration, token) => {
+    const { risk_flags: riskFlags, ...r } = await cur().call("cap.verify", { integration, token });
+    return { ...r, riskFlags };
+  }
+};
 var utils = {
   trace,
   now: () => Date.now(),
@@ -1122,6 +1128,7 @@ var utils = {
   metrics,
   railway: railwayUtils,
   surveys,
+  cap,
   ext: new Proxy(
     {},
     {

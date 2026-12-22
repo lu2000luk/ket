@@ -991,6 +991,22 @@ const surveys = {
     ).url,
 };
 
+// ───────── utils.cap (12 §8) ─────────
+/** Bridge op cap.verify: a visitor's Cap token checked with the customer's own Cap server. */
+const cap = {
+  verify: async (integration: string, token: string) => {
+    const { risk_flags: riskFlags, ...r } = await cur().call<{
+      success: boolean;
+      error: string | null;
+      unavailable: boolean;
+      action: string | null;
+      risk_flags: string[];
+      behavior: Obj | null;
+    }>("cap.verify", { integration, token });
+    return { ...r, riskFlags };
+  },
+};
+
 export const utils = {
   trace,
   now: () => Date.now(),
@@ -1061,6 +1077,7 @@ export const utils = {
   metrics,
   railway: railwayUtils,
   surveys,
+  cap,
   ext: new Proxy(
     {},
     {

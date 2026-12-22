@@ -694,6 +694,35 @@ describe("globals", () => {
     });
   });
 
+  test("utils.cap.verify calls cap.verify and gives camelCase fields", async () => {
+    const { env, seen } = fake(() => ({
+      ok: true,
+      data: {
+        success: false,
+        error: "Token expired",
+        unavailable: false,
+        action: null,
+        risk_flags: ["datacenter"],
+        behavior: null,
+      },
+    }));
+    g.crash.report = async () => g.utils.cap.verify("cap", "key:id:token");
+    const out = (await entry(env).e.invoke(call("crash.report"))) as G;
+    expect(out.result).toEqual({
+      success: false,
+      error: "Token expired",
+      unavailable: false,
+      action: null,
+      riskFlags: ["datacenter"],
+      behavior: null,
+    });
+    const ops = seen.flatMap((s) => s.ops ?? [{ op: s.op, args: s.args }]);
+    expect(ops).toContainEqual({
+      op: "cap.verify",
+      args: { integration: "cap", token: "key:id:token" },
+    });
+  });
+
   test("utils.adSpend: snake_case rows to ad_spend.upsert, query rows, state through the source ops", async () => {
     const { env, seen } = fake((op) =>
       op === "ad_spend.upsert"
