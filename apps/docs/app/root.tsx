@@ -1,5 +1,5 @@
 import { LucideProvider } from "lucide-react";
-import type { ReactNode } from "react";
+import { Children, cloneElement, isValidElement, type ReactNode, useEffect } from "react";
 import {
   isRouteErrorResponse,
   Links,
@@ -12,6 +12,7 @@ import {
 } from "react-router";
 import type { Route } from "./+types/root";
 import appCss from "./app.css?url";
+import bootJs from "./boot.js?url&no-inline";
 import { NotFound } from "./components/not-found.tsx";
 import { locate } from "./content/locate.server.ts";
 import { versionTo } from "./content/versions.ts";
@@ -42,8 +43,42 @@ export async function loader({ request }: Route.LoaderArgs) {
   };
 }
 
+interface ScriptProps {
+  type?: string;
+  rel?: string;
+  href?: string;
+  children?: ReactNode;
+}
+
+/** React Router's scripts with the app's entry left inert: boot.js starts it, with its preloads, when the reader first
+ * reaches for a control. Prose needs no app, so its pages ship none (30 §16). */
+function LateScripts() {
+  const preload: string[] = [];
+  const late = (nodes: ReactNode): ReactNode =>
+    Children.map(nodes, (node) => {
+      if (!isValidElement<ScriptProps>(node)) return node;
+      const { type, rel, href, children } = node.props;
+      if (rel === "modulepreload") {
+        if (href) preload.push(href);
+        return null;
+      }
+      if (type === "module")
+        return cloneElement(node, {
+          id: "app-entry",
+          type: "text/plain",
+          "data-preload": preload.join(" "),
+        } as ScriptProps);
+      return children ? cloneElement(node, undefined, late(children)) : node;
+    });
+  return late(Scripts({}));
+}
+
 export function Layout({ children }: { children: ReactNode }) {
   const base = import.meta.env.BASE_URL;
+  // every control below is wired up: boot.js replays what it held
+  useEffect(() => {
+    window.dispatchEvent(new Event("ket:live"));
+  }, []);
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
@@ -55,6 +90,7 @@ export function Layout({ children }: { children: ReactNode }) {
         <link rel="icon" href="data:," />
         {/* blocking on purpose: switches, the `js` class and the theme apply before the body paints (30 §12.4) */}
         <script src={`${base}_config.js`} />
+        <script src={bootJs} data-base={base} defer />
         <Meta />
         <Links />
       </head>
@@ -63,7 +99,7 @@ export function Layout({ children }: { children: ReactNode }) {
           {children}
         </LucideProvider>
         <ScrollRestoration />
-        <Scripts />
+        {import.meta.env.DEV ? <Scripts /> : <LateScripts />}
       </body>
     </html>
   );

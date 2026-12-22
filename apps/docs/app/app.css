@@ -109,6 +109,54 @@ html[data-f-feedback="off"] [data-feature="feedback"] {
   display: none;
 }
 
+/* the page tree (components/shell.tsx NavList): short markup, since a group holds up to 200 links */
+.nav,
+.nav ul,
+.nav li {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.nav ul {
+  margin-left: 0.75rem;
+  padding-left: 0.5rem;
+  border-left: 1px solid var(--gray-400);
+}
+.nav li > div:has(> a) {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.nav a {
+  @apply flex min-h-7 w-full items-center rounded-lg px-2 py-1 text-body text-muted-foreground outline-none [overflow-wrap:break-word] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background;
+}
+.nav div > a {
+  padding-right: 2rem;
+}
+.nav a[aria-current="page"] {
+  background: var(--sidebar-accent);
+  font-weight: 500;
+  color: var(--foreground);
+}
+
+/* "On this page"; boot.js marks the heading being read */
+.toc {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  border-left: 1px solid var(--gray-400);
+}
+.toc a {
+  @apply -ml-px block border-transparent border-l py-0.5 pl-3 text-meta text-muted-foreground leading-5 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background;
+}
+.toc .sub a {
+  padding-left: 1.5rem;
+}
+.toc a[aria-current] {
+  border-color: var(--foreground);
+  color: var(--foreground);
+}
+
 /* the mobile navigation sheet slides from its edge (DESIGN.md: drawers 180ms) */
 dialog.sheet {
   translate: -100% 0;
@@ -425,6 +473,21 @@ dialog.search-dialog[open] {
   line-height: 1.25rem;
   tab-size: 2;
 }
+.shiki .c-c {
+  color: var(--code-comment);
+}
+.shiki .c-k {
+  color: var(--code-key);
+}
+.shiki .c-s {
+  color: var(--code-string);
+}
+.shiki .c-n {
+  color: var(--code-number);
+}
+.shiki .c-t {
+  color: var(--code-type);
+}
 .prose figure.code .line.hl {
   display: inline-block;
   min-width: calc(100% + 2rem);
@@ -525,6 +588,11 @@ dialog.search-dialog[open] {
 }
 .prose .callout-icon {
   flex-shrink: 0;
+}
+
+/* bodies boot.js is loading (content/sections.ts): what follows appears with them, so nothing in view moves */
+html.js .prose :is([data-later], [data-later] ~ *) {
+  visibility: hidden;
 }
 
 /* reference pages (30 §6.3, content/reference.ts): lead, endpoint, fact chips, field lists */

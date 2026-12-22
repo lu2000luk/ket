@@ -23,6 +23,7 @@ import { loadReference, refKind, renderReference } from "./reference.ts";
 import { buildIndex } from "./search.ts";
 import { searchDocs } from "./search-index.ts";
 import type { SearchDoc } from "./search-kinds.ts";
+import { splitSections } from "./sections.ts";
 import { editSource } from "./source.ts";
 import { isGenerated, listDocs, type Meta, parseMeta, pathOf } from "./tree.ts";
 import type { PageData, PageMeta, Site } from "./types.ts";
@@ -61,6 +62,8 @@ export interface BuildOptions {
 export interface Built {
   site: Site;
   pages: PageData[];
+  /** section bodies the large pages load after the document: file below the version's base → bodies */
+  sections: Record<string, string[]>;
   /** repo-relative files the pages reference */
   assets: string[];
   /** the search index's documents (30 §9) */
@@ -223,6 +226,7 @@ export async function buildSite(opts: BuildOptions): Promise<Built> {
     aliases,
   };
   const pages: PageData[] = [];
+  const sections: Built["sections"] = {};
   const assets = new Set<string>();
   for (const f of files) {
     const r = rendered.get(f) as Rendered;
@@ -240,9 +244,12 @@ export async function buildSite(opts: BuildOptions): Promise<Built> {
     site.pages[meta.path] = meta;
     const updated = opts.updated?.get(`docs/${f}`);
     if (updated) meta.updated = updated;
+    const split = splitSections(r.html, base, meta.path);
+    if (split.sections) sections[split.sections.file] = split.sections.bodies;
     pages.push({
       ...meta,
-      html: r.html,
+      html: split.html,
+      short: split.short,
       toc: r.toc,
       source: editSource(f, text, opts.opModules ?? new Map(), exists),
       md: twinMarkdown(f, text, linkEnv, opts.publicUrl ?? ""),
@@ -253,6 +260,7 @@ export async function buildSite(opts: BuildOptions): Promise<Built> {
   return {
     site,
     pages,
+    sections,
     assets: [...assets].sort(),
     search: searchDocs(pages, ref),
     llms,
@@ -264,7 +272,8 @@ export async function buildSite(opts: BuildOptions): Promise<Built> {
 
 /** Writes a build: `<outDir>/site.json`, `<outDir>/search.json` (the serialized index), `<outDir>/pages/<path>.json`
  * (home: `index.json`), `<outDir>/llms/<file>`, `<outDir>/ops.json` and `<outDir>/script-api.json` (the MCP's data),
- * and the referenced files under `<filesDir>/<repo path>`. Both directories are replaced. */
+ * the referenced files under `<filesDir>/<repo path>`, and the large pages' `_sections/` beside it. All three
+ * directories are replaced. */
 export function writeSite(
   built: Built,
   outDir: string,
@@ -274,6 +283,7 @@ export function writeSite(
 ) {
   rmSync(outDir, { recursive: true, force: true });
   rmSync(filesDir, { recursive: true, force: true });
+  rmSync(join(dirname(filesDir), "_sections"), { recursive: true, force: true });
   mkdirSync(join(outDir, "pages"), { recursive: true });
   writeFileSync(join(outDir, "site.json"), JSON.stringify(built.site));
   writeFileSync(join(outDir, "search.json"), buildIndex(built.search));
@@ -288,6 +298,11 @@ export function writeSite(
     const file = join(outDir, "pages", `${p.path || "index"}.json`);
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, JSON.stringify(p));
+  }
+  for (const [name, bodies] of Object.entries(built.sections)) {
+    const file = join(dirname(filesDir), name);
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, JSON.stringify(bodies));
   }
   for (const a of built.assets) {
     const src = a.startsWith("docs/") ? join(docsDir, a.slice("docs/".length)) : join(repoRoot, a);

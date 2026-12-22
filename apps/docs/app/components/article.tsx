@@ -117,9 +117,12 @@ function selectTab(tab: HTMLElement, focus = false) {
 }
 
 /** The page's prerendered HTML; copy buttons, code tabs and internal links work through one delegated handler each
- * (the HTML is built once at build time, 30 §5.1, and ships as a string, not as a React tree). */
-export function Article({ html }: { html: string }) {
+ * (the HTML is built once at build time, 30 §5.1, and ships as a string, not as a React tree). A document carries it
+ * once, in its body: the hydration data has none, so that page's is read back from there. */
+export function Article({ html: sent }: { html?: string }) {
   const navigate = useNavigate();
+  const [first] = useState(() => sent ?? document.querySelector("article.prose")?.innerHTML ?? "");
+  const html = sent ?? first;
   const [panels, setPanels] = useState<OpenPanel[]>([]);
   const ref = useRef<HTMLElement>(null);
   // a new page drops the panels of the old one; on wide screens a reference page's panel starts open in its

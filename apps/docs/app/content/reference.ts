@@ -8,6 +8,7 @@ import { toHtml } from "hast-util-to-html";
 import { sitePath } from "../base.ts";
 import { ICONS, TRYIT_OPEN } from "./icons.ts";
 import { type RenderEnv, renderMarkdown } from "./markdown.ts";
+import { later } from "./sections.ts";
 import type { TocItem } from "./types.ts";
 
 type Obj = Record<string, unknown>;
@@ -405,7 +406,7 @@ async function opPage(file: string, data: RefData, env: RenderEnv) {
     parts.push(heading("h2", "response", "Response", toc, "Response"));
     parts.push(
       resp
-        ? fieldList(resp.props, resp.required, "response", ctx)
+        ? later(fieldList(resp.props, resp.required, "response", ctx))
         : `<p>${esc(typeLabel(respSchema, ctx))}</p>`,
     );
   }
@@ -429,10 +430,11 @@ async function opPage(file: string, data: RefData, env: RenderEnv) {
   if (examples.length || responses.length) {
     const title = examples.length > 1 ? "Examples" : "Example";
     parts.push(heading("h2", "example", title, toc, title));
+    const body: string[] = [];
     examples.forEach((ex, i) => {
-      if (ex.note) parts.push(`<p class="example-note">${inline(str(ex.note))}</p>`);
+      if (ex.note) body.push(`<p class="example-note">${inline(str(ex.note))}</p>`);
       const input = obj(ex.input);
-      parts.push(
+      body.push(
         code(
           env,
           [
@@ -446,9 +448,10 @@ async function opPage(file: string, data: RefData, env: RenderEnv) {
       if (r && "value" in r) {
         const text = json(r.value);
         if (text.length <= 8000)
-          parts.push(code(env, [{ label: "Response", lang: "json", source: text }], `${id}-r${i}`));
+          body.push(code(env, [{ label: "Response", lang: "json", source: text }], `${id}-r${i}`));
       }
     });
+    parts.push(later(body.join("\n")));
   }
   const html =
     parts.slice(0, head).join("\n") + split(tryitBox(` data-op="${esc(id)}"`), parts.slice(head));
@@ -522,6 +525,7 @@ function toolsetPage(file: string, markdown: string, data: RefData, env: RenderE
     const entry = data.ops.get(op);
     parts.push(heading("h2", name, `<code>${esc(name)}</code>`, toc, name));
     if (t.title) parts.push(`<p class="ref-lead">${inline(str(t.title))}</p>`);
+    const body: string[] = [];
     const chips = [
       chip(
         "Permission",
@@ -543,20 +547,21 @@ function toolsetPage(file: string, markdown: string, data: RefData, env: RenderE
           href(env, `reference/api/${entry.tag}/${op}`),
         ),
       );
-    parts.push(`<div class="chips">${chips.join("")}</div>`);
+    body.push(`<div class="chips">${chips.join("")}</div>`);
     const input = obj(t.inputSchema);
     const props = obj(input.properties);
     if (Object.keys(props).length)
-      parts.push(fieldList(props, arr(input.required).map(String), `${name}.arguments`, ctx));
+      body.push(fieldList(props, arr(input.required).map(String), `${name}.arguments`, ctx));
     const ex = obj(arr(entry?.op["x-ket-examples"])[0]);
     if (ex.input)
-      parts.push(
+      body.push(
         code(
           env,
           [{ label: "tools/call", lang: "json", source: json({ name, arguments: ex.input }) }],
           `${set}-${i}`,
         ),
       );
+    parts.push(later(body.join("\n")));
   });
   const html = parts[0] + split(tryitBox(` data-toolset="${esc(set)}"`), parts.slice(1));
   return { html, toc };
@@ -639,6 +644,7 @@ async function hooksPage(file: string, markdown: string, data: RefData, env: Ren
     const sync = obj(f.sync);
     parts.push(heading("h3", id, `<code>${esc(id)}</code>`, toc, id));
     if (f.fires) parts.push(`<p class="ref-lead">${inline(`Fires ${str(f.fires)}.`)}</p>`);
+    const body: string[] = [];
     // the API path only when it says more than the heading (`jobs.job(name).run`)
     const chips = str(f.api) === id ? [] : [chip("API", str(f.api))];
     chips.push(chip("Call site", str(f.call_site)));
@@ -653,39 +659,40 @@ async function hooksPage(file: string, markdown: string, data: RefData, env: Ren
     );
     if (f.keyed) chips.push(chip("", "keyed"));
     if (f.tier) chips.push(chip("Tier", str(f.tier)));
-    parts.push(`<div class="chips">${chips.join("")}</div>`);
+    body.push(`<div class="chips">${chips.join("")}</div>`);
     const fields = ctxFields(str(f.ctx_schema), data.script);
     if (fields) {
-      parts.push(`<p class="ref-sub">Context <code>Ket.${esc(str(f.ctx_schema))}</code></p>`);
-      parts.push(tsFields(fields.own, `${id}.ctx`));
+      body.push(`<p class="ref-sub">Context <code>Ket.${esc(str(f.ctx_schema))}</code></p>`);
+      body.push(tsFields(fields.own, `${id}.ctx`));
       for (const [base, props] of fields.inherited)
         if (Object.keys(props).length)
-          parts.push(
+          body.push(
             `<details class="field-children"><summary>${Object.keys(props).length} from <code>${esc(base)}</code></summary>${tsFields(props, `${id}.ctx`)}</details>`,
           );
     }
     if (sync.waits_before)
-      parts.push(
+      body.push(
         `<p class="ref-sub">The call site waits before ${inline(str(sync.waits_before))}</p>`,
       );
     if (sync.result_schema)
-      parts.push(`<p class="ref-sub">Returns <code>${esc(str(sync.result_schema))}</code></p>`);
+      body.push(`<p class="ref-sub">Returns <code>${esc(str(sync.result_schema))}</code></p>`);
     const effects = arr(sync.effects_allowed).map(String);
     if (effects.length)
-      parts.push(
+      body.push(
         `<p class="ref-sub">Effects</p><div class="field-enum">${effects.map((e) => `<code>${esc(e)}</code>`).join("")}</div>`,
       );
     const ops = arr(obj(f.ops_allowed).sync).map(String);
     if (ops.length)
-      parts.push(
+      body.push(
         `<details class="field-children"><summary>${ops.length} Ops allowed</summary><div class="field-enum">${ops.map((o) => `<code>${esc(o)}</code>`).join("")}</div></details>`,
       );
     const ex = hookExample(f, data.script);
-    parts.push(
+    body.push(
       code(env, [{ label: ex.source ?? "Example", lang: "ts", source: ex.code }], `hook-${i}`),
     );
     // the runner (30 §8.6) starts from the example above it
-    parts.push(tryitBox(` data-hook="${esc(id)}"`));
+    body.push(tryitBox(` data-hook="${esc(id)}"`));
+    parts.push(later(body.join("\n")));
   });
   return { html: parts.join("\n"), toc };
 }
@@ -703,17 +710,19 @@ async function webhooksPage(file: string, markdown: string, data: RefData, env: 
     const type = str(e.type);
     parts.push(heading("h3", type, `<code>${esc(type)}</code>`, toc, type));
     parts.push(`<p class="ref-lead">${inline(str(e.description))}</p>`);
-    parts.push(
+    const body: string[] = [];
+    body.push(
       `<div class="chips">${chip("Scope", str(e.scope))}${e.subscribable ? chip("", "subscribable") : ""}</div>`,
     );
     const schema = obj(e.schema);
     const props = obj(schema.properties);
-    if (Object.keys(props).length) parts.push(fieldList(props, [], `${type}.data.object`, ctx));
-    parts.push(
+    if (Object.keys(props).length) body.push(fieldList(props, [], `${type}.data.object`, ctx));
+    body.push(
       code(env, [{ label: "data.object", lang: "json", source: json(e.example) }], `wh-${i}`),
     );
     // sign and verify (30 §8.7) a delivery of the example above it
-    parts.push(tryitBox(` data-webhook="${esc(type)}"`));
+    body.push(tryitBox(` data-webhook="${esc(type)}"`));
+    parts.push(later(body.join("\n")));
   });
   return { html: parts.join("\n"), toc };
 }
@@ -732,15 +741,16 @@ async function scriptsPage(file: string, markdown: string, data: RefData, env: R
     // ids are the markdown's heading slugs, so links into this page keep working
     parts.push(heading("h2", name, `<code>${esc(name)}</code>`, toc, name));
     if (g.doc) parts.push(`<p class="ref-lead">${inline(str(g.doc))}</p>`);
-    parts.push(code(env, [{ label: str(g.kind), lang: "ts", source: str(g.signature) }], `g-${i}`));
+    const body: string[] = [];
+    body.push(code(env, [{ label: str(g.kind), lang: "ts", source: str(g.signature) }], `g-${i}`));
     const page = str(g.page);
     if (page && g.kind === "const")
-      parts.push(
+      body.push(
         `<p class="ref-sub">Type <a href="${esc(href(env, `reference/scripts/${page.replace(/\.md(#|$)/, "$1")}`))}"><code>${esc(str(g.type))}</code></a></p>`,
       );
     const members = arr(g.members).map(obj);
     if (members.length)
-      parts.push(
+      body.push(
         `<div class="fields">${members
           .map((m) => {
             const id = `${name}.${str(m.name)}`;
@@ -750,10 +760,11 @@ async function scriptsPage(file: string, markdown: string, data: RefData, env: R
           .join("")}</div>`,
       );
     const ex = obj(arr(g.examples)[0]);
-    if (ex.code) parts.push(example(ex, `ge-${i}`));
+    if (ex.code) body.push(example(ex, `ge-${i}`));
     // a client SDK snippet runs in the customer's app, not in a script
     if (ex.code && !/\binit\(\s*["'`]ket_pk_/.test(str(ex.code)))
-      parts.push(tryitBox(` data-script="${esc(name)}" data-source="${esc(str(ex.source))}"`));
+      body.push(tryitBox(` data-script="${esc(name)}" data-source="${esc(str(ex.source))}"`));
+    parts.push(later(body.join("\n")));
   });
   return { html: parts.join("\n"), toc };
 }

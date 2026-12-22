@@ -80,7 +80,7 @@ export function readPublic(env: Record<string, string | undefined>): boolean {
   return (env.DOCS_TARGET ?? "docker") !== "docker";
 }
 
-/** The `_config.js` body: sets the config, the switch attributes, the `js` class and the theme before first paint
+/** The `_config.js` body: sets the config, the switch attributes, the `js` and `mac` classes and the theme before first paint
  * (a stored choice in `ket-docs:theme`, else the system preference; storage may throw, the page works without it). */
 export function configScript(config: {
   features: Features;
@@ -90,5 +90,5 @@ export function configScript(config: {
   openIn?: OpenIn[];
 }): string {
   const json = JSON.stringify(config).replace(/</g, "\\u003c");
-  return `(function(){var c=${json};window.__KET_DOCS__=c;var d=document.documentElement;d.classList.add("js");for(var k in c.features)d.setAttribute("data-f-"+k.replace(/_/g,"-"),c.features[k]?"on":"off");var t=null;try{t=localStorage.getItem("ket-docs:theme")}catch(e){}var m=false;try{m=matchMedia("(prefers-color-scheme: dark)").matches}catch(e){}d.classList.toggle("dark",t==="dark"||(t!=="light"&&m))})();\n`;
+  return `(function(){var c=${json};window.__KET_DOCS__=c;var d=document.documentElement;d.classList.add("js");if(/Mac|iPhone|iPad/.test(navigator.platform||navigator.userAgent))d.classList.add("mac");for(var k in c.features)d.setAttribute("data-f-"+k.replace(/_/g,"-"),c.features[k]?"on":"off");var t=null;try{t=localStorage.getItem("ket-docs:theme")}catch(e){}var m=false;try{m=matchMedia("(prefers-color-scheme: dark)").matches}catch(e){}d.classList.toggle("dark",t==="dark"||(t!=="light"&&m))})();\n`;
 }

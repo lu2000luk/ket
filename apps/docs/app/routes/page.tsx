@@ -123,8 +123,15 @@ async function suggestions(site: Site, version: Version, path: string) {
   return [...out.values()];
 }
 
+/** The page's HTML for the render. A document must not carry it a second time in its hydration data, so there the
+ * property is not enumerable (the encoder skips it) and the client reads it from the DOM (components/article.tsx);
+ * a client navigation (`.data`) sends it. */
+const withHtml = <T extends object>(page: T, html: string, send: boolean): T & { html?: string } =>
+  Object.defineProperty(page, "html", { value: html, enumerable: send });
+
 export async function loader({ request }: Route.LoaderArgs) {
-  const { version, versions, site, rest } = await locate(new URL(request.url).pathname);
+  const { pathname } = new URL(request.url);
+  const { version, versions, site, rest } = await locate(pathname);
   const path = pagePath(rest);
   const alias = site.aliases[path];
   // router-relative: React Router adds the basename to a loader's redirect
@@ -139,19 +146,26 @@ export async function loader({ request }: Route.LoaderArgs) {
   const latest = await getSite();
   const origin = (process.env.DOCS_PUBLIC_URL ?? "").replace(/\/$/, "");
   const canonical = origin + sitePath(latest.base, Object.hasOwn(latest.pages, path) ? path : "");
+  // a client navigation asks for `<path>.data`
+  const isData = pathname.endsWith(".data");
+  const wide = page.html.includes('class="ref-split"');
   const edit = features.edit
     ? editUrl(process.env.DOCS_EDIT_URL, site.ref, page.source.path)
     : null;
   return {
-    page: {
-      path: page.path,
-      title: page.title,
-      description: page.description,
-      html: page.html,
-      toc: page.toc,
-      tab: page.tab,
-      wide: page.html.includes('class="ref-split"'),
-    },
+    page: withHtml(
+      {
+        path: page.path,
+        title: page.title,
+        description: page.description,
+        // the wide layout has no "On this page"
+        toc: wide ? [] : page.toc,
+        tab: page.tab,
+        wide,
+      },
+      isData ? page.html : (page.short ?? page.html),
+      isData,
+    ),
     nav: page.tab ? pruneNav(site.nav[page.tab] ?? [], path) : [],
     prev: at > 0 ? ref(order[at - 1]) : null,
     next: at >= 0 ? ref(order[at + 1]) : null,

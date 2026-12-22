@@ -1,5 +1,5 @@
 // Build steps 1 and 2 (30 §5.1) as a function: the versions to build (versions-git.ts), then each version's sources →
-// `<app>/.data/<key>/` and `<app>/public/[<prefix>/]_files/`. Writes `.data/versions.json` (the manifest),
+// `<app>/.data/<key>/` and `<app>/public/[<prefix>/]_files/` and `_sections/`. Writes `.data/versions.json` (the manifest),
 // `public/_search/<key>.json` per version, and the alias redirects of every version as `public/_redirects`
 // (Cloudflare Pages, Netlify) and `.data/redirects.json` (other writers). The checkout's content problems fail the
 // build; an archived version's are warnings (its content is released and the renderer is today's).
@@ -29,6 +29,7 @@ export async function buildData(opts: {
     ".versions",
     "public/_search",
     "public/_files",
+    "public/_sections",
     "public/v",
     "public/next",
     // an earlier target's output (#607): a stale build stalled the next prerender

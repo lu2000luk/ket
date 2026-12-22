@@ -19,21 +19,38 @@ const files = walk(client);
 const html = files.filter((f) => f.endsWith("index.html"));
 const problems = [];
 
-// the scripts a prose page loads up front: its module preloads and entry imports
+// the scripts a prose page loads by itself: script tags, module preloads and the imports of inline module scripts.
+// The app (React, React Router, the page's modules) waits inert in `#app-entry` for the first control the reader
+// reaches (app/boot.js); its size is printed.
+const size = (srcs) =>
+  [...new Set(srcs)]
+    .filter((s) => s.includes("/assets/"))
+    .reduce((n, s) => n + gz(join(client, s.slice(s.indexOf("assets/")))), 0);
+const imports = (code) => [...code.matchAll(/"([^"\s]+\.js)"/g)].map((m) => m[1]);
 const prose = html.find((f) => /[\\/]guides[\\/][^\\/]+[\\/]index\.html$/.test(f)) ?? html[0];
 const page = readFileSync(prose, "utf8");
-const srcs = new Set(
-  [...page.matchAll(/(?:href|src)="([^"]+\.js)"/g)]
-    .map((m) => m[1])
-    .filter((s) => s.includes("/assets/")),
-);
-const js = [...srcs].reduce((n, s) => n + gz(join(client, s.slice(s.indexOf("assets/")))), 0);
+const js = size([
+  ...[...page.matchAll(/(?:href|src)="([^"]+\.js)"/g)].map((m) => m[1]),
+  ...[...page.matchAll(/<script[^>]*type="module"[^>]*>([\s\S]*?)<\/script>/g)].flatMap((m) =>
+    imports(m[1]),
+  ),
+]);
+if (!js) problems.push(`no script found in ${prose}`);
+const entry = /<script[^>]*id="app-entry"[^>]*>[\s\S]*?<\/script>/.exec(page)?.[0] ?? "";
+const app = size([
+  ...(/data-preload="([^"]*)"/.exec(entry)?.[1].split(" ") ?? []),
+  ...imports(entry),
+]);
+if (!app) problems.push(`no app entry found in ${prose}`);
 if (js > 90 * KB) problems.push(`initial JS ${(js / KB).toFixed(1)} KB gz > 90 KB (${prose})`);
 const css = files.filter((f) => f.endsWith(".css")).reduce((n, f) => n + gz(f), 0);
 if (css > 20 * KB) problems.push(`CSS ${(css / KB).toFixed(1)} KB gz > 20 KB`);
-for (const f of html.filter((f) => /[\\/]reference[\\/]/.test(f)))
+let largest = 0;
+for (const f of html.filter((f) => /[\\/]reference[\\/]/.test(f))) {
+  largest = Math.max(largest, statSync(f).size);
   if (statSync(f).size > 150 * KB)
     problems.push(`${f}: ${(statSync(f).size / KB).toFixed(1)} KB > 150 KB`);
+}
 const tryit = files
   .filter((f) => /[\\/](?:panel|worker)-[\w-]+\.js$/.test(f))
   .reduce((n, f) => n + gz(f), 0);
@@ -67,7 +84,7 @@ for (const f of files.filter((f) => /[\\/]bundles[\\/]ket-docs-[^\\/]+\.tar\.gz$
     problems.push(`${f}: ${(statSync(f).size / KB / KB).toFixed(1)} MB > 64 MB`);
 
 console.log(
-  `check:size: llms-full.txt ${(full / KB / KB).toFixed(2)} MB, initial JS ${(js / KB).toFixed(1)} KB gz, CSS ${(css / KB).toFixed(1)} KB gz, try-it core ${(tryit / KB).toFixed(1)} KB gz, largest validators ${(validators / KB).toFixed(1)} KB gz, search index ${(index / KB).toFixed(1)} KB gz, script runner ${(runner / KB).toFixed(1)} KB gz`,
+  `check:size: llms-full.txt ${(full / KB / KB).toFixed(2)} MB, initial JS ${(js / KB).toFixed(1)} KB gz (app on first use ${(app / KB).toFixed(1)} KB gz), largest reference page ${(largest / KB).toFixed(1)} KB, CSS ${(css / KB).toFixed(1)} KB gz, try-it core ${(tryit / KB).toFixed(1)} KB gz, largest validators ${(validators / KB).toFixed(1)} KB gz, search index ${(index / KB).toFixed(1)} KB gz, script runner ${(runner / KB).toFixed(1)} KB gz`,
 );
 if (problems.length) {
   console.error(problems.join("\n"));

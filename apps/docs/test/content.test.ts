@@ -166,7 +166,8 @@ describe("rendering", () => {
     expect(html).toContain('data-tryit-op="flags.list"');
     expect(html).toContain('<span class="code-label">flags.list</span>');
     expect(html).toMatch(/<span class="line hl">.*two/);
-    expect(html).toContain("var(--code-key)");
+    expect(html).toContain('class="c-k"');
+    expect(html).not.toContain("--code-");
   });
 
   it("rewrites links to site paths, publishes images and drops links outside the site without a repo URL", async () => {

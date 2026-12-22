@@ -89,7 +89,16 @@ export async function makeHighlighter(langs: Iterable<string>): Promise<Highligh
               delete node.properties.style;
               node.properties.class = "shiki";
             },
+            // a class per color instead of a style per token; text in the plain color needs no element
             line(node, line) {
+              node.children = node.children.flatMap((token) => {
+                if (token.type !== "element") return [token];
+                const color =
+                  /--code-(\w+)/.exec(String(token.properties.style ?? ""))?.[1] ?? "fg";
+                if (color === "fg") return token.children;
+                token.properties = { class: `c-${color[0]}` };
+                return [token];
+              });
               if (lines.has(line)) this.addClassToHast(node, "hl");
             },
           },

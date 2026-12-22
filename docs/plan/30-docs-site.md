@@ -164,7 +164,7 @@ A page's URL is its path under `docs/` without `.md`, with `README` dropped: `do
 - **Tabs and sections.** The tabs are the folder READMEs that `docs/README.md` (new, the home page) links to. A README list item contributes every link of its first paragraph; a table contributes the first link of each row; a heading or a `Label:` paragraph before a list names a sidebar section. A page inside a folder that the same README lists is shown once, in that folder's group. Pages no README lists are appended to the nearest README's group, by `order` then title; `hidden` pages are left out. Groups with more than 60 descendants (the 1284 API pages) are collapsed unless they hold the current page, so the loader ships a pruned tree.
 - **Assets.** Images and other non-markdown files that pages link to under `docs/` are copied to `public/_files/<repo path>`; links outside `docs/` (or into `plan/`, `spikes/`) go to `DOCS_REPO_URL/blob/DOCS_REF/…` when set, else they become plain text.
 - **Tokens.** The dashboard's `:root`/`.dark` blocks moved to `packages/ui/styles/tokens.css`; both apps import that file and the theme-derive drift test reads it.
-- **Size budget.** `pnpm --filter @ket/docs check:size` checks initial JS ≤ 90 KB gz, CSS ≤ 20 KB gz and a reference page's HTML ≤ 150 KB. It was not run (no-benchmark rule); the build output shows React 19 plus React Router 8 near 110 KB gz of initial JS, over the budget: #614 decides between a higher budget and trimming.
+- **Size budget.** `pnpm --filter @ket/docs check:size` checks initial JS ≤ 90 KB gz, CSS ≤ 20 KB gz and a reference page's HTML ≤ 150 KB. It was not run (no-benchmark rule); the build output shows React 19 plus React Router 8 near 110 KB gz of initial JS, over the budget. Trimmed since, with the budgets unchanged (§16).
 
 ## 6. Information architecture
 
@@ -623,6 +623,12 @@ Size budgets:
 | `llms-full.txt` | ≤ 5 MB |
 | Docs bundle | ≤ 64 MB |
 | `ket-docs` image | ≤ 150 MB compressed (checked by the manual workflow) |
+
+As built (Milestone H), what keeps the first and sixth budgets, unchanged since #600:
+
+- **The app starts on demand.** React and React Router alone are over 90 KB gz, so a page ships them inert: `root.tsx` turns React Router's module script and preloads into a `text/plain` script (`#app-entry`), and `app/boot.js` (deferred, 2.4 KB gz, plain JavaScript served as a file) runs it on the first hover, focus, press or shortcut that reaches a link or a button. A click or shortcut that comes earlier is held and replayed once the app is live (`ket:live`); a held link opens as a normal page after 1 s, so a slow or failed load blocks nothing. A reference page with the try-it column starts the app at once at 1280 px and wider, since its panel starts open. `boot.js` also owns the "On this page" highlight. `check:size` counts what a page loads by itself (script tags, preloads, imports of inline module scripts) and prints the app's size next to it.
+- **One copy of everything.** The sidebar tree is in the document once; the phone sheet renders its links when it first opens. The article is in the document's body only: the loader's `html` is not enumerable for a document, so the hydration data leaves it out and `Article` reads it back from the DOM; client navigations (`.data`) carry it. Rows of the tree and of "On this page" are styled by element (`.nav`, `.toc`), and Shiki tokens carry a class per color (`c-k`, `c-s`, …) instead of a style, none for the plain color.
+- **Large reference pages load in two steps.** Toolsets, hooks, webhook events, the script globals (up to 860 KB of HTML) and Op pages mark each section's body in `content/reference.ts`; past 80 KB of article, `content/sections.ts` leaves the remaining bodies out of the document (headings and leads stay) and writes them to `<version base>/_sections/<path>.<hash>.json`. `boot.js` puts them in right after load, keeps the linked or topmost heading where it is, and shows nothing below the first gap before that, so nothing in view moves. Without JavaScript, or without the file, the headings stay with a link to the markdown twin. Twins, search, the MCP and client navigations use the whole page.
 
 The `docs` job's drift check covers the new generated files of §5.2. `plan-registry` covers the new prefix and env vars.
 

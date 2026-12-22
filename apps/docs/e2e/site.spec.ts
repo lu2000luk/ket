@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 
 // 30 §17 "E2E": the built docker target as react-router-serve serves it.
 
@@ -65,6 +65,94 @@ test("page, sidebar, TOC, switches and client navigation", async ({ page }) => {
   // `]` goes to the next page
   await page.keyboard.press("]");
   await expect(page).not.toHaveURL(/\/docs\/admin\/connectors$/);
+});
+
+/** The scripts a page asked for, by file name without the hash. */
+function scriptsOf(page: Page) {
+  const out: string[] = [];
+  page.on("request", (r) => {
+    const name = /\/assets\/([\w.-]+)-[\w-]{8}\.js$/.exec(new URL(r.url()).pathname)?.[1];
+    if (name) out.push(name);
+  });
+  return out;
+}
+
+test("prose loads no app until a control is reached; what comes first is replayed (30 §16)", async ({
+  page,
+}) => {
+  const scripts = scriptsOf(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/docs/admin/alerts", { waitUntil: "networkidle" });
+  expect(scripts).toEqual(["boot"]);
+  // the heading being read is marked without the app
+  await page
+    .locator("article h2")
+    .nth(1)
+    .evaluate((h) => h.scrollIntoView());
+  await expect(page.locator('.toc a[aria-current="location"]')).toHaveCount(1);
+  // a click before the app: held, then done once, in place
+  const dark = () => page.evaluate(() => document.documentElement.classList.contains("dark"));
+  const before = await dark();
+  await page.getByRole("button", { name: /Toggle theme/ }).evaluate((b: HTMLElement) => b.click());
+  await expect.poll(dark).toBe(!before);
+  expect(scripts).toContain("entry.client");
+  // the document's hydration data has no second copy of the article
+  const html = await (await page.request.get("/docs/admin/alerts")).text();
+  expect(html.split('class="heading-link"').length - 1).toBe(
+    await page.locator("article .heading-link").count(),
+  );
+
+  // a shortcut before the app
+  await page.goto("/docs/admin/alerts", { waitUntil: "networkidle" });
+  await page.keyboard.press("t");
+  await expect.poll(dark).toBe(before);
+});
+
+test("links work when the app cannot load", async ({ page }) => {
+  await page.route(/\/assets\/entry\.client/, (r) => r.abort());
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/docs/admin/alerts");
+  await page
+    .locator('aside[aria-label="Pages"]')
+    .getByRole("link", { name: "Connecting app databases" })
+    .click();
+  await expect(page).toHaveURL(/\/docs\/admin\/connectors$/);
+  await expect(page.locator("article h1")).toHaveText(/Connecting app databases/);
+});
+
+test("a large reference page fills in its later sections and keeps the linked one in place", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1024, height: 900 });
+  const html = await (await page.request.get("/docs/reference/hooks")).text();
+  expect(html).toContain("data-later");
+  await page.goto("/docs/reference/hooks");
+  await expect(page.locator("[data-later]")).toHaveCount(0);
+  const last = page.locator(".prose h3").last();
+  const id = await last.getAttribute("id");
+  await page.goto("about:blank");
+  await page.goto(`/docs/reference/hooks#${id}`);
+  await expect(page.locator("[data-later]")).toHaveCount(0);
+  await expect(page.locator(".prose h3").last()).toBeInViewport();
+  // a field inside a later section
+  const fieldId = await page.evaluate(
+    () =>
+      [...document.querySelectorAll(".prose .field")].filter((f) => !f.closest("details")).at(-1)
+        ?.id,
+  );
+  await page.goto("about:blank");
+  await page.goto(`/docs/reference/hooks#${fieldId}`);
+  await expect(page.locator(`[id="${fieldId}"]`)).toBeInViewport();
+
+  // without its file the headings stay, with a link to the markdown
+  await page.route(/\/_sections\//, (r) => r.abort());
+  await page.goto("about:blank");
+  await page.goto("/docs/reference/hooks");
+  await expect(page.locator("[data-later]")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "View as markdown" })).toHaveAttribute(
+    "href",
+    "/docs/reference/hooks.md",
+  );
 });
 
 test("phone width: the sidebar is a sheet and the page never scrolls sideways", async ({
