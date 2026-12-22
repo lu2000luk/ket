@@ -1,5 +1,6 @@
 import { ChevronDown, ChevronRight, ExternalLink, Menu, Moon, Sun, X } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Link, useNavigate, useRouteLoaderData } from "react-router";
 import type { NavItem, Tab, TocItem } from "../content/types.ts";
 import { versionTo } from "../content/versions.ts";
@@ -91,17 +92,14 @@ function Tabs({
 
 function NavList({ items, current, depth }: { items: NavItem[]; current: string; depth: number }) {
   let section: string | undefined;
+  // styled by element in app.css (`.nav`): utility classes on every row were most of a reference page's HTML
   return (
-    <ul
-      className={
-        depth ? "ml-3 flex flex-col gap-px border-gray-400 border-l pl-2" : "flex flex-col gap-px"
-      }
-    >
+    <ul className={depth ? undefined : "nav"}>
       {items.map((item, i) => {
         const head = item.section !== section && item.section ? item.section : null;
         section = item.section;
         return (
-          <li key={item.path} className="flex flex-col gap-px">
+          <li key={item.path}>
             {head && (
               <div
                 className={`${i ? "mt-5" : ""} mb-1 px-2 font-medium text-meta text-muted-foreground`}
@@ -137,18 +135,16 @@ function NavRow({ item, current, depth }: { item: NavItem; current: string; dept
     if (onBranch) setOpen(true);
   }, [onBranch]);
   const active = item.path === current;
-  const group = Boolean(item.children?.length || item.more);
+  const link = (
+    <Link to={to(item.path)} prefetch="intent" aria-current={active ? "page" : undefined}>
+      {softBreaks(item.title)}
+    </Link>
+  );
+  if (!item.children?.length && !item.more) return link;
   return (
     <>
-      <div className="group relative flex items-center">
-        <Link
-          to={to(item.path)}
-          prefetch="intent"
-          aria-current={active ? "page" : undefined}
-          className={`flex min-h-7 w-full items-center rounded-lg py-1 pl-2 text-body [overflow-wrap:break-word] ${group ? "pr-8" : "pr-2"} ${active ? "bg-sidebar-accent font-medium text-foreground" : "text-muted-foreground hover:text-foreground"} ${focusRing}`}
-        >
-          {softBreaks(item.title)}
-        </Link>
+      <div>
+        {link}
         {item.children?.length ? (
           <button
             type="button"
@@ -178,37 +174,18 @@ function NavRow({ item, current, depth }: { item: NavItem; current: string; dept
 }
 
 function Toc({ toc }: { toc: TocItem[] }) {
-  const [active, setActive] = useState<string | null>(null);
+  // boot.js marks the heading being read (`aria-current`), so the highlight works before the app starts
+  // biome-ignore lint/correctness/useExhaustiveDependencies: another page's headings
   useEffect(() => {
-    const heads = toc
-      .map((t) => document.getElementById(t.id))
-      .filter((h): h is HTMLElement => Boolean(h));
-    if (!heads.length || typeof IntersectionObserver === "undefined") return;
-    const seen = new Map<string, boolean>();
-    const io = new IntersectionObserver(
-      (entries) => {
-        for (const e of entries) seen.set(e.target.id, e.isIntersecting);
-        const first = heads.find((h) => seen.get(h.id));
-        if (first) setActive(first.id);
-      },
-      { rootMargin: "-64px 0px -60% 0px" },
-    );
-    for (const h of heads) io.observe(h);
-    return () => io.disconnect();
+    window.dispatchEvent(new Event("ket:toc"));
   }, [toc]);
   return (
     <nav aria-label="On this page" className="flex flex-col gap-2">
       <div className="font-medium text-meta text-muted-foreground">On this page</div>
-      <ul className="flex flex-col gap-1.5 border-gray-400 border-l">
+      <ul className="toc">
         {toc.map((t) => (
-          <li key={t.id}>
-            <a
-              href={`#${t.id}`}
-              aria-current={t.id === active ? "location" : undefined}
-              className={`-ml-px block border-l py-0.5 text-meta leading-5 ${t.depth === 3 ? "pl-6" : "pl-3"} ${t.id === active ? "border-foreground text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"} ${focusRing}`}
-            >
-              {softBreaks(t.title)}
-            </a>
+          <li key={t.id} className={t.depth === 3 ? "sub" : undefined}>
+            <a href={`#${t.id}`}>{softBreaks(t.title)}</a>
           </li>
         ))}
       </ul>
@@ -250,10 +227,18 @@ function PrevNext({ prev, next }: { prev: PageRef | null; next: PageRef | null }
 function MobileNav(props: { tabs: Tab[]; tab: string | null; nav: NavItem[]; current: string }) {
   const to = useTo();
   const ref = useRef<HTMLDialogElement>(null);
+  // the links are rendered when the sheet first opens: the page already holds them once, in the sidebar
+  const [opened, setOpened] = useState(false);
   return (
     <>
       <span className="lg:hidden">
-        <IconButton label="Menu" onClick={() => ref.current?.showModal()}>
+        <IconButton
+          label="Menu"
+          onClick={() => {
+            flushSync(() => setOpened(true));
+            ref.current?.showModal();
+          }}
+        >
           <Menu size={16} />
         </IconButton>
       </span>
@@ -274,22 +259,26 @@ function MobileNav(props: { tabs: Tab[]; tab: string | null; nav: NavItem[]; cur
             <X size={16} />
           </IconButton>
         </div>
-        <div className="flex flex-col gap-6 overflow-y-auto p-3">
-          <ul className="flex flex-col gap-px">
-            {props.tabs.map((t) => (
-              <li key={t.path}>
-                <Link
-                  to={to(t.path)}
-                  aria-current={t.path === props.tab ? "page" : undefined}
-                  className={`flex min-h-8 items-center rounded-lg px-2 font-medium text-body text-muted-foreground aria-[current=page]:text-foreground ${focusRing}`}
-                >
-                  {t.title}
-                </Link>
-              </li>
-            ))}
-          </ul>
-          {props.nav.length > 0 && <NavList items={props.nav} current={props.current} depth={0} />}
-        </div>
+        {opened && (
+          <div className="flex flex-col gap-6 overflow-y-auto p-3">
+            <ul className="flex flex-col gap-px">
+              {props.tabs.map((t) => (
+                <li key={t.path}>
+                  <Link
+                    to={to(t.path)}
+                    aria-current={t.path === props.tab ? "page" : undefined}
+                    className={`flex min-h-8 items-center rounded-lg px-2 font-medium text-body text-muted-foreground aria-[current=page]:text-foreground ${focusRing}`}
+                  >
+                    {t.title}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+            {props.nav.length > 0 && (
+              <NavList items={props.nav} current={props.current} depth={0} />
+            )}
+          </div>
+        )}
       </dialog>
     </>
   );

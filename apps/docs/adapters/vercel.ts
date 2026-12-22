@@ -36,7 +36,11 @@ export function vercelConfig(
       status: 301,
       headers: { Location: r.to },
     })),
-    { src: `^${esc(root)}/assets/(.*)$`, headers: { "Cache-Control": IMMUTABLE }, continue: true },
+    {
+      src: `^${esc(root)}/(?:assets|(?:(?:next|v/[^/]+)/)?_sections)/.*$`,
+      headers: { "Cache-Control": IMMUTABLE },
+      continue: true,
+    },
     {
       src: "^/.*\\.md$",
       headers: {

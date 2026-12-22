@@ -39,6 +39,8 @@ export interface PageMeta {
 
 export interface PageData extends PageMeta {
   html: string;
+  /** the HTML a document carries when the page is too large for one (content/sections.ts) */
+  short?: string;
   toc: TocItem[];
   /** what the edit link opens: the markdown, or a generated page's source and its command */
   source: { path: string; command?: string };

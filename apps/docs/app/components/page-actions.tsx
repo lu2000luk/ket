@@ -170,7 +170,11 @@ export function PageActions({ path, title }: { path: string; title: string }) {
 
   const copy = () => {
     setFailed(false);
-    copyMarkdown(mdHref).then(flash, () => setFailed(true));
+    // a click from before the app: boot.js copied in that gesture
+    const w = window as { ketCopy?: Promise<void> };
+    const early = w.ketCopy;
+    w.ketCopy = undefined;
+    (early ?? copyMarkdown(mdHref)).then(flash, () => setFailed(true));
   };
 
   // `c` copies the page (30 §15)
@@ -281,7 +285,6 @@ export function PageActions({ path, title }: { path: string; title: string }) {
   };
 
   const btn = `inline-flex h-7 items-center gap-1.5 border border-gray-400 bg-background text-body text-foreground hover:bg-gray-200 ${focusRing}`;
-  const showCopy = on("copy");
   return (
     <div
       ref={wrap}
@@ -289,22 +292,21 @@ export function PageActions({ path, title }: { path: string; title: string }) {
       data-feature="markdown"
       className="relative float-right mt-1 ml-4 flex"
     >
-      {showCopy && (
-        <button
-          type="button"
-          data-feature="copy"
-          onClick={copy}
-          title="Copy page (C)"
-          className={`${btn} rounded-l-lg px-2.5`}
-        >
-          {copied ? (
-            <Check size={16} className="text-muted-foreground" />
-          ) : (
-            <Copy size={16} className="text-muted-foreground" />
-          )}
-          <span aria-live="polite">{failed ? "Copy failed" : copied ? "Copied" : "Copy page"}</span>
-        </button>
-      )}
+      <button
+        type="button"
+        data-feature="copy"
+        data-copy-page={mdHref}
+        onClick={copy}
+        title="Copy page (C)"
+        className={`${btn} rounded-l-lg px-2.5`}
+      >
+        {copied ? (
+          <Check size={16} className="text-muted-foreground" />
+        ) : (
+          <Copy size={16} className="text-muted-foreground" />
+        )}
+        <span aria-live="polite">{failed ? "Copy failed" : copied ? "Copied" : "Copy page"}</span>
+      </button>
       {shown.length > 0 && (
         <button
           ref={trigger}
@@ -320,9 +322,10 @@ export function PageActions({ path, title }: { path: string; title: string }) {
               setOpen(true);
             }
           }}
-          className={`${btn} ${showCopy ? "-ml-px rounded-r-lg px-1.5" : "rounded-lg px-2.5"}`}
+          // CSS, not state: with "Copy page" switched off the look is right before the app starts
+          className={`${btn} -ml-px rounded-r-lg px-1.5 [html[data-f-copy=off]_&]:ml-0 [html[data-f-copy=off]_&]:rounded-lg [html[data-f-copy=off]_&]:px-2.5`}
         >
-          {!showCopy && "Page"}
+          <span className="hidden [html[data-f-copy=off]_&]:inline">Page</span>
           <ChevronDown size={16} className="text-muted-foreground" />
         </button>
       )}
