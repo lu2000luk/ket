@@ -660,9 +660,8 @@ impl ServerConfig {
                 let cc = self.collectors.get(def.name).cloned().unwrap_or_default();
                 let configured = custom::configured(&self.collectors, def.name);
                 let runtimes = def.name == "runtimes";
-                let enabled = configured
-                    && cc.enabled.unwrap_or(def.default_enabled)
-                    && (!runtimes || runtimes_tick.is_some());
+                let enabled =
+                    configured && cc.enabled.unwrap_or(def.default_enabled) && (!runtimes || runtimes_tick.is_some());
                 let metrics: Vec<ResolvedMetric> = semconv::metrics_of(def.name)
                     .map(|m| {
                         let mc = cc.metrics.get(m.name).cloned().unwrap_or_default();

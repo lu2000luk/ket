@@ -363,7 +363,7 @@
       "default_enabled": true,
       "description": "Commands whose output is read as metrics: a number, JSON, Prometheus text or a Nagios plugin",
       "filters": [],
-      "max_items": 100,
+      "max_items": 0,
       "name": "exec",
       "platforms": [
         "linux",
@@ -376,7 +376,7 @@
       "default_enabled": true,
       "description": "Prometheus, OpenMetrics and JSON endpoints; the scraped series keep their own names",
       "filters": [],
-      "max_items": 100,
+      "max_items": 0,
       "name": "scrape",
       "platforms": [
         "linux",
@@ -389,7 +389,7 @@
       "default_enabled": true,
       "description": "HTTP, TCP, ping, DNS and TLS checks from this machine",
       "filters": [],
-      "max_items": 200,
+      "max_items": 0,
       "name": "checks",
       "platforms": [
         "linux",
@@ -417,6 +417,19 @@
       "filters": [],
       "max_items": 0,
       "name": "otlp_local",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ]
+    },
+    {
+      "default_enabled": true,
+      "description": "Language runtimes: detection, and the runtimes[] targets (JVM, Node.js, Python, Go, .NET, BEAM, Ruby, PHP-FPM)",
+      "filters": [],
+      "max_items": 0,
+      "name": "runtimes",
       "platforms": [
         "linux",
         "macos",
@@ -2967,6 +2980,2441 @@
       "prometheus": "krm_otlp_local_refused_total",
       "stability": "ket",
       "unit": "{request}"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "1 while the target was read: its process runs and its method answers (with `auto`, a running process is enough)",
+      "kind": "gauge",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name"
+      ],
+      "name": "krm.runtime.up",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "krm_runtime_up_ratio",
+      "stability": "ket",
+      "unit": "1"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "CPU time the process used, as a share of all logical CPUs",
+      "kind": "gauge",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name"
+      ],
+      "name": "krm.runtime.cpu.utilization",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "krm_runtime_cpu_utilization_ratio",
+      "stability": "ket",
+      "unit": "1"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Resident memory of the process",
+      "kind": "gauge",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name"
+      ],
+      "name": "krm.runtime.memory.usage",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "krm_runtime_memory_usage_bytes",
+      "stability": "ket",
+      "unit": "By"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Memory the runtime manages that is in use: the heap of the JVM, V8, Go and .NET, all of a BEAM node's memory",
+      "kind": "gauge",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name"
+      ],
+      "name": "krm.runtime.memory.heap",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "krm_runtime_memory_heap_bytes",
+      "stability": "ket",
+      "unit": "By"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Operating system threads of the process",
+      "kind": "gauge",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name"
+      ],
+      "name": "krm.runtime.thread.count",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "krm_runtime_thread_count",
+      "stability": "ket",
+      "unit": "{thread}"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Open files (Windows: handles) of the process",
+      "kind": "gauge",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name"
+      ],
+      "name": "krm.runtime.open_file_descriptor.count",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "krm_runtime_open_file_descriptor_count",
+      "stability": "ket",
+      "unit": "{file}"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Time since the process started",
+      "kind": "gauge",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name"
+      ],
+      "name": "krm.runtime.uptime",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "krm_runtime_uptime_seconds",
+      "stability": "ket",
+      "unit": "s"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Processes counted into this one: 1, or the master and workers of a PHP-FPM pool",
+      "kind": "gauge",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name"
+      ],
+      "name": "krm.runtime.process.count",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "krm_runtime_process_count",
+      "stability": "ket",
+      "unit": "{process}"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "JVM memory in use per pool",
+      "kind": "gauge",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name",
+        "jvm.memory.type",
+        "jvm.memory.pool.name"
+      ],
+      "name": "jvm.memory.used",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "jvm_memory_used_bytes",
+      "stability": "stable",
+      "unit": "By"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "JVM memory guaranteed to be available per pool",
+      "kind": "gauge",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name",
+        "jvm.memory.type",
+        "jvm.memory.pool.name"
+      ],
+      "name": "jvm.memory.committed",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "jvm_memory_committed_bytes",
+      "stability": "stable",
+      "unit": "By"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Most memory a pool can get",
+      "kind": "gauge",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name",
+        "jvm.memory.type",
+        "jvm.memory.pool.name"
+      ],
+      "name": "jvm.memory.limit",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "jvm_memory_limit_bytes",
+      "stability": "stable",
+      "unit": "By"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Garbage collections per collector",
+      "kind": "counter",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name",
+        "jvm.gc.name"
+      ],
+      "name": "jvm.gc.collections",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "jvm_gc_collections_total",
+      "stability": "ket",
+      "unit": "{collection}"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Time spent in garbage collections per collector",
+      "kind": "counter",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name",
+        "jvm.gc.name"
+      ],
+      "name": "jvm.gc.duration",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "jvm_gc_duration_seconds_total",
+      "stability": "stable",
+      "unit": "s"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Live JVM threads",
+      "kind": "gauge",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name"
+      ],
+      "name": "jvm.thread.count",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "jvm_thread_count",
+      "stability": "stable",
+      "unit": "{thread}"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Live daemon threads",
+      "kind": "gauge",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name"
+      ],
+      "name": "jvm.thread.daemon.count",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "jvm_thread_daemon_count",
+      "stability": "ket",
+      "unit": "{thread}"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Most threads alive at once since the JVM started",
+      "kind": "gauge",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name"
+      ],
+      "name": "jvm.thread.peak",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "jvm_thread_peak",
+      "stability": "ket",
+      "unit": "{thread}"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Threads started",
+      "kind": "counter",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name"
+      ],
+      "name": "jvm.thread.started",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "jvm_thread_started_total",
+      "stability": "ket",
+      "unit": "{thread}"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Classes loaded now",
+      "kind": "gauge",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name"
+      ],
+      "name": "jvm.class.count",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "jvm_class_count",
+      "stability": "stable",
+      "unit": "{class}"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Classes loaded since the JVM started",
+      "kind": "counter",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name"
+      ],
+      "name": "jvm.class.loaded",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "jvm_class_loaded_total",
+      "stability": "stable",
+      "unit": "{class}"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Classes unloaded since the JVM started",
+      "kind": "counter",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name"
+      ],
+      "name": "jvm.class.unloaded",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "jvm_class_unloaded_total",
+      "stability": "stable",
+      "unit": "{class}"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Recent CPU use of the JVM process, as a share of all logical CPUs",
+      "kind": "gauge",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name"
+      ],
+      "name": "jvm.cpu.recent_utilization",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "jvm_cpu_recent_utilization_ratio",
+      "stability": "stable",
+      "unit": "1"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Safepoints reached",
+      "kind": "counter",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name"
+      ],
+      "name": "jvm.safepoint.count",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "jvm_safepoint_count_total",
+      "stability": "ket",
+      "unit": "{safepoint}"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Time the JVM was stopped at safepoints",
+      "kind": "counter",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name"
+      ],
+      "name": "jvm.safepoint.duration",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "jvm_safepoint_duration_seconds_total",
+      "stability": "ket",
+      "unit": "s"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Time spent compiling bytecode",
+      "kind": "counter",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name"
+      ],
+      "name": "jvm.compilation.duration",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "jvm_compilation_duration_seconds_total",
+      "stability": "ket",
+      "unit": "s"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "V8 heap in use per space",
+      "kind": "gauge",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name",
+        "v8js.heap.space.name"
+      ],
+      "name": "v8js.memory.heap.used",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "v8js_memory_heap_used_bytes",
+      "stability": "development",
+      "unit": "By"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "V8 heap allocated per space",
+      "kind": "gauge",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name",
+        "v8js.heap.space.name"
+      ],
+      "name": "v8js.memory.heap.limit",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "v8js_memory_heap_limit_bytes",
+      "stability": "development",
+      "unit": "By"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Time spent in garbage collections by kind",
+      "kind": "counter",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name",
+        "v8js.gc.type"
+      ],
+      "name": "v8js.gc.duration",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "v8js_gc_duration_seconds_total",
+      "stability": "development",
+      "unit": "s"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Garbage collections by kind",
+      "kind": "counter",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name",
+        "v8js.gc.type"
+      ],
+      "name": "v8js.gc.collections",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "v8js_gc_collections_total",
+      "stability": "ket",
+      "unit": "{collection}"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Memory of C++ objects bound to JavaScript ones",
+      "kind": "gauge",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name"
+      ],
+      "name": "nodejs.memory.external",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "nodejs_memory_external_bytes",
+      "stability": "ket",
+      "unit": "By"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Median event loop delay",
+      "kind": "gauge",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name"
+      ],
+      "name": "nodejs.eventloop.delay.p50",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "nodejs_eventloop_delay_p50_seconds",
+      "stability": "development",
+      "unit": "s"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "99th percentile of the event loop delay",
+      "kind": "gauge",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name"
+      ],
+      "name": "nodejs.eventloop.delay.p99",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "nodejs_eventloop_delay_p99_seconds",
+      "stability": "development",
+      "unit": "s"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Mean event loop delay",
+      "kind": "gauge",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name"
+      ],
+      "name": "nodejs.eventloop.delay.mean",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "nodejs_eventloop_delay_mean_seconds",
+      "stability": "development",
+      "unit": "s"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Longest event loop delay",
+      "kind": "gauge",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name"
+      ],
+      "name": "nodejs.eventloop.delay.max",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "nodejs_eventloop_delay_max_seconds",
+      "stability": "development",
+      "unit": "s"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Share of time the event loop was busy",
+      "kind": "gauge",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name"
+      ],
+      "name": "nodejs.eventloop.utilization",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "nodejs_eventloop_utilization_ratio",
+      "stability": "development",
+      "unit": "1"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Open handles: sockets, servers, child processes",
+      "kind": "gauge",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name"
+      ],
+      "name": "nodejs.active_handles",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "nodejs_active_handles",
+      "stability": "ket",
+      "unit": "{handle}"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Requests to libuv in progress",
+      "kind": "gauge",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name"
+      ],
+      "name": "nodejs.active_requests",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "nodejs_active_requests",
+      "stability": "ket",
+      "unit": "{request}"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Garbage collections by generation",
+      "kind": "counter",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name",
+        "generation"
+      ],
+      "name": "cpython.gc.collections",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "cpython_gc_collections_total",
+      "stability": "development",
+      "unit": "{collection}"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Objects collected by generation",
+      "kind": "counter",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name",
+        "generation"
+      ],
+      "name": "cpython.gc.collected_objects",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "cpython_gc_collected_objects_total",
+      "stability": "development",
+      "unit": "{object}"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Objects found but not collected, by generation",
+      "kind": "counter",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name",
+        "generation"
+      ],
+      "name": "cpython.gc.uncollectable_objects",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "cpython_gc_uncollectable_objects_total",
+      "stability": "development",
+      "unit": "{object}"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Threads of the Python process",
+      "kind": "gauge",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name"
+      ],
+      "name": "cpython.thread.count",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "cpython_thread_count",
+      "stability": "ket",
+      "unit": "{thread}"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Python threads that were running when py-spy looked",
+      "kind": "gauge",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name"
+      ],
+      "name": "cpython.thread.active",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "cpython_thread_active",
+      "stability": "ket",
+      "unit": "{thread}"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Python threads that held the GIL when py-spy looked",
+      "kind": "gauge",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name"
+      ],
+      "name": "cpython.gil.holders",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "cpython_gil_holders",
+      "stability": "ket",
+      "unit": "{thread}"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Live goroutines",
+      "kind": "gauge",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name"
+      ],
+      "name": "go.goroutine.count",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "go_goroutine_count",
+      "stability": "development",
+      "unit": "{goroutine}"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Memory the Go runtime uses: stacks and everything else",
+      "kind": "gauge",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name",
+        "go.memory.type"
+      ],
+      "name": "go.memory.used",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "go_memory_used_bytes",
+      "stability": "development",
+      "unit": "By"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Go heap: allocated objects, spans in use, idle spans, and memory returned to the system",
+      "kind": "gauge",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name",
+        "state"
+      ],
+      "name": "go.memory.heap",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "go_memory_heap_bytes",
+      "stability": "ket",
+      "unit": "By"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Memory allocated on the heap",
+      "kind": "counter",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name"
+      ],
+      "name": "go.memory.allocated",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "go_memory_allocated_bytes_total",
+      "stability": "development",
+      "unit": "By"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Heap allocations",
+      "kind": "counter",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name"
+      ],
+      "name": "go.memory.allocations",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "go_memory_allocations_total",
+      "stability": "development",
+      "unit": "{allocation}"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Heap size that starts the next collection",
+      "kind": "gauge",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name"
+      ],
+      "name": "go.memory.gc.goal",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "go_memory_gc_goal_bytes",
+      "stability": "development",
+      "unit": "By"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Completed garbage collection cycles",
+      "kind": "counter",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name"
+      ],
+      "name": "go.gc.count",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "go_gc_count_total",
+      "stability": "ket",
+      "unit": "{gc_cycle}"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Recent garbage collection pauses by quantile",
+      "kind": "gauge",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name",
+        "quantile"
+      ],
+      "name": "go.gc.pause",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "go_gc_pause_seconds",
+      "stability": "ket",
+      "unit": "s"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Time the program was stopped by garbage collections",
+      "kind": "counter",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name"
+      ],
+      "name": "go.gc.pause.duration",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "go_gc_pause_duration_seconds_total",
+      "stability": "ket",
+      "unit": "s"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "GOMAXPROCS",
+      "kind": "gauge",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name"
+      ],
+      "name": "go.processor.limit",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "go_processor_limit",
+      "stability": "development",
+      "unit": "{thread}"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "CPU use of the process, as a share of all logical CPUs",
+      "kind": "gauge",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name"
+      ],
+      "name": "dotnet.process.cpu.utilization",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "dotnet_process_cpu_utilization_ratio",
+      "stability": "ket",
+      "unit": "1"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Physical memory of the process",
+      "kind": "gauge",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name"
+      ],
+      "name": "dotnet.process.memory.working_set",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "dotnet_process_memory_working_set_bytes",
+      "stability": "stable",
+      "unit": "By"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Garbage collections by generation, counted since KRM attached",
+      "kind": "counter",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name",
+        "dotnet.gc.heap.generation"
+      ],
+      "name": "dotnet.gc.collections",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "dotnet_gc_collections_total",
+      "stability": "stable",
+      "unit": "{collection}"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Size of the managed heap",
+      "kind": "gauge",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name"
+      ],
+      "name": "dotnet.gc.heap.size",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "dotnet_gc_heap_size_bytes",
+      "stability": "ket",
+      "unit": "By"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Memory allocated on the managed heap, counted since KRM attached",
+      "kind": "counter",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name"
+      ],
+      "name": "dotnet.gc.heap.total_allocated",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "dotnet_gc_heap_total_allocated_bytes_total",
+      "stability": "stable",
+      "unit": "By"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Heap size by generation at the last collection",
+      "kind": "gauge",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name",
+        "dotnet.gc.heap.generation"
+      ],
+      "name": "dotnet.gc.last_collection.heap.size",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "dotnet_gc_last_collection_heap_size_bytes",
+      "stability": "stable",
+      "unit": "By"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Memory committed by the managed heap at the last collection",
+      "kind": "gauge",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name"
+      ],
+      "name": "dotnet.gc.last_collection.memory.committed_size",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "dotnet_gc_last_collection_memory_committed_size_bytes",
+      "stability": "stable",
+      "unit": "By"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Share of the managed heap that is free space between objects",
+      "kind": "gauge",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name"
+      ],
+      "name": "dotnet.gc.heap.fragmentation",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "dotnet_gc_heap_fragmentation_ratio",
+      "stability": "ket",
+      "unit": "1"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Share of time spent in garbage collections since the last one",
+      "kind": "gauge",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name"
+      ],
+      "name": "dotnet.gc.pause.utilization",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "dotnet_gc_pause_utilization_ratio",
+      "stability": "ket",
+      "unit": "1"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Thread pool threads",
+      "kind": "gauge",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name"
+      ],
+      "name": "dotnet.thread_pool.thread.count",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "dotnet_thread_pool_thread_count",
+      "stability": "stable",
+      "unit": "{thread}"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Work items waiting for a thread",
+      "kind": "gauge",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name"
+      ],
+      "name": "dotnet.thread_pool.queue.length",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "dotnet_thread_pool_queue_length",
+      "stability": "stable",
+      "unit": "{work_item}"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Work items completed, counted since KRM attached",
+      "kind": "counter",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name"
+      ],
+      "name": "dotnet.thread_pool.work_item.count",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "dotnet_thread_pool_work_item_count_total",
+      "stability": "stable",
+      "unit": "{work_item}"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Contended monitor locks, counted since KRM attached",
+      "kind": "counter",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name"
+      ],
+      "name": "dotnet.monitor.lock_contentions",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "dotnet_monitor_lock_contentions_total",
+      "stability": "stable",
+      "unit": "{contention}"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Exceptions thrown, counted since KRM attached",
+      "kind": "counter",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name"
+      ],
+      "name": "dotnet.exceptions",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "dotnet_exceptions_total",
+      "stability": "stable",
+      "unit": "{exception}"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Active timers",
+      "kind": "gauge",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name"
+      ],
+      "name": "dotnet.timer.count",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "dotnet_timer_count",
+      "stability": "stable",
+      "unit": "{timer}"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Assemblies loaded",
+      "kind": "gauge",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name"
+      ],
+      "name": "dotnet.assembly.count",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "dotnet_assembly_count",
+      "stability": "stable",
+      "unit": "{assembly}"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Processes and ports waiting to run, per scheduler",
+      "kind": "gauge",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name",
+        "scheduler"
+      ],
+      "name": "beam.run_queue.length",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "beam_run_queue_length",
+      "stability": "ket",
+      "unit": "{task}"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Share of time a scheduler was busy",
+      "kind": "gauge",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name",
+        "scheduler"
+      ],
+      "name": "beam.scheduler.utilization",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "beam_scheduler_utilization_ratio",
+      "stability": "ket",
+      "unit": "1"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Schedulers online",
+      "kind": "gauge",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name"
+      ],
+      "name": "beam.scheduler.count",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "beam_scheduler_count",
+      "stability": "ket",
+      "unit": "{scheduler}"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Reductions executed",
+      "kind": "counter",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name"
+      ],
+      "name": "beam.reductions",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "beam_reductions_total",
+      "stability": "ket",
+      "unit": "{reduction}"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Memory allocated by the emulator",
+      "kind": "gauge",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name"
+      ],
+      "name": "beam.memory.total",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "beam_memory_total_bytes",
+      "stability": "ket",
+      "unit": "By"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Memory by type: processes, binary, ets, atom, code",
+      "kind": "gauge",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name",
+        "type"
+      ],
+      "name": "beam.memory",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "beam_memory_bytes",
+      "stability": "ket",
+      "unit": "By"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Processes alive",
+      "kind": "gauge",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name"
+      ],
+      "name": "beam.process.count",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "beam_process_count",
+      "stability": "ket",
+      "unit": "{process}"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Most processes the node allows",
+      "kind": "gauge",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name"
+      ],
+      "name": "beam.process.limit",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "beam_process_limit",
+      "stability": "ket",
+      "unit": "{process}"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Open ports",
+      "kind": "gauge",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name"
+      ],
+      "name": "beam.port.count",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "beam_port_count",
+      "stability": "ket",
+      "unit": "{port}"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Most ports the node allows",
+      "kind": "gauge",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name"
+      ],
+      "name": "beam.port.limit",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "beam_port_limit",
+      "stability": "ket",
+      "unit": "{port}"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Atoms",
+      "kind": "gauge",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name"
+      ],
+      "name": "beam.atom.count",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "beam_atom_count",
+      "stability": "ket",
+      "unit": "{atom}"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Most atoms the node allows",
+      "kind": "gauge",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name"
+      ],
+      "name": "beam.atom.limit",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "beam_atom_limit",
+      "stability": "ket",
+      "unit": "{atom}"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "ETS tables",
+      "kind": "gauge",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name"
+      ],
+      "name": "beam.ets.count",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "beam_ets_count",
+      "stability": "ket",
+      "unit": "{table}"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Most ETS tables the node allows",
+      "kind": "gauge",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name"
+      ],
+      "name": "beam.ets.limit",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "beam_ets_limit",
+      "stability": "ket",
+      "unit": "{table}"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Memory of the largest ETS tables",
+      "kind": "gauge",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name",
+        "table"
+      ],
+      "name": "beam.ets.table.memory",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "beam_ets_table_memory_bytes",
+      "stability": "ket",
+      "unit": "By"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Garbage collections",
+      "kind": "counter",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name"
+      ],
+      "name": "beam.gc.count",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "beam_gc_count_total",
+      "stability": "ket",
+      "unit": "{collection}"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Memory reclaimed by garbage collections",
+      "kind": "counter",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name"
+      ],
+      "name": "beam.gc.reclaimed",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "beam_gc_reclaimed_bytes_total",
+      "stability": "ket",
+      "unit": "By"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Bytes through ports (input, output)",
+      "kind": "counter",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name",
+        "direction"
+      ],
+      "name": "beam.io",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "beam_io_bytes_total",
+      "stability": "ket",
+      "unit": "By"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Garbage collections",
+      "kind": "counter",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name"
+      ],
+      "name": "ruby.gc.count",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "ruby_gc_count_total",
+      "stability": "ket",
+      "unit": "{run}"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Major garbage collections",
+      "kind": "counter",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name"
+      ],
+      "name": "ruby.gc.major.count",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "ruby_gc_major_count_total",
+      "stability": "ket",
+      "unit": "{run}"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Minor garbage collections",
+      "kind": "counter",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name"
+      ],
+      "name": "ruby.gc.minor.count",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "ruby_gc_minor_count_total",
+      "stability": "ket",
+      "unit": "{run}"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Heap slots in use",
+      "kind": "gauge",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name"
+      ],
+      "name": "ruby.heap.live_slots",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "ruby_heap_live_slots",
+      "stability": "ket",
+      "unit": "{slot}"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Free heap slots",
+      "kind": "gauge",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name"
+      ],
+      "name": "ruby.heap.free_slots",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "ruby_heap_free_slots",
+      "stability": "ket",
+      "unit": "{slot}"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Objects allocated",
+      "kind": "counter",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name"
+      ],
+      "name": "ruby.objects.allocated",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "ruby_objects_allocated_total",
+      "stability": "ket",
+      "unit": "{object}"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Threads of the Ruby process",
+      "kind": "gauge",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name"
+      ],
+      "name": "ruby.thread.count",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "ruby_thread_count",
+      "stability": "ket",
+      "unit": "{thread}"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Frames of the Ruby stack rbspy saw (0: no Ruby code was running)",
+      "kind": "gauge",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name"
+      ],
+      "name": "ruby.thread.stack_depth",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "ruby_thread_stack_depth",
+      "stability": "ket",
+      "unit": "{frame}"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Machine code generated by YJIT",
+      "kind": "gauge",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name"
+      ],
+      "name": "ruby.yjit.code_size",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "ruby_yjit_code_size_bytes",
+      "stability": "ket",
+      "unit": "By"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "PHP-FPM processes by state (active, idle)",
+      "kind": "gauge",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name",
+        "pool",
+        "state"
+      ],
+      "name": "php.fpm.processes",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "php_fpm_processes",
+      "stability": "ket",
+      "unit": "{process}"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Most processes active at once since the pool started",
+      "kind": "gauge",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name",
+        "pool"
+      ],
+      "name": "php.fpm.processes.max_active",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "php_fpm_processes_max_active",
+      "stability": "ket",
+      "unit": "{process}"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Connections waiting for a process",
+      "kind": "gauge",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name",
+        "pool"
+      ],
+      "name": "php.fpm.listen_queue",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "php_fpm_listen_queue",
+      "stability": "ket",
+      "unit": "{connection}"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Most connections that waited at once since the pool started",
+      "kind": "gauge",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name",
+        "pool"
+      ],
+      "name": "php.fpm.listen_queue.max",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "php_fpm_listen_queue_max",
+      "stability": "ket",
+      "unit": "{connection}"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Size of the listen backlog",
+      "kind": "gauge",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name",
+        "pool"
+      ],
+      "name": "php.fpm.listen_queue.limit",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "php_fpm_listen_queue_limit",
+      "stability": "ket",
+      "unit": "{connection}"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Connections accepted",
+      "kind": "counter",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name",
+        "pool"
+      ],
+      "name": "php.fpm.accepted_connections",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "php_fpm_accepted_connections_total",
+      "stability": "ket",
+      "unit": "{connection}"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Times pm.max_children was reached",
+      "kind": "counter",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name",
+        "pool"
+      ],
+      "name": "php.fpm.max_children_reached",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "php_fpm_max_children_reached_total",
+      "stability": "ket",
+      "unit": "{event}"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Requests slower than request_slowlog_timeout",
+      "kind": "counter",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name",
+        "pool"
+      ],
+      "name": "php.fpm.slow_requests",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "php_fpm_slow_requests_total",
+      "stability": "ket",
+      "unit": "{request}"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Time since the pool started",
+      "kind": "gauge",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name",
+        "pool"
+      ],
+      "name": "php.fpm.uptime",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "php_fpm_uptime_seconds",
+      "stability": "ket",
+      "unit": "s"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Highest memory use of a request",
+      "kind": "gauge",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name",
+        "pool"
+      ],
+      "name": "php.fpm.memory.peak",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "php_fpm_memory_peak_bytes",
+      "stability": "ket",
+      "unit": "By"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "OPcache lookups that found a compiled script",
+      "kind": "counter",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name"
+      ],
+      "name": "php.opcache.hits",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "php_opcache_hits_total",
+      "stability": "ket",
+      "unit": "{hit}"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "OPcache lookups that did not",
+      "kind": "counter",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name"
+      ],
+      "name": "php.opcache.misses",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "php_opcache_misses_total",
+      "stability": "ket",
+      "unit": "{miss}"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "Share of OPcache lookups that found a compiled script",
+      "kind": "gauge",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name"
+      ],
+      "name": "php.opcache.hit_ratio",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "php_opcache_hit_ratio",
+      "stability": "ket",
+      "unit": "1"
+    },
+    {
+      "collector": "runtimes",
+      "default_interval_ms": 15000,
+      "description": "OPcache memory (used, free, wasted)",
+      "kind": "gauge",
+      "labels": [
+        "runtime",
+        "target",
+        "process.pid",
+        "service.name",
+        "state"
+      ],
+      "name": "php.opcache.memory",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "php_opcache_memory_bytes",
+      "stability": "ket",
+      "unit": "By"
     }
   ],
   "version": 1

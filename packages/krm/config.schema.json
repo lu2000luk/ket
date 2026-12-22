@@ -86,6 +86,268 @@
         }
       ]
     },
+    "Check": {
+      "description": "One check. `krm.check.up` turns 0 after `fail_after` failures in a row and 1 after one success.",
+      "properties": {
+        "body": {
+          "description": "`http`: the request body.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ca_file": {
+          "description": "`http` and `tls`: PEM file with extra trusted CA certificates.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "count": {
+          "description": "`ping`: echo requests per run (1..20) [3].",
+          "format": "uint32",
+          "maximum": 20,
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "expect": {
+          "description": "`tcp`: text the answer must hold. `dns`: text one of the records must hold. Or a regex written `/…/`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "expect_body": {
+          "description": "`http`: text the first MiB of the body must hold, or a regex written `/…/`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "expect_status": {
+          "description": "`http`: accepted statuses, as codes and ranges [200-399].",
+          "pattern": "^[1-5][0-9]{2}(-[1-5][0-9]{2})?(, ?[1-5][0-9]{2}(-[1-5][0-9]{2})?)*$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "fail_after": {
+          "description": "Failures in a row before `krm.check.up` is 0 (1..100) [2].",
+          "format": "uint32",
+          "maximum": 100,
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "follow_redirects": {
+          "description": "`http`: follows up to 10 redirects and checks the last response [true].",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "headers": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "`http`: request headers; a value can be a `vault:<name>` reference.",
+          "type": "object"
+        },
+        "host": {
+          "description": "`tcp`, `ping` and `tls`: the host name or address. `dns`: the name to look up.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "interval": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How often it runs (1s..1h) [the collector's interval, else 60s]."
+        },
+        "kind": {
+          "$ref": "#/$defs/CheckKind"
+        },
+        "labels": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Labels on every series of the check.",
+          "type": "object"
+        },
+        "method": {
+          "description": "`http`: the method [GET].",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "description": "The `check` label.",
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+        },
+        "port": {
+          "description": "`tcp`: the port. `tls`: the port [443].",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "send": {
+          "description": "`tcp`: text to send after connecting.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "server": {
+          "description": "`dns`: the server to ask, `ip` or `ip:port` [the system's].",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sni": {
+          "description": "`tls`: the server name to ask for [the host].",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "timeout": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Longest a run may take; at most the interval [10s]."
+        },
+        "tls_skip_verify": {
+          "default": false,
+          "description": "`http` and `tls`: accepts any certificate; `krm.check.tls.valid` still tells whether it is trusted.",
+          "type": "boolean"
+        },
+        "type": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DnsType"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`dns`: the record type [A]."
+        },
+        "url": {
+          "description": "`http`: the URL to request.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "kind"
+      ],
+      "type": "object"
+    },
+    "CheckKind": {
+      "enum": [
+        "http",
+        "tcp",
+        "ping",
+        "dns",
+        "tls"
+      ],
+      "type": "string"
+    },
+    "ChecksConfig": {
+      "description": "The `checks` collector: is a service reachable from this machine (26 §7.3).",
+      "properties": {
+        "checks": {
+          "description": "Checks (at most 200, unique names).",
+          "items": {
+            "$ref": "#/$defs/Check"
+          },
+          "maxItems": 200,
+          "type": "array"
+        },
+        "deadline": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Longest a run may take before it counts as missed [80 % of the interval]."
+        },
+        "enabled": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "filters": {
+          "additionalProperties": {
+            "$ref": "#/$defs/FilterSpec"
+          },
+          "description": "Include/exclude per dimension (`mounts`, `fs_types`, `devices`, `interfaces`, `cpus`, `sensors`,\n`processes`, `containers`, …: the catalog lists each collector's).",
+          "type": "object"
+        },
+        "interval": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Interval for every metric of the collector (100ms..1h); a metric's own interval wins."
+        },
+        "max_items": {
+          "description": "Most things reported after the filters: mounts, interfaces, sensors, containers, GPUs, units, services, or the\nprocesses of one `each` watch (1..10000) [the catalog's `max_items`; 0 there: the collector has no such limit].",
+          "format": "uint32",
+          "maximum": 10000,
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "metrics": {
+          "additionalProperties": {
+            "$ref": "#/$defs/MetricConfig"
+          },
+          "description": "Per-metric settings by metric name.",
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
     "ClockConfig": {
       "properties": {
         "correct": {
@@ -168,6 +430,10 @@
           "$ref": "#/$defs/CollectorConfig",
           "default": {}
         },
+        "checks": {
+          "$ref": "#/$defs/ChecksConfig",
+          "default": {}
+        },
         "containers": {
           "$ref": "#/$defs/ContainersConfig",
           "default": {}
@@ -180,12 +446,20 @@
           "$ref": "#/$defs/CollectorConfig",
           "default": {}
         },
+        "exec": {
+          "$ref": "#/$defs/ExecConfig",
+          "default": {}
+        },
         "fds": {
           "$ref": "#/$defs/CollectorConfig",
           "default": {}
         },
         "gpu": {
           "$ref": "#/$defs/GpuConfig",
+          "default": {}
+        },
+        "logs": {
+          "$ref": "#/$defs/LogsConfig",
           "default": {}
         },
         "memory": {
@@ -196,12 +470,24 @@
           "$ref": "#/$defs/CollectorConfig",
           "default": {}
         },
+        "otlp_local": {
+          "$ref": "#/$defs/OtlpLocalConfig",
+          "default": {}
+        },
         "process_watch": {
           "$ref": "#/$defs/ProcessWatchConfig",
           "default": {}
         },
         "processes": {
           "$ref": "#/$defs/ProcessesConfig",
+          "default": {}
+        },
+        "runtimes": {
+          "$ref": "#/$defs/RuntimesConfig",
+          "default": {}
+        },
+        "scrape": {
+          "$ref": "#/$defs/ScrapeConfig",
           "default": {}
         },
         "self": {
@@ -313,6 +599,28 @@
       },
       "type": "object"
     },
+    "CustomKind": {
+      "enum": [
+        "gauge",
+        "counter"
+      ],
+      "type": "string"
+    },
+    "DnsType": {
+      "enum": [
+        "A",
+        "AAAA",
+        "CAA",
+        "CNAME",
+        "MX",
+        "NS",
+        "PTR",
+        "SOA",
+        "SRV",
+        "TXT"
+      ],
+      "type": "string"
+    },
     "Duration": {
       "anyOf": [
         {
@@ -325,6 +633,205 @@
         }
       ],
       "description": "A duration: \"100ms\", \"10s\", \"5m\", \"1h\", \"30d\", or an integer of milliseconds"
+    },
+    "ExecCommand": {
+      "description": "One command. It runs without a shell: write `[\"sh\", \"-c\", \"…\"]` when you need one.",
+      "properties": {
+        "allow_root": {
+          "default": false,
+          "description": "Lets the command run as root: needed with `run_as: \"root\"`, or when KRM runs as root without `run_as`.",
+          "type": "boolean"
+        },
+        "command": {
+          "description": "Program and arguments.",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 256,
+          "minItems": 1,
+          "type": "array"
+        },
+        "cwd": {
+          "description": "Working directory [KRM's].",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "env": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Extra environment variables; a value can be a `vault:<name>` reference.",
+          "type": "object"
+        },
+        "interval": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How often it runs (1s..1h) [the collector's interval, else 60s]."
+        },
+        "json_paths": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "`parse: json`: metric name to path, such as `{\"queue.depth\": \"$.queues.mail.depth\"}`. `[*]` makes one series\nper element with an `index` label.",
+          "type": "object"
+        },
+        "kind": {
+          "$ref": "#/$defs/CustomKind",
+          "default": "gauge",
+          "description": "`parse: number` and `json`: `counter` for values that only grow [gauge]."
+        },
+        "labels": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Labels on every series of the command.",
+          "type": "object"
+        },
+        "max_output_bytes": {
+          "description": "The run fails when stdout is longer (up to 16 MiB) [1048576].",
+          "format": "uint64",
+          "maximum": 16777216,
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "metric": {
+          "description": "`parse: number`: the metric to write [krm.exec.value].",
+          "maxLength": 128,
+          "minLength": 1,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "description": "The `exec` label.",
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+        },
+        "parse": {
+          "$ref": "#/$defs/ExecParse",
+          "default": "number",
+          "description": "What stdout holds: one number, JSON read with `json_paths`, Prometheus text, or a Nagios plugin's status line\nand performance data [number]."
+        },
+        "run_as": {
+          "description": "Unix user to run as (KRM must run as root for this) [KRM's own user].",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "timeout": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The command and everything it started are killed after this long; at most the interval [10s]."
+        },
+        "unit": {
+          "description": "`parse: number` and `json`: the UCUM unit, such as `By`, `s` or `1` [none].",
+          "maxLength": 32,
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "command"
+      ],
+      "type": "object"
+    },
+    "ExecConfig": {
+      "description": "The `exec` collector: commands run on the machine, their output read as metrics (26 §7.1).",
+      "properties": {
+        "commands": {
+          "description": "Commands (at most 100, unique names).",
+          "items": {
+            "$ref": "#/$defs/ExecCommand"
+          },
+          "maxItems": 100,
+          "type": "array"
+        },
+        "deadline": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Longest a run may take before it counts as missed [80 % of the interval]."
+        },
+        "enabled": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "filters": {
+          "additionalProperties": {
+            "$ref": "#/$defs/FilterSpec"
+          },
+          "description": "Include/exclude per dimension (`mounts`, `fs_types`, `devices`, `interfaces`, `cpus`, `sensors`,\n`processes`, `containers`, …: the catalog lists each collector's).",
+          "type": "object"
+        },
+        "interval": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Interval for every metric of the collector (100ms..1h); a metric's own interval wins."
+        },
+        "max_items": {
+          "description": "Most things reported after the filters: mounts, interfaces, sensors, containers, GPUs, units, services, or the\nprocesses of one `each` watch (1..10000) [the catalog's `max_items`; 0 there: the collector has no such limit].",
+          "format": "uint32",
+          "maximum": 10000,
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "metrics": {
+          "additionalProperties": {
+            "$ref": "#/$defs/MetricConfig"
+          },
+          "description": "Per-metric settings by metric name.",
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "ExecParse": {
+      "enum": [
+        "number",
+        "json",
+        "prometheus",
+        "nagios"
+      ],
+      "type": "string"
     },
     "FilterSpec": {
       "description": "Globs, or regexes written `/…/`; `exclude` wins; an empty `include` keeps everything. A set list replaces the\ndefault list of that side.",
@@ -418,6 +925,51 @@
       },
       "type": "object"
     },
+    "JournaldConfig": {
+      "description": "The systemd journal, read through `journalctl --follow`. Every filter that is set must match.",
+      "properties": {
+        "identifiers": {
+          "description": "Syslog identifiers [all].",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 64,
+          "type": "array"
+        },
+        "matches": {
+          "description": "Journal field matches, `FIELD=value` [none].",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 64,
+          "type": "array"
+        },
+        "priority_max": {
+          "description": "Least severe priority kept: 0 (emerg) to 7 (debug) [7].",
+          "format": "uint8",
+          "maximum": 7,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "start": {
+          "$ref": "#/$defs/LogStart",
+          "default": "end",
+          "description": "Where to start the first time [end]."
+        },
+        "units": {
+          "description": "Units, such as `nginx.service` or `app-*` [all].",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 64,
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
     "Lock": {
       "anyOf": [
         {
@@ -438,6 +990,117 @@
       ],
       "type": "string"
     },
+    "LogFile": {
+      "properties": {
+        "exclude": {
+          "description": "Regexes; records that match one are dropped [none].",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 64,
+          "type": "array"
+        },
+        "include": {
+          "description": "Regexes; only records that match one are kept [all].",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 64,
+          "type": "array"
+        },
+        "labels": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Attributes on every record.",
+          "type": "object"
+        },
+        "max_line_bytes": {
+          "description": "Longer lines are cut and marked `krm.log.truncated` (256..1048576) [16384].",
+          "format": "uint32",
+          "maximum": 1048576,
+          "minimum": 256,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "multiline": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Multiline"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Joins lines that belong together, such as stack traces."
+        },
+        "name": {
+          "description": "The `krm.log` attribute.",
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+        },
+        "parse": {
+          "$ref": "#/$defs/LogParse",
+          "default": "none",
+          "description": "How a line becomes fields [none]."
+        },
+        "paths": {
+          "description": "Paths or globs, such as `/var/log/nginx/*.log`. Compressed files are skipped.",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 32,
+          "minItems": 1,
+          "type": "array"
+        },
+        "rate_limit": {
+          "description": "Lines read per second; a faster file is read later, not dropped (1..1000000) [1000].",
+          "format": "uint32",
+          "maximum": 1000000,
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "regex": {
+          "description": "`parse: regex`: the pattern; named groups become fields.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "service": {
+          "description": "`service.name` of the records [krm].",
+          "maxLength": 128,
+          "minLength": 1,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "severity_from": {
+          "description": "The field that holds the severity, or a regex written `/…/` whose first group finds it in the line\n[`level`, `severity` and the like].",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "start": {
+          "$ref": "#/$defs/LogStart",
+          "default": "end",
+          "description": "Where a file without a saved position starts the first time KRM sees it. Files that appear later are always\nread from their beginning [end]."
+        }
+      },
+      "required": [
+        "name",
+        "paths"
+      ],
+      "type": "object"
+    },
     "LogLevel": {
       "enum": [
         "error",
@@ -447,6 +1110,163 @@
         "trace"
       ],
       "type": "string"
+    },
+    "LogParse": {
+      "enum": [
+        "none",
+        "json",
+        "logfmt",
+        "regex"
+      ],
+      "type": "string"
+    },
+    "LogStart": {
+      "enum": [
+        "end",
+        "beginning"
+      ],
+      "type": "string"
+    },
+    "LogsConfig": {
+      "description": "The `logs` collector: tails files, the systemd journal and Windows event channels (26 §7.4).",
+      "properties": {
+        "deadline": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Longest a run may take before it counts as missed [80 % of the interval]."
+        },
+        "enabled": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "files": {
+          "description": "Files to tail (at most 50 entries, unique names).",
+          "items": {
+            "$ref": "#/$defs/LogFile"
+          },
+          "maxItems": 50,
+          "type": "array"
+        },
+        "filters": {
+          "additionalProperties": {
+            "$ref": "#/$defs/FilterSpec"
+          },
+          "description": "Include/exclude per dimension (`mounts`, `fs_types`, `devices`, `interfaces`, `cpus`, `sensors`,\n`processes`, `containers`, …: the catalog lists each collector's).",
+          "type": "object"
+        },
+        "interval": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Interval for every metric of the collector (100ms..1h); a metric's own interval wins."
+        },
+        "journald": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/JournaldConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The systemd journal (Linux)."
+        },
+        "max_items": {
+          "description": "Most things reported after the filters: mounts, interfaces, sensors, containers, GPUs, units, services, or the\nprocesses of one `each` watch (1..10000) [the catalog's `max_items`; 0 there: the collector has no such limit].",
+          "format": "uint32",
+          "maximum": 10000,
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "metrics": {
+          "additionalProperties": {
+            "$ref": "#/$defs/MetricConfig"
+          },
+          "description": "Per-metric settings by metric name.",
+          "type": "object"
+        },
+        "poll_interval": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How often files are looked at (100ms..1m) [1s]."
+        },
+        "rotate_wait": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How long a rotated file is still read after its last line (1s..1h) [30s]."
+        },
+        "windows": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WinlogConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The Windows Event Log."
+        }
+      },
+      "type": "object"
+    },
+    "Method": {
+      "oneOf": [
+        {
+          "enum": [
+            "hsperfdata",
+            "jolokia",
+            "prometheus",
+            "inspector",
+            "py-spy",
+            "expvar",
+            "pprof",
+            "eventpipe",
+            "dotnet-counters",
+            "distribution",
+            "rbspy",
+            "fpm-status"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "auto",
+          "description": "The first method of the runtime that answers.",
+          "type": "string"
+        },
+        {
+          "const": "process",
+          "description": "Only what the OS reports: CPU, memory, threads, files, uptime.",
+          "type": "string"
+        }
+      ]
     },
     "MetricConfig": {
       "properties": {
@@ -553,6 +1373,39 @@
       },
       "type": "object"
     },
+    "Multiline": {
+      "properties": {
+        "max_lines": {
+          "description": "Lines per record at most (1..10000) [500].",
+          "format": "uint32",
+          "maximum": 10000,
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "start_pattern": {
+          "description": "A regex that matches the first line of a record; other lines join the record before them.",
+          "type": "string"
+        },
+        "timeout": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A record is complete when no line followed for this long (100ms..1m) [2s]."
+        }
+      },
+      "required": [
+        "start_pattern"
+      ],
+      "type": "object"
+    },
     "OtlpConfig": {
       "properties": {
         "aggregate_as": {
@@ -580,6 +1433,88 @@
         "temporality": {
           "$ref": "#/$defs/Temporality",
           "default": "cumulative"
+        }
+      },
+      "type": "object"
+    },
+    "OtlpLocalConfig": {
+      "description": "The `otlp_local` collector: an OTLP receiver on this machine. What it gets carries the monitor's labels, waits in\nKRM's buffer while Ket is away, and goes where KRM's own data goes (26 §7.5). Off by default.",
+      "properties": {
+        "deadline": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Longest a run may take before it counts as missed [80 % of the interval]."
+        },
+        "enabled": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "filters": {
+          "additionalProperties": {
+            "$ref": "#/$defs/FilterSpec"
+          },
+          "description": "Include/exclude per dimension (`mounts`, `fs_types`, `devices`, `interfaces`, `cpus`, `sensors`,\n`processes`, `containers`, …: the catalog lists each collector's).",
+          "type": "object"
+        },
+        "grpc": {
+          "description": "OTLP/gRPC address, usually `127.0.0.1:4317`, or `off` [off].",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "http": {
+          "description": "OTLP/HTTP address, or `off` [127.0.0.1:4318]. There is no authentication: anyone who reaches the address can\nsend.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "interval": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Interval for every metric of the collector (100ms..1h); a metric's own interval wins."
+        },
+        "max_body_bytes": {
+          "description": "Larger requests are refused with 413 (up to 64 MiB) [4194304].",
+          "format": "uint32",
+          "maximum": 67108864,
+          "minimum": 1024,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "max_items": {
+          "description": "Most things reported after the filters: mounts, interfaces, sensors, containers, GPUs, units, services, or the\nprocesses of one `each` watch (1..10000) [the catalog's `max_items`; 0 there: the collector has no such limit].",
+          "format": "uint32",
+          "maximum": 10000,
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "metrics": {
+          "additionalProperties": {
+            "$ref": "#/$defs/MetricConfig"
+          },
+          "description": "Per-metric settings by metric name.",
+          "type": "object"
         }
       },
       "type": "object"
@@ -737,6 +1672,54 @@
       },
       "type": "object"
     },
+    "Relabel": {
+      "description": "One relabel rule, as Prometheus' `metric_relabel_configs`.",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/RelabelAction"
+        },
+        "regex": {
+          "description": "Matches the whole joined value [(.*)].",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "replacement": {
+          "description": "`replace`: the new value, with `$1` for capture groups; an empty value drops the label [$1].",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source_labels": {
+          "description": "Labels whose values, joined with `;`, the regex matches.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "target_label": {
+          "description": "`replace`: the label to set.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "type": "object"
+    },
+    "RelabelAction": {
+      "enum": [
+        "keep",
+        "drop",
+        "replace"
+      ],
+      "type": "string"
+    },
     "Retention": {
       "properties": {
         "1d": {
@@ -762,6 +1745,651 @@
           "$ref": "#/$defs/Duration",
           "default": "3d",
           "description": "Raw points (≥ 1h, or 0 to keep only rollups)."
+        }
+      },
+      "type": "object"
+    },
+    "Runtime": {
+      "oneOf": [
+        {
+          "enum": [
+            "java",
+            "node",
+            "python",
+            "go",
+            "dotnet",
+            "beam",
+            "ruby",
+            "php",
+            "bun",
+            "deno"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "other",
+          "description": "Any other process: only what the OS reports about it.",
+          "type": "string"
+        }
+      ]
+    },
+    "RuntimeAuth": {
+      "description": "Basic (`username` and `password`) or bearer credentials.",
+      "properties": {
+        "bearer_token": {
+          "description": "Vault reference, `vault:<secret name>`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "password": {
+          "description": "Vault reference, `vault:<secret name>`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "username": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "RuntimeMatch": {
+      "description": "Which processes a target reads. Patterns are globs, or regexes written `/…/`.",
+      "properties": {
+        "cmdline": {
+          "description": "Whole command line, arguments joined by spaces (read on the machine, never sent).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "container": {
+          "description": "Container id or its first characters (Linux).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "exe": {
+          "description": "Executable path, or its file name.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "description": "Process name.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "pidfile": {
+          "description": "Path of a file that holds the process id.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "systemd_unit": {
+          "description": "systemd unit (Linux); `.service` may be left out.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "user": {
+          "description": "Owner.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "RuntimeOptions": {
+      "description": "Settings of single methods. Anything that attaches to a process is off until it is set here.",
+      "properties": {
+        "allow_inspector_signal": {
+          "default": false,
+          "description": "Node.js: send `SIGUSR1` so the process opens its inspector (not on Windows).",
+          "type": "boolean"
+        },
+        "allow_scheduler_wall_time": {
+          "default": false,
+          "description": "BEAM: turn on `scheduler_wall_time` in the node, needed for `beam.scheduler.utilization`.",
+          "type": "boolean"
+        },
+        "command_timeout": {
+          "$ref": "#/$defs/Duration",
+          "default": "30s",
+          "description": "Longest `py-spy`, `rbspy` or `dotnet-counters` may run (1s..5m)."
+        },
+        "cookie": {
+          "description": "BEAM: the node's cookie. Vault reference, `vault:<secret name>`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "dist_port": {
+          "description": "BEAM: distribution port of the node; set, epmd is not asked.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "dotnet_counters_path": {
+          "description": ".NET: path of `dotnet-counters`, used when the diagnostics port does not answer.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "epmd_port": {
+          "default": 4369,
+          "description": "BEAM: port of epmd on the node's host.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "ets_top": {
+          "default": 20,
+          "description": "BEAM: how many ETS tables to report, largest first (0..200).",
+          "format": "uint32",
+          "maximum": 200,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "event_loop_delay": {
+          "default": false,
+          "description": "Node.js: keep an event loop delay histogram inside the process (`perf_hooks.monitorEventLoopDelay`), needed for\n`nodejs.eventloop.delay.*` over the inspector.",
+          "type": "boolean"
+        },
+        "max_body_bytes": {
+          "default": 33554432,
+          "description": "Largest HTTP answer read from the endpoint (1 KiB..256 MiB).",
+          "format": "uint64",
+          "maximum": 268435456,
+          "minimum": 1024,
+          "type": "integer"
+        },
+        "max_processes": {
+          "default": 16,
+          "description": "Most processes one target reads (the lowest pids win).",
+          "format": "uint32",
+          "maximum": 1024,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "node": {
+          "description": "BEAM: node name (`app@host`); with `cookie` it allows KRM to connect as a hidden node.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "py_spy_path": {
+          "description": "Python: path of `py-spy`; setting it allows KRM to run `py-spy dump` on the process.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "rbspy_path": {
+          "description": "Ruby: path of `rbspy`; setting it allows KRM to run `rbspy snapshot` on the process.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sampler_interval": {
+          "$ref": "#/$defs/Duration",
+          "default": "1m",
+          "description": "Python and Ruby: how often the sampler runs (at least 1m)."
+        },
+        "status_path": {
+          "default": "/status",
+          "description": "PHP-FPM: the pool's `pm.status_path`, for endpoints that name no path.",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "RuntimeTarget": {
+      "description": "One runtime to read: the processes (`match` or `pid`), an `endpoint`, or both.",
+      "properties": {
+        "auth": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RuntimeAuth"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Endpoint credentials (values are vault references resolved by the server)."
+        },
+        "endpoint": {
+          "description": "`http(s)://host:port[/path]`, or `fcgi://host:port` and `unix:///path/to.sock` for PHP-FPM. Without a path each\nmethod uses its usual one (`/metrics`, `/debug/vars`, `/jolokia`, `/status`).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "headers": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Extra request headers for the endpoint (values are vault references resolved by the server).",
+          "type": "object"
+        },
+        "interval": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How often the target is read (1s..1h) [`collectors.runtimes.interval`, or 15s]."
+        },
+        "match": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RuntimeMatch"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Which processes; every field that is set must match."
+        },
+        "method": {
+          "$ref": "#/$defs/Method",
+          "default": "auto"
+        },
+        "name": {
+          "description": "Name of the target, the `target` label of its series.",
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+        },
+        "options": {
+          "$ref": "#/$defs/RuntimeOptions",
+          "default": {
+            "allow_inspector_signal": false,
+            "allow_scheduler_wall_time": false,
+            "command_timeout": "30s",
+            "epmd_port": 4369,
+            "ets_top": 20,
+            "event_loop_delay": false,
+            "max_body_bytes": 33554432,
+            "max_processes": 16,
+            "sampler_interval": "1m",
+            "status_path": "/status"
+          }
+        },
+        "pid": {
+          "description": "One process by id.",
+          "format": "uint32",
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "runtime": {
+          "$ref": "#/$defs/Runtime"
+        },
+        "service_name": {
+          "description": "`service.name` of the series, linking them to the service's traces and logs [the process's\n`OTEL_SERVICE_NAME`].",
+          "maxLength": 256,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "timeout": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Longest one read may take (100ms..1m) [5s]. One that outlasts the interval delays the target's next read, not\nthe other targets."
+        }
+      },
+      "required": [
+        "name",
+        "runtime"
+      ],
+      "type": "object"
+    },
+    "RuntimesConfig": {
+      "description": "The `runtimes` collector: detection, and the interval of targets that set none [15s].",
+      "properties": {
+        "deadline": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Longest a run may take before it counts as missed [80 % of the interval]."
+        },
+        "detect": {
+          "description": "List the language runtimes on the machine [true].",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "detect_interval": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How often the list is refreshed (10s..1h) [1m]."
+        },
+        "enabled": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "filters": {
+          "additionalProperties": {
+            "$ref": "#/$defs/FilterSpec"
+          },
+          "description": "Include/exclude per dimension (`mounts`, `fs_types`, `devices`, `interfaces`, `cpus`, `sensors`,\n`processes`, `containers`, …: the catalog lists each collector's).",
+          "type": "object"
+        },
+        "interval": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Interval for every metric of the collector (100ms..1h); a metric's own interval wins."
+        },
+        "max_items": {
+          "description": "Most things reported after the filters: mounts, interfaces, sensors, containers, GPUs, units, services, or the\nprocesses of one `each` watch (1..10000) [the catalog's `max_items`; 0 there: the collector has no such limit].",
+          "format": "uint32",
+          "maximum": 10000,
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "metrics": {
+          "additionalProperties": {
+            "$ref": "#/$defs/MetricConfig"
+          },
+          "description": "Per-metric settings by metric name.",
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "ScrapeAuth": {
+      "description": "Credentials of a scrape target; every value can be a `vault:<name>` reference.",
+      "properties": {
+        "bearer": {
+          "description": "Sent as `Authorization: Bearer …`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "headers": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Extra request headers.",
+          "type": "object"
+        },
+        "password": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "username": {
+          "description": "Basic authentication, with `password`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "ScrapeConfig": {
+      "description": "The `scrape` collector: Prometheus, OpenMetrics or JSON endpoints (26 §7.2).",
+      "properties": {
+        "deadline": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Longest a run may take before it counts as missed [80 % of the interval]."
+        },
+        "enabled": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "filters": {
+          "additionalProperties": {
+            "$ref": "#/$defs/FilterSpec"
+          },
+          "description": "Include/exclude per dimension (`mounts`, `fs_types`, `devices`, `interfaces`, `cpus`, `sensors`,\n`processes`, `containers`, …: the catalog lists each collector's).",
+          "type": "object"
+        },
+        "interval": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Interval for every metric of the collector (100ms..1h); a metric's own interval wins."
+        },
+        "max_items": {
+          "description": "Most things reported after the filters: mounts, interfaces, sensors, containers, GPUs, units, services, or the\nprocesses of one `each` watch (1..10000) [the catalog's `max_items`; 0 there: the collector has no such limit].",
+          "format": "uint32",
+          "maximum": 10000,
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "metrics": {
+          "additionalProperties": {
+            "$ref": "#/$defs/MetricConfig"
+          },
+          "description": "Per-metric settings by metric name.",
+          "type": "object"
+        },
+        "targets": {
+          "description": "Targets (at most 100, unique names).",
+          "items": {
+            "$ref": "#/$defs/ScrapeTarget"
+          },
+          "maxItems": 100,
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "ScrapeFormat": {
+      "enum": [
+        "auto",
+        "prometheus",
+        "openmetrics",
+        "json"
+      ],
+      "type": "string"
+    },
+    "ScrapeTarget": {
+      "properties": {
+        "auth": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ScrapeAuth"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "format": {
+          "$ref": "#/$defs/ScrapeFormat",
+          "default": "auto",
+          "description": "`auto` goes by the response's content type [auto]."
+        },
+        "honor_labels": {
+          "default": false,
+          "description": "true: a scraped label wins over a label KRM adds. false: the scraped one is renamed `exported_<label>`.\n`monitor` and `host.name` are always KRM's.",
+          "type": "boolean"
+        },
+        "interval": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How often it is scraped (1s..1h) [the collector's interval, else 30s]."
+        },
+        "json_paths": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "`format: json`: metric name to path, as for `exec`.",
+          "type": "object"
+        },
+        "labels": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Labels on every series of the target.",
+          "type": "object"
+        },
+        "max_body_bytes": {
+          "description": "The scrape fails when the body is longer (up to 256 MiB) [16777216].",
+          "format": "uint64",
+          "maximum": 268435456,
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "max_series": {
+          "description": "Samples kept per scrape; more are cut and reported as an error (up to 100000) [10000].",
+          "format": "uint32",
+          "maximum": 100000,
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "metric_relabel": {
+          "description": "Prometheus-style relabel rules, run in order on every sample; the metric name is the label `__name__`.",
+          "items": {
+            "$ref": "#/$defs/Relabel"
+          },
+          "maxItems": 64,
+          "type": "array"
+        },
+        "name": {
+          "description": "The `scrape.target` label.",
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+        },
+        "timeout": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Longest a scrape may take; at most the interval [5s]."
+        },
+        "tls": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ScrapeTls"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "url": {
+          "description": "The endpoint, such as `http://127.0.0.1:9100/metrics`; also the `scrape.url` label (without its query and\ncredentials).",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "url"
+      ],
+      "type": "object"
+    },
+    "ScrapeTls": {
+      "properties": {
+        "ca_file": {
+          "description": "PEM file with extra trusted CA certificates.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "skip_verify": {
+          "default": false,
+          "description": "Accepts any certificate.",
+          "type": "boolean"
         }
       },
       "type": "object"
@@ -980,6 +2608,36 @@
         }
       },
       "type": "object"
+    },
+    "WinlogConfig": {
+      "description": "Windows event channels.",
+      "properties": {
+        "channels": {
+          "description": "Channels, such as `System`, `Application` or `Security` (which needs the \"Event Log Readers\" group).",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 64,
+          "minItems": 1,
+          "type": "array"
+        },
+        "start": {
+          "$ref": "#/$defs/LogStart",
+          "default": "end",
+          "description": "Where to start the first time [end]."
+        },
+        "xpath": {
+          "description": "XPath that selects events, such as `*[System[Level<=3]]` [*].",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "channels"
+      ],
+      "type": "object"
     }
   },
   "$id": "https://ket.dev/schemas/krm/config.schema.json",
@@ -1010,15 +2668,21 @@
       "$ref": "#/$defs/Collectors",
       "default": {
         "battery": {},
+        "checks": {},
         "containers": {},
         "cpu": {},
         "disk": {},
+        "exec": {},
         "fds": {},
         "gpu": {},
+        "logs": {},
         "memory": {},
         "network": {},
+        "otlp_local": {},
         "process_watch": {},
         "processes": {},
+        "runtimes": {},
+        "scrape": {},
         "self": {},
         "systemd": {},
         "tcp": {},
@@ -1096,6 +2760,14 @@
         "raw": "3d"
       },
       "description": "Storage retention (applied by the server, 26 §12.2)."
+    },
+    "runtimes": {
+      "description": "Language runtimes to read (26 §6). Detection lists what runs; only a target here is read.",
+      "items": {
+        "$ref": "#/$defs/RuntimeTarget"
+      },
+      "maxItems": 256,
+      "type": "array"
     },
     "transport": {
       "$ref": "#/$defs/TransportConfig",
