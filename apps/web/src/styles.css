@@ -356,6 +356,10 @@ samp {
 [data-slot="page"] > header + [data-slot="tabs"] {
   margin-top: calc(var(--spacing) * -2);
 }
+/* an env row inside another env's shell keeps its own colour */
+[data-env-kind] {
+  --env-accent: var(--color-neutral-400);
+}
 [data-env-kind="production"] {
   --env-accent: var(--color-red-600);
 }

@@ -96,6 +96,10 @@ describe("what an error says", () => {
     render(<ToastProvider>{null}</ToastProvider>);
     act(() => void toast.error(forbidden));
     await screen.findByText(/This needs the permission/);
+    // what happened is the title, said once
+    const said = screen.getAllByText(forbidden.message);
+    expect(said).toHaveLength(1);
+    expect(said[0]?.closest("[data-slot=toast-title]")).toBeTruthy();
   });
 });
 

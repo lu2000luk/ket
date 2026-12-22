@@ -81,10 +81,8 @@ export function FixSteps({
         </span>
       )}
       {fix?.command && (
-        <span className="flex w-full min-w-0 items-center gap-1 rounded-md border bg-muted/50 py-0.5 ps-2 pe-0.5 text-foreground">
-          <code className="min-w-0 flex-1 truncate font-mono text-mono" title={fix.command}>
-            {fix.command}
-          </code>
+        <span className="flex w-full min-w-0 items-start gap-1 rounded-md border bg-muted/50 py-0.5 ps-2 pe-0.5 text-foreground">
+          <code className="wrap-anywhere min-w-0 flex-1 font-mono text-mono">{fix.command}</code>
           <CopyButton text={fix.command} label={t("error.command")} />
         </span>
       )}

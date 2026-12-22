@@ -13,21 +13,19 @@ export const toast = {
   /**
    * A failed action: what happened, why and how to fix it, 10 s (a page change does not close it). When Ket cannot be
    * reached, the lasting toast of lib/reachability.ts explains it once, so only a caller's own title shows here.
+   * Without a caller's title, what happened is the title.
    */
-  error: (err: unknown, title = t("error.title")) => {
+  error: (err: unknown, title?: string) => {
     const e = explainError(err);
     if (err instanceof ApiError && err.unreachable)
-      return toastManager.add({
-        type: "error",
-        title: title === t("error.title") ? e.message : title,
-      });
+      return toastManager.add({ type: "error", title: title ?? e.message });
     return toastManager.add({
       type: "error",
-      title,
+      title: title ?? e.message,
       description: createElement(
         "span",
         { className: "flex flex-col gap-1" },
-        e.message,
+        title === undefined ? null : e.message,
         createElement(FixSteps, { explained: e }),
       ),
       timeout: e.fix ? 10_000 : undefined,
