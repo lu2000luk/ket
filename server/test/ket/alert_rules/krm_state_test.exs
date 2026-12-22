@@ -243,7 +243,12 @@ defmodule Ket.AlertRules.KrmStateTest do
     assert %{no_data: :alert} = Enum.find(krm, &(&1.name == "Node disk almost full"))
 
     # an org seeded before #556: no marker, no KRM rules; the next tick seeds them, the one after does not
-    Repo.delete_all(from r in Rule, where: like(r.metric, "krm.%") or like(r.name, "Railway %"))
+    Repo.delete_all(
+      from r in Rule,
+        where:
+          like(r.metric, "krm.%") or like(r.name, "Railway %") or like(r.name, "Cloudflare %")
+    )
+
     Repo.update_all(from(r in Rule, where: r.seeded), set: [enabled: false])
     org = Tenancy.get_org(c.org)
     {:ok, _} = Tenancy.update_org(org, %{settings: %{}})
@@ -256,6 +261,10 @@ defmodule Ket.AlertRules.KrmStateTest do
            ) == 6
 
     assert Repo.aggregate(from(r in Rule, where: like(r.name, "Railway %")), :count) == 5
+    # and the Cloudflare rules (28 §15.4)
+    cloudflare = Repo.all(from(r in Rule, where: like(r.name, "Cloudflare %")))
+    assert length(cloudflare) == 2
+    refute Enum.any?(cloudflare, & &1.enabled)
   end
 
   test "the metric checks refuse malformed KRM rules", c do
