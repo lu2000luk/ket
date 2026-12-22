@@ -91,6 +91,7 @@ function RunPage() {
   return (
     <Page>
       <PageHeader
+        loading={datasets.isPending}
         breadcrumb={[
           { label: t("aio.evals_title"), href: `${base}/evals` },
           { label: r.name ?? r.id },

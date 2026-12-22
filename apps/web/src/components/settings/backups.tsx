@@ -1108,6 +1108,8 @@ function MaintenanceBanner({ place }: { place: BackupPlace }) {
   const set = useSave("maintenance.set", undefined, t("bk.maintenance_ended"));
   const [ending, setEnding] = useState<{ label: string; env?: string } | null>(null);
   const m = q.data;
+  // rarely on: no room on a first visit, the height of the last one after that
+  if (q.isPending) return <div aria-busy="true" />;
   if (!m) return null;
   const lk = lookup(place);
   const envIds = Object.keys(m.envs ?? {}).filter((id) =>

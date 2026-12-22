@@ -292,6 +292,11 @@ export function Conversation({
     });
   }, [seed]);
 
+  // a past run that is opening: its bar has its final height (approvals or not) from the first paint
+  const [openedWith] = useState(runId);
+  const opening =
+    !!runId && runId === openedWith && !live.error && (!run || live.events.length === 0);
+
   const composer = (
     <Composer
       kind={runId ? "reply" : "new"}
@@ -393,7 +398,7 @@ export function Conversation({
             </Button>
           </div>
         )}
-        {(own || !run) && composer}
+        {opening ? <div aria-busy="true" className="h-28" /> : (own || !run) && composer}
       </div>
     </div>
   );

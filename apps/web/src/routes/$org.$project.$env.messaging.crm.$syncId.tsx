@@ -84,6 +84,7 @@ function SyncPage() {
   return (
     <Page>
       <PageHeader
+        loading={dests.isPending}
         breadcrumb={[{ label: t("mk.crm_sync"), href: `${base}/messaging/crm` }, { label: name }]}
         title={name}
         meta={

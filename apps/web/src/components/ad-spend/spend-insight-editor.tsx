@@ -11,7 +11,7 @@ import { ConfirmDialog, SaveDialog } from "@/components/insights/dialogs";
 import { ChoiceField } from "@/components/insights/fields";
 import { Section } from "@/components/insights/options";
 import { Page, PageHeader, Panel } from "@/components/page";
-import { ChartSkeleton, EmptyState, QueryError } from "@/components/states";
+import { ChartSkeleton, EmptyState, ListSkeleton, QueryError } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
@@ -199,7 +199,9 @@ export function SpendInsightEditor({
               </div>
             </Section>
             <Section title={t("ads.sources")}>
-              {!sources.isPending && list.length === 0 ? (
+              {sources.isPending ? (
+                <ListSkeleton rows={4} />
+              ) : list.length === 0 ? (
                 <p className="text-meta text-muted-foreground">{t("ads.no_sources")}</p>
               ) : (
                 <div className="flex flex-col gap-2">

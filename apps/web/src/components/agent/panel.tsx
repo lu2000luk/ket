@@ -15,6 +15,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -26,6 +27,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Tip } from "@/components/ui/tooltip";
 import { shortcutText } from "@/lib/actions";
 import { type AgentRun, formatMicros, pageContext, prefs, useRun } from "@/lib/agent";
+import { holdHeights } from "@/lib/held-heights";
 import { t } from "@/lib/i18n";
 import { can, type Me, type MeEnv, type MeOrg, type MeProject } from "@/lib/session";
 import { cn } from "@/lib/utils";
@@ -293,6 +295,8 @@ function PanelBody({ scope, narrow }: { scope: Required<AgentScope>; narrow: boo
   const context = pageContext(pathname, base);
   // the SQL editor or builder on the page (15 §8.2): attached to every message, its cards accepted into the page
   const workspace = usePageWorkspace();
+  const root = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => (root.current ? holdHeights(root.current, "agent") : undefined), []);
   if (!agent) return null;
   const conversation = (
     <WorkspaceProvider value={workspace}>
@@ -313,7 +317,7 @@ function PanelBody({ scope, narrow }: { scope: Required<AgentScope>; narrow: boo
     </WorkspaceProvider>
   );
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div ref={root} className="flex h-full min-h-0 flex-col">
       <PanelHeader env={env} />
       {agent.wide && agent.runId ? (
         <Suspense

@@ -103,13 +103,16 @@ export const statText = (k: string, v: unknown) => {
 };
 const runLabel = (k: string | undefined) => (k ? label(`integrations.run.${k}`, k) : "—");
 
-function useKinds(orgId: string) {
+const NO_KINDS: Kind[] = [];
+
+/** undefined while they load */
+function useKinds(orgId: string): Kind[] | undefined {
   const q = useOpQuery<Schemas["IntegrationsKindsOutput"]>(
     "integrations.kinds",
     { org_id: orgId },
     { staleTime: Number.POSITIVE_INFINITY },
   );
-  return q.data?.kinds ?? [];
+  return q.isPending ? undefined : (q.data?.kinds ?? NO_KINDS);
 }
 
 /** A kind's logo (a neutral block for kinds without one) and its title. */
@@ -244,7 +247,8 @@ export function IntegrationList({
 }) {
   const scope = scopeOf(place);
   const navigate = useNavigate();
-  const kinds = useKinds(place.orgId);
+  const known = useKinds(place.orgId);
+  const kinds = known ?? NO_KINDS;
   const q = useOpPages<Schemas["IntegrationsListOutput"]>("integrations.list", {
     ...scope,
     limit: 200,
@@ -359,9 +363,10 @@ export function IntegrationList({
           id="integrations"
           label={t("integrations.title")}
           columns={columns}
-          rows={q.isPending ? undefined : rows}
+          rows={q.isPending || !known ? undefined : rows}
           paging={q}
-          loading={q.isPending}
+          // grouped by the category of its kind
+          loading={q.isPending || !known}
           rowKey={(i) => i.id ?? ""}
           group={
             new Set(rows.map(catOf)).size > 1
@@ -702,7 +707,7 @@ export function IntegrationDetail({
   const scope = scopeOf(place);
   const input = { ...scope, id };
   const navigate = useNavigate();
-  const kinds = useKinds(place.orgId);
+  const kinds = useKinds(place.orgId) ?? NO_KINDS;
   const q = useOpQuery<Install>("integrations.get", input);
   const runs = useOpPages<Schemas["IntegrationRunsListOutput"]>("integration_runs.list", {
     ...input,

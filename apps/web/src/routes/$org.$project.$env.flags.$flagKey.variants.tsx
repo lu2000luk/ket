@@ -230,6 +230,7 @@ function VariantsForm({ flag: f }: { flag: EnvFlag }) {
         onOpenChange={setConfirm}
         title={t("flags.remove_variants_title")}
         description={t("flags.remove_variants_body", { keys: removed.join(", ") })}
+        confirmLabel={t("flags.remove_variants")}
         onConfirm={() => save.mutate(input)}
         keepOpen
         pending={save.isPending}

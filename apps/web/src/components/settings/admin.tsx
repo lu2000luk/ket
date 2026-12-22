@@ -253,19 +253,25 @@ export function Health({ orgId }: { orgId: string }) {
                 controls={false}
               />
             </Section>
-            <Section title={t("admin.probes")} description={t("admin.probes_body")}>
-              <CodeBlock
-                label={t("admin.probes")}
-                text={["/_health/live", "/_health/ready", "/metrics", "/_admin/config"]
-                  .map((p) => `http://<node>:${h.node?.admin_port ?? 9090}${p}`)
-                  .join("\n")}
-              />
-              <p className="mt-3 text-meta text-muted-foreground">{t("admin.metrics_help")}</p>
-            </Section>
           </>
         );
       }}
     </Loaded>
+  );
+}
+
+export function Probes({ orgId }: { orgId: string }) {
+  const port = useHealth(orgId).data?.node?.admin_port ?? 9090;
+  return (
+    <Section title={t("admin.probes")} description={t("admin.probes_body")}>
+      <CodeBlock
+        label={t("admin.probes")}
+        text={["/_health/live", "/_health/ready", "/metrics", "/_admin/config"]
+          .map((p) => `http://<node>:${port}${p}`)
+          .join("\n")}
+      />
+      <p className="mt-3 text-meta text-muted-foreground">{t("admin.metrics_help")}</p>
+    </Section>
   );
 }
 

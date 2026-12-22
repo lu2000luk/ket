@@ -142,6 +142,15 @@ export function ChartSkeleton({ height = 280 }: { height?: number }) {
   );
 }
 
+/** A chart in its own panel loading, for a chart that shows only when its answer has points. */
+export function ChartPanelSkeleton({ height }: { height?: number }) {
+  return (
+    <Busy className="rounded-xl border bg-card p-4">
+      <ChartSkeleton height={height} />
+    </Busy>
+  );
+}
+
 /** A compact list loading (top lists, activity). */
 export function ListSkeleton({ rows = 5 }: { rows?: number }) {
   return (
@@ -296,8 +305,7 @@ export function QueryError({
       </AlertTitle>
       <AlertDescription>
         {!known && !chunk && <p className="break-words">{e.message}</p>}
-        <FixSteps explained={e} offline={error instanceof ApiError && error.unreachable} />
-        <div className="flex flex-wrap gap-2 text-foreground">
+        <FixSteps explained={e} offline={error instanceof ApiError && error.unreachable}>
           {chunk || crash ? (
             <Button size="sm" variant="outline" onClick={() => window.location.reload()}>
               {t("error.reload")}
@@ -317,7 +325,7 @@ export function QueryError({
             <Copy aria-hidden />
             {t("state.copy_details")}
           </Button>
-        </div>
+        </FixSteps>
       </AlertDescription>
     </Alert>
   );

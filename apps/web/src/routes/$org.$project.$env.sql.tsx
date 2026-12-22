@@ -1148,6 +1148,7 @@ function SqlWorkspace() {
           </TabsList>
         </Tabs>
       </div>
+      {!!search.insight && insightQ.isPending && <div aria-busy="true" />}
       {search.insight && insightQ.isError && (
         <Alert variant="error">
           <CircleAlert aria-hidden />

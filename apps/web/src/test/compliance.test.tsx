@@ -311,7 +311,7 @@ describe("data requests", () => {
     expect(calls(a, "dsr.download")).toEqual([{ env_id: "env_production", id: "dsr_1" }]);
     await user.click(await findByRole("button", { name: "Cancel request" }));
     await user.click(
-      within(await findByRole("alertdialog")).getByRole("button", { name: "Confirm" }),
+      within(await findByRole("alertdialog")).getByRole("button", { name: "Cancel request" }),
     );
     await waitFor(() =>
       expect(calls(a, "dsr.cancel")).toEqual([{ env_id: "env_production", id: "dsr_1" }]),
@@ -374,7 +374,7 @@ describe("encryption", () => {
     expect(queryByText("Vault")).toBeNull();
     await user.click(await findByRole("button", { name: "Rotate key" }));
     await user.click(
-      within(await findByRole("alertdialog")).getByRole("button", { name: "Confirm" }),
+      within(await findByRole("alertdialog")).getByRole("button", { name: "Rotate key" }),
     );
     await waitFor(() =>
       expect(calls(a, "env_data_keys.rotate")).toEqual([{ env_id: "env_production" }]),

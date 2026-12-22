@@ -450,3 +450,17 @@ samp {
 .markdown hr {
   border-color: var(--color-border);
 }
+
+/*
+ * A page or a stack of sections on its first visit (lib/held-heights.ts knows no height yet): what follows a part that loads
+ * stays hidden until that part is there, so it appears once and in its place. After 1.2 s it shows anyway.
+ */
+@keyframes below-loading {
+  from {
+    visibility: hidden;
+  }
+}
+
+.shows-in-order > :is([data-unmeasured], :has([data-unmeasured])):not(header) ~ * {
+  animation: below-loading 0s 1.2s backwards;
+}

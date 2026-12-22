@@ -17,7 +17,7 @@ import { type Column, DataGrid } from "@/components/data-grid";
 import { KpiCard, KpiStrip } from "@/components/kpi";
 import { OptionalField, OptionalFields } from "@/components/optional-field";
 import { Ago, SettingsPage, useSave } from "@/components/settings/kit";
-import { EmptyState, NoAccess, QueryError } from "@/components/states";
+import { EmptyState, KpiStripSkeleton, NoAccess, QueryError } from "@/components/states";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -155,6 +155,7 @@ function RequestsPage() {
         )
       }
     >
+      {q.isPending && !filtered && <KpiStripSkeleton count={3} />}
       {rows && rows.length > 0 && !filtered && (
         <KpiStrip label={t("dsr.stats_label")}>
           <KpiCard delta={false} label={t("dsr.stat_open")} value={stats.open} />

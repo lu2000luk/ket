@@ -5,7 +5,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { CircleAlert, Info } from "lucide-react";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useMemo, useState } from "react";
 import { ErrorFix } from "@/components/error-fix";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,7 @@ import { ApiError, useApi } from "@/lib/api";
 import { type MessageKey, t } from "@/lib/i18n";
 import { safeNext } from "@/lib/paths";
 import { instanceQuery, login, meQuery, ssoStartUrl } from "@/lib/session";
+import { useRemembered } from "@/lib/sidebar";
 
 interface LoginSearch {
   next?: string;
@@ -109,7 +110,20 @@ function LoginPage() {
     });
   }
 
-  const ssoOn = instance.data?.auth_methods.includes("sso") ?? false;
+  // what the last visit offered, so the card keeps its height while the answer is on its way
+  const offers = useRemembered<string>(
+    "login",
+    useMemo(
+      () =>
+        instance.data && [
+          ...(instance.data.auth_methods.includes("sso") ? ["sso"] : []),
+          ...(instance.data.source_url ? [instance.data.source_url] : []),
+        ],
+      [instance.data],
+    ),
+  );
+  const ssoOn = offers.includes("sso");
+  const sourceUrl = offers.find((o) => o !== "sso");
   const shownError = error ?? (sso_error ? new SsoError(sso_error) : null);
 
   return (
@@ -252,9 +266,9 @@ function LoginPage() {
               )}
             </>
           )}
-          {instance.data?.source_url && (
+          {sourceUrl && (
             <p className="text-center text-muted-foreground text-xs">
-              <a className="underline" href={instance.data.source_url}>
+              <a className="underline" href={sourceUrl}>
                 {t("shell.source")}
               </a>
             </p>

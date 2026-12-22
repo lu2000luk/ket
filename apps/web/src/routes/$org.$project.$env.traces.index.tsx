@@ -24,7 +24,7 @@ import {
   useObsSources,
 } from "@/components/otel/sources";
 import { Page, PageHeader, Panel } from "@/components/page";
-import { EmptyState, NoAccess, QueryError } from "@/components/states";
+import { ChartPanelSkeleton, EmptyState, NoAccess, QueryError } from "@/components/states";
 import { Input } from "@/components/ui/input";
 import { useOpPages } from "@/lib/data";
 import { formatNumber, t } from "@/lib/i18n";
@@ -128,6 +128,7 @@ function TracesIndex() {
         <QueryError error={pages.error} retry={() => pages.refetch()} className="" />
       ) : (
         <>
+          {pages.isPending && <ChartPanelSkeleton height={124} />}
           {hist.length > 0 && (
             <Panel className="px-4 pt-3 pb-2">
               <div className="mb-1 flex items-baseline justify-between gap-3 text-meta text-muted-foreground">

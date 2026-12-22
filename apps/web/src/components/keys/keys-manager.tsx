@@ -321,6 +321,7 @@ export function KeysManager({ scope }: { scope: KeysScope }) {
 
   return (
     <div className="flex flex-col gap-6">
+      {q.isPending && <KpiStripSkeleton count={3} />}
       {keys.length > 0 && (
         <KpiStrip label={t("keys.summary")}>
           <KpiCard

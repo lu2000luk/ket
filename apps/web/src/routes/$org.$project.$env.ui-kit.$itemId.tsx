@@ -47,6 +47,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTab } from "@/components/ui/tabs";
 import { UiKitAgent } from "@/components/ui-kit/agent-tab";
 import { BindDialog, SlotBadge } from "@/components/ui-kit/bind-dialog";
@@ -514,7 +515,9 @@ function Editor({ item, branch, tab }: { item: UiItem; branch: string; tab: Tab 
                   </Button>
                 )}
               </div>
-              {filesQ.isPending ? null : (
+              {filesQ.isPending ? (
+                <Skeleton className="m-1 h-32" />
+              ) : (
                 <FileTree
                   nodes={fileTree([...Object.keys(files), ...loaded.binary])}
                   open={openFile}
@@ -667,7 +670,8 @@ function Editor({ item, branch, tab }: { item: UiItem; branch: string; tab: Tab 
         </div>
       )}
 
-      {tab === "locales" && (
+      {tab === "locales" && filesQ.isPending && <Skeleton className="h-96 rounded-xl" />}
+      {tab === "locales" && !filesQ.isPending && (
         <div className="grid min-w-0 gap-4 2xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
           <LocaleMatrix
             files={files}

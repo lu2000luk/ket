@@ -3,6 +3,7 @@
 // a validation error itself passes a handler for the server's `details.reason` (FIXES).
 import { Link, useRouter } from "@tanstack/react-router";
 import { BookOpen } from "lucide-react";
+import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { CopyButton, CopyValue } from "@/components/ui/copy-value";
 import { ApiError } from "@/lib/api";
@@ -48,11 +49,14 @@ export function FixSteps({
   explained: { cause, fix, fields },
   offline = false,
   className,
+  children,
 }: {
   explained: Pick<Explained, "cause" | "fix" | "fields">;
   /** Ket cannot be reached: its own docs cannot either */
   offline?: boolean;
   className?: string;
+  /** the screen's own buttons, size `sm`: they share the row of the links */
+  children?: ReactNode;
 }) {
   const router = useRouter({ warn: false });
   const params: Record<string, string | undefined> =
@@ -62,7 +66,8 @@ export function FixSteps({
   const docs = !offline && fix?.docs;
   // the failing fields say more than the code's general cause
   const why = fields.length > 0 ? null : [cause, fix?.text].filter(Boolean).join(" ");
-  if (!why && fields.length === 0 && !to && !docs) return null;
+  if (!why && fields.length === 0 && !to && !docs && !children) return null;
+  const size = children ? "sm" : "xs";
   return (
     <span className={cn("flex min-w-0 flex-col items-start gap-1.5", className)}>
       {fields.slice(0, 5).map((f) => (
@@ -86,17 +91,19 @@ export function FixSteps({
       {fix?.setting && (
         <CopyValue value={fix.setting} label={t("error.setting")} className="text-foreground" />
       )}
-      {((to && router) || docs) && (
+      {((to && router) || docs || children) && (
         <span className="flex flex-wrap items-center gap-1.5 text-foreground">
           {to && router && (
-            <Button size="xs" variant="outline" render={<Link to={to as never} />}>
+            <Button size={size} variant="outline" render={<Link to={to as never} />}>
               {t("error.open", { page: fix?.page?.label ?? "" })}
             </Button>
           )}
+          {children}
           {docs && (
             <Button
-              size="xs"
+              size={size}
               variant="ghost"
+              className="first:-ms-[calc(--spacing(2)-1px)]"
               render={<a href={docsPath(docs)} target="_blank" rel="noreferrer" />}
             >
               <BookOpen aria-hidden />

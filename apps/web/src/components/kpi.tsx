@@ -187,6 +187,7 @@ export function KpiCard(props: {
   return (
     <ContextMenu
       actions={[...menu, "separator", ...tile]}
+      aria-busy={loading || undefined}
       className="group/kpi relative flex min-w-0 flex-1"
     >
       {card}

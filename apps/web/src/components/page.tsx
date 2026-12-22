@@ -57,7 +57,7 @@ export function Page({ children, className }: { children: ReactNode; className?:
     <PageEmpty.Provider value={value}>
       <div
         data-slot="page"
-        className={cn("flex w-full min-w-0 flex-col gap-6 p-4 lg:p-6", className)}
+        className={cn("shows-in-order flex w-full min-w-0 flex-col gap-6 p-4 lg:p-6", className)}
       >
         {children}
       </div>

@@ -39,7 +39,8 @@ export function ConfirmDialog({
   onOpenChange: (open: boolean) => void;
   title: string;
   description: ReactNode;
-  confirmLabel?: string;
+  /** the verb of the action, never "Confirm" */
+  confirmLabel: string;
   cancelLabel?: string;
   onConfirm: () => unknown;
   pending?: boolean;
@@ -123,7 +124,7 @@ export function ConfirmDialog({
             disabled={!ready}
             onClick={confirm}
           >
-            {confirmLabel ?? t("common.confirm")}
+            {confirmLabel}
           </Button>
         </AlertDialogFooter>
       </AlertDialogPopup>

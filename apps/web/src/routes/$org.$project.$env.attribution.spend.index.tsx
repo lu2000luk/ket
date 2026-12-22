@@ -29,7 +29,13 @@ import {
 import { ReadinessPanel, ReadyChip, useDiagnosis } from "@/components/marketing/ad-spend-readiness";
 import { label, useScope } from "@/components/marketing/shared";
 import { Page, PageHeader, Panel } from "@/components/page";
-import { EmptyState, NoAccess, QueryError } from "@/components/states";
+import {
+  ChartPanelSkeleton,
+  EmptyState,
+  KpiStripSkeleton,
+  NoAccess,
+  QueryError,
+} from "@/components/states";
 import { Alert, AlertAction, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -139,6 +145,7 @@ function SpendReportPage() {
           ]}
         />
       </div>
+      {diagnosis.isLoading && <div aria-busy="true" />}
       <ReadinessPanel d={diagnosis.data} />
       {noGoals ? (
         <EmptyState
@@ -175,7 +182,8 @@ function SpendReportPage() {
               </AlertAction>
             </Alert>
           )}
-          <Kpis report={r} loading={q.isPending} />
+          {q.isPending ? <KpiStripSkeleton count={6} /> : <Kpis report={r} />}
+          {q.isPending && <ChartPanelSkeleton height={260} />}
           {r && r.series.length > 0 && <SpendChart report={r} />}
           <SpendGrid report={r} loading={q.isPending} />
         </>
@@ -184,7 +192,7 @@ function SpendReportPage() {
   );
 }
 
-function Kpis({ report: r, loading }: { report: SpendReport | undefined; loading: boolean }) {
+function Kpis({ report: r }: { report: SpendReport | undefined }) {
   const keys = r?.kpis ?? ["spend", "revenue", "roas"];
   const goals = r?.goals ?? [];
   const series = (key: string) => {
@@ -223,7 +231,6 @@ function Kpis({ report: r, loading }: { report: SpendReport | undefined; loading
             exact={v.format}
             higherIsBetter={v.higher}
             series={series(k)}
-            loading={loading}
           />
         );
       })}

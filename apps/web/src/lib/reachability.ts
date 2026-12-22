@@ -6,6 +6,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import type { AnyRouter } from "@tanstack/react-router";
 import { createElement } from "react";
 import { FixSteps } from "@/components/error-fix";
+import { Button } from "@/components/ui/button";
 import { toastManager } from "@/components/ui/toast";
 import { type Api, ApiError } from "./api";
 import type { Explained } from "./errors";
@@ -51,10 +52,18 @@ export function createReachability(ctx: {
         "span",
         { className: "flex min-w-0 flex-col gap-1.5" },
         createElement(FixSteps, { explained: x, offline: true }),
-        createElement("span", { className: "text-muted-foreground" }, t("state.reconnecting")),
+        createElement(
+          "span",
+          { className: "flex items-center justify-between gap-2 text-muted-foreground" },
+          t("state.reconnecting"),
+          createElement(
+            Button,
+            { size: "xs", variant: "outline", onClick: tryNow },
+            t("state.retry_now"),
+          ),
+        ),
       ),
       timeout: 0,
-      actionProps: { children: t("state.retry_now"), onClick: tryNow },
     };
     if (toastId) return toastManager.update(toastId, content);
     const id = toastManager.add({
@@ -102,7 +111,6 @@ export function createReachability(ctx: {
         type: "success",
         title: t("state.reachable"),
         description: undefined,
-        actionProps: undefined,
         timeout: 3000,
       });
       toastId = null;

@@ -1,17 +1,16 @@
 // Errors with their cause and fix, a server that stopped answering, and the questions before a deletion (#616, area
 // `guards`). Causes and fixes are the server's own (docs/reference/data/errors.json).
-import { readFileSync } from "node:fs";
 import type { Fix } from "@ket/api";
 import { mockError } from "@ket/api/mock";
 import type { Page } from "@playwright/test";
+import data from "../../../docs/reference/data/errors.json" with { type: "json" };
+import { flagOps } from "./flags.fixtures";
 import type { Shot } from "./shots.manifest";
 
 const AREA = "guards";
 const p = "/acme/app/production";
 
-const { errors } = JSON.parse(
-  readFileSync(new URL("../../../docs/reference/data/errors.json", import.meta.url), "utf8"),
-) as { errors: { code: string; status: number; cause: string; fix: Fix }[] };
+const errors = data.errors as { code: string; status: number; cause: string; fix: Fix }[];
 
 const fail = (code: string, message: string) => () => {
   const e = errors.find((x) => x.code === code);
@@ -59,9 +58,9 @@ export const GUARD_SHOTS: Shot[] = [
   },
   {
     area: AREA,
-    name: "error-no-access",
-    route: `${p}/secrets`,
-    ops: { "secrets.list": fail("unavailable", "The app database does not answer") },
+    name: "error-unavailable",
+    route: `${p}/cohorts`,
+    ops: { "cohorts.list": fail("unavailable", "The app database does not answer") },
     waitFor: "The app database does not answer",
   },
   {
@@ -71,7 +70,7 @@ export const GUARD_SHOTS: Shot[] = [
     ops: cohorts,
     play: async (page) => {
       await page.route("**/api/v1/**", (r) => r.abort("connectionrefused"));
-      await page.getByRole("link", { name: "Flags", exact: true }).first().click();
+      await page.evaluate(() => window.dispatchEvent(new Event("offline")));
       await page
         .getByText(/^Ket cannot be reached at/)
         .first()
@@ -88,16 +87,30 @@ export const GUARD_SHOTS: Shot[] = [
   },
   {
     area: AREA,
-    name: "confirm-failed",
+    name: "error-toast",
     route: `${p}/secrets`,
     ops: { ...secrets, "secrets.delete": fail("unavailable", "The app database does not answer") },
     play: async (page) => {
-      await menu("STRIPE_API_KEY", "Delete")(page);
+      await page.getByRole("button", { name: "Delete secret STRIPE_API_KEY" }).click();
       const dialog = page.locator("[data-slot=alert-dialog-popup]");
-      const typed = dialog.getByRole("textbox");
-      if (await typed.count()) await typed.fill("STRIPE_API_KEY");
-      await dialog.getByRole("button", { name: /Delete/ }).click();
-      await dialog.getByText("The app database does not answer").waitFor();
+      await dialog.getByRole("textbox").fill("STRIPE_API_KEY");
+      await dialog.getByRole("button", { name: "Delete" }).click();
+      await page.getByText("The app database does not answer").first().waitFor();
+    },
+  },
+  {
+    area: AREA,
+    name: "confirm-failed",
+    route: `${p}/flags?view=stale`,
+    ops: { ...flagOps, "flags.archive": fail("conflict", "An experiment runs on this flag") },
+    play: async (page) => {
+      await page
+        .getByRole("button", { name: /^Archive / })
+        .first()
+        .click();
+      const dialog = page.locator("[data-slot=alert-dialog-popup]");
+      await dialog.getByRole("button", { name: "Archive" }).click();
+      await dialog.getByText("An experiment runs on this flag").waitFor();
     },
   },
 ];

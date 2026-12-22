@@ -445,7 +445,7 @@ describe("flag definition", () => {
     await user.click(await findByRole("button", { name: "Save" }));
     const dialog = await findByRole("alertdialog");
     expect(within(dialog).getByText(/Variants b are removed/)).toBeTruthy();
-    await user.click(within(dialog).getByRole("button", { name: "Confirm" }));
+    await user.click(within(dialog).getByRole("button", { name: "Remove variants" }));
     await waitFor(() =>
       expect(callsOf(a, "flags.update_definition")[0]).toMatchObject({
         variants: [{ key: "a", value: { x: 1 } }],

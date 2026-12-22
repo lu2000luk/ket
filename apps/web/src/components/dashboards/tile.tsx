@@ -271,7 +271,7 @@ export function DashboardTile({
     if (!insight)
       return insightsLoading ? (
         // stacked on a phone a tile is as tall as its content, at least a stat
-        <div className="max-lg:min-h-30">
+        <div className="max-lg:min-h-38">
           <ChartSkeleton height={Math.max(bodyPx - 8, 40)} />
         </div>
       ) : (

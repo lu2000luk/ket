@@ -113,7 +113,7 @@ export function SettingsPage({
  */
 export function SettingsGrid({ children }: { children: ReactNode }) {
   return (
-    <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,28rem),1fr))] items-start gap-6 [&>*:not([data-slot=settings-section])]:col-span-full">
+    <div className="shows-in-order grid grid-cols-[repeat(auto-fit,minmax(min(100%,28rem),1fr))] items-start gap-6 [&>*:not([data-slot=settings-section])]:col-span-full">
       {children}
     </div>
   );
@@ -874,7 +874,7 @@ export function ConfirmButton({
         onOpenChange={setOpen}
         title={title}
         description={description}
-        confirmLabel={confirmLabel}
+        confirmLabel={confirmLabel ?? (typeof label === "string" ? label : title)}
         onConfirm={onConfirm}
         destructive={!(variant === "outline" || variant === "default" || variant === "ghost")}
         typed={typed}

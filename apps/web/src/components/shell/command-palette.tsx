@@ -391,6 +391,7 @@ export function CommandPalette({
             : ""
         }
         description={t("palette.production_confirm")}
+        confirmLabel={t(confirm?.flag.enabled ? "palette.turn_off" : "palette.turn_on")}
         onConfirm={() => confirm && runToggle(confirm.flag, confirm.env)}
       />
     </>

@@ -391,7 +391,7 @@ export function TimeSeries({
           if (!moved && idx !== null) onSelect?.(shown.xs[idx]);
         }}
       >
-        <div ref={box} />
+        <div ref={box} style={{ minHeight: height }} />
         {idx !== null && shown.xs[idx] !== undefined && (
           <div
             className="pointer-events-none absolute top-2 z-10 min-w-40 max-w-72 rounded-xl border border-popover-border bg-popover px-2.5 py-2 text-popover-foreground text-xs"

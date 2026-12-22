@@ -13,7 +13,7 @@ import { ErrorFix } from "@/components/error-fix";
 import { FilterBar, useUrlFilter, useUrlSearch } from "@/components/filter-bar";
 import { OptionalField, OptionalFields } from "@/components/optional-field";
 import { HideWhenEmpty, PageHeader } from "@/components/page";
-import { EmptyState, QueryError } from "@/components/states";
+import { EmptyState, ListSkeleton, QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
 import { Ago } from "@/components/time";
 import { Button } from "@/components/ui/button";
@@ -636,249 +636,259 @@ function RuleForm({
           />
           {m?.description && <FieldDescription>{m.description}</FieldDescription>}
         </Field>
-        {node && (
-          <Field>
-            <FieldLabel>{t("oa.krm_metric")}</FieldLabel>
-            <Input
-              required
-              maxLength={200}
-              list="krm-metric-names"
-              placeholder="system.cpu.utilization"
-              value={filter("metric")}
-              onChange={(e) => setFilter("metric", e.target.value)}
-            />
-            <datalist id="krm-metric-names">
-              {krm.metrics.map((n) => (
-                <option key={n} value={n} />
-              ))}
-            </datalist>
-          </Field>
-        )}
-        {threshold && (
-          // biome-ignore lint/a11y/useSemanticElements: a labelled row of inputs
-          <div
-            role="group"
-            aria-label={t("oa.condition")}
-            className="flex flex-wrap items-end gap-2"
-          >
-            {(m?.aggregations?.length ?? 0) > 1 && (
-              <Field className={custom ? "w-36" : "w-28"}>
-                <FieldLabel>{t("oa.aggregation")}</FieldLabel>
-                <Choice
-                  label={t("oa.aggregation")}
-                  value={agg}
-                  className="w-full min-w-0"
-                  options={(m?.aggregations ?? []).map((a) => ({ value: a, label: aggLabel(a) }))}
-                  onChange={(v) => set("aggregation", v)}
-                />
-              </Field>
-            )}
-            {!absence && (
-              <>
-                <Field className="w-20">
-                  <FieldLabel>{t("oa.op")}</FieldLabel>
-                  <Choice
-                    label={t("oa.op")}
-                    value={d.op}
-                    className="w-full min-w-0"
-                    options={OPS.map((o) => ({ value: o, label: o }))}
-                    onChange={(v) => set("op", v)}
-                  />
-                </Field>
-                <Field className="w-36">
-                  <FieldLabel>
-                    {t("oa.threshold")}
-                    {m?.unit && m.unit !== "count" && (
-                      <span className="font-normal text-muted-foreground">
-                        {" "}
-                        ({m.unit === "ratio" ? "0–1" : m.unit})
-                      </span>
-                    )}
-                  </FieldLabel>
-                  <Input
-                    required
-                    type="number"
-                    step="any"
-                    value={d.threshold}
-                    onChange={(e) => set("threshold", e.target.value)}
-                  />
-                </Field>
-              </>
-            )}
-            {/* a PromQL query carries its own range ([5m]); the rule's window does not apply */}
-            {!prom && (
-              <Field className="w-28">
-                <FieldLabel>{absence ? t("oa.absence_window") : t("oa.window")}</FieldLabel>
-                <Choice
-                  label={t("oa.window")}
-                  value={String(d.window_s)}
-                  className="w-full min-w-0"
-                  options={WINDOWS.concat(WINDOWS.includes(d.window_s) ? [] : [d.window_s]).map(
-                    (w) => ({ value: String(w), label: windowLabel(w) }),
-                  )}
-                  onChange={(v) => set("window_s", Number(v))}
-                />
-              </Field>
-            )}
-          </div>
-        )}
-        {custom && (
-          <div className="flex flex-wrap items-end gap-2">
-            <Field className="min-w-48 flex-1">
-              <FieldLabel>{t("oa.event")}</FieldLabel>
-              <Input
-                required
-                maxLength={200}
-                placeholder={t("oa.event_hint")}
-                value={filter("event")}
-                onChange={(e) => setFilter("event", e.target.value)}
-              />
-            </Field>
-            {EVENT_NUMERIC.includes(agg) && (
-              <Field className="w-48">
-                <FieldLabel>{t("oa.event_property")}</FieldLabel>
+        {d.metric && metricsQ.isPending ? (
+          // what the rule asks for depends on its metric
+          <ListSkeleton rows={8} />
+        ) : (
+          <>
+            {node && (
+              <Field>
+                <FieldLabel>{t("oa.krm_metric")}</FieldLabel>
                 <Input
                   required
                   maxLength={200}
-                  placeholder={t("oa.event_property_hint")}
-                  value={filter("property")}
-                  onChange={(e) => setFilter("property", e.target.value)}
+                  list="krm-metric-names"
+                  placeholder="system.cpu.utilization"
+                  value={filter("metric")}
+                  onChange={(e) => setFilter("metric", e.target.value)}
+                />
+                <datalist id="krm-metric-names">
+                  {krm.metrics.map((n) => (
+                    <option key={n} value={n} />
+                  ))}
+                </datalist>
+              </Field>
+            )}
+            {threshold && (
+              // biome-ignore lint/a11y/useSemanticElements: a labelled row of inputs
+              <div
+                role="group"
+                aria-label={t("oa.condition")}
+                className="flex flex-wrap items-end gap-2"
+              >
+                {(m?.aggregations?.length ?? 0) > 1 && (
+                  <Field className={custom ? "w-36" : "w-28"}>
+                    <FieldLabel>{t("oa.aggregation")}</FieldLabel>
+                    <Choice
+                      label={t("oa.aggregation")}
+                      value={agg}
+                      className="w-full min-w-0"
+                      options={(m?.aggregations ?? []).map((a) => ({
+                        value: a,
+                        label: aggLabel(a),
+                      }))}
+                      onChange={(v) => set("aggregation", v)}
+                    />
+                  </Field>
+                )}
+                {!absence && (
+                  <>
+                    <Field className="w-20">
+                      <FieldLabel>{t("oa.op")}</FieldLabel>
+                      <Choice
+                        label={t("oa.op")}
+                        value={d.op}
+                        className="w-full min-w-0"
+                        options={OPS.map((o) => ({ value: o, label: o }))}
+                        onChange={(v) => set("op", v)}
+                      />
+                    </Field>
+                    <Field className="w-36">
+                      <FieldLabel>
+                        {t("oa.threshold")}
+                        {m?.unit && m.unit !== "count" && (
+                          <span className="font-normal text-muted-foreground">
+                            {" "}
+                            ({m.unit === "ratio" ? "0–1" : m.unit})
+                          </span>
+                        )}
+                      </FieldLabel>
+                      <Input
+                        required
+                        type="number"
+                        step="any"
+                        value={d.threshold}
+                        onChange={(e) => set("threshold", e.target.value)}
+                      />
+                    </Field>
+                  </>
+                )}
+                {/* a PromQL query carries its own range ([5m]); the rule's window does not apply */}
+                {!prom && (
+                  <Field className="w-28">
+                    <FieldLabel>{absence ? t("oa.absence_window") : t("oa.window")}</FieldLabel>
+                    <Choice
+                      label={t("oa.window")}
+                      value={String(d.window_s)}
+                      className="w-full min-w-0"
+                      options={WINDOWS.concat(WINDOWS.includes(d.window_s) ? [] : [d.window_s]).map(
+                        (w) => ({ value: String(w), label: windowLabel(w) }),
+                      )}
+                      onChange={(v) => set("window_s", Number(v))}
+                    />
+                  </Field>
+                )}
+              </div>
+            )}
+            {custom && (
+              <div className="flex flex-wrap items-end gap-2">
+                <Field className="min-w-48 flex-1">
+                  <FieldLabel>{t("oa.event")}</FieldLabel>
+                  <Input
+                    required
+                    maxLength={200}
+                    placeholder={t("oa.event_hint")}
+                    value={filter("event")}
+                    onChange={(e) => setFilter("event", e.target.value)}
+                  />
+                </Field>
+                {EVENT_NUMERIC.includes(agg) && (
+                  <Field className="w-48">
+                    <FieldLabel>{t("oa.event_property")}</FieldLabel>
+                    <Input
+                      required
+                      maxLength={200}
+                      placeholder={t("oa.event_property_hint")}
+                      value={filter("property")}
+                      onChange={(e) => setFilter("property", e.target.value)}
+                    />
+                  </Field>
+                )}
+              </div>
+            )}
+            {custom && (
+              <PropFiltersEditor
+                value={props}
+                onChange={(v) =>
+                  set("filters", [...d.filters.filter(([k]) => !k.startsWith("prop.")), ...v])
+                }
+              />
+            )}
+            {prom && (
+              <PromQueryFields
+                scope={scope}
+                connector={filter("connector")}
+                query={filter("query")}
+                onConnector={(v) => setFilter("connector", v)}
+                onQuery={(v) => setFilter("query", v)}
+              />
+            )}
+            {!custom && !prom && filterKeys.length > 0 && (
+              <FiltersEditor
+                keys={filterKeys}
+                suggest={suggest}
+                value={listed}
+                onChange={(v) =>
+                  set("filters", node ? [...d.filters.filter(([k]) => k === "metric"), ...v] : v)
+                }
+              />
+            )}
+            {threshold && groupKeys.length > 0 && (
+              <Field>
+                <FieldLabel>{t("oa.group_by")}</FieldLabel>
+                <Picker
+                  multiple
+                  chips
+                  label={t("oa.group_by")}
+                  className="w-full"
+                  placeholder={t("oa.group_by_none")}
+                  options={groupKeys.map((g) => ({ value: g, label: g }))}
+                  value={d.group_by}
+                  onChange={(v) => set("group_by", v)}
                 />
               </Field>
             )}
-          </div>
-        )}
-        {custom && (
-          <PropFiltersEditor
-            value={props}
-            onChange={(v) =>
-              set("filters", [...d.filters.filter(([k]) => !k.startsWith("prop.")), ...v])
-            }
-          />
-        )}
-        {prom && (
-          <PromQueryFields
-            scope={scope}
-            connector={filter("connector")}
-            query={filter("query")}
-            onConnector={(v) => setFilter("connector", v)}
-            onQuery={(v) => setFilter("query", v)}
-          />
-        )}
-        {!custom && !prom && filterKeys.length > 0 && (
-          <FiltersEditor
-            keys={filterKeys}
-            suggest={suggest}
-            value={listed}
-            onChange={(v) =>
-              set("filters", node ? [...d.filters.filter(([k]) => k === "metric"), ...v] : v)
-            }
-          />
-        )}
-        {threshold && groupKeys.length > 0 && (
-          <Field>
-            <FieldLabel>{t("oa.group_by")}</FieldLabel>
-            <Picker
-              multiple
-              chips
-              label={t("oa.group_by")}
-              className="w-full"
-              placeholder={t("oa.group_by_none")}
-              options={groupKeys.map((g) => ({ value: g, label: g }))}
-              value={d.group_by}
-              onChange={(v) => set("group_by", v)}
-            />
-          </Field>
-        )}
-        {threshold && <RulePreview scope={scope} rule={rule} draft={d} metric={m} />}
-        <Field className="w-40">
-          <FieldLabel>{t("oa.severity")}</FieldLabel>
-          <Choice
-            label={t("oa.severity")}
-            value={d.severity}
-            className="w-full"
-            options={SEVERITIES.map((s) => ({ value: s, label: severityLabel(s) }))}
-            onChange={(v) => set("severity", v)}
-          />
-        </Field>
-        <RoutesEditor
-          scope={scope}
-          label={t("oa.routes")}
-          hint={t("oa.routes_default_hint")}
-          value={d.routes}
-          onChange={(v) => set("routes", v)}
-        />
-        <OptionalFields>
-          {threshold && (
-            <OptionalField label={t("oa.for")} set={d.for_s > 0}>
-              <Field className="w-40">
-                <FieldLabel>{t("oa.for")}</FieldLabel>
-                <Choice
-                  label={t("oa.for")}
-                  value={String(d.for_s)}
-                  className="w-full"
-                  options={[0, 60, 120, 300, 600, 900, 1800, 3600].map((s) => ({
-                    value: String(s),
-                    label: s === 0 ? t("oa.qh_off") : windowLabel(s),
-                  }))}
-                  onChange={(v) => set("for_s", Number(v))}
-                />
-                <FieldDescription>{t("oa.for_help")}</FieldDescription>
-              </Field>
-            </OptionalField>
-          )}
-          {threshold && (
-            <OptionalField label={t("oa.resolve_after")} set={d.resolve_after !== 2}>
-              <Field className="w-40">
-                <FieldLabel>{t("oa.resolve_after")}</FieldLabel>
-                <Input
-                  type="number"
-                  min={1}
-                  max={60}
-                  value={String(d.resolve_after)}
-                  onChange={(e) => set("resolve_after", Number(e.target.value))}
-                />
-              </Field>
-            </OptionalField>
-          )}
-          <OptionalField label={t("oa.repeat")} set={d.repeat_interval_s !== 14_400}>
+            {threshold && <RulePreview scope={scope} rule={rule} draft={d} metric={m} />}
             <Field className="w-40">
-              <FieldLabel>{t("oa.repeat")}</FieldLabel>
+              <FieldLabel>{t("oa.severity")}</FieldLabel>
               <Choice
-                label={t("oa.repeat")}
-                value={String(d.repeat_interval_s)}
+                label={t("oa.severity")}
+                value={d.severity}
                 className="w-full"
-                options={[0, 900, 3600, 14_400, 86_400].map((s) => ({
-                  value: String(s),
-                  label: s === 0 ? t("oa.repeat_never") : windowLabel(s),
-                }))}
-                onChange={(v) => set("repeat_interval_s", Number(v))}
+                options={SEVERITIES.map((s) => ({ value: s, label: severityLabel(s) }))}
+                onChange={(v) => set("severity", v)}
               />
             </Field>
-          </OptionalField>
-          {threshold && (
-            <OptionalField label={t("oa.no_data")} set={d.no_data !== "keep"}>
-              <Field className="w-44">
-                <FieldLabel>{t("oa.no_data")}</FieldLabel>
-                <Choice
-                  label={t("oa.no_data")}
-                  value={d.no_data}
-                  className="w-full"
-                  options={["keep", "ok", "alert"].map((v) => ({
-                    value: v,
-                    label: t(`oa.no_data_${v}` as MessageKey),
-                  }))}
-                  onChange={(v) => set("no_data", v)}
-                />
-              </Field>
-            </OptionalField>
-          )}
-        </OptionalFields>
-        <Label className="flex h-8 items-center gap-2">
-          <Switch checked={d.enabled} onCheckedChange={(v) => set("enabled", v)} />
-          {t("oa.enabled")}
-        </Label>
-        {save.error != null && <ErrorFix error={save.error} className="text-sm" />}
+            <RoutesEditor
+              scope={scope}
+              label={t("oa.routes")}
+              hint={t("oa.routes_default_hint")}
+              value={d.routes}
+              onChange={(v) => set("routes", v)}
+            />
+            <OptionalFields>
+              {threshold && (
+                <OptionalField label={t("oa.for")} set={d.for_s > 0}>
+                  <Field className="w-40">
+                    <FieldLabel>{t("oa.for")}</FieldLabel>
+                    <Choice
+                      label={t("oa.for")}
+                      value={String(d.for_s)}
+                      className="w-full"
+                      options={[0, 60, 120, 300, 600, 900, 1800, 3600].map((s) => ({
+                        value: String(s),
+                        label: s === 0 ? t("oa.qh_off") : windowLabel(s),
+                      }))}
+                      onChange={(v) => set("for_s", Number(v))}
+                    />
+                    <FieldDescription>{t("oa.for_help")}</FieldDescription>
+                  </Field>
+                </OptionalField>
+              )}
+              {threshold && (
+                <OptionalField label={t("oa.resolve_after")} set={d.resolve_after !== 2}>
+                  <Field className="w-40">
+                    <FieldLabel>{t("oa.resolve_after")}</FieldLabel>
+                    <Input
+                      type="number"
+                      min={1}
+                      max={60}
+                      value={String(d.resolve_after)}
+                      onChange={(e) => set("resolve_after", Number(e.target.value))}
+                    />
+                  </Field>
+                </OptionalField>
+              )}
+              <OptionalField label={t("oa.repeat")} set={d.repeat_interval_s !== 14_400}>
+                <Field className="w-40">
+                  <FieldLabel>{t("oa.repeat")}</FieldLabel>
+                  <Choice
+                    label={t("oa.repeat")}
+                    value={String(d.repeat_interval_s)}
+                    className="w-full"
+                    options={[0, 900, 3600, 14_400, 86_400].map((s) => ({
+                      value: String(s),
+                      label: s === 0 ? t("oa.repeat_never") : windowLabel(s),
+                    }))}
+                    onChange={(v) => set("repeat_interval_s", Number(v))}
+                  />
+                </Field>
+              </OptionalField>
+              {threshold && (
+                <OptionalField label={t("oa.no_data")} set={d.no_data !== "keep"}>
+                  <Field className="w-44">
+                    <FieldLabel>{t("oa.no_data")}</FieldLabel>
+                    <Choice
+                      label={t("oa.no_data")}
+                      value={d.no_data}
+                      className="w-full"
+                      options={["keep", "ok", "alert"].map((v) => ({
+                        value: v,
+                        label: t(`oa.no_data_${v}` as MessageKey),
+                      }))}
+                      onChange={(v) => set("no_data", v)}
+                    />
+                  </Field>
+                </OptionalField>
+              )}
+            </OptionalFields>
+            <Label className="flex h-8 items-center gap-2">
+              <Switch checked={d.enabled} onCheckedChange={(v) => set("enabled", v)} />
+              {t("oa.enabled")}
+            </Label>
+            {save.error != null && <ErrorFix error={save.error} className="text-sm" />}
+          </>
+        )}
       </SheetBody>
       <SheetFooter>
         <SheetClose render={<Button variant="outline" />}>{t("common.cancel")}</SheetClose>

@@ -130,7 +130,7 @@ export function RepoBrowser({ search }: { search: GitSearch }) {
   const envBranch = useEnvBranch();
   if (repo.isError)
     return <QueryError error={repo.error} retry={() => repo.refetch()} className="" />;
-  if (!repo.data) return <Skeleton className="h-64 w-full" />;
+  if (!repo.data || refs.isLoading) return <Skeleton className="h-64 w-full" />;
   const ref = search.ref ?? envBranch;
   const view = search.view ?? (search.sha ? "commit" : "tree");
   const path = search.path ?? "";

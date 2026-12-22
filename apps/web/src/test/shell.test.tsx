@@ -194,7 +194,7 @@ describe("command palette", () => {
     await user.click(await findByRole("option", { name: "Turn on flag beta in Production" }));
     const dialog = await findByRole("alertdialog");
     expect(calls).toBe(0);
-    await user.click(within(dialog).getByRole("button", { name: "Confirm" }));
+    await user.click(within(dialog).getByRole("button", { name: "Turn on" }));
     await waitFor(() => expect(calls).toBe(1));
   });
 
