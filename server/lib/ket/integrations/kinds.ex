@@ -2,7 +2,8 @@ defmodule Ket.Integrations.Kinds do
   @moduledoc """
   The kinds catalog (12 §2.3): every `Ket.Integrations.Kind` module Ket ships, by key. Later rows add theirs here
   (#232 alert channels, #233 script sources, #238 OTLP export, #239 Grafana, #241 Prometheus/Loki/Tempo data sources,
-  #397 Jaeger/Zipkin observability kinds, #242 Cap, #243 imports, R-31 backup targets, R-32 forges and form platforms (`google_forms`, `typeform`, `tally`, `jotform`, `surveymonkey`,
+  #397 Jaeger/Zipkin observability kinds, #398 the open-source ones: OpenObserve, SigNoz, Uptrace, HyperDX,
+  ClickHouse with the Collector's schema and Elastic APM, #242 Cap, #243 imports, R-31 backup targets, R-32 forges and form platforms (`google_forms`, `typeform`, `tally`, `jotform`, `surveymonkey`,
   `formbricks`, `limesurvey`, `fillout`, `form_webhook`),
   R-41 ad spend: `google_ads`, `meta_ads`, `linkedin_ads`; R-46 `railway`). `config :ket, Ket.Integrations,
   kinds: %{"key" => Module}` adds kinds (tests).
@@ -32,6 +33,12 @@ defmodule Ket.Integrations.Kinds do
     "tempo" => DataSources.Tempo,
     "jaeger" => Obs.Jaeger,
     "zipkin" => Obs.Zipkin,
+    "openobserve" => Obs.OpenObserve,
+    "signoz" => Obs.SigNoz,
+    "uptrace" => Obs.Uptrace,
+    "hyperdx" => Obs.HyperDX,
+    "otel_clickhouse" => Obs.OtelClickHouse,
+    "elastic_apm" => Obs.ElasticAPM,
     "posthog" => Ket.Integrations.Kinds.PostHog,
     "s3" => BackupTargets.S3,
     "r2" => BackupTargets.R2,
