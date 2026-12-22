@@ -350,8 +350,22 @@ this density).
   for first-run, no-results and error. A first-run empty list offers its create action once: the empty state's
   button (`EmptyState firstRun`), and the page's header create button, wrapped in `HideWhenEmpty`, steps aside while it shows (the page counts its first-run empty states through context). Every create button ("New …", "Add …") carries the Lucide `Plus`. Page level: a 20 icon in a 40 tile, a 14/600 title, max 360 wide. Inside a
   widget (`widget:` variant = in a `Panel`, card or table cell) the empty state keeps the widget's normal height: a
-  16 muted icon without a tile, a 13/500 title. Errors are per widget with Retry and copyable details. Destructive actions:
-  Undo toast if reversible, typed-name confirmation only if irreversible.
+  16 muted icon without a tile, a 13/500 title. Errors are per widget with Retry and copyable details.
+- **Errors say what happened, why and how to fix it.** Every error code has a cause and a fix (a command, a setting, a
+  page of the dashboard or a docs page): `Ket.Error.Fixes` on the server, `CLIENT_ERRORS` in `@ket/api`, and
+  `lib/errors.ts` for what only the dashboard knows. A screen never writes its own: it shows the error through
+  `QueryError`, `ErrorFix` or `toast.error`, which draw all three. A Ket that does not answer is one lasting toast
+  (`lib/reachability.ts`) that names the address, probes, and refetches what failed when Ket is back.
+  `node scripts/ci/error-fixes.mjs` fails on a code without a cause and a fix.
+- **Dangerous actions ask.** Anything that deletes, revokes, stops or publishes goes through `ConfirmDialog` (or a
+  menu entry's `confirm`), whose text names what is lost; what cannot be undone and is large asks for the typed name.
+  An undo toast instead of the question only where Undo restores everything. `src/test/destructive.test.ts` reads the
+  risky Ops from the registry (`RISKY` in `ops.gen.ts`) and fails on a page that runs one without asking.
+- **Layout shift: none.** What is there stays where it is. A skeleton is an `aria-busy` box that holds its place from the
+  first frame (only its bars wait 200 ms); from the second visit it is exactly as tall as the content was
+  (`lib/held-heights.ts`, installed on `<main>`, nothing to call). A block that a page may or may not have (an agent's
+  change, a warning) never enters above other content after the load: it reserves its line, sits after the content or
+  floats. A control whose label changes (Save, Saving) keeps its width.
 - **Avatars and entity icons:** an uploaded image wins; otherwise a generated DiceBear "glass" icon, rendered locally
   (`lib/identicon.ts`: `createAvatar(glass, { seed })` → data URI, style module lazy-loaded, LRU per seed and size;
   never the DiceBear HTTP API). Seeds are trimmed and lowercased: people by display name, else email, else id
@@ -526,6 +540,7 @@ The contrast targets are held by `derive()` and swept by `theme-derive.test.ts` 
   the built-in one's place),
   `Truncate`, `TwoLine`.
 - `components/status-badge.tsx`: `StatusBadge` (dot + label, tone from the status or `tone`).
+- `components/error-fix.tsx`: `ErrorFix`, `FixSteps` (message, cause, fix); `lib/errors.ts` `explainError`.
 - `components/states.tsx`: `useDelayed` / `Delayed`, `PageSkeleton`, `TableSkeleton`, `KpiStripSkeleton`,
   `ChartSkeleton`, `ListSkeleton`, `EmptyState` (`first-run` | `no-results` | `error`), `QueryError` (Retry, Copy
   details; pass `className=""` inside a widget), `NoAccess`, `NotFound`.
@@ -580,6 +595,15 @@ mise x -- pnpm --filter web shots --grep @flags      # one area (the tag is the 
 
 Open the PNGs with the Read tool and fix what looks wrong before finishing.
 
+`e2e/shift.spec.ts` loads every route of the same manifest at 390 and 1440 wide with each answer and font held back, and
+sums what the browser's Layout Instability API saw move: at most 0.1 on a first visit and 0.01 on the second one. A
+failure lists each moved element with its rectangles before and after.
+
+```sh
+mise x -- pnpm --filter web shift                    # every route
+mise x -- pnpm --filter web shift --grep @flags      # one area
+```
+
 ## Process for every page you touch
 
 1. Use the shared building blocks (`Page`, `PageHeader`, table, `StatusBadge`, states, chart frame, `FilterBar`); add
@@ -603,18 +627,19 @@ Open the PNGs with the Read tool and fix what looks wrong before finishing.
 9. Tables per the table rules above.
 10. Empty, no-results and error states with an action; no empty flash while loading.
 11. Skeletons shaped like the result; stale data kept during refetch.
-12. Per-widget errors with Retry.
+12. Per-widget errors with Retry, each with its cause and its fix.
 13. Charts per the chart rules above.
 14. Filters as URL-synced chips with Clear all.
 15. Forms per the form rules above.
-16. Destructive actions per the rules above.
+16. Destructive actions ask, and the question names what is lost.
 17. Hover, `:focus-visible` ring (2px, offset 2; inset in tables, lists, menus, sidebar), active and disabled (with
     reason) on every interactive element.
 18. Controls on the height ladder, radii from the scale, hit areas ≥ 24 (44 touch).
 19. A context menu on every object the page shows, its list also behind a "…"; most used action first.
 20. Full keyboard path: Tab order, arrows/j-k in lists, Esc closes the top layer, Cmd+K reaches the page's actions,
     shortcuts shown in tooltips.
-21. Motion rules above: every state change springs, nothing shifts, a second click mid-way turns it around.
+21. Motion rules above: every state change springs, nothing shifts (`pnpm --filter web shift --grep @<area>`), a second
+    click mid-way turns it around.
 22. Optimistic updates with rollback for toggles and renames.
 23. Holds at 1280/1024/768; no horizontal page scroll at 375.
 24. Worst-case data tried.

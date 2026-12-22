@@ -18,4 +18,4 @@ cargo run -- docker install --print --host-mounts
 
 `krm.toml` (or `KRM_NAME`, `KRM_ENDPOINT`, `KRM_TOKEN`, …) bootstraps the agent. Ket holds the rest of the config and pushes it (26 §5).
 
-`krm service install|uninstall|status|start|stop|restart` installs KRM as a systemd, OpenRC, launchd, Windows or rc.d service, and `krm docker install|uninstall` runs it as a container (26 §11.2). `--print` shows what would change. `dist/` holds the unit, script and plist templates and the image's Dockerfile. Releases come from the manual `.github/workflows/krm.yml` (26 §11.4).
+`krm service install|uninstall|status|start|stop|restart` installs KRM as a systemd, OpenRC, launchd, Windows or rc.d service, and `krm docker install|uninstall` runs it as a container (26 §11.2). `--print` shows what would change. `uninstall --purge` and `buffer clear` delete data that is only on this machine, so they ask first; `--yes` answers for a script. `dist/` holds the unit, script and plist templates and the image's Dockerfile. Releases come from the manual `.github/workflows/krm.yml` (26 §11.4).

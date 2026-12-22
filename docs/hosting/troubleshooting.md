@@ -142,6 +142,22 @@ that container (`docker compose exec ket /opt/ket/bin/ket-entry analytics status
 
 Exit codes: 0 ok, 1 failed, 2 usage error.
 
+## "Ket does not answer"
+
+The dashboard, `ket` and the SDKs say this, with the address they tried, when a request got no answer at all: the
+server is stopped, the address is wrong, or something between you and it (DNS, a firewall, the reverse proxy) drops the
+connection. On the host, `docker ps` shows whether the container runs (`docker start ket` starts it, `docker logs ket`
+says why it stopped) and `curl -i http://127.0.0.1:<port>/_health/ready` whether it is ready. When it works there and
+not from your machine, look at the [reverse proxy](reverse-proxy.md) and the address in `KET_PUBLIC_URL`.
+
+An open dashboard keeps trying and loads what failed as soon as Ket answers; no reload is needed.
+
+## Queries stop at a time or memory limit
+
+`query_timeout` and `query_limit` name the setting that stopped the statement: `KET_QUERY_TIMEOUT_S` (30 seconds) and
+`KET_QUERY_MEMORY_MAX_BYTES` (2 GB). First narrow the time range or select fewer columns; raise the limit when the
+analytics database has room for it ([Configuration](configuration.md)).
+
 ## Upgrades
 
 **A node is disconnected right after joining**, with a log line naming two versions. Nodes more than one minor

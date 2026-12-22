@@ -429,7 +429,12 @@ export function DataGrid<T>({
         {shown.map((c, j) => (
           <td key={c.id} className={cn("px-3", lines === 2 ? "h-12" : "h-(--row-h)", c.className)}>
             <Skeleton
-              className={cn("h-3.5", c.numeric ? "ms-auto w-12" : j === 0 ? "w-3/5" : "w-2/5")}
+              className={cn(
+                "h-3.5",
+                c.numeric ? "ms-auto w-12" : j === 0 ? "w-3/5" : "w-2/5",
+                // a fast answer never flashes bars; the rows hold their place from the start
+                rows === undefined && !skeleton && "invisible",
+              )}
             />
           </td>
         ))}
@@ -457,6 +462,7 @@ export function DataGrid<T>({
   return (
     <div
       data-slot="data-grid"
+      aria-busy={(rows === undefined && !!loading) || undefined}
       className={cn(
         "flex min-w-0 flex-col gap-2",
         density === "compact" && "density-compact",
@@ -579,7 +585,7 @@ export function DataGrid<T>({
             render={<tbody ref={body} onKeyDown={onKey} />}
           >
             {rows === undefined && loading ? (
-              skeleton && loadingRows(6)
+              loadingRows(6)
             ) : rows === undefined ? null : list.length === 0 && !(pageShort && more) ? (
               // rows undefined without loading is a caller bug (a failed query): no "empty" claim
               <tr>

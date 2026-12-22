@@ -34,9 +34,9 @@ export function useDelayed(active: boolean, ms = 200): boolean {
   return active && shown;
 }
 
-/** Renders `children` (a skeleton) only after the delay, so fast loads never flash. */
+/** Shows `children` (a skeleton) only after the delay, so fast loads never flash; it holds its place from the start. */
 export function Delayed({ children, ms = 200 }: { children: ReactNode; ms?: number }) {
-  return useDelayed(true, ms) ? children : null;
+  return <div className={cn("contents", !useDelayed(true, ms) && "invisible")}>{children}</div>;
 }
 
 function Busy({ children, className }: { children: ReactNode; className?: string }) {

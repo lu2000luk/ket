@@ -76,7 +76,7 @@ test("no click handler runs a destructive mutation directly", () => {
         ),
       ]
         // two components of a file may use one name: the nearest hook above the call is the one it runs
-        .filter((m) => hooks.findLast((h) => h[1] === name && h.index < m.index)?.[2] === op)
+        .filter((m) => hooks.filter((h) => h[1] === name && h.index < m.index).at(-1)?.[2] === op)
         // an export is the harmless half of dsr.create
         .filter((m) => !text.slice(m.index, m.index + 200).includes('type: "access"'))
         // a menu entry carries its `confirm` beside its onSelect

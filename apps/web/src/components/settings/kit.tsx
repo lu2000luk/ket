@@ -220,17 +220,16 @@ export function Loaded<T>({
   if (q.isPending)
     return (
       <div role="status" aria-busy="true" aria-label={t("state.loading")}>
-        {show && (
-          <div className="flex flex-col gap-4 p-1">
-            {Array.from({ length: rows }, (_, i) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: placeholder rows
-              <div key={i} className="flex flex-col gap-2">
-                <Skeleton className="h-3 w-24" />
-                <Skeleton className="h-8 w-full max-w-md" />
-              </div>
-            ))}
-          </div>
-        )}
+        {/* holds its place from the start, shows after the delay */}
+        <div className={cn("flex flex-col gap-4 p-1", !show && "invisible")}>
+          {Array.from({ length: rows }, (_, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: placeholder rows
+            <div key={i} className="flex flex-col gap-2">
+              <Skeleton className="h-3 w-24" />
+              <Skeleton className="h-8 w-full max-w-md" />
+            </div>
+          ))}
+        </div>
       </div>
     );
   if (q.isError && q.data === undefined)

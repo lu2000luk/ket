@@ -2,7 +2,7 @@
 // (`ket:nav:sections:<member>`), the pinned pages of a project (`ket:nav:pins:<member>:<project>`), and the
 // dismissed agent change lines (`ket:agent:dismissed:<member>`). Every access is wrapped: with storage blocked the choices live in
 // memory for this page.
-import { useCallback, useMemo, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { IconSpec } from "@/components/icons/entity-icon";
 
 const memory = new Map<string, string>();
@@ -148,6 +148,18 @@ export function usePins(member: string, project: string | undefined): Pins {
     [key],
   );
   return { pins, isPinned, toggle, update };
+}
+
+// --- shared dashboards --------------------------------------------------------------------------------------------
+
+/** `fresh`, or until it is loaded the list of the last visit, so the sections below it do not move (DESIGN.md). */
+export function useRemembered<T>(name: string, fresh: T[] | undefined): T[] {
+  const key = `ket:nav:last:${name}`;
+  const [last] = useState(() => parse(get(key), Array.isArray as (v: unknown) => v is T[], []));
+  useEffect(() => {
+    if (fresh) set(key, JSON.stringify(fresh));
+  }, [fresh, key]);
+  return fresh ?? last;
 }
 
 // --- dismissed agent change lines ---------------------------------------------------------------------------------
