@@ -510,7 +510,7 @@ defmodule Ket.Ops.Dashboards.Runner do
     metrics = ~w(cap.challenges cap.solve_rate cap.failed_ratio cap.avg_latency)
 
     [
-      imported(metrics, w, ctx, %{"interval" => w.interval}),
+      imported(metrics, w, ctx, %{"interval" => imported_interval(w)}),
       imported(metrics, w, ctx, %{"date_range" => %{"from" => w.prev_from, "to" => w.prev_to}})
     ]
   end
@@ -528,7 +528,7 @@ defmodule Ket.Ops.Dashboards.Runner do
     do: [
       imported(["uptime.up", "uptime.ping"], w, ctx, %{
         "group_by" => ["monitor"],
-        "interval" => w.interval,
+        "interval" => imported_interval(w),
         "limit" => 500
       })
     ]
@@ -542,6 +542,11 @@ defmodule Ket.Ops.Dashboards.Runner do
          %{"env_id" => t.env_id, "metrics" => metrics, "date_range" => w.date_range},
          extra
        )}
+
+  # imported numbers come by the hour at the finest, and their Op has no years
+  defp imported_interval(%{interval: "minute"}), do: "hour"
+  defp imported_interval(%{interval: "year"}), do: "month"
+  defp imported_interval(%{interval: i}), do: i
 
   defp kpi_calls("events", w, {_, t}) do
     for {from, to} <- [{w.from, w.to}, {w.prev_from, w.prev_to}],
