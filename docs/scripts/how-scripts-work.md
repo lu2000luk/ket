@@ -18,7 +18,7 @@ This page explains the pieces around that code: projects and environments, versi
 
 | Thing | Id | What it is |
 |---|---|---|
-| Script | `scr_…` | A named unit of code in a project, with a slug such as `welcome`. It has a runtime: JavaScript/TypeScript or Elixir. |
+| Script | `scr_…` | A named unit of code in a project, with a slug such as `welcome`. It has a runtime: JavaScript/TypeScript, Elixir, or [external](external-scripts.md) (a workflow in another tool). |
 | Version | `scv_…` | One build of the script's files. Immutable: its code and its npm packages never change after it is ready. |
 | Deployment | `dpl_…` | A version running in one environment, on the `stable` track or as a `canary` for a share of users. |
 | Invocation | `inv_…` | One call of one hook handler, with its logs, result, effects and timing. |

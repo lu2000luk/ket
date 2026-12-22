@@ -29,7 +29,7 @@ capabilities({
 | `flags` | `"read"`, `"override"`, `"write"` | evaluate flags; set per-user overrides; change a flag's state (only flags that allow script control) |
 | `offers` | `true` | grant and revoke offers |
 | `journeys`, `messaging` | `true` | enroll users in journeys; transactional sends |
-| `pii` | `true` | receive PII-tagged properties unmasked |
+| `pii` | `true` | receive PII-tagged properties unmasked; `"pii": "full"` in an [external script](external-scripts.md#the-request) |
 | `experiments`, `policies` | `"read"`, `"write"` | experiment results and actions; behavior policies |
 | `insights` | `"read"` | run saved insights and dashboards |
 | `notify` | a list of integration names, or `"*"` | `utils.notify` through those notification channels |

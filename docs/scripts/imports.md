@@ -106,7 +106,7 @@ Rules for the files of one version:
 - At most 200 files and 1 MB of your own source together.
 - `*.test.ts` files and `.d.ts` files are not uploaded by the CLI.
 
-In the git repository, `script.json` may name the script (`name`), its `runtime` (`js` or `elixir`) and its
+In the git repository, `script.json` may name the script (`name`), its `runtime` (`js`, `elixir` or `external`) and its
 `entry` file. See [Deploy with git](git.md#repository-layout).
 
 ## Code that runs at import

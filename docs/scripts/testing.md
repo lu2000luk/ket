@@ -1,7 +1,7 @@
 # Test a script
 
-Every test runs your code as a **dry run**: reads work, writes are recorded as "would do" and never applied. You
-can test in three places, which share the same runtime and rules:
+Every test runs your code as a **dry run**: reads work, writes are recorded as "would do" and never applied. (A test
+of an [external script](external-scripts.md#test-it) runs the real workflow.) You can test in three places, which share the same runtime and rules:
 
 | Where | Runs | Use it for |
 |---|---|---|

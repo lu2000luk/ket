@@ -1,7 +1,8 @@
 # Write a script
 
 You can write scripts in the dashboard editor, in a `ket/` folder of your own repository with the `ket` CLI, or
-by pushing to the project's git repository. All three build the same way on the server.
+by pushing to the project's git repository. All three build the same way on the server. A workflow in n8n, Node-RED,
+Activepieces or Windmill can handle hooks too: see [External scripts](external-scripts.md).
 
 ```ts
 // scripts/welcome.ts
@@ -88,8 +89,8 @@ events.event("signup").trigger = async (ctx) => {
 ## Write in the dashboard
 
 1. Open **Scripts & automation → Scripts** and press **New script**. Give it a name and a slug (lowercase
-   letters, digits, `-` and `_`; also its folder `scripts/<slug>` in git) and pick the runtime: JavaScript or
-   [Elixir](elixir-hooks.md).
+   letters, digits, `-` and `_`; also its folder `scripts/<slug>` in git) and choose where it runs: in Ket
+   (JavaScript or [Elixir](elixir-hooks.md)) or in [another tool](external-scripts.md).
 2. The **Editor** tab opens with the script's files. **Add file** adds another module; the entry is `index.ts`.
    The editor type-checks against the script API and the pinned npm packages as you type.
 3. The **Branch** picker chooses where **Save** commits. On a free branch, Save only commits. On an environment

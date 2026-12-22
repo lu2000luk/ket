@@ -185328,6 +185328,7 @@
                 ]
               },
               "external_ref": {
+                "description": "the workflow tool's id of its run",
                 "type": [
                   "string",
                   "null"
@@ -185352,6 +185353,7 @@
                 ]
               },
               "runtime": {
+                "description": "external: a workflow tool ran it",
                 "type": [
                   "string",
                   "null"
@@ -185600,6 +185602,7 @@
                   ]
                 },
                 "external_ref": {
+                  "description": "the workflow tool's id of its run",
                   "type": [
                     "string",
                     "null"
@@ -185624,6 +185627,7 @@
                   ]
                 },
                 "runtime": {
+                  "description": "external: a workflow tool ran it",
                   "type": [
                     "string",
                     "null"
