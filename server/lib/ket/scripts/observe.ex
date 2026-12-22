@@ -6,7 +6,7 @@ defmodule Ket.Scripts.Observe do
   `record/1` never blocks on I/O:
 
     1. telemetry `[:ket, :scripts, :dispatch]` (measurement `duration_us`; metadata `env_id, hook, variant, class,
-       status, script, deployment_id, trigger_id, runtime` (`:js` or `:elixir`)), where `status` is a dispatch status: `ok`, `error`, `timeout`,
+       status, script, deployment_id, trigger_id, runtime` (`:js`, `:elixir` or `:external`)), where `status` is a dispatch status: `ok`, `error`, `timeout`,
        `rejected`, `shed`, `circuit_open`, `killed`, `filtered`, `effect_rejected`, `invalid_result`;
     2. when `Ket.Scripts.Observe.Writer` runs on this node: the `script_invocations` row (03 §14.1; `invalid_result`
        is stored as `error` with `error_name` `InvalidResult`), its `script_logs` lines (script logs, then one
@@ -123,11 +123,16 @@ defmodule Ket.Scripts.Observe do
       ctx_ref: ref || "",
       request_id: to_string(inv[:request_id] || ""),
       # 03 §6.4: hit | miss | bypass for handlers with deps, '' otherwise
-      cache: cache_label(inv[:cache])
+      cache: cache_label(inv[:cache]),
+      # 12 §5.3: the tool's own id of the run it started
+      external_ref: to_string(resp["external_ref"])
     }
 
     otel(list(resp["spans"]), row)
-    logs = log_rows(row, list(resp["logs"]), list(resp["spans"]), 0)
+
+    # the request of an external hook has its own line; its span is exported, not logged as a bridge span
+    bridge = Enum.reject(list(resp["spans"]), &match?(%{"kind" => "external"}, &1))
+    logs = log_rows(row, list(resp["logs"]), bridge, 0)
     row = %{row | log_lines: Enum.count(logs, &(&1.message != "bridge spans"))}
     Writer.push(row, logs, ref && capture(inv, row, resp))
     Export.script(row, logs, list(resp["spans"]), ambient_trace())
@@ -342,7 +347,7 @@ defmodule Ket.Scripts.Observe do
   defp tail_row(row) do
     row
     |> Map.take(~w(inv_id script script_id deployment_id hook hook_class trigger_id user_id status
-         error_name wall_us bridge_calls effects cold log_lines)a)
+         error_name wall_us bridge_calls effects cold log_lines runtime external_ref)a)
     |> Map.merge(%{
       event: row.hook,
       ts: row.ts,
@@ -409,6 +414,10 @@ defmodule Ket.Scripts.Observe do
 
   defp stored_status(:invalid_result), do: "error"
   defp stored_status(s), do: Atom.to_string(s)
+
+  # 12 §5.3: `status_<code>`, `connect`, `tls`, `timeout`, `invalid_result` or `circuit_open`, and the answer's excerpt
+  defp error(status, {:ok, %{:external => _, "error" => e}}) when status != :ok,
+    do: {e["name"], trunc(e["message"], @max_message), ""}
 
   defp error(:invalid_result, _), do: {"InvalidResult", "the result does not match the hook", ""}
 

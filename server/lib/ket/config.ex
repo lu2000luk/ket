@@ -63,6 +63,9 @@ defmodule Ket.Config do
     scripts_max_inflight: [type: :pos_integer, default: 256],
     scripts_sandbox_procs: [type: :non_neg_integer, default: 1],
     render_max_concurrency: [type: :pos_integer, default: 2],
+    external_hook_max_bytes: [type: :pos_integer, default: 262_144],
+    external_hook_ctx_ttl_s: [type: :pos_integer, default: 900],
+    external_hook_max_timeout_ms: [type: :pos_integer, default: 30_000],
     scripts_wal_hook_max_bytes: [type: :pos_integer, default: 2 * 1024 * 1024 * 1024],
     scripts_wal_hook_max_lag_s: [type: :pos_integer, default: 3600],
     plugins_enabled: [type: :boolean, default: true],
@@ -205,6 +208,9 @@ defmodule Ket.Config do
     {:scripts_sandbox_procs, "KET_SCRIPTS_SANDBOX_PROCS", :non_neg_int, false},
     # export renders per node on the sandbox pool (15 §6.3); the rest wait up to 10 s
     {:render_max_concurrency, "KET_RENDER_MAX_CONCURRENCY", :pos_int, false},
+    {:external_hook_max_bytes, "KET_EXTERNAL_HOOK_MAX_BYTES", :pos_int, false},
+    {:external_hook_ctx_ttl_s, "KET_EXTERNAL_HOOK_CTX_TTL_S", :pos_int, false},
+    {:external_hook_max_timeout_ms, "KET_EXTERNAL_HOOK_MAX_TIMEOUT_MS", :pos_int, false},
     # hook WAL consumer budget (03 §10.1): past it, durable event hook invocations spill to Oban
     {:scripts_wal_hook_max_bytes, "KET_SCRIPTS_WAL_HOOK_MAX_BYTES", :pos_int, false},
     {:scripts_wal_hook_max_lag_s, "KET_SCRIPTS_WAL_HOOK_MAX_LAG_S", :pos_int, false},

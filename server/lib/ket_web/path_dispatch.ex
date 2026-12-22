@@ -11,7 +11,7 @@ defmodule KetWeb.PathDispatch do
 
   `/i/ /f/ /c/ /ofrep/ /otlp/` and the redirects `/r/<code>` and `/l/<slug>` go to `KetWeb.Edge.Router`; `/ai/` to `KetWeb.AI` (04 §2.1); everything else answers a 404
   `Ket.Error` until `KetWeb.Endpoint` exists, except presigned object downloads `GET /api/v1/objects/<token>`
-  (`KetWeb.Objects`), presigned uploads `PUT /api/v1/uploads/<token>` (`KetWeb.Uploads`), uploaded entity icons
+  (`KetWeb.Objects`), the single-use ctx of an external script delivery `GET /api/v1/script-ctx/<token>` (`KetWeb.ScriptCtx`, 12 §5.3), presigned uploads `PUT /api/v1/uploads/<token>` (`KetWeb.Uploads`), uploaded entity icons
   `GET /api/v1/icons/<file>` (`KetWeb.Icons`), messaging provider callbacks `POST /api/v1/messaging/callbacks/<provider>/<chn_id>`
   (`KetWeb.MessagingCallbacks`), signed message click links `GET /l/v1/c/<token>` (`KetWeb.MessageLinks`, edge), the preference center and unsubscribe pages `/p/v1/prefs/<token>`, `/p/v1/u/<token>` (`KetWeb.Preferences`, edge), dashboard sign-in and bootstrap `/api/v1/instance`, `/api/v1/session*`, `/api/v1/me*`
   (`KetWeb.Session`), the MCP server `/mcp` (`KetWeb.MCP`, 07 §4.3), the KRM agent API `/krm/v1/*` (`KetWeb.Krm`, 26 §9.3), its OAuth server `/oauth/{authorize,token,register,revoke}`, the Sign in with Railway callback `/oauth/railway/callback` (`KetWeb.RailwayOAuth`, 27 §16)
@@ -44,6 +44,7 @@ defmodule KetWeb.PathDispatch do
     Problem,
     RailwayOAuth,
     RequestId,
+    ScriptCtx,
     Session,
     UiPreview,
     Uploads,
@@ -178,6 +179,10 @@ defmodule KetWeb.PathDispatch do
 
   defp route(%{path_info: ["api", "v1", "uploads", token]} = conn, roles),
     do: serve(conn, roles, :api, fn -> Uploads.call(conn, token) end)
+
+  # the whole ctx of a cut external script delivery (12 §5.3): the single-use token is the authority
+  defp route(%{path_info: ["api", "v1", "script-ctx", token]} = conn, roles),
+    do: serve(conn, roles, :api, fn -> ScriptCtx.call(conn, token) end)
 
   # uploaded entity icons (`KetWeb.Icons`): content-addressed, no session
   defp route(%{path_info: ["api", "v1", "icons", file]} = conn, roles),

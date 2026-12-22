@@ -78,13 +78,25 @@ defmodule Ket.Scripts.Dispatch do
         auth: :sk | :pk | :pk_verified | nil}     # http.route: who may call it (02 Â§11.2, default :sk)
       target = %{deployment_id, version_key, scv_id, capabilities: [cap], on_behalf_of: member_id | nil,
                  grants: granted_caps | nil,     # the approved manifest: fine-grained bridge checks (03 §9.4)
-                 runtime: :elixir | nil}         # :elixir runs a loaded Elixir hook in-process (03 §13)
+                 runtime: :elixir | :external | nil,   # :elixir runs a loaded Elixir hook in-process (03 §13)
+                 external: map, number: n}       # :external: the hook is sent to an integration (12 §5)
   """
   use Supervisor
 
   alias Ket.{ConfigVars, Error}
   alias Ket.Flags.Hash
-  alias Ket.Scripts.{BranchRouting, Bridge, ElixirHooks, HookCatalog, Observe, Runtime, Schedules}
+
+  alias Ket.Scripts.{
+    BranchRouting,
+    Bridge,
+    ElixirHooks,
+    External,
+    HookCatalog,
+    Observe,
+    Runtime,
+    Schedules
+  }
+
   alias Ket.Scripts.Bridge.Events
   alias Ket.Scripts.Dispatch.{Breaker, Cache, DurableBuffer, Effects, Registry, Result, Stats}
   alias Ket.Scripts.Jobs.Invoke
@@ -566,10 +578,10 @@ defmodule Ket.Scripts.Dispatch do
   §10.2: a deployment rolled back, quarantined or replaced is gone from the registry).
 
   `:ok` (succeeded, or skipped by prefilter or sampling), `{:error, status}` (the caller retries: the job fails, the
-  WAL consumer hands it to Oban) or `{:cancel, :deployment_gone}` (the script has no durable handler for the hook
+  WAL consumer hands it to Oban; `{:retry_after, status, seconds}` when an external tool asked to wait, 12 §5.3) or `{:cancel, :deployment_gone}` (the script has no durable handler for the hook
   any more). A node without the dispatcher runs it on a scripts node; with none it is `{:error, :rejected}`.
   """
-  @spec run_durable(map(), pos_integer()) :: :ok | {:error, atom()} | {:cancel, atom()}
+  @spec run_durable(map(), pos_integer()) :: :ok | {:error, atom() | tuple()} | {:cancel, atom()}
   def run_durable(%{"env" => _, "hook" => _} = a, attempt) do
     cond do
       local?() ->
@@ -604,7 +616,7 @@ defmodule Ket.Scripts.Dispatch do
         variant: variant,
         trigger: a["trigger"],
         user: a["user"],
-        opts: [idempotency_key: a["key"], origin: origin],
+        opts: [idempotency_key: a["key"], origin: origin, attempt: attempt],
         class: :durable,
         v: v,
         allowed: v.effects_allowed,
@@ -775,12 +787,36 @@ defmodule Ket.Scripts.Dispatch do
     end)
   end
 
+  defp failed(h, {:retry_after, status, seconds}) do
+    e = failed(h, status)
+    %{e | details: Map.put(e.details, :retry_after, seconds)}
+  end
+
   defp failed(h, status),
     do:
       Error.new(:hook_failed, "hook handler failed: #{status}", %{
         status: status,
         script: h.script
       })
+
+  @doc """
+  The Oban backoff of a hook job (03 §10.2): `min(2^attempt × 5 s, 1 h)` and up to 5 s of jitter, or the wait an
+  external tool asked for with `Retry-After` when that is longer (12 §5.3).
+  """
+  @spec backoff(Oban.Job.t()) :: pos_integer()
+  def backoff(%Oban.Job{attempt: n} = job) do
+    max(min(trunc(:math.pow(2, n) * 5), 3_600), asked(job.unsaved_error)) + :rand.uniform(5)
+  end
+
+  defp asked(%{reason: %Oban.PerformError{reason: {:error, reason}}}) do
+    case reason do
+      {:retry_after, _status, s} -> s
+      %Error{details: %{retry_after: s}} when is_integer(s) -> s
+      _ -> 0
+    end
+  end
+
+  defp asked(_), do: 0
 
   defp call(h, ctx, s) do
     # 13 §15.1 `script.resolve`: the deployment pick (canary, prefilter, sampling, breaker)
@@ -891,7 +927,7 @@ defmodule Ket.Scripts.Dispatch do
 
       {:ok, t} ->
         started =
-          (elixir?(t) or headroom?(:background)) and
+          (not js?(t) or headroom?(:background)) and
             match?(
               {:ok, _},
               Task.Supervisor.start_child(@background, fn ->
@@ -960,7 +996,7 @@ defmodule Ket.Scripts.Dispatch do
           Stats.decay(t.deployment_id, s.hook)
           {{:error, :rejected}, nil}
 
-        s.class == :post_ack and not elixir?(t) and not headroom?(:post_ack) ->
+        s.class == :post_ack and js?(t) and not headroom?(:post_ack) ->
           {{:error, :shed}, nil}
 
         true ->
@@ -971,6 +1007,7 @@ defmodule Ket.Scripts.Dispatch do
     status =
       case out do
         {:ok, _, _} -> :ok
+        {:error, {:retry_after, st, _}} -> st
         {:error, st} -> st
       end
 
@@ -994,11 +1031,31 @@ defmodule Ket.Scripts.Dispatch do
     durable: :durable
   }
 
+  # 12 §5.3: the `webhook-id` is the same for every attempt of one delivery
+  defp request(h, %{runtime: :external} = t, ctx, s, remaining, inv) do
+    delivery =
+      if s.class == :durable or s.opts[:idempotency_key],
+        do: External.delivery_id(idempotency_key(t, s)),
+        else: inv
+
+    External.invoke(t, %{
+      org_id: s.env.org_id,
+      project_id: s.env.project_id,
+      env_id: s.env_id,
+      hook: s.hook,
+      result_schema: s.v.result_schema,
+      script: h.script,
+      trigger: s.trigger,
+      inv: inv,
+      delivery: delivery,
+      ctx: ctx,
+      deadline_ms: remaining
+    })
+  end
+
   defp request(h, t, ctx, s, remaining, inv) do
     # stable across retries: the shim exposes it as ctx.invocation.idempotencyKey (03 §16)
-    idem =
-      s.opts[:idempotency_key] ||
-        Runtime.idempotency_key(s.hook, s.trigger, t.deployment_id || "")
+    idem = idempotency_key(t, s)
 
     origin = s.opts[:origin] || %{}
 
@@ -1054,6 +1111,11 @@ defmodule Ket.Scripts.Dispatch do
     end
   end
 
+  defp idempotency_key(t, s),
+    do:
+      s.opts[:idempotency_key] ||
+        Runtime.idempotency_key(s.hook, s.trigger, t.deployment_id || "")
+
   # without a snapshot (app DB unreachable) the body has no config and the shim asks the bridge's config.get,
   # which reports the failure to the script
   defp config(env_id) do
@@ -1072,6 +1134,16 @@ defmodule Ket.Scripts.Dispatch do
 
   # 03 §13: an Elixir hook target runs in this BEAM, not on the workerd pool
   defp elixir?(t), do: Map.get(t, :runtime) == :elixir
+
+  # only JS invocations take a slot of the workerd pool
+  defp js?(t), do: Map.get(t, :runtime) in [nil, :js]
+
+  # 12 §5.3: what an external tool answered; a durable retry waits as long as it asked
+  defp outcome({:ok, %{external: %{status: st, retry_after: wait}}}, s) when st != :ok do
+    if wait && s.class == :durable,
+      do: {:error, {:retry_after, st, wait}},
+      else: {:error, st}
+  end
 
   # 03 §4.1: effects of a handler that threw are discarded
   defp outcome({:ok, %{"error" => _}}, _s), do: {:error, :error}
@@ -1151,7 +1223,7 @@ defmodule Ket.Scripts.Dispatch do
         version_key: t[:version_key],
         capabilities: t[:capabilities] || [],
         trigger_id: s.trigger,
-        runtime: if(elixir?(t), do: :elixir, else: :js),
+        runtime: Map.get(t, :runtime) || :js,
         user: s.user,
         request_id: request_id(s),
         attempt: s.opts[:attempt],

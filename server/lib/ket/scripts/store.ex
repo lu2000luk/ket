@@ -16,6 +16,7 @@ defmodule Ket.Scripts.Store do
     Deployment,
     Deployments,
     Deps,
+    External,
     GitDeploy,
     Hook,
     Script,
@@ -139,6 +140,34 @@ defmodule Ket.Scripts.Store do
     end
   end
 
+  # 12 §5.1: an external script's version is its checked `ket.external.json`; there is nothing to build
+  def create_version(%Script{runtime: :external} = s, input, created_by) do
+    with {:ok, manifest, hooks, warnings} <- External.check(input[:files]),
+         input = Map.merge(input, %{package_json: nil, entry: nil}),
+         {:ok, src_sha} <- store_source(input),
+         {:ok, tree} <- tree(s, input),
+         {:ok, v} <-
+           insert_version(
+             s,
+             hd(Build.api_versions()),
+             src_sha,
+             Map.put(input, :tree_sha, tree),
+             created_by
+           ),
+         {:ok, v} <-
+           Repo.update(
+             Ecto.Changeset.change(v,
+               status: :ready,
+               manifest: manifest,
+               diagnostics: warnings,
+               build_ms: 0
+             )
+           ) do
+      Repo.insert_all(Hook, Enum.map(hooks, &Map.put(&1, :script_version_id, v.id)))
+      {:ok, v}
+    end
+  end
+
   def create_version(%Script{} = s, input, created_by) do
     with {:ok, v, build} <- new_version(s, input, created_by) do
       Repo.after_commit(fn -> Build.start(v, build) end)
@@ -256,6 +285,14 @@ defmodule Ket.Scripts.Store do
   end
 
   defp runtime(%Script{runtime: :js}), do: :ok
+
+  defp runtime(%Script{runtime: :external}),
+    do:
+      {:error,
+       Error.new(
+         :invalid_input,
+         "an external script has no code: its only file is #{External.file_name()}"
+       )}
 
   defp runtime(_),
     do:

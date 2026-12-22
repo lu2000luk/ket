@@ -452,6 +452,21 @@ defmodule Ket.Scripts.HookCatalog do
     do: {:error, Ket.Error.new(:invalid_input, message, %{reason: reason})}
 
   @doc """
+  How an external tool may handle the hook (12 §5.2): `:async` (the call returns at once, its answer is ignored) for a
+  `.background` variant of its own and for an always-durable family without a result, `:reply` (the answer is the
+  hook's result) for `journeys.node`, nil when the hook waits for or uses a result a remote tool must not give.
+  """
+  @spec external(family(), variant()) :: :async | :reply | nil
+  def external(%{id: "journeys.node"}, :sync), do: :reply
+
+  def external(%{always_durable?: true, sync: %{result_schema: r}}, _variant),
+    do: if(r == nil, do: :async)
+
+  def external(%{no_background: true}, _variant), do: nil
+  def external(_family, :background), do: :async
+  def external(_family, :sync), do: nil
+
+  @doc """
   What one variant runs with: timeouts, fail mode, fan-out, effects, ops, handler cap and §5.4 limits. `durable`
   holds the timeouts and limits of `.background` with `hook({durable: true})`; the sync variant of an
   always-durable family is `durable?: true` already. `.background` of an always-durable family is the sync
@@ -574,6 +589,7 @@ defmodule Ket.Scripts.HookCatalog do
           effects_allowed: s.effects_allowed
         ),
       background: f.background && obj(effects_allowed: f.background.effects_allowed),
+      external: obj(sync: external(f, :sync), background: external(f, :background)),
       ops_allowed: obj(sync: f.ops_allowed.sync, background: f.ops_allowed.background)
     )
     |> test_json(f.test)
@@ -623,8 +639,11 @@ defmodule Ket.Scripts.HookCatalog do
     On error: `open` = the call site continues with its default, `closed` = the call fails, `log` = logged and the
     call site moves on, `retry` = retried as a job. Timeouts are default / max.
 
-    | Hook id | Script API | Call site | Sync timeout | On error | Sync: call site waits before | Returns | Effects (sync) | `.background` | Tier |
-    |---|---|---|---|---|---|---|---|---|---|
+    External: the ids a script with runtime `external` (n8n, Node-RED, Activepieces, Windmill, any HTTP workflow)
+    can handle. `reply` = the workflow's JSON answer is the result.
+
+    | Hook id | Script API | Call site | Sync timeout | On error | Sync: call site waits before | Returns | Effects (sync) | `.background` | External | Tier |
+    |---|---|---|---|---|---|---|---|---|---|---|
     #{rows}
     """
   end
@@ -642,6 +661,7 @@ defmodule Ket.Scripts.HookCatalog do
       code(s.result_schema),
       list(s.effects_allowed),
       background_cell(f),
+      external_cell(f),
       to_string(f.tier)
     ]
 
@@ -663,6 +683,15 @@ defmodule Ket.Scripts.HookCatalog do
 
   defp list([]), do: "—"
   defp list(fx), do: Enum.map_join(fx, ", ", &"`#{&1}`")
+
+  defp external_cell(f) do
+    case {external(f, :sync), external(f, :background)} do
+      {:reply, _} -> "`reply`"
+      {:async, _} -> "yes"
+      {nil, :async} -> "`.background`"
+      _ -> "—"
+    end
+  end
 
   defp background_cell(%{no_background: true}), do: "none (sync only)"
   defp background_cell(%{always_durable?: true}), do: "alias (always durable)"

@@ -289,7 +289,8 @@ defmodule Ket.Analytics.DuckDBWritersTest do
       deployment_id: nil,
       hook: "events.ingest",
       hook_class: "background",
-      runtime: "js",
+      runtime: "external",
+      external_ref: "exec-4711",
       trigger_id: "t",
       user_id: nil,
       status: "error",
@@ -329,10 +330,10 @@ defmodule Ket.Analytics.DuckDBWritersTest do
 
     assert q(
              ctx.duck,
-             "SELECT hook_class, status, cold, cpu_us, deployment_id FROM script_invocations WHERE env_id = {e:UUID}",
+             "SELECT hook_class, status, cold, cpu_us, deployment_id, runtime, external_ref FROM script_invocations WHERE env_id = {e:UUID}",
              e
            ) ==
-             [["background", "error", true, nil, nil]]
+             [["background", "error", true, nil, nil, "external", "exec-4711"]]
 
     assert q(ctx.duck, "SELECT level, message FROM script_logs WHERE env_id = {e:UUID}", e) == [
              ["warn", "hello"]

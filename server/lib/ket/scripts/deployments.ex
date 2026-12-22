@@ -46,6 +46,7 @@ defmodule Ket.Scripts.Deployments do
     Capabilities,
     Deployment,
     Dispatch,
+    External,
     GitDeploy,
     Hook,
     HookCatalog,
@@ -166,6 +167,11 @@ defmodule Ket.Scripts.Deployments do
   defp deploy_checks(t, s, v) do
     ids = for %{"id" => id} <- List.wrap((v.manifest || %{})["hooks"]), do: id
 
+    # 12 §5.1: an external version's integration must work in the target env
+    with :ok <- External.check_deploy(t, v), do: plugged_checks(t, s, ids)
+  end
+
+  defp plugged_checks(t, s, ids) do
     :ket
     |> Application.get_env(__MODULE__, [])
     |> Keyword.get(:deploy_checks, [])
@@ -858,6 +864,8 @@ defmodule Ket.Scripts.Deployments do
   end
 
   # 03 §13: an Elixir version runs in the dispatching BEAM, loading its stored archive there on first use
+  # 12 §5: an external version is sent to its integration
+  defp runtime(%Version{manifest: %{"external" => _}} = v), do: External.target(v)
   defp runtime(%Version{elixir_module: nil}), do: %{}
   defp runtime(%Version{elixir_module: "plugin:" <> _}), do: %{runtime: :elixir}
 
@@ -1115,6 +1123,28 @@ defmodule Ket.Scripts.Deployments do
 
   @doc "Marks the active deployments of version `scv` in `env_id` `quarantined` (actor `system`, audited)."
   def quarantine(env_id, scv) do
+    ids = take_down(env_id, scv, :quarantined, "quarantined after repeated watchdog kills")
+
+    for id <- ids do
+      :telemetry.execute([:ket, :scripts, :deployment, :quarantined], %{}, %{
+        env_id: env_id,
+        deployment_id: id
+      })
+    end
+
+    {:ok, ids}
+  end
+
+  @doc """
+  Pauses the active deployments of version `scv` in `env_id` for `reason` (actor `system`, audited): the external
+  tool answered 410 for its route (12 §5.3). `scripts.resume` turns them on again.
+  """
+  @spec pause_version(String.t(), String.t(), String.t()) :: {:ok, [String.t()]}
+  def pause_version(env_id, scv, reason), do: {:ok, take_down(env_id, scv, :paused, reason)}
+
+  defp take_down(env_id, scv, status, reason) do
+    op = if status == :paused, do: "scripts.pause", else: "scripts.quarantine"
+
     {:ok, ds} =
       Repo.transact_write(fn ->
         ds =
@@ -1124,43 +1154,44 @@ defmodule Ket.Scripts.Deployments do
             )
           )
 
-        # conditional on `active`: a concurrent quarantine from another node changes the row once, so one
+        # conditional on `active`: a concurrent call from another node changes the row once, so one
         # audit row and one alert
         ds =
           Enum.filter(ds, fn d ->
             {n, _} =
               Repo.update_all(
                 from(x in Deployment, where: x.id == ^d.id and x.status == :active),
-                set: [status: :quarantined, reason: "quarantined after repeated watchdog kills"]
+                set: [status: status, reason: reason]
               )
 
             n == 1
           end)
 
         for d <- ds do
-          system_audit(env_id, d.id, "scripts.quarantine", %{
-            "status" => ["active", "quarantined"],
+          system_audit(env_id, d.id, op, %{
+            "status" => ["active", to_string(status)],
+            "reason" => [d.reason, reason],
             "script_version_id" => [nil, scv]
           })
 
-          webhook("script.quarantined", d, %{
-            track: to_string(d.track),
-            outcome: "quarantined",
-            reason: "quarantined after repeated watchdog kills"
-          })
+          announce(status, d, reason)
         end
 
         if ds != [], do: committed(env_id, [], nil)
         {:ok, ds}
       end)
 
-    for d <- ds do
-      :telemetry.execute([:ket, :scripts, :deployment, :quarantined], %{}, %{
-        env_id: env_id,
-        deployment_id: d.id
-      })
-    end
-
-    {:ok, Enum.map(ds, & &1.id)}
+    Enum.map(ds, & &1.id)
   end
+
+  defp announce(:quarantined, d, reason),
+    do:
+      webhook("script.quarantined", d, %{
+        track: to_string(d.track),
+        outcome: "quarantined",
+        reason: reason
+      })
+
+  # a paused route is announced by its integration's `integration.failing`
+  defp announce(:paused, _d, _reason), do: :ok
 end

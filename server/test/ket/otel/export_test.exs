@@ -195,6 +195,42 @@ defmodule Ket.Otel.ExportTest do
     assert_received {:telemetry, :sent, 2, %{signal: "traces"}}
   end
 
+  test "an external hook's request is a client span of its invocation, with or without bridge spans",
+       c do
+    install(c, %{"signals" => ["script_spans"], "bridge_spans" => false})
+    row = inv_row(c, "error")
+
+    spans = [
+      %{"op" => "kv.get", "status" => "ok", "start_offset_us" => 100, "dur_us" => 250},
+      %{
+        "kind" => "external",
+        "name" => "ket.external_hook",
+        "start_offset_us" => 0,
+        "dur_us" => 3_900,
+        "status" => "status_500",
+        "attributes" => %{
+          "http.request.method" => "POST",
+          "server.address" => "n8n.example.com",
+          "http.response.status_code" => 500
+        }
+      }
+    ]
+
+    Export.script(row, [], spans, nil)
+    :ok = Export.flush()
+    assert_received {:otlp, :traces, :proto, _, _, traces}
+    [%{scope_spans: [%{spans: [main, child]}]}] = traces.resource_spans
+    assert {child.name, child.kind} == {"ket.external_hook", :SPAN_KIND_CLIENT}
+    assert child.parent_span_id == main.span_id
+    assert attr(child.attributes, "server.address") == "n8n.example.com"
+    assert attr(child.attributes, "http.response.status_code") == 500
+    assert attr(child.attributes, "error.type") == "status_500"
+    assert child.status.code == :STATUS_CODE_ERROR
+    # the traceparent the tool got names the invocation's span (Ket.Scripts.External)
+    assert {main.trace_id, main.span_id} ==
+             Export.span_ref("script_invocation", row.inv_id, nil)
+  end
+
   test "an invocation inside a traced request joins its trace", c do
     install(c, %{"signals" => ["script_spans"]})
     trace = String.duplicate("ab", 16)

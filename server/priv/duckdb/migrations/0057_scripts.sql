@@ -12,7 +12,7 @@ CREATE TABLE IF NOT EXISTS {database}.script_invocations
   "deployment_id" UUID,
   "hook"          VARCHAR DEFAULT '',
   "hook_class"    ENUM('sync', 'background', 'durable') DEFAULT 'sync',
-  "runtime"       ENUM('js', 'elixir') DEFAULT 'js',
+  "runtime"       ENUM('js', 'elixir', 'external') DEFAULT 'js',
   "trigger_id"    VARCHAR DEFAULT '',
   "user_id"       UUID,
   "status"        ENUM('ok', 'error', 'timeout', 'rejected', 'shed', 'circuit_open', 'killed', 'filtered', 'effect_rejected') DEFAULT 'ok',
@@ -32,7 +32,8 @@ CREATE TABLE IF NOT EXISTS {database}.script_invocations
   "log_lines"     USMALLINT DEFAULT 0,
   "ctx_ref"       VARCHAR DEFAULT '',
   "request_id"    VARCHAR DEFAULT '',
-  "cache"         VARCHAR DEFAULT ''
+  "cache"         VARCHAR DEFAULT '',
+  "external_ref"  VARCHAR DEFAULT ''
 );
 
 -- ket:sql_exposed: false
