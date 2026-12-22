@@ -29810,7 +29810,7 @@ export interface Ops {
       env_id: string;
       /** an observability install (id or name): its URLs fill the vendor side */
       integration?: string;
-      /** an observability kind (integrations.kinds with a `matrix`: jaeger, zipkin, tempo, loki, prometheus, openobserve, signoz, uptrace, hyperdx, otel_clickhouse, elastic_apm), without an install */
+      /** an observability kind (integrations.kinds with a `matrix`: jaeger, zipkin, tempo, loki, prometheus, openobserve, signoz, uptrace, hyperdx, otel_clickhouse, elastic_apm, datadog, honeycomb, newrelic, axiom, grafana_cloud, dynatrace, betterstack), without an install */
       kind?: string;
       /** mint an ingest-only secret key (surfaces: sdk) for the guide instead of a placeholder; needs keys:write */
       mint_key?: boolean;

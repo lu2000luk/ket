@@ -197466,7 +197466,7 @@
     "/api/v1/environments/{env_id}/obs/push_guide": {
       "post": {
         "callbacks": {},
-        "description": "Returns ready-to-paste configuration that sends the same traces, logs and metrics to a vendor (jaeger, zipkin,\ntempo, loki, prometheus, openobserve, signoz, uptrace, hyperdx, otel_clickhouse, elastic_apm) and to this environment's OTLP receiver: an OpenTelemetry Collector config and a\nGrafana Alloy config with both exporters in the same pipelines, the OTEL_EXPORTER_OTLP_* variables for SDK\ndual shipping, and vendor notes. Give an install (`integration`, its URLs fill the vendor side) or a `kind`.\nThe key is a placeholder unless `mint_key` is true: then an ingest-only secret key (surfaces: sdk) is minted\nand returned once (needs keys:write; not available to models).\n",
+        "description": "Returns ready-to-paste configuration that sends the same traces, logs and metrics to a vendor (jaeger, zipkin,\ntempo, loki, prometheus, openobserve, signoz, uptrace, hyperdx, otel_clickhouse, elastic_apm, datadog, honeycomb,\nnewrelic, axiom, grafana_cloud, dynatrace, betterstack) and to this environment's OTLP receiver: an OpenTelemetry\nCollector config and a Grafana Alloy config with both exporters in the same pipelines, the OTEL_EXPORTER_OTLP_* variables for SDK\ndual shipping, and vendor notes. Give an install (`integration`, its URLs fill the vendor side) or a `kind`.\nThe key is a placeholder unless `mint_key` is true: then an ingest-only secret key (surfaces: sdk) is minted\nand returned once (needs keys:write; not available to models).\n",
         "operationId": "obs.push_guide",
         "parameters": [
           {
@@ -197495,7 +197495,7 @@
                     "x-validate": null
                   },
                   "kind": {
-                    "description": "an observability kind (integrations.kinds with a `matrix`: jaeger, zipkin, tempo, loki, prometheus, openobserve, signoz, uptrace, hyperdx, otel_clickhouse, elastic_apm), without an install",
+                    "description": "an observability kind (integrations.kinds with a `matrix`: jaeger, zipkin, tempo, loki, prometheus, openobserve, signoz, uptrace, hyperdx, otel_clickhouse, elastic_apm, datadog, honeycomb, newrelic, axiom, grafana_cloud, dynatrace, betterstack), without an install",
                     "type": "string",
                     "x-struct": null,
                     "x-validate": null
@@ -274239,7 +274239,7 @@
     "/api/v1/orgs/{org_id}/integrations/{id}/query": {
       "post": {
         "callbacks": {},
-        "description": "Runs a query through an install whose kind is a data source (integrations.kinds `queries`), in env_id when\ngiven, with the kind's limits (rows, lines, traces) and the egress guard. The result is the kind's own shape.\nObservability kinds (jaeger, zipkin, tempo, loki, prometheus, openobserve, signoz, uptrace, hyperdx,\notel_clickhouse, elastic_apm) also answer normalized queries: `shape` plus its\nfields (trace_get: trace_id; trace_search: service, span_name, status, min/max_duration_ms, attributes;\nlog_search: contains, regex, min_severity, trace_id, services; metric_range: name, aggregation, matchers, by,\nstep_s; labels: signal, name; from_ms/to_ms default the last hour).\nUpstream failures are connector_error with the upstream message (credentials masked).\n",
+        "description": "Runs a query through an install whose kind is a data source (integrations.kinds `queries`), in env_id when\ngiven, with the kind's limits (rows, lines, traces) and the egress guard. The result is the kind's own shape.\nObservability kinds (jaeger, zipkin, tempo, loki, prometheus, openobserve, signoz, uptrace, hyperdx,\notel_clickhouse, elastic_apm, datadog, honeycomb, newrelic, axiom, grafana_cloud, dynatrace, betterstack) also answer normalized queries: `shape` plus its\nfields (trace_get: trace_id; trace_search: service, span_name, status, min/max_duration_ms, attributes;\nlog_search: contains, regex, min_severity, trace_id, services; metric_range: name, aggregation, matchers, by,\nstep_s; labels: signal, name; from_ms/to_ms default the last hour).\nUpstream failures are connector_error with the upstream message (credentials masked).\n",
         "operationId": "integrations.query",
         "parameters": [
           {
