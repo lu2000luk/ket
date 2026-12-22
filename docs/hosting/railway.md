@@ -101,7 +101,7 @@ only the instance connection scales Ket and checks its cluster.
 
 Each tracked service becomes a monitor on the Nodes page, and each replica gets its own row. Ket's replicas are the
 nodes' self-monitors (`ket@<hostname>`), so one row carries Railway's metrics, KRM metrics when enabled and the
-node's own report. See [Platform monitors (Railway)](krm/platform-monitors.md) for the monitor model, states and
+node's own report. See [Platform monitors](krm/platform-monitors.md) for the monitor model, states and
 metric names.
 
 The poller runs every minute on a `jobs` node:
