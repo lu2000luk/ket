@@ -42448,7 +42448,7 @@
                   "x-validate": null
                 },
                 "status": {
-                  "description": "of one install: ok, degraded, failing, ...",
+                  "description": "of one install: ok, degraded, failing, disabled, ...",
                   "nullable": true,
                   "type": "string",
                   "x-struct": null,
@@ -226978,7 +226978,7 @@
     "/api/v1/environments/{env_id}/analytics-sources": {
       "get": {
         "callbacks": {},
-        "description": "The analytics sources of one environment that `insights.query` and `insights.web` take as `source`: Ket's SDK\n(`sdk`), everything (`all`), each analytics import kind (`import:umami`, ...) and each enabled import (`int_...`).\n`aggregate_only` sources (Plausible; Matomo while its Visits Log is off) answer web analytics and trends of the\nimported numbers only; other insights refuse them with `details.reason: \"aggregate_only\"`. `primary` is the\nenvironment's primary analytics source (`ingest.update_settings`).\n",
+        "description": "The analytics sources of one environment that `insights.query` and `insights.web` take as `source`: Ket's SDK\n(`sdk`), everything (`all`), each analytics import kind (`import:umami`, ...) and each import (`int_...`; a\ndisabled one too, its history stays).\n`aggregate_only` sources (Plausible; Matomo while its Visits Log is off) answer web analytics and trends of the\nimported numbers only; other insights refuse them with `details.reason: \"aggregate_only\"`. `primary` is the\nenvironment's primary analytics source (`ingest.update_settings`).\n",
         "operationId": "insights.sources",
         "parameters": [
           {

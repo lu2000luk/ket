@@ -272,6 +272,7 @@ defmodule Ket.Integrations do
     with {:ok, mod} <- Kinds.fetch(attrs[:kind]),
          {:ok, provides} <- provides(mod, attrs[:provides]),
          :ok <- validate(mod, config, creds),
+         :ok <- Imports.placed(attrs[:kind], Map.get(target, :env_id), config),
          {:ok, enc, kid} <- seal(creds, aad(id)) do
       base = %Integration{
         id: id,
@@ -355,6 +356,7 @@ defmodule Ket.Integrations do
          config = merge(i.config, attrs[:config]),
          creds = merge(old_creds, attrs[:credentials]),
          :ok <- validate(mod, config, creds),
+         :ok <- if(attrs[:config], do: Imports.placed(i.kind, i.env_id, config), else: :ok),
          {:ok, enc, kid} <- reseal(creds, old_creds, i) do
       enabled = Map.get(attrs, :enabled, i.enabled) != false
 
@@ -709,7 +711,10 @@ defmodule Ket.Integrations do
     end
   end
 
-  defp transition(:failing, :ok, i), do: event("integration.recovered", i)
+  # degraded: it answers again, its import catches up with the next poll
+  defp transition(:failing, new, i) when new in [:ok, :degraded],
+    do: event("integration.recovered", i)
+
   defp transition(old, :failing, i) when old != :failing, do: event("integration.failing", i)
   defp transition(_old, _new, _i), do: :ok
 
@@ -909,7 +914,10 @@ defmodule Ket.Integrations do
   end
 
   defp record_sync({:ok, stats, cursor}, run, i, _inst) when is_map(cursor) do
-    store_cursor(i, cursor)
+    if run.kind == :sync and polls?(i),
+      do: store_cursor(i, Map.put(cursor, "error", nil)),
+      else: store_cursor(i, cursor)
+
     finish(run, :ok, add_stats(run.stats, stats), nil)
     :ok
   end
@@ -924,9 +932,20 @@ defmodule Ket.Integrations do
     {:more, seconds}
   end
 
-  defp record_sync(other, run, _i, inst) do
-    finish(run, :error, run.stats || %{}, kind_error(other, inst, "the import"))
+  defp record_sync(other, run, i, inst) do
+    msg = kind_error(other, inst, "the import")
+    finish(run, :error, run.stats || %{}, msg)
+
+    # a poll that failed is no fresh import, whatever the health check says (`Imports.freshness/3`)
+    if run.kind == :sync and polls?(i), do: store_cursor(i, %{"error" => msg})
     :ok
+  end
+
+  defp polls?(i) do
+    case Kinds.fetch(i.kind) do
+      {:ok, mod} -> Imports.polls?(mod)
+      _ -> false
+    end
   end
 
   # a polling import's live and backfill runs write their own cursor keys side by side
@@ -944,7 +963,7 @@ defmodule Ket.Integrations do
     i = Repo.get!(Integration, id)
 
     case {Imports.freshness(mod, i), i.status} do
-      {{:degraded, msg}, s} when s != :failing -> set_status(i, :degraded, msg)
+      {{:degraded, msg}, s} when s not in [:failing, :disabled] -> set_status(i, :degraded, msg)
       {:ok, :degraded} -> set_status(i, :ok, nil)
       _ -> :ok
     end
@@ -1274,15 +1293,13 @@ defmodule Ket.Integrations do
         from i in Integration, where: i.kind == ^kind and is_nil(i.deleted_at), select: i.cursor
       )
 
-  @doc "The enabled installs of `kinds` that apply in `target`, by name (an env target: what applies there)."
-  @spec enabled(target(), [String.t()]) :: [Integration.t()]
-  def enabled(target, kinds),
-    do:
-      Repo.all(
-        from i in visible(target),
-          where: i.kind in ^kinds and i.enabled == true,
-          order_by: [i.name, i.id]
-      )
+  @doc """
+  The installs of `kinds` that apply in `target` by name, disabled and deleted ones too: what they imported stays
+  readable (`Ket.Integrations.Imports.query_opts/2`).
+  """
+  @spec installed(target(), [String.t()]) :: [Integration.t()]
+  def installed(target, kinds),
+    do: Repo.all(from i in scoped(target), where: i.kind in ^kinds, order_by: [i.name, i.id])
 
   @doc "Every enabled install of `kinds` in org `org_id` (alert metrics)."
   @spec org_installs(String.t(), [String.t()]) :: [Integration.t()]
@@ -1302,9 +1319,10 @@ defmodule Ket.Integrations do
 
   # --- helpers ------------------------------------------------------------------------------------------------------
 
-  defp visible(target) do
-    base =
-      from i in Integration, where: i.org_id == ^target.org_id and is_nil(i.deleted_at)
+  defp visible(target), do: from(i in scoped(target), where: is_nil(i.deleted_at))
+
+  defp scoped(target) do
+    base = from i in Integration, where: i.org_id == ^target.org_id
 
     case {Map.get(target, :project_id), Map.get(target, :env_id)} do
       {nil, _} ->

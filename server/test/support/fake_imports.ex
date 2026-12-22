@@ -10,8 +10,8 @@ defmodule Ket.Test.FakeImports do
       or the "Visits log is deactivated" error (`log_off/2`); the reports of the fixture otherwise;
     * `plausible(fun)`: `POST /api/v2/query`, answered by `fun.(query)`.
 
-  `fail(f, list)` answers the next requests with those `{status, headers}`; `requests(f)` lists what came in;
-  `put(f, key, value)` changes the data.
+  `fail(f, list)` answers the next requests with those `{status, headers}` (`:pass`: as usual); `requests(f)` lists what came in;
+  `put(f, key, value)` changes the data (`:same_page`: Umami ignores `page`).
   """
   use Boundary, check: [in: false, out: false]
   import Plug.Conn
@@ -67,8 +67,10 @@ defmodule Ket.Test.FakeImports do
         conn = Enum.reduce(headers, conn, fn {k, v}, c -> put_resp_header(c, k, v) end)
         json(conn, status, %{"error" => "refused"})
 
-      [] ->
+      rest ->
+        Agent.update(agent, &%{&1 | fail: Enum.drop(rest, 1)})
         auth = List.first(get_req_header(conn, "authorization"))
+        params = if st[:same_page], do: Map.replace(params, "page", "1"), else: params
         {status, answer} = answer(st, name, params, auth)
         json(conn, status, answer)
     end

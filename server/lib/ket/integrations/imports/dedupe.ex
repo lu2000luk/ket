@@ -100,22 +100,24 @@ defmodule Ket.Integrations.Imports.Dedupe do
 
   @doc """
   Which of `events` (`{uuid, ts}`) the env's `events` table already has: a set of uuids, read 1000 at a time over
-  their time span. Empty when a read fails (the uuid dedupe still collapses the rows).
+  their time span. An error when a read fails: an empty answer would write the whole overlap again on every poll.
   """
-  @spec stored(String.t(), [{String.t(), integer() | String.t()}], keyword()) :: MapSet.t()
+  @spec stored(String.t(), [{String.t(), integer() | String.t()}], keyword()) ::
+          {:ok, MapSet.t()} | {:error, String.t()}
   def stored(env_id, events, opts \\ []) do
     timed = for {u, ts} <- events, t = ts_ms(ts), is_integer(t), do: {u, t}
 
     case env_uuid(env_id) do
-      {:ok, env} ->
-        timed
-        |> Enum.chunk_every(1000)
-        |> Enum.flat_map(&stored_chunk(env, &1, opts))
-        |> MapSet.new()
-
-      _ ->
-        MapSet.new()
+      {:ok, env} -> timed |> Enum.chunk_every(1000) |> stored_chunks(env, opts, MapSet.new())
+      _ -> {:error, "#{env_id} is not an environment id"}
     end
+  end
+
+  defp stored_chunks([], _env, _opts, seen), do: {:ok, seen}
+
+  defp stored_chunks([chunk | rest], env, opts, seen) do
+    with {:ok, ids} <- stored_chunk(env, chunk, opts),
+         do: stored_chunks(rest, env, opts, Enum.into(ids, seen))
   end
 
   defp stored_chunk(env, chunk, opts) do
@@ -127,11 +129,14 @@ defmodule Ket.Integrations.Imports.Dedupe do
 
     case Ket.Analytics.query({sql, params}, conn: Keyword.get(opts, :conn, :read)) do
       {:ok, %{rows: rows}} ->
-        Enum.map(rows, fn [u] -> u |> to_string() |> String.downcase() end)
+        {:ok, Enum.map(rows, fn [u] -> u |> to_string() |> String.downcase() end)}
 
       {:error, reason} ->
         Logger.warning("import overlap read failed: #{inspect(reason)}")
-        []
+
+        {:error,
+         "the import waits: the analytics database did not answer which events are already stored; check that it " <>
+           "is up and reachable"}
     end
   end
 

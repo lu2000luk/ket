@@ -12,9 +12,10 @@ defmodule Ket.Integrations.Kinds.Umami do
   - **Mapping** (12 §9.3): `eventType` 1 is `$pageview`, 2 the custom event's name; `sessionId` is the anonymous id
     `umami:<sessionId>`, `distinctId` (from `umami.identify`) the app user id with one `$identify` per session,
     `visitId` the session. A custom event's data is one more request per event (`/event-data/:id`), at most
-    `max_detail_requests` per window: events over it have no properties (`without_properties` in the run stats).
-  - **Limits**: Umami Cloud allows 50 requests per 15 s and key. One run sends at most one request per
-    `request_interval_ms` (1 s); a `429` is waited out, and a long one ends the slice, not the run.
+    `max_detail_requests` per window: events over it have no properties (`without_properties` in the run stats). When
+    Umami does not answer one, the events before it are written and the rest is read again later.
+  - **Limits**: Umami Cloud allows 50 requests per 15 s and key. Ket sends at most one request per
+    `request_interval_ms` (1 s) and credential, over every run of the node; a `429` is waited out, and a long one ends the slice, not the run.
   """
   @behaviour Ket.Integrations.Kind
 
@@ -27,6 +28,7 @@ defmodule Ket.Integrations.Kinds.Umami do
   @pause_ms 1000
   @day 86_400_000
   @min_window 60_000
+  @max_pages 5_000
   @lookback 3_600_000
   # a backfill hands its job back after this long, so a cancel or a deploy never waits for a whole history
   @slice_ms 120_000
@@ -250,13 +252,28 @@ defmodule Ket.Integrations.Kinds.Umami do
     acc = [first.data | acc]
     got = acc |> Enum.map(&length/1) |> Enum.sum()
 
-    if first.data == [] or (not first.capped and got >= first.count) do
-      {:ok, acc |> Enum.reverse() |> List.flatten()}
-    else
-      with {:ok, next} <- page(inst, path, range, n + 1),
-           do: rest(inst, path, range, Map.merge(first, %{data: next.data}), acc, n + 1)
+    cond do
+      first.data == [] or (not first.capped and got >= first.count) ->
+        {:ok, acc |> Enum.reverse() |> List.flatten()}
+
+      n >= @max_pages ->
+        {:error, "Umami answered #{path} with more than #{@max_pages} pages; raise page_size"}
+
+      true ->
+        with {:ok, next} <- page(inst, path, range, n + 1),
+             :ok <- moved(first.data, next.data, path),
+             do: rest(inst, path, range, Map.merge(first, %{data: next.data}), acc, n + 1)
     end
   end
+
+  # a proxy or cache that drops the query string gives the first page for ever
+  defp moved(same, same, path),
+    do:
+      {:error,
+       "Umami answered two pages of #{path} with the same rows; check that a proxy or cache in front of it keeps " <>
+         "the query string"}
+
+  defp moved(_, _, _), do: :ok
 
   defp page(inst, path, range, n) do
     q = Map.merge(range, %{"page" => n, "pageSize" => inst.config["page_size"] || 500})
@@ -286,14 +303,15 @@ defmodule Ket.Integrations.Kinds.Umami do
     timed =
       timed |> Enum.filter(fn {t, _} -> t >= from and t < to end) |> Enum.sort_by(&elem(&1, 0))
 
-    with {:ok, sessions} <- sessions(inst, timed) do
-      fresh = Imports.unseen(inst, convert(timed, sessions, visits, inst.id))
-      {fresh, without} = details(inst, fresh)
-
-      with {:ok, stats} <- Imports.write(inst, fresh, mode) do
+    with {:ok, sessions} <- sessions(inst, timed),
+         events = convert(timed, sessions, visits, inst.id),
+         {:ok, fresh} <- Imports.unseen(inst, events, mode),
+         {ready, without, failed} = details(inst, fresh),
+         {:ok, stats} <- Imports.write(inst, ready, mode) do
+      # the events from the failed one on are unseen next time: the cursor stays before this window
+      failed ||
         {:ok, Map.merge(stats, %{"seen" => length(timed), "without_properties" => without}),
          visits}
-      end
     end
   end
 
@@ -424,34 +442,42 @@ defmodule Ket.Integrations.Kinds.Umami do
 
   # --- event data ---------------------------------------------------------------------------------------------------
 
+  # the events with their data up to the first request that failed, how many go without it, and that failure: an event
+  # written without its properties would count as seen and never get them
   defp details(inst, events) do
     max = inst.config["max_detail_requests"] || 1000
 
-    {events, {_, without}} =
-      Enum.map_reduce(events, {0, 0}, fn
-        {sid, %{data: id} = ev}, {n, without} ->
-          ev = Map.delete(ev, :data)
+    {done, _, without, failed} =
+      Enum.reduce_while(events, {[], 0, 0, nil}, fn
+        {sid, %{data: id} = ev}, {_, n, _, _} = acc ->
+          answer = if n < max, do: data(inst, id), else: :none
+          detail(answer, {sid, Map.delete(ev, :data)}, acc)
 
-          case n < max && data(inst, id) do
-            {:ok, props} ->
-              {{sid, Map.update!(ev, "properties", &Map.merge(props, &1))}, {n + 1, without}}
-
-            _ ->
-              {{sid, ev}, {n + 1, without + 1}}
-          end
-
-        e, acc ->
-          {e, acc}
+        e, {done, n, without, _} ->
+          {:cont, {[e | done], n, without, nil}}
       end)
 
-    {events, without}
+    {Enum.reverse(done), without, failed}
   end
+
+  defp detail({:ok, props}, {sid, ev}, {done, n, without, _}) do
+    ev = Map.update!(ev, "properties", &Map.merge(props, &1))
+    {:cont, {[{sid, ev} | done], n + 1, without, nil}}
+  end
+
+  defp detail(:none, event, {done, n, without, _}),
+    do: {:cont, {[event | done], n + 1, without + 1, nil}}
+
+  defp detail(failed, _event, {done, n, without, _}), do: {:halt, {done, n, without, failed}}
 
   defp data(inst, id) do
     case get(inst, "/event-data/" <> URI.encode(id, &URI.char_unreserved?/1), %{}) do
       {:ok, rows} when is_list(rows) -> {:ok, data_props(rows)}
       {:ok, %{"data" => rows}} when is_list(rows) -> {:ok, data_props(rows)}
-      _ -> :error
+      {:ok, _} -> :none
+      # gone, or a release without this endpoint: asking again changes nothing
+      {:status, s, _} when s in 400..499 and s not in [401, 408] -> :none
+      failed -> failed
     end
   end
 
@@ -489,23 +515,32 @@ defmodule Ket.Integrations.Kinds.Umami do
 
   # --- requests -----------------------------------------------------------------------------------------------------
 
-  defp get(inst, path, query) do
-    with {:ok, token} <- token(inst) do
-      id = URI.encode(inst.config["website_id"] || "", &URI.char_unreserved?/1)
-      q = if query == %{}, do: "", else: "?" <> URI.encode_query(query)
-
-      request(inst, %{
-        method: "GET",
-        url: "#{base(inst)}/websites/#{id}#{path}#{q}",
-        headers: [{"authorization", "Bearer " <> token}]
-      })
+  defp get(inst, path, query, relogin \\ true) do
+    with {:ok, token} <- token(inst),
+         {:status, 401, _} = refused <- get_as(inst, path, query, token) do
+      # a login's token ends during a long run
+      if relogin and Process.delete(login_key(inst)) != nil,
+        do: get(inst, path, query, false),
+        else: refused
     end
   end
 
+  defp get_as(inst, path, query, token) do
+    id = URI.encode(inst.config["website_id"] || "", &URI.char_unreserved?/1)
+    q = if query == %{}, do: "", else: "?" <> URI.encode_query(query)
+
+    request(inst, %{
+      method: "GET",
+      url: "#{base(inst)}/websites/#{id}#{path}#{q}",
+      headers: [{"authorization", "Bearer " <> token}]
+    })
+  end
+
   defp request(inst, req) do
-    Client.request(
-      Map.merge(req, %{name: @name, mod: __MODULE__, config: inst.config, pause_ms: @pause_ms})
-    )
+    req
+    |> Map.merge(%{name: @name, mod: __MODULE__, config: inst.config, pause_ms: @pause_ms})
+    |> Map.put(:credentials, inst.credentials)
+    |> Client.request()
   end
 
   # Cloud takes the API key; a self-hosted Umami only the token its login answers (kept for this run)
@@ -513,17 +548,17 @@ defmodule Ket.Integrations.Kinds.Umami do
 
   defp token(%{credentials: %{"username" => u, "password" => p}} = inst)
        when is_binary(u) and is_binary(p) do
-    key = {__MODULE__, inst.id, base(inst), u}
-
-    case Process.get(key) do
-      nil -> login(inst, key, %{"username" => u, "password" => p})
+    case Process.get(login_key(inst)) do
+      nil -> login(inst, %{"username" => u, "password" => p})
       t -> {:ok, t}
     end
   end
 
   defp token(_), do: {:error, "set an API key (Umami Cloud) or a user name and password"}
 
-  defp login(inst, key, body) do
+  defp login_key(inst), do: {__MODULE__, inst.id, base(inst), inst.credentials["username"]}
+
+  defp login(inst, body) do
     req = %{
       method: "POST",
       url: base(inst) <> "/auth/login",
@@ -533,7 +568,7 @@ defmodule Ket.Integrations.Kinds.Umami do
 
     case request(inst, req) do
       {:ok, %{"token" => t}} when is_binary(t) ->
-        Process.put(key, t)
+        Process.put(login_key(inst), t)
         {:ok, t}
 
       {:ok, _} ->

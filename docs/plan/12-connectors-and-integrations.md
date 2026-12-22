@@ -673,22 +673,27 @@ As built (Milestone H, #244, #245): kinds `umami`, `matomo` and `plausible` (`Ke
 `{:more, stats, cursor, seconds}`, which snoozes the run. A live poll and a backfill write different keys of one cursor
 (`Integrations.merge_cursor/2`). Overlapping reads are removed before the write by `Imports.unseen/2` (one bounded
 lookup of stored uuids per batch, `Dedupe.stored/3`), because the uuid dedupe of the store only collapses inside its own
-window. Session ids are name-based but UUIDv7-shaped, so session pruning by time works.
+window. When that read fails, or the node's analytics writes are a whole poll behind, the poll fails with its cursor
+unmoved. Requests are paced per credential and node, not per run. `integrations.create` refuses an analytics import
+without an environment (`Imports.placed/3`). Session ids are name-based but UUIDv7-shaped, so session pruning by time works.
 
 - **Umami**: windows are halved above `window_events` or when Umami caps the count; event data is one request per event,
-  at most `max_detail_requests` per window.
+  at most `max_detail_requests` per window. When one fails, the events before it are written and the window is read again.
 - **Matomo**: action id = idVisit, time, type, content hash and an occurrence number (not the action index, which moves
   when Matomo reorders). Visits Log off: cursor `mode: aggregates`, `degraded`, Reporting API totals every
   `aggregate_interval_s`; every poll asks for the log first and returns to visits by itself.
 - **Plausible**: `imported_aggregates` metrics `visitors, visits, pageviews, bounces, duration_s, events` by hour and,
   with the suffix `_day`, by day (visitors cannot be added up over hours); dims have one key (region and city also
-  `within`, the country). Budget: 540 requests per UTC hour and API key over every install, backfills stop at 80 %.
+  `within`, the country). Budget: 540 requests per UTC hour and API key over every install, backfills stop at 80 %. A
+  live poll starts the day before the last day every breakdown was read on, at most `catch_up_days` back.
 - **Reading** (§9.5): `Ket.Insights.Aggregates` answers `insights.query` trends and `insights.web` for a source with
   `aggregate_only`; everything else is `invalid_input` with `details.reason: "aggregate_only"`, which the dashboard shows
-  as the notice. New Op `insights.sources` lists the sources for the pickers. Visitors of several days are the sum of the
+  as the notice. New Op `insights.sources` lists the sources for the pickers. Disabled installs stay readable, deleted
+  ones until another install of the kind exists. Visitors of several days are the sum of the
   days.
 - **Freshness** (§9.6): lag is the time since the last complete poll, not the age of the newest event (a quiet site is
-  not degraded); above 3 × the interval the install is `degraded`. `import.lag` is in the alert catalog. Scheduled runs
+  not degraded); above 3 × the interval (from its creation before the first poll), or after a failed poll (cursor
+  `error`), the install is `degraded`. `import.lag` is in the alert catalog. Scheduled runs
   are pruned after 2 days.
 - **Consent** (§9.3): `consent_basis` has a third value, `source_collected_marketing` (analytics and marketing bits), because
   the analytics bit alone drops every campaign tag at ingest.

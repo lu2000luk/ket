@@ -11,9 +11,11 @@ defmodule Ket.Integrations.PollingImportsTest do
   import Ket.DuckDBFixture, only: [q: 2]
 
   alias Ket.AlertRules.{Metrics, Rule}
+  alias Ket.Analytics.DuckDB
   alias Ket.Ingest.Rows
   alias Ket.{IngestWALMemory, Integrations, Repo}
   alias Ket.Integrations.{Imports, Integration, Run}
+  alias Ket.Integrations.Imports.{Client, Dedupe}
   alias Ket.Integrations.Kinds.{Matomo, Plausible, Umami}
   alias Ket.Test.{ConnectorsFixture, FakeImports}
 
@@ -261,6 +263,76 @@ defmodule Ket.Integrations.PollingImportsTest do
     defp snoozed(c, run) do
       FakeImports.fail(c.f, [{429, [{"retry-after", "90"}]}])
       Ket.Integrations.Jobs.Run.perform(%Oban.Job{args: %{"run_id" => run.id}})
+    end
+
+    test "an event whose data Umami does not answer is not written without it", c do
+      i = umami(c, c.f)
+      later = DateTime.add(DateTime.utc_now(), -200)
+      FakeImports.put(c.f, :events, shift(c.events, ["createdAt"], later))
+      FakeImports.put(c.f, :sessions, shift(c.sessions, ["lastAt", "firstAt"], later))
+      # login, events, sessions, then the event data
+      FakeImports.fail(c.f, [:pass, :pass, :pass, {500, []}])
+      {:ok, run} = run!(c, i, :sync)
+      assert %{status: :error, error: "Umami answered 500" <> _} = run
+      # what came before it is in, and the poll shows as failed at once
+      before = flush(c)
+      assert before != [] and Enum.all?(before, &(&1["event"] != "add_to_cart"))
+
+      assert %{status: :degraded, last_error: "the last poll failed: Umami answered 500" <> _} =
+               reload(i)
+
+      refute reload(i).cursor["live"]
+
+      {:ok, run} = run!(c, i, :sync)
+      assert run.status == :ok
+      rest = flush(c)
+      cart = Enum.find(rest, &(&1["event"] == "add_to_cart"))
+      assert %{"sku" => "BT-9"} = cart["properties"]
+      assert length(before) + length(rest) == 5
+      assert %{status: :ok, last_error: nil} = reload(i)
+    end
+
+    test "an ended login token is renewed once; a server that ignores `page` ends the run", c do
+      i = umami(c, c.f, %{"page_size" => 10})
+      FakeImports.fail(c.f, [:pass, {401, []}])
+      {:ok, run} = run!(c, i, :sync)
+      assert run.status == :ok
+
+      assert ["api/auth/login", "api/websites/" <> _, "api/auth/login" | _] =
+               for({path, _} <- FakeImports.requests(c.f), do: path)
+
+      at = DateTime.to_iso8601(~U[2026-12-01 06:00:00Z])
+
+      FakeImports.put(
+        c.f,
+        :events,
+        for(n <- 1..30, do: %{hd(c.events) | "id" => "e#{n}", "createdAt" => at})
+      )
+
+      FakeImports.put(c.f, :same_page, true)
+      {:ok, run} = run!(c, i, :backfill, @backfill)
+      assert run.error =~ "two pages of /events with the same rows"
+    end
+
+    test "a poll that cannot read what is stored writes nothing and keeps its cursor", c do
+      i = umami(c, c.f)
+
+      FakeImports.put(
+        c.f,
+        :events,
+        shift(c.events, ["createdAt"], DateTime.add(DateTime.utc_now(), -200))
+      )
+
+      {:ok, _} = DuckDB.query({"DROP TABLE events", %{}}, conn: c.duck, write: true)
+      {{:ok, run}, _log} = with_log(fn -> run!(c, i, :sync) end)
+      assert run.error =~ "the import waits: the analytics database did not answer"
+      assert IngestWALMemory.appended() == []
+      refute reload(i).cursor["live"]
+
+      # nor one whose writes are a whole poll behind; a backfill reads each window once
+      assert {:error, "the import waits: writes" <> _} = Imports.flushed(i, :live, 60_000)
+      assert Imports.flushed(i, :live, 59_000) == :ok
+      assert Imports.flushed(i, :backfill, 60_000) == :ok
     end
 
     test "a wrong login says so, and never the password", c do
@@ -515,6 +587,55 @@ defmodule Ket.Integrations.PollingImportsTest do
                )
     end
 
+    test "a poll after an outage reads every day since the last one, within `catch_up_days`", c do
+      today = Date.utc_today()
+      ago = &(today |> Date.add(-&1) |> Date.to_iso8601())
+      f = FakeImports.plausible(&stats(&1, ago.(0)))
+      i = plausible(c, f, %{"breakdowns" => []})
+
+      first = fn ->
+        {:ok, run} = run!(c, i, :sync)
+        assert run.status == :ok
+        [_today, {_, q} | _] = FakeImports.requests(f)
+        hd(q["date_range"])
+      end
+
+      assert first.() == ago.(1)
+      assert reload(i).cursor["live"] == %{"day" => ago.(0), "step" => 0}
+      Integrations.merge_cursor(i.id, %{"live" => %{"day" => ago.(4), "step" => 0}})
+      assert first.() == ago.(5)
+
+      # a poll that goes on where one stopped two days ago: the steps before it have not read the days since
+      stopped = %{"day" => ago.(4), "began" => ago.(2), "step" => 1}
+      Integrations.merge_cursor(i.id, %{"live" => stopped})
+      assert first.() == ago.(5)
+      assert reload(i).cursor["live"]["day"] == ago.(2)
+
+      Integrations.merge_cursor(i.id, %{"live" => %{"day" => ago.(90), "step" => 0}})
+      assert first.() == ago.(31)
+    end
+
+    test "a disabled or deleted import still answers with its history", c do
+      f = FakeImports.plausible(&stats(&1, "2026-12-01"))
+      i = plausible(c, f)
+      target = Map.put(c.target, :env, %{settings: %{}})
+      aggregate = fn source -> Imports.query_opts(target, source)[:aggregate] end
+      assert aggregate.("import:plausible").ids == [i.id]
+
+      {:ok, _, _} = Integrations.update(c.target, i.id, %{enabled: false})
+      assert aggregate.("import:plausible").ids == [i.id]
+      assert %{status: "disabled"} = Enum.find(Imports.sources(target), &(&1.source == i.id))
+
+      {:ok, _} = Integrations.delete(c.target, i.id)
+      assert aggregate.("import:plausible").ids == [i.id]
+      assert aggregate.(i.id).ids == [i.id]
+      refute Enum.any?(Imports.sources(target), & &1.kind)
+
+      # a new one takes over, so nothing counts twice
+      new = plausible(c, f)
+      assert aggregate.("import:plausible").ids == [new.id]
+    end
+
     test "the hourly budget is shared by the installs of one key, and a backfill leaves room",
          c do
       today = Date.to_iso8601(Date.utc_today())
@@ -578,6 +699,77 @@ defmodule Ket.Integrations.PollingImportsTest do
   end
 
   describe "the framework" do
+    test "an import without an environment is refused: its polls could write nowhere", c do
+      attrs = %{
+        kind: "umami",
+        name: "u",
+        config: %{"website_id" => "b59e9c65-ae32-47f1-8400-119fcf4861c4"},
+        credentials: %{"api_key" => "k"}
+      }
+
+      project = Map.delete(c.target, :env_id)
+      assert {:error, %{code: :invalid_input} = e} = Integrations.create(project, attrs, "test")
+      assert e.message =~ "set env_id in its config"
+      {:ok, i, _} = Integrations.create(project, put_in(attrs.config["env_id"], c.env), "test")
+
+      assert {:error, %{details: %{reason: "env_required"}}} =
+               Integrations.update(project, i.id, %{config: %{"env_id" => nil}})
+
+      # never polled: fresh for three intervals, then degraded
+      now = DateTime.to_unix(i.inserted_at, :millisecond)
+      assert Imports.freshness(Umami, i, now + 180_000) == :ok
+      assert {:degraded, "no poll has finished" <> _} = Imports.freshness(Umami, i, now + 181_000)
+    end
+
+    test "a failing import whose key works again recovers, degraded until its next poll", c do
+      f = FakeImports.umami([], [])
+      i = umami(c, f)
+      {:ok, _, _} = Integrations.update(c.target, i.id, %{credentials: %{"password" => "old"}})
+      {:ok, _} = run!(c, reload(i), :sync)
+      capture_log(fn -> for _ <- 1..3, do: Integrations.check(reload(i)) end)
+      assert reload(i).status == :failing
+
+      {:ok, _, _} = Integrations.update(c.target, i.id, %{credentials: %{"password" => "pw"}})
+      capture_log(fn -> assert Integrations.check(reload(i)).status == :degraded end)
+      assert Integrations.start_due_pulls() == 1
+    end
+
+    test "requests with one credential take turns, whichever run sends them" do
+      f = FakeImports.plausible(fn _ -> {200, %{}} end)
+
+      send = fn key ->
+        Client.request(%{
+          name: "Plausible",
+          mod: Plausible,
+          config: %{"request_interval_ms" => 60},
+          credentials: %{"api_key" => key},
+          pause_ms: 0,
+          method: "POST",
+          url: f.url <> "/api/v2/query",
+          headers: [{"authorization", "Bearer stats-key"}],
+          body: "{}"
+        })
+      end
+
+      t0 = System.monotonic_time(:millisecond)
+
+      assert [{:ok, _}, {:ok, _}, {:ok, _}] =
+               Task.await_many(for _ <- 1..3, do: Task.async(fn -> send.("a") end))
+
+      assert System.monotonic_time(:millisecond) - t0 >= 120
+    end
+
+    test "an overlap read that fails is an error, not an empty answer", c do
+      at = "2026-12-01T10:00:00Z"
+
+      {result, _} =
+        with_log(fn ->
+          Dedupe.stored(c.env, [{Ecto.UUID.generate(), at}], database: "missing")
+        end)
+
+      assert {:error, "the import waits" <> _} = result
+    end
+
     test "a stale poll is degraded and `import.lag` measures it", c do
       f = FakeImports.umami([], [])
       i = umami(c, f)

@@ -1,17 +1,17 @@
 defmodule Ket.Integrations.Imports.Client do
   @moduledoc """
-  The HTTP requests of the polling imports (12 §9.6): JSON through `Ket.Egress`, one at a time per run with the
-  install's pause between them (`request_interval_ms`), a gateway error or a short `429` waited out once. A vendor's
+  The HTTP requests of the polling imports (12 §9.6): JSON through `Ket.Egress`, one at a time per run and
+  at most one per `request_interval_ms` and credential on this node, whichever runs send them; a gateway error or a short `429` waited out once. A vendor's
   answer is untrusted: errors carry its status and at most 200 characters of its message, never the request.
   """
 
-  @max_body 128 * 1_048_576
   @max_wait_s 60
 
   @type req :: %{
           required(:name) => String.t(),
           required(:mod) => module(),
           required(:config) => map(),
+          required(:credentials) => map(),
           required(:pause_ms) => non_neg_integer(),
           required(:method) => String.t(),
           required(:url) => String.t(),
@@ -37,7 +37,7 @@ defmodule Ket.Integrations.Imports.Client do
 
     opts = [
       timeout: (req.config["timeout_s"] || 60) * 1000,
-      max_body: @max_body,
+      max_body: max_body_mb(req) * 1_048_576,
       overflow: :error,
       # trusted admins point imports at their own hosts, private ones included
       allow_private: true,
@@ -49,13 +49,40 @@ defmodule Ket.Integrations.Imports.Client do
     |> answer(req, retried)
   end
 
-  # `request_interval_ms` between two requests of this process (a run is one process)
+  defp max_body_mb(req), do: req.config["max_body_mb"] || 128
+
+  # a vendor's limit is per key: the live poll, a backfill and other imports with it take turns
   defp pause(req) do
     every = req.config["request_interval_ms"] || req.pause_ms
+    if every > 0, do: req |> last_request() |> reserve(every) |> Process.sleep()
+  end
+
+  # how long to wait for the next free slot, which is then taken
+  defp reserve(ref, every) do
+    last = :atomics.get(ref, 1)
     now = System.monotonic_time(:millisecond)
-    wait = Process.get(__MODULE__, now - every) + every - now
-    if wait > 0, do: Process.sleep(wait)
-    Process.put(__MODULE__, System.monotonic_time(:millisecond))
+    at = max(now, last + every)
+
+    case :atomics.compare_exchange(ref, 1, last, at) do
+      :ok -> at - now
+      _ -> reserve(ref, every)
+    end
+  end
+
+  # the time of the credential's last request on this node; as many as there are credentials
+  defp last_request(req) do
+    id = {req.mod, URI.parse(req.url).host, req.credentials}
+    key = {__MODULE__, :crypto.hash(:sha256, :erlang.term_to_binary(id))}
+    :persistent_term.get(key, nil) || :global.trans({key, self()}, fn -> new(key) end, [node()])
+  end
+
+  defp new(key) do
+    with nil <- :persistent_term.get(key, nil) do
+      ref = :atomics.new(1, signed: true)
+      :atomics.put(ref, 1, System.monotonic_time(:millisecond) - 60_000)
+      :persistent_term.put(key, ref)
+      ref
+    end
   end
 
   defp answer({:ok, %{status: s, body: body}}, req, _retried) when s in 200..299 do
@@ -82,6 +109,11 @@ defmodule Ket.Integrations.Imports.Client do
   end
 
   defp answer({:ok, %{status: s, body: body}}, _req, _retried), do: {:status, s, detail(body)}
+
+  defp answer({:error, :too_large}, req, _retried),
+    do:
+      {:error,
+       "#{req.name} answered with more than #{max_body_mb(req)} MiB; raise max_body_mb or lower page_size"}
 
   defp answer({:error, reason}, req, _retried),
     do: {:error, "#{req.name} is unreachable: #{inspect(reason)}"}

@@ -113,8 +113,11 @@ Kinds that import data have "Sync now" (`integrations.sync_now`) and `integratio
 **Backfill** button of analytics imports). One sync and one backfill run at a time per install;
 `integrations.cancel_run` stops a running one. `integration_runs.list` shows every run with its stats and error.
 
-Umami, Matomo and Plausible are polled on a schedule. An install whose last complete poll is too old becomes
-`degraded`, and the alert metric `import.lag` measures it. Scheduled polls are kept 2 days, like health runs.
+Analytics imports (PostHog, Umami, Matomo, Plausible) write into one environment: create them in it, or set `env_id`
+in the config of a project or org install; without one `integrations.create` refuses them.
+
+Umami, Matomo and Plausible are polled on a schedule. An install whose last poll failed or whose last
+complete poll is too old becomes `degraded`, and the alert metric `import.lag` measures it. Scheduled polls are kept 2 days, like health runs.
 
 ## API
 

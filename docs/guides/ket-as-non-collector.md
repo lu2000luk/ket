@@ -162,6 +162,9 @@ Plausible, and Matomo while its Visits Log is off, give Ket totals, not events. 
 | trends of `$pageview`, of the source's goals by name, and of any imported number as `$imported:<metric>` (`visitors`, `visits`, `bounces`, ...), with one breakdown | filters, funnels, retention, paths, stickiness, lifecycle |
 | dashboards, scheduled reports | users, cohorts, sessions, flags on user properties, `ctx.user` |
 
+When you leave the tool, disable its integration: its totals stay readable as a source. Deleting the integration keeps
+them too, until you add another one of the same kind.
+
 Where something is not available Ket says so, instead of an empty chart. The API answers `invalid_input` with
 `details.reason: "aggregate_only"`. [`insights.sources`](../reference/api/insights/insights.sources.md) lists an
 environment's sources and which are aggregate-only.
@@ -203,14 +206,18 @@ Backfilled events do not fire event hooks.
 
 ## Is it up to date?
 
-An integration whose last complete poll is older than three times its interval shows **degraded** with the reason.
+An integration whose last poll failed, or whose last complete poll is older than three times its interval, shows
+**degraded** with the reason. Nothing is lost meanwhile: the next poll that works reads on from the last complete one.
+Plausible, and Matomo while its Visits Log is off, go back at most `catch_up_days` (31); [backfill](#backfills) what
+is older. A poll also waits, and says so, while the analytics database is down or writes far behind.
 To be told, make an [alert rule](../admin/alerts.md) on the metric `import.lag`: the seconds since each polling
 import last finished, by `kind` and `name`.
 
 ## Settings
 
 Umami, Matomo and Plausible also have `poll_interval_s` (how often), `request_interval_ms` (the pause between
-requests) and `timeout_s`; the form explains the rest of their settings.
+requests with the same credentials, on each Ket server), `timeout_s` and `max_body_mb` (128; the largest answer Ket
+reads); the form explains the rest of their settings.
 
 | Setting | Meaning |
 |---|---|

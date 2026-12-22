@@ -6650,7 +6650,7 @@ export interface Schemas {
       primary: boolean;
       /** what a query's `source` takes: sdk, all, import:<kind> or int_... */
       source: string;
-      /** of one install: ok, degraded, failing, ... */
+      /** of one install: ok, degraded, failing, disabled, ... */
       status: string | null;
     }>;
   };

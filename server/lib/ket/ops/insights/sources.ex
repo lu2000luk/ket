@@ -49,7 +49,7 @@ defmodule Ket.Ops.Insights.Sources do
               status: %Schema{
                 type: :string,
                 nullable: true,
-                description: "of one install: ok, degraded, failing, ..."
+                description: "of one install: ok, degraded, failing, disabled, ..."
               },
               primary: %Schema{
                 type: :boolean,
@@ -69,7 +69,8 @@ defmodule Ket.Ops.Insights.Sources do
     summary: "Analytics sources",
     description: """
     The analytics sources of one environment that `insights.query` and `insights.web` take as `source`: Ket's SDK
-    (`sdk`), everything (`all`), each analytics import kind (`import:umami`, ...) and each enabled import (`int_...`).
+    (`sdk`), everything (`all`), each analytics import kind (`import:umami`, ...) and each import (`int_...`; a
+    disabled one too, its history stays).
     `aggregate_only` sources (Plausible; Matomo while its Visits Log is off) answer web analytics and trends of the
     imported numbers only; other insights refuse them with `details.reason: "aggregate_only"`. `primary` is the
     environment's primary analytics source (`ingest.update_settings`).

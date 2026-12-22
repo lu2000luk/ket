@@ -6,7 +6,8 @@ defmodule Ket.Integrations.Kinds.Plausible do
 
   - **Live**: every `poll_interval_s` (15 min) a sync run reads yesterday and today, by hour and by day: the totals,
     then each of `breakdowns` (page, hostname, goal, entry and exit page, source, channel, UTM, device, browser, OS,
-    country, region, city). A value read again replaces the earlier one.
+    country, region, city). A value read again replaces the earlier one. After an outage it starts at the last day a
+    poll finished on, at most `catch_up_days` back.
   - **History**: a backfill run does the same per month, newest first; the cursor keeps the month and the step.
   - **Budget**: Plausible allows 600 requests per hour and team, whichever key sends them. Ket counts its requests per
     API key and UTC hour over every install with that key and stops at `requests_per_hour` (540); a backfill stops at
@@ -77,6 +78,7 @@ defmodule Ket.Integrations.Kinds.Plausible do
         |> Map.merge(
           Imports.poll_properties(%{poll_s: 900, min_poll_s: 300, request_ms: @pause_ms})
         )
+        |> Map.merge(Imports.catch_up_property())
         |> Map.merge(%{
           "host" => %{
             "type" => "string",
@@ -181,33 +183,40 @@ defmodule Ket.Integrations.Kinds.Plausible do
   end
 
   def sync(inst, %{cursor: cursor}, _opts) do
-    step = (cursor || %{})["live"]["step"] || 0
+    live = (cursor || %{})["live"] || %{}
 
     result =
       with {:ok, today, _offset, _} <- today(inst),
-           from = Date.add(today, -1),
-           {:ok, parts} <- offsets(inst, from, today) do
-        steps(inst, {from, today, parts}, step, %{}, :live)
-      end
-
-    done = %{"polled_at" => System.system_time(:millisecond), "error" => nil}
+           from = live_from(inst, live["day"], today),
+           {:ok, parts} <- offsets(inst, from, today),
+           do: {:steps, today, steps(inst, {from, today, parts}, live["step"] || 0, %{}, :live)}
 
     case result do
-      {:ok, stats} ->
-        {:ok, stats, Map.put(done, "live", %{"step" => 0})}
-
-      # out of budget: the next poll starts with the breakdowns this one did not reach
-      {:halt, step, _wait, stats} ->
-        {:ok, add(stats, %{"rate_limited" => 1}), Map.put(done, "live", %{"step" => step})}
-
-      {:rate_limited, _} ->
-        {:ok, %{"rate_limited" => 1}, done}
-
-      other ->
-        {:error, msg} = error(other)
-        Integrations.merge_cursor(inst.id, %{"error" => msg})
-        {:error, msg}
+      {:steps, today, ended} -> polled(ended, live, Date.to_iso8601(today))
+      {:rate_limited, _} -> {:ok, %{"rate_limited" => 1}, polled_now()}
+      other -> error(other)
     end
+  end
+
+  # `day`: every step has read up to it. A poll that went on where an earlier one stopped: the day that one began
+  defp polled({:ok, stats}, live, today) do
+    live = %{"day" => live["began"] || today, "step" => 0}
+    {:ok, stats, Map.put(polled_now(), "live", live)}
+  end
+
+  # out of budget: the next poll starts with the breakdowns this one did not reach
+  defp polled({:halt, step, _wait, stats}, live, today) do
+    live = %{"day" => live["day"] || today, "began" => live["began"] || today, "step" => step}
+    {:ok, add(stats, %{"rate_limited" => 1}), Map.put(polled_now(), "live", live)}
+  end
+
+  defp polled(failed, _live, _today), do: error(failed)
+
+  defp polled_now, do: %{"polled_at" => System.system_time(:millisecond)}
+
+  defp live_from(inst, day, today) do
+    day = if day, do: Date.from_iso8601!(day), else: today
+    Imports.catch_up(inst.config, Date.add(day, -1), today)
   end
 
   # calendar months, the newest first; `until` is the newest day that is not done
@@ -462,6 +471,7 @@ defmodule Ket.Integrations.Kinds.Plausible do
         name: @name,
         mod: __MODULE__,
         config: inst.config,
+        credentials: inst.credentials,
         pause_ms: @pause_ms,
         method: "POST",
         url: host <> "/api/v2/query",

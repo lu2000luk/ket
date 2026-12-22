@@ -29,8 +29,6 @@ defmodule Ket.Integrations.Kinds.Matomo do
   @min_page 10
   @hour 3600
   @day 86_400
-  # how far back the first aggregate poll reaches when the log has been off for a while
-  @max_catch_up_days 31
   @refused {:error,
             "Matomo refused the reports of this site; check what the token's user may read"}
 
@@ -54,6 +52,7 @@ defmodule Ket.Integrations.Kinds.Matomo do
         |> Map.merge(
           Imports.poll_properties(%{poll_s: 60, min_poll_s: 60, request_ms: @pause_ms})
         )
+        |> Map.merge(Imports.catch_up_property())
         |> Map.merge(%{
           "url" => %{
             "type" => "string",
@@ -293,9 +292,8 @@ defmodule Ket.Integrations.Kinds.Matomo do
       |> Enum.flat_map(&convert(&1, inst.id, inst.config))
       |> Enum.filter(fn {_, ev} -> inside?(ev["ts"], window) end)
 
-    fresh = Imports.unseen(inst, events)
-
-    with {:ok, stats} <- Imports.write(inst, fresh, mode),
+    with {:ok, fresh} <- Imports.unseen(inst, events, mode),
+         {:ok, stats} <- Imports.write(inst, fresh, mode),
          do: {:ok, Map.put(stats, "seen", length(events))}
   end
 
@@ -573,7 +571,7 @@ defmodule Ket.Integrations.Kinds.Matomo do
       {:ok, %{"read" => 0}, state}
     else
       with {:ok, tz} <- timezone(inst),
-           {:ok, stats} <- aggregate_days(inst, days(st, cursor, tz, now), tz) do
+           {:ok, stats} <- aggregate_days(inst, days(inst, cursor, tz, now), tz) do
         {:ok, stats, Map.put(state, "aggregates", %{"at" => now})}
       else
         {:rate_limited, s} -> {:more, %{"rate_limited" => 1}, state, max(s, 15)}
@@ -584,7 +582,8 @@ defmodule Ket.Integrations.Kinds.Matomo do
   end
 
   # today, yesterday while its last numbers settle, and on the first poll what the raw import did not reach
-  defp days(st, cursor, tz, now) do
+  defp days(inst, cursor, tz, now) do
+    st = cursor["aggregates"] || %{}
     local = local(tz, div(now, 1000))
     today = NaiveDateTime.to_date(local)
 
@@ -595,8 +594,8 @@ defmodule Ket.Integrations.Kinds.Matomo do
         true -> Date.add(today, -1)
       end
 
-    first = Enum.max([Enum.min([first, today], Date), Date.add(today, -@max_catch_up_days)], Date)
-    Date.range(first, today)
+    oldest = Date.add(today, -(inst.config["catch_up_days"] || 31))
+    Date.range(Enum.max([Enum.min([first, today], Date), oldest], Date), today)
   end
 
   defp aggregate_days(inst, days, tz) do
@@ -814,6 +813,7 @@ defmodule Ket.Integrations.Kinds.Matomo do
       name: @name,
       mod: __MODULE__,
       config: inst.config,
+      credentials: inst.credentials,
       pause_ms: @pause_ms,
       method: "POST",
       url: index(inst),
