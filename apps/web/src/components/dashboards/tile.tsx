@@ -24,6 +24,7 @@ import { TimeSeries, type TimeSeriesMode } from "@/components/charts/time-series
 import { ActionTileBody } from "@/components/dashboards/action-tile";
 import { ExternalTileBody } from "@/components/dashboards/external-tile";
 import { isObsTile, ObsTileBody } from "@/components/dashboards/obs-tile";
+import { UnsupportedTileBody } from "@/components/dashboards/unsupported-tile";
 import { useMedia, WidgetBody } from "@/components/dashboards/widgets";
 import { type ExportActions, exportSubmenu, useExport } from "@/components/exports/export-menu";
 import { isRange, type Range } from "@/components/filter-bar";
@@ -49,6 +50,7 @@ import { Button } from "@/components/ui/button";
 import { useOpQuery } from "@/lib/api";
 import {
   type DashboardVariables,
+  fillTitle,
   SIZES,
   type Size,
   sizeOf,
@@ -111,7 +113,7 @@ export interface TileActions {
   onEditAction?: () => void;
   /** edits an external tile's connector query */
   onEditExternal?: () => void;
-  /** edits a trace, log, metric or web vitals tile */
+  /** edits a trace, log, metric or web vitals tile, or the query of an unsupported one */
   onEditObs?: () => void;
   /** edits a SQL insight tile's chart */
   onEditChart?: () => void;
@@ -178,7 +180,7 @@ export function DashboardTile({
   const external = tile.type === "external";
   const obs = isObsTile(tile);
   const title =
-    tile.title ||
+    (tile.title && fillTitle(tile.title, ctx.variables.params)) ||
     insight?.name ||
     (external ? String(tile.config?.connector ?? "") : "") ||
     (obs ? t(`obs_tile.kind_${tile.type}` as MessageKey) : "") ||
@@ -189,7 +191,10 @@ export function DashboardTile({
   const bodyPx = tilePx(tile.h) - HEADER_PX - GAP_PX;
   // a widget's own refresh only where its menu exists anyway (the Overview's widgets stay menu-free)
   const onRefresh =
-    tile.type === "text" || tile.type === "action" || (tile.type === "widget" && !actions.canWrite)
+    tile.type === "text" ||
+    tile.type === "action" ||
+    tile.type === "unsupported" ||
+    (tile.type === "widget" && !actions.canWrite)
       ? undefined
       : () => setRefreshing((n) => n + 1);
   const exp = useExport(
@@ -268,6 +273,13 @@ export function DashboardTile({
       );
     if (obs)
       return <ObsTileBody tile={tile} ctx={ctx} tick={tick} height={bodyPx} asTable={asTable} />;
+    if (tile.type === "unsupported")
+      return (
+        <UnsupportedTileBody
+          config={tile.config}
+          onEdit={actions.canWrite ? actions.onEditObs : undefined}
+        />
+      );
     if (!insight)
       return insightsLoading ? (
         <ChartSkeleton height={Math.max(bodyPx - 8, 40)} />
@@ -475,6 +487,11 @@ function tileActions(
         edit("edit", t("dash.edit_text"), tile.type === "text" && actions.onEditText),
         edit("edit", t("ext.edit"), tile.type === "external" && actions.onEditExternal),
         edit("edit", t("obs_tile.edit_ellipsis"), isObsTile(tile) && actions.onEditObs),
+        edit(
+          "edit",
+          t("gjson.edit_query"),
+          tile.type === "unsupported" && !!tile.config?.query && actions.onEditObs,
+        ),
         edit("edit", t("dash.edit_action"), tile.type === "action" && actions.onEditAction),
         !!actions.onEditChart && {
           id: "chart",

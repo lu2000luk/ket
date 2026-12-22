@@ -3,6 +3,7 @@
 // federated source or all of them. A trace row opens the federated trace page. Node tiles (26 §16.2): KRM metrics
 // (`signal: "krm"`), node status and top processes; on a live board they take their series from the stream.
 import { Link, useParams } from "@tanstack/react-router";
+import { Plus, X } from "lucide-react";
 import { type FormEvent, useMemo, useState } from "react";
 import { kindIcon } from "@/components/brand-icons";
 import { DataTable } from "@/components/charts/chart-frame";
@@ -32,6 +33,13 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { useOpQuery } from "@/lib/api";
 import type { Tile } from "@/lib/dashboards";
+import {
+  COMMON_UNITS,
+  type Threshold,
+  thresholdColor,
+  unitFormat,
+  unitSample,
+} from "@/lib/grafana-units";
 import { formatAgo, type MessageKey, t } from "@/lib/i18n";
 import type { LiveSeries } from "@/lib/live";
 import {
@@ -87,14 +95,40 @@ export interface ObsConfig {
   aggregation?: string;
   by?: string[] | string;
   promql?: string;
+  logql?: string;
+  /** metric tiles: several series queries in one chart */
+  queries?: { lang: Lang; query: string; legend?: string }[];
+  /** the series' names, with `{{label}}` */
+  legend?: string;
   page?: string;
   device?: string;
   country?: string;
 }
 
+export type Lang = "promql" | "logql" | "traceql";
+export const LANG_LABEL: Record<Lang, string> = {
+  promql: "PromQL",
+  logql: "LogQL",
+  traceql: "TraceQL",
+};
+
+/** How a series tile draws (`viz`; an imported Grafana panel's field options). */
+export interface SeriesViz {
+  mode?: MetricMode;
+  unit?: string;
+  decimals?: number;
+  min?: number;
+  max?: number;
+  thresholds?: Threshold[];
+  /** which of a series' points a single value shows */
+  calc?: "last" | "mean" | "max" | "min" | "sum";
+}
+
 type Group = { key: string; source: string; sampled: boolean; points: number[][] };
 interface Series {
   labels: Record<string, string>;
+  /** the filled-in legend of its query */
+  legend?: string;
   points: [number, number | null][];
 }
 export interface Vital {
@@ -234,9 +268,12 @@ export function ObsTileBody({
   const names = useMonitorNames(ctx.envId, krm);
   const name = tile.title || t(`obs_tile.kind_${tile.type}` as MessageKey);
   // semantic-convention utilization metrics are 0..1 ratios
-  const format = String((tile.config as ObsConfig | undefined)?.name ?? "").endsWith(".utilization")
-    ? fmtRatio
-    : undefined;
+  const viz = (tile.viz ?? {}) as SeriesViz;
+  const format =
+    unitFormat(viz.unit, viz.decimals) ??
+    (String((tile.config as ObsConfig | undefined)?.name ?? "").endsWith(".utilization")
+      ? fmtRatio
+      : undefined);
   if (streams) {
     if (streams.length === 0) return <ChartSkeleton height={Math.max(height - 8, 40)} />;
     return tile.type === "top_processes" ? (
@@ -250,7 +287,7 @@ export function ObsTileBody({
         series={withMonitorNames(streams[0], names)}
         name={name}
         height={Math.max(height - 8, 80)}
-        mode={(tile.viz?.mode as MetricMode | undefined) ?? "line"}
+        viz={viz}
         asTable={asTable}
         format={format}
       />
@@ -270,8 +307,9 @@ export function ObsTileBody({
             series={out.result.series}
             name={name}
             height={chartPx}
-            mode="line"
+            viz={viz}
             asTable={asTable}
+            format={format}
           />
         ) : (
           <RedView out={out} name={name} height={chartPx} asTable={asTable} />
@@ -279,7 +317,18 @@ export function ObsTileBody({
       case "trace_list":
         return <TraceRows traces={out.result.traces ?? []} name={name} />;
       case "log_volume":
-        return <VolumeView out={out} name={name} height={chartPx} asTable={asTable} />;
+        return out.result.series ? (
+          <SeriesView
+            series={out.result.series}
+            name={name}
+            height={chartPx}
+            viz={viz}
+            asTable={asTable}
+            format={format}
+          />
+        ) : (
+          <VolumeView out={out} name={name} height={chartPx} asTable={asTable} />
+        );
       case "log_stream":
         return <LogRows logs={out.result.logs ?? []} name={name} />;
       case "metric":
@@ -288,7 +337,7 @@ export function ObsTileBody({
             series={withMonitorNames(out.result.series ?? [], names)}
             name={name}
             height={chartPx}
-            mode={(tile.viz?.mode as MetricMode | undefined) ?? "line"}
+            viz={viz}
             asTable={asTable}
             format={format}
           />
@@ -503,37 +552,69 @@ const SEVERITY_ORDER = ["fatal", "error", "warn", "info", "debug", "trace", "uns
 
 export type MetricMode = TimeSeriesMode | "value" | "table";
 
-/** Metric or query-language series: a chart, a single value (the last point of the first series) or a table. */
+/** One number of a series: its last point, or the mean, max, min or sum of all. */
+export function reducePoints(points: [number, number | null][], calc: SeriesViz["calc"]) {
+  const ns = points.flatMap((p) => (p[1] == null ? [] : [p[1]]));
+  if (ns.length === 0) return null;
+  if (calc === "max" || calc === "min")
+    return ns.reduce((a, b) => (calc === "max" ? Math.max(a, b) : Math.min(a, b)));
+  const total = ns.reduce((a, b) => a + b, 0);
+  return calc === "sum" ? total : calc === "mean" ? total / ns.length : ns[ns.length - 1];
+}
+
+/** Metric or query-language series: a chart, one value per series or a table. */
 function SeriesView({
   series,
   name,
   height,
-  mode,
+  viz,
   asTable,
   format,
 }: {
   series: Series[];
   name: string;
   height: number;
-  mode: MetricMode;
+  viz: SeriesViz;
   asTable?: boolean;
   format?: (n: number) => string;
 }) {
+  const mode = viz.mode ?? "line";
   if (series.length === 0 || series.every((s) => s.points.length === 0))
     return <EmptyState variant="no-results" title={t("ext.no_series")} />;
   const cols = pointColumns(
-    series.map((s) => ({ label: seriesLabel(s.labels, name), points: s.points })),
+    series.map((s) => ({ label: s.legend || seriesLabel(s.labels, name), points: s.points })),
     (p) => p[1],
   );
   if (mode === "value" && !asTable) {
-    const last = [...series[0].points].reverse().find((p) => p[1] != null)?.[1] ?? null;
+    const one = series.length === 1;
     return (
-      <div className="flex h-full flex-col justify-center gap-1">
-        <span className="font-medium text-3xl tabular-nums tracking-tight">
-          {last == null ? "–" : (format ?? fmtNumber)(last)}
-        </span>
-        <span className="truncate text-meta text-muted-foreground">{cols.labels[0]}</span>
-      </div>
+      <dl
+        className={cn(
+          "grid min-h-full content-center gap-x-4 gap-y-3",
+          !one && "grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))]",
+        )}
+      >
+        {series.map((s, i) => {
+          const n = reducePoints(s.points, viz.calc);
+          return (
+            // biome-ignore lint/suspicious/noArrayIndexKey: series have no id, two may share their labels
+            <div key={i} className="flex min-w-0 flex-col-reverse gap-1">
+              <dt className="truncate text-meta text-muted-foreground" title={cols.labels[i]}>
+                {cols.labels[i]}
+              </dt>
+              <dd
+                className={cn(
+                  "truncate font-medium tabular-nums tracking-tight",
+                  one ? "text-3xl" : "text-xl",
+                )}
+                style={{ color: thresholdColor(viz.thresholds, n) }}
+              >
+                {n == null ? "–" : (format ?? fmtNumber)(n)}
+              </dd>
+            </div>
+          );
+        })}
+      </dl>
     );
   }
   if (asTable || mode === "table")
@@ -545,6 +626,8 @@ function SeriesView({
         numeric={(i) => i > 0}
       />
     );
+  // shortcut: the first step is drawn, not every one; draw all when TimeSeries takes several lines
+  const threshold = viz.thresholds?.find((s) => s.value != null)?.value ?? undefined;
   return (
     <TimeSeries
       cols={cols}
@@ -553,6 +636,9 @@ function SeriesView({
       height={Math.max(height - legendPx(series.length), 60)}
       legend={series.length > 1}
       format={format}
+      yMin={viz.min}
+      yMax={viz.max}
+      threshold={threshold}
     />
   );
 }
@@ -865,7 +951,21 @@ export interface ObsTileValue {
   type: ObsTileType;
   title: string;
   config: ObsConfig;
-  mode?: MetricMode;
+  /** how its series draw; undefined for tiles without a chart of series */
+  viz?: Record<string, unknown>;
+}
+
+/** An unsupported tile as the tile its query was for, to fix in the dialog. */
+export function editableTile(tile: Tile): Tile {
+  if (tile.type !== "unsupported") return tile;
+  const c = (tile.config ?? {}) as { tile?: string; language?: Lang; query?: string };
+  return {
+    ...tile,
+    type: (OBS_TILE_TYPES as readonly string[]).includes(c.tile ?? "")
+      ? (c.tile as ObsTileType)
+      : "metric",
+    config: { source: "local", [c.language ?? "promql"]: c.query ?? "" },
+  };
 }
 
 const SEVERITY_MIN = [
@@ -942,6 +1042,103 @@ export function ObsTileDialog({
   );
 }
 
+interface QueryRow {
+  id: number;
+  lang: Lang;
+  query: string;
+  legend: string;
+}
+const MAX_QUERIES = 10;
+const QUERY_EXAMPLE: Record<Lang, string> = {
+  promql: "sum by (service_name) (rate(http_server_request_duration_seconds_count[5m]))",
+  logql: 'sum by (level) (count_over_time({service_name="checkout"}[5m]))',
+  traceql: '{ resource.service.name = "checkout" } | rate() by (name)',
+};
+
+/** A metric tile's queries, each in its own language with its own legend, drawn in one chart. */
+function QueryRows({ rows, onChange }: { rows: QueryRow[]; onChange: (r: QueryRow[]) => void }) {
+  const set = (id: number, patch: Partial<QueryRow>) =>
+    onChange(rows.map((r) => (r.id === id ? { ...r, ...patch } : r)));
+  return (
+    <div className="flex flex-col gap-3">
+      {rows.map((r, i) => (
+        <fieldset
+          key={r.id}
+          aria-label={t("obs_tile.query_n", { n: i + 1 })}
+          className="m-0 flex min-w-0 flex-col gap-2 p-0 transition-opacity spring-gentle starting:opacity-0"
+        >
+          <div className="flex items-center gap-2">
+            <Choice
+              label={t("obs_tile.language")}
+              size="sm"
+              value={r.lang}
+              options={(Object.keys(LANG_LABEL) as Lang[]).map((l) => ({
+                value: l,
+                label: LANG_LABEL[l],
+              }))}
+              onChange={(v) => set(r.id, { lang: v as Lang })}
+            />
+            <Input
+              size="sm"
+              aria-label={t("obs_tile.legend")}
+              value={r.legend}
+              onChange={(e) => set(r.id, { legend: e.target.value })}
+              maxLength={1000}
+              placeholder={`${t("obs_tile.legend")}, {{service_name}}`}
+              className="min-w-0 flex-1 font-mono"
+            />
+            {rows.length > 1 && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label={t("obs_tile.remove_query", { n: i + 1 })}
+                onClick={() => onChange(rows.filter((x) => x.id !== r.id))}
+              >
+                <X aria-hidden />
+              </Button>
+            )}
+          </div>
+          <Textarea
+            required
+            rows={rows.length > 1 ? 2 : 4}
+            maxLength={16_000}
+            spellCheck={false}
+            aria-label={`${t("obs_tile.query_n", { n: i + 1 })}, ${LANG_LABEL[r.lang]}`}
+            value={r.query}
+            onChange={(e) => set(r.id, { query: e.target.value })}
+            placeholder={QUERY_EXAMPLE[r.lang]}
+            className="font-mono"
+          />
+        </fieldset>
+      ))}
+      <div className="flex items-center gap-3">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={rows.length >= MAX_QUERIES}
+          onClick={() =>
+            onChange([
+              ...rows,
+              {
+                id: Math.max(...rows.map((r) => r.id)) + 1,
+                lang: rows[rows.length - 1].lang,
+                query: "",
+                legend: "",
+              },
+            ])
+          }
+        >
+          <Plus aria-hidden />
+          {t("obs_tile.add_query")}
+        </Button>
+        <p className="text-meta text-muted-foreground">{t("obs_tile.query_hint")}</p>
+      </div>
+    </div>
+  );
+}
+
 const num = (s: string) => (s.trim() === "" || !Number.isFinite(Number(s)) ? undefined : Number(s));
 
 function ObsForm({
@@ -961,8 +1158,17 @@ function ObsForm({
   );
   const [source, setSource] = useState(init.source ?? "all");
   const [signal, setSignal] = useState<"otel" | "krm">(init.signal === "krm" ? "krm" : "otel");
-  const [query, setQuery] = useState(init.traceql ?? init.promql ?? "");
-  const [useQuery, setUseQuery] = useState(!!(init.traceql || init.promql));
+  const [query, setQuery] = useState(init.traceql ?? init.logql ?? "");
+  const [legend, setLegend] = useState(init.legend ?? "");
+  // metric tiles take several queries; the id keys the rows
+  const [queries, setQueries] = useState<QueryRow[]>(() =>
+    (
+      init.queries ?? [{ lang: "promql" as Lang, query: init.promql ?? "", legend: init.legend }]
+    ).map((q, id) => ({ id, lang: q.lang, query: q.query, legend: q.legend ?? "" })),
+  );
+  const [useQuery, setUseQuery] = useState(
+    !!(init.traceql || init.promql || init.logql || init.queries),
+  );
   const [f, setF] = useState({
     service: init.service ?? "",
     span_name: init.span_name ?? "",
@@ -989,6 +1195,7 @@ function ObsForm({
   const [mode, setMode] = useState<MetricMode>(
     (initial?.viz?.mode as MetricMode | undefined) ?? "line",
   );
+  const [unit, setUnit] = useState(String(initial?.viz?.unit ?? ""));
   const [busy, setBusy] = useState(false);
   const sources = useOpQuery<{ sources: ObsSource[] }>(
     "obs.sources",
@@ -1000,8 +1207,11 @@ function ObsForm({
   const node = type === "node_status" || type === "top_processes";
   const monitorNames = useMonitorNames(envId, node);
   const krm = type === "metric" && signal === "krm";
-  const langOk = trace || (type === "metric" && !krm);
+  const langOk = trace || log || (type === "metric" && !krm);
   const lang = langOk && useQuery;
+  const single = trace ? "traceql" : "logql";
+  // what answers with series, drawn as the picked display
+  const series = type === "metric" || (lang && (type === "trace_stats" || type === "log_volume"));
   const breakdowns = type === "trace_stats" || type === "log_volume" ? BREAKDOWNS[type] : null;
   const remote = (sources.data?.sources ?? []).filter((s) => s.type !== "local");
 
@@ -1011,9 +1221,22 @@ function ObsForm({
     if (lang) {
       // the query languages run on Ket's own data only
       c.source = "local";
-      if (type === "metric") c.promql = query.trim();
-      else c.traceql = query.trim();
-      if (type === "trace_list" && f.limit) c.limit = num(f.limit);
+      if (type === "metric") {
+        const qs = queries.map((q) => ({
+          lang: q.lang,
+          query: q.query.trim(),
+          ...(q.legend.trim() ? { legend: q.legend.trim() } : {}),
+        }));
+        if (qs.length > 1 || qs[0].lang !== "promql") c.queries = qs;
+        else {
+          c.promql = qs[0].query;
+          if (qs[0].legend) c.legend = qs[0].legend;
+        }
+        return c;
+      }
+      c[single] = query.trim();
+      if (series && legend.trim()) c.legend = legend.trim();
+      if (!series && f.limit) c.limit = num(f.limit);
       return c;
     }
     const text = (k: keyof ObsConfig, v: string) => {
@@ -1069,7 +1292,8 @@ function ObsForm({
         type,
         title: title.trim(),
         config: config(),
-        ...(type === "metric" ? { mode } : {}),
+        // what the dialog does not show (thresholds, decimals, bounds of an imported panel) stays
+        viz: series ? { ...initial?.viz, mode, unit: unit || undefined } : undefined,
       });
       onClose();
     } catch {
@@ -1079,8 +1303,9 @@ function ObsForm({
     }
   }
 
-  const missingMetric = type === "metric" && !(lang ? query.trim() : f.name.trim());
-  const missingQuery = lang && !query.trim();
+  const missingMetric = type === "metric" && !lang && !f.name.trim();
+  const missingQuery =
+    lang && (type === "metric" ? queries.some((q) => !q.query.trim()) : !query.trim());
 
   return (
     <form onSubmit={(e) => void submit(e)}>
@@ -1166,17 +1391,19 @@ function ObsForm({
               >
                 {q
                   ? type === "metric"
-                    ? "PromQL"
-                    : "TraceQL"
+                    ? t("obs_tile.mode_query")
+                    : LANG_LABEL[single]
                   : t(type === "metric" ? "obs_tile.mode_metric" : "obs_tile.mode_filters")}
               </SegmentedControlItem>
             ))}
           </SegmentedControl>
         )}
 
-        {lang ? (
+        {lang && type === "metric" ? (
+          <QueryRows rows={queries} onChange={setQueries} />
+        ) : lang ? (
           <Field>
-            <FieldLabel>{type === "metric" ? "PromQL" : "TraceQL"}</FieldLabel>
+            <FieldLabel>{LANG_LABEL[single]}</FieldLabel>
             <Textarea
               required
               rows={4}
@@ -1186,11 +1413,13 @@ function ObsForm({
               onChange={(e) => setQuery(e.target.value)}
               className="font-mono"
               placeholder={
-                type === "metric"
-                  ? "sum by (service_name) (rate(http_server_request_duration_seconds_count[5m]))"
-                  : type === "trace_stats"
-                    ? '{ resource.service.name = "checkout" } | rate() by (name)'
-                    : "{ duration > 1s && status = error }"
+                type === "trace_stats"
+                  ? '{ resource.service.name = "checkout" } | rate() by (name)'
+                  : type === "trace_list"
+                    ? "{ duration > 1s && status = error }"
+                    : type === "log_volume"
+                      ? 'sum by (level) (count_over_time({service_name="checkout"}[5m]))'
+                      : '{service_name="checkout"} |= "timeout"'
               }
             />
             <FieldDescription>{t("obs_tile.query_hint")}</FieldDescription>
@@ -1423,7 +1652,19 @@ function ObsForm({
                 />
               </Field>
             )}
-            {type === "metric" && (
+            {lang && series && type !== "metric" && (
+              <Field className="w-44">
+                <FieldLabel>{t("obs_tile.legend")}</FieldLabel>
+                <Input
+                  value={legend}
+                  onChange={(e) => setLegend(e.target.value)}
+                  maxLength={1000}
+                  placeholder="{{service_name}}"
+                  className="font-mono"
+                />
+              </Field>
+            )}
+            {series && (
               <Field className="w-36">
                 <FieldLabel>{t("ext.display")}</FieldLabel>
                 <Choice
@@ -1437,6 +1678,25 @@ function ObsForm({
                     ),
                   }))}
                   onChange={(v) => setMode(v as MetricMode)}
+                />
+              </Field>
+            )}
+            {series && (
+              <Field className="w-44">
+                <FieldLabel>{t("obs_tile.unit")}</FieldLabel>
+                <Picker
+                  label={t("obs_tile.unit")}
+                  className="w-full"
+                  value={unit}
+                  onChange={(v) => setUnit(v ?? "")}
+                  options={[
+                    { value: "", label: t("obs_tile.unit_auto") },
+                    ...[...new Set([...COMMON_UNITS, ...(unit ? [unit] : [])])].map((u) => ({
+                      value: u,
+                      label: u,
+                      hint: unitSample(u),
+                    })),
+                  ]}
                 />
               </Field>
             )}

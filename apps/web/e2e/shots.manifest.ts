@@ -18,6 +18,7 @@ import { BROADCAST_SHOTS } from "./shots.broadcasts";
 import { CRASH_SHOTS } from "./shots.crash";
 import { DOCS_SHOTS } from "./shots.docs";
 import { GIT_SHOTS } from "./shots.git";
+import { GRAFANA_JSON_SHOTS } from "./shots.grafana-json";
 import { HELPER_SHOTS } from "./shots.helpers";
 import { ICON_SHOTS } from "./shots.icons";
 import { insightShots } from "./shots.insights";
@@ -767,6 +768,7 @@ const PAGE_SHOTS: Shot[] = [
   ...OBSERVABILITY_SHOTS,
   ...OBS_TILE_SHOTS,
   ...LIVE_BOARD_SHOTS,
+  ...GRAFANA_JSON_SHOTS,
   ...NODE_SHOTS,
   ...DOCS_SHOTS,
   ...railwayShots(overviewOps),

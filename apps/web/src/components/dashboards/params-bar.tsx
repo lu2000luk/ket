@@ -33,6 +33,7 @@ export function ParamsBar({
             value={params[name]}
             source={src}
             envId={envId}
+            params={params}
             onCommit={commit}
           />
         ) : (
@@ -87,6 +88,37 @@ export const paramLabel = (name: string) => {
   return s.charAt(0).toUpperCase() + s.slice(1);
 };
 
+const RE_CHARS = /[.*+?^${}()[\]\\]/g;
+
+/**
+ * A label source's selector with the other params filled in (`node_uname_info{job="$job"}`): several values (`a|b`)
+ * or none match as a regex, as in a tile's query (`Ket.Obs.Tiles.Text`). LogQL needs one matcher that is not empty,
+ * so there "none" is `.+`.
+ */
+export const fillSelector = (query: string, params: Record<string, string>, loki = false) =>
+  query.replace(
+    /(?<!\|)(=~|!~|!=|=)(\s*)"((?:[^"\\]|\\.)*)"/g,
+    (whole, op: string, sp: string, text: string) => {
+      let regex = op.endsWith("~");
+      const refs = /\$\{(\w+)(?::\w+)?\}|\$(\w+)|\[\[(\w+)\]\]/g;
+      const names = [...text.matchAll(refs)].map((m) => m[1] ?? m[2] ?? m[3]);
+      const known = names.filter((n) => Object.hasOwn(params, n));
+      if (known.length === 0) return whole;
+      regex ||= known.some((n) => !params[n] || params[n].includes("|"));
+      const filled = text.replace(refs, (ref, a?: string, b?: string, c?: string) => {
+        const name = a ?? b ?? c ?? "";
+        if (!Object.hasOwn(params, name)) return ref;
+        const v = params[name];
+        if (!v) return loki ? ".+" : ".*";
+        const parts = v.split("|").map((x) => (regex ? x.replace(RE_CHARS, "\\$&") : x));
+        const s = parts.length > 1 ? `(${parts.join("|")})` : parts[0];
+        return s.replace(/[\\"]/g, "\\$&");
+      });
+      const to = regex ? (op.startsWith("!") ? "!~" : "=~") : op;
+      return `${to}${sp}"${filled}"`;
+    },
+  );
+
 interface VariableValue {
   value: string;
   label?: string;
@@ -98,12 +130,14 @@ function ParamPicker({
   value,
   source,
   envId,
+  params,
   onCommit,
 }: {
   name: string;
   value: string;
   source: ParamSource;
   envId: string;
+  params: Record<string, string>;
   onCommit: (v: string) => void;
 }) {
   const id = useId();
@@ -114,14 +148,21 @@ function ParamPicker({
       kind: source.kind,
       ...(source.metric ? { metric: source.metric } : {}),
       ...(source.label ? { label: source.label } : {}),
+      ...(source.query
+        ? { query: fillSelector(source.query, params, source.kind === "loki_label") }
+        : {}),
     },
-    { staleTime: 60_000 },
+    { staleTime: 60_000, enabled: source.kind !== "options" },
   );
+  const values: VariableValue[] =
+    source.kind === "options"
+      ? (source.options ?? []).map((v) => ({ value: v }))
+      : (q.data?.values ?? []);
   const picked = value.split("|").filter(Boolean);
   // a saved value the source no longer lists stays pickable
-  const known = new Set((q.data?.values ?? []).map((v) => v.value));
+  const known = new Set(values.map((v) => v.value));
   const options = [
-    ...(q.data?.values ?? []).map((v) => ({
+    ...values.map((v) => ({
       value: v.value,
       label: v.label ?? v.value,
       hint: v.state,

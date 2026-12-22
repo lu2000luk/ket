@@ -17,6 +17,7 @@ import { feedbackEn } from "./feedback";
 import { flagsF } from "./flags-f";
 import { formsEn } from "./forms";
 import { gitBrowser } from "./git";
+import { grafanaJsonEn } from "./grafana-json";
 import { iconsEn } from "./icons";
 import { insightsEn } from "./insights";
 import { integrationsEn } from "./integrations";
@@ -52,6 +53,7 @@ export const en = {
   ...adSpendEn,
   ...otelEn,
   ...obsTilesEn,
+  ...grafanaJsonEn,
   ...widgetsEn,
   ...uiKitEn,
   ...backupsEn,
