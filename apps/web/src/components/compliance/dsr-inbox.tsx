@@ -311,6 +311,12 @@ function Detail({ s }: { s: SubmissionDetail }) {
   // the server withholds all of them together without pii:read
   const masked = s.identity == null && !s.redacted_at;
   const answers = Object.entries(s.answers ?? {});
+  const field = (key: string | undefined) => s.fields?.find((f) => f.key === key);
+  /** A choice under its label; a removed one, and any other answer, as it is. */
+  const said = (key: string, v: unknown): unknown =>
+    Array.isArray(v)
+      ? v.map((x) => said(key, x))
+      : (field(key)?.options?.find((o) => o.value === v)?.label ?? v);
   const client = (s.client ?? {}) as Record<string, string | undefined>;
   return (
     <div className="flex flex-col gap-6">
@@ -407,8 +413,12 @@ function Detail({ s }: { s: SubmissionDetail }) {
               <dl className="flex flex-col gap-3">
                 {answers.map(([k, v]) => (
                   <div key={k} className="flex flex-col gap-0.5">
-                    <dt className="font-mono text-meta text-muted-foreground">{k}</dt>
-                    <dd className="whitespace-pre-wrap break-words text-body">{answerText(v)}</dd>
+                    <dt className="break-words text-meta text-muted-foreground">
+                      {field(k)?.label ?? k}
+                    </dt>
+                    <dd className="whitespace-pre-wrap break-words text-body">
+                      {answerText(said(k, v))}
+                    </dd>
                   </div>
                 ))}
               </dl>
@@ -426,7 +436,9 @@ function Detail({ s }: { s: SubmissionDetail }) {
                       className="flex min-h-9 items-center gap-2 rounded-lg px-2 text-body outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       <FileText className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-                      <span className="min-w-0 flex-1 truncate">{d.field}</span>
+                      <span className="min-w-0 flex-1 truncate">
+                        {field(d.field)?.label ?? d.field}
+                      </span>
                       <span className="text-meta text-muted-foreground tabular-nums">
                         {[d.type?.split("/")[1]?.toUpperCase(), formatBytes(d.size ?? 0)].join(
                           " · ",

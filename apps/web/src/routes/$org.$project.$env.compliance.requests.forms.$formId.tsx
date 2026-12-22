@@ -20,16 +20,17 @@ import { Page, PageHeader } from "@/components/page";
 import { when } from "@/components/settings/kit";
 import { NoAccess, PageSkeleton, QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { NumberRoll } from "@/components/ui/number-roll";
+import { Popover, PopoverPopup, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import { Tabs, TabsList, TabsTab } from "@/components/ui/tabs";
 import { opQuery, useApi, useOpMutation, useOpQuery } from "@/lib/api";
 import { type DataRequestForm, type FormParts, languageName, sendable } from "@/lib/dsr";
 import { type MessageKey, t } from "@/lib/i18n";
 import { can } from "@/lib/session";
 import { toast } from "@/lib/toast";
-import { cn } from "@/lib/utils";
+import { cn, popIn } from "@/lib/utils";
 
 const TABS = [
   "requests",
@@ -207,13 +208,15 @@ function Builder({ stored }: { stored: DataRequestForm }) {
                 >
                   {t("dsrf.save")}
                 </Button>
-                <Button
-                  disabled={upToDate || problems.length > 0 || !!busy}
+                <PublishButton
+                  problems={problems}
+                  disabled={upToDate || !!busy}
                   loading={busy === "publish"}
-                  onClick={() => void run("publish")}
-                >
-                  {stored.status === "closed" ? t("dsrf.reopen") : t("dsrf.publish")}
-                </Button>
+                  label={stored.status === "closed" ? t("dsrf.reopen") : t("dsrf.publish")}
+                  shown={shown}
+                  onTab={goTab}
+                  onPublish={() => void run("publish")}
+                />
               </>
             )}
           </>
@@ -229,39 +232,6 @@ function Builder({ stored }: { stored: DataRequestForm }) {
           },
         ]}
       />
-      {problems.length > 0 && (
-        <Alert variant="warning">
-          <AlertTitle>{t("dsrf.problems")}</AlertTitle>
-          <AlertDescription>
-            <ul className="flex flex-col gap-1">
-              {problems.map((p) => {
-                const at = FIX[p.code ?? ""];
-                return (
-                  <li key={p.code} className="flex flex-wrap items-center gap-x-2">
-                    <span>{problemText(p)}</span>
-                    {at && at !== shown && (
-                      <Button size="xs" variant="ghost" onClick={() => goTab(at)}>
-                        {t("dsrf.fix")}
-                      </Button>
-                    )}
-                    {p.code === "no_email_channel" && (
-                      <Button
-                        size="xs"
-                        variant="ghost"
-                        render={
-                          <Link to="/$org/$project/$env/messaging/channels" params={params} />
-                        }
-                      >
-                        {t("dsrf.fix")}
-                      </Button>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          </AlertDescription>
-        </Alert>
-      )}
       <div className="flex min-w-0 items-end gap-2 border-b lg:gap-4">
         <Tabs value={tab} onValueChange={(v) => goTab(String(v))} className="min-w-0 flex-1">
           <TabsList className="border-b-0">
@@ -332,6 +302,101 @@ function Builder({ stored }: { stored: DataRequestForm }) {
         onConfirm={() => blocker.proceed?.()}
       />
     </Page>
+  );
+}
+
+/**
+ * Publishes, or opens the list of what stops it. The count sits on the button's corner, so nothing on the page moves
+ * when the preview's answer brings a problem or takes the last one away.
+ */
+function PublishButton({
+  problems,
+  disabled,
+  loading,
+  label,
+  shown,
+  onTab,
+  onPublish,
+}: {
+  problems: { code?: string; message?: string }[];
+  disabled: boolean;
+  loading: boolean;
+  label: string;
+  shown: Tab;
+  onTab: (tab: Tab) => void;
+  onPublish: () => void;
+}) {
+  const params = Route.useParams();
+  const [open, setOpen] = useState(false);
+  const n = problems.length;
+  // the last one is fixed: a later one must not open the list by itself
+  if (open && n === 0) setOpen(false);
+  return (
+    <Popover
+      open={open}
+      onOpenChange={(o) => {
+        if (o && n === 0) onPublish();
+        else setOpen(o);
+      }}
+    >
+      <PopoverTrigger
+        disabled={loading || (disabled && n === 0)}
+        // without problems it opens nothing
+        {...(n === 0 && { "aria-haspopup": undefined, "aria-expanded": undefined })}
+        aria-label={
+          n === 0
+            ? undefined
+            : `${label}, ${n === 1 ? t("dsrf.problem") : t("dsrf.problems_n", { n })}`
+        }
+        render={<Button loading={loading} />}
+      >
+        {label}
+        {n > 0 && (
+          <span
+            className={cn(
+              popIn,
+              "-top-2 -right-2 absolute flex h-4 min-w-4 items-center justify-center rounded-full bg-warning-foreground px-1 text-background text-micro tabular-nums ring-2 ring-background",
+            )}
+          >
+            <NumberRoll>{String(n)}</NumberRoll>
+          </span>
+        )}
+      </PopoverTrigger>
+      <PopoverPopup align="end" className="w-88">
+        <PopoverTitle className="mb-3 text-section">{t("dsrf.problems")}</PopoverTitle>
+        <ul className="flex flex-col gap-3 text-body">
+          {problems.map((p) => {
+            const at = FIX[p.code ?? ""];
+            return (
+              <li key={p.code} className="flex items-start justify-between gap-3">
+                <span className="min-w-0 break-words">{problemText(p)}</span>
+                {at && at !== shown && (
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    onClick={() => {
+                      setOpen(false);
+                      onTab(at);
+                    }}
+                  >
+                    {t("dsrf.fix")}
+                  </Button>
+                )}
+                {p.code === "no_email_channel" && (
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    render={<Link to="/$org/$project/$env/messaging/channels" params={params} />}
+                  >
+                    {t("dsrf.fix")}
+                  </Button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </PopoverPopup>
+    </Popover>
   );
 }
 

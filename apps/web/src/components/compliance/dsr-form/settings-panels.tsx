@@ -2,7 +2,7 @@
 // are, the inputs the colors derive from, which sites may embed the form and its limits, and who hears about requests.
 import { Link, useParams } from "@tanstack/react-router";
 import { Plus, Trash2 } from "lucide-react";
-import { useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { Choice } from "@/components/data/parts";
 import { useMembers } from "@/components/feedback/parts";
 import { readIcon } from "@/components/icons/upload-tab";
@@ -13,10 +13,10 @@ import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Picker } from "@/components/ui/picker";
 import { LookEditor, Row, Segmented } from "@/components/widgets/look-editor";
-import { useOpQuery } from "@/lib/api";
+import { ApiError, useOpQuery } from "@/lib/api";
 import { originOf, type PartProps } from "@/lib/dsr";
 import { t } from "@/lib/i18n";
-import { toast } from "@/lib/toast";
+import { errorMessage, toast } from "@/lib/toast";
 import type { Look } from "@/lib/widgets";
 import { Block, Num, Toggle } from "./kit";
 
@@ -180,7 +180,8 @@ function useInstalls(orgId: string, projectId: string, filter: Record<string, st
     { org_id: orgId, project_id: projectId, limit: 200, ...filter },
     { retry: false },
   );
-  return (q.data?.integrations ?? []).map((i) => i.name ?? "").filter(Boolean);
+  const names = (q.data?.integrations ?? []).map((i) => i.name ?? "").filter(Boolean);
+  return { names, loaded: !!q.data, error: q.error, retry: () => void q.refetch() };
 }
 
 /** An installed one that is gone stays choosable, so the form shows what it says. */
@@ -195,7 +196,8 @@ export function ProtectionPanel({
 }: PartProps & { orgId: string; projectId: string }) {
   const p = form.protection;
   const change = (x: Partial<typeof p>) => set("protection", { ...p, ...x });
-  const caps = withKept(useInstalls(orgId, projectId, { kind: "cap" }), p.captcha.integration);
+  const installs = useInstalls(orgId, projectId, { kind: "cap" });
+  const caps = withKept(installs.names, p.captcha.integration);
   const [site, setSite] = useState("");
   const origin = originOf(site);
   const [bad, setBad] = useState(false);
@@ -316,11 +318,7 @@ export function ProtectionPanel({
             </Field>
           )}
         </div>
-        {caps.length === 0 && (
-          <div>
-            <IntegrationsLink />
-          </div>
-        )}
+        <Installs of={installs} />
         {p.captcha.mode === "always" && (
           <Alert variant="info">
             <AlertDescription>{t("dsrf.captcha_no_js")}</AlertDescription>
@@ -382,16 +380,34 @@ export function ProtectionPanel({
   );
 }
 
-function IntegrationsLink() {
+/** The way to the integrations, there whatever is installed so nothing moves when the list arrives; why it did not. */
+function Installs({ of, children }: { of: ReturnType<typeof useInstalls>; children?: ReactNode }) {
   const params = useParams({ from: "/$org/$project/$env/compliance/requests/forms/$formId" });
+  const denied = of.error instanceof ApiError && of.error.status === 403;
   return (
-    <Button
-      variant="outline"
-      size="sm"
-      render={<Link to="/$org/$project/$env/settings/integrations" params={params} />}
-    >
-      {t("dsrf.integrations")}
-    </Button>
+    <div className="flex flex-wrap items-center gap-2">
+      {children}
+      <Button
+        variant="outline"
+        render={<Link to="/$org/$project/$env/settings/integrations" params={params} />}
+      >
+        {t("dsrf.integrations")}
+      </Button>
+      {of.error && !of.loaded && (
+        <>
+          <span role="alert" className="min-w-0 break-words text-destructive-foreground text-meta">
+            {denied
+              ? t("dsrf.installs_denied")
+              : t("dsrf.installs_error", { why: errorMessage(of.error) })}
+          </span>
+          {!denied && (
+            <Button type="button" variant="ghost" size="sm" onClick={of.retry}>
+              {t("state.retry")}
+            </Button>
+          )}
+        </>
+      )}
+    </div>
   );
 }
 
@@ -403,7 +419,8 @@ export function RoutingPanel({
 }: PartProps & { orgId: string; projectId: string }) {
   const r = form.routing;
   const change = (x: Partial<typeof r>) => set("routing", { ...r, ...x });
-  const channels = useInstalls(orgId, projectId, { capability: "notification_channel" });
+  const installs = useInstalls(orgId, projectId, { capability: "notification_channel" });
+  const channels = installs.names;
   const members = useMembers(orgId);
   const free = channels.filter((c) => !r.notify.some((n) => n.integration === c));
   const about = (on: string[]) => (on.includes("verified") ? "all" : "review");
@@ -440,7 +457,9 @@ export function RoutingPanel({
       <Block title={t("dsrf.notify")}>
         {r.notify.length === 0 && (
           <p className="text-body text-muted-foreground">
-            {channels.length ? t("dsrf.notify_none") : t("dsrf.notify_no_channel")}
+            {installs.loaded && channels.length === 0
+              ? t("dsrf.notify_no_channel")
+              : t("dsrf.notify_none")}
           </p>
         )}
         {r.notify.map((n, i) => (
@@ -472,26 +491,19 @@ export function RoutingPanel({
             </Button>
           </div>
         ))}
-        {free.length > 0 ? (
-          <div>
-            <Picker
-              className="w-56"
-              label={t("dsrf.notify_add")}
-              placeholder={t("dsrf.notify_add")}
-              options={free.map((c) => ({ value: c, label: c }))}
-              value={null}
-              onChange={(c) =>
-                c && change({ notify: [...r.notify, { integration: c, on: ["needs_review"] }] })
-              }
-            />
-          </div>
-        ) : (
-          channels.length === 0 && (
-            <div>
-              <IntegrationsLink />
-            </div>
-          )
-        )}
+        <Installs of={installs}>
+          <Picker
+            className="w-56"
+            label={t("dsrf.notify_add")}
+            placeholder={t("dsrf.notify_add")}
+            disabled={free.length === 0}
+            options={free.map((c) => ({ value: c, label: c }))}
+            value={null}
+            onChange={(c) =>
+              c && change({ notify: [...r.notify, { integration: c, on: ["needs_review"] }] })
+            }
+          />
+        </Installs>
       </Block>
     </>
   );

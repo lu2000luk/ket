@@ -2,7 +2,7 @@
 // publishing saves first, that the preview gets the unsaved draft, and the decisions on a submission.
 import { waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import type { OpName } from "@/lib/api";
+import { ApiError, type OpName } from "@/lib/api";
 import { freeKey, originOf, sendable, withText } from "@/lib/dsr";
 import { env, me, mockApi, org, project, signedIn } from "@/test/api";
 import { dataRequestForm, STRINGS } from "@/test/dsr-form";
@@ -65,6 +65,7 @@ describe("the form builder", () => {
     const publish = await findByRole("button", { name: "Publish" });
     // nothing to publish yet
     expect(publish.hasAttribute("disabled")).toBe(true);
+    expect(publish.hasAttribute("aria-haspopup")).toBe(false);
     await user.click(await findByRole("switch", { name: "Offer Appeal" }));
     await waitFor(() => expect(publish.hasAttribute("disabled")).toBe(false));
     // the preview gets the draft before it is saved
@@ -122,9 +123,36 @@ describe("the form builder", () => {
       }),
     );
     const { findByRole, findByText, user, router } = renderRoute(`${base}/forms/dsf_1`, { api: a });
+    await user.click(await findByRole("button", { name: "Publish, 1 problem" }));
     expect(await findByText(/captcha integration is not installed/)).toBeTruthy();
     await user.click(await findByRole("button", { name: "Fix" }));
     await waitFor(() => expect(router.state.location.search).toEqual({ tab: "protection" }));
+    expect(calls(a, "dsr_forms.publish")).toEqual([]);
+  });
+
+  it("says that the integrations could not be read instead of that there are none", async () => {
+    let up = false;
+    const a = api(
+      builder({
+        "dsr_forms.get": () =>
+          dataRequestForm({
+            routing: { notify: [], auto_create: true, assignee_member_id: null },
+          }),
+        "integrations.list": () => {
+          if (!up) throw new ApiError(503, "unavailable", "the database does not answer");
+          return { integrations: [], next: null };
+        },
+      }),
+    );
+    const { findByRole, findByText, queryByText, user } = renderRoute(
+      `${base}/forms/dsf_1?tab=routing`,
+      { api: a },
+    );
+    expect(await findByText(/could not be read: the database does not answer/)).toBeTruthy();
+    expect(queryByText("Add a notification integration first.")).toBeNull();
+    up = true;
+    await user.click(await findByRole("button", { name: "Retry" }));
+    expect(await findByText("Add a notification integration first.")).toBeTruthy();
   });
 
   it("creates a form from its name", async () => {
@@ -222,6 +250,33 @@ describe("the inbox", () => {
     await waitFor(() =>
       expect(router.state.location.search).toMatchObject({ submission: "dss_2" }),
     );
+  });
+
+  it("shows answers and documents under the form's labels", async () => {
+    const a = api(
+      inbox({
+        "dsr_submissions.get": () =>
+          detail({
+            fields: [
+              {
+                key: "why",
+                label: "Why are you leaving?",
+                options: [{ value: "option", label: "Privacy" }],
+              },
+              { key: "proof", label: "Proof of identity", options: [] },
+            ],
+            answers: { why: ["option", "removed"], gone: "typed" },
+            documents: [
+              { id: "att_1", field: "proof", type: "application/pdf", size: 1, url: null },
+            ],
+          }),
+      }),
+    );
+    const { findByText } = renderRoute(`${base}/inbox?submission=dss_1`, { api: a });
+    expect(await findByText("Why are you leaving?")).toBeTruthy();
+    expect(await findByText("Privacy, removed")).toBeTruthy();
+    expect(await findByText("Proof of identity")).toBeTruthy();
+    expect(await findByText("gone")).toBeTruthy();
   });
 
   it("rejects only with a reason, and asks a question", async () => {

@@ -112,6 +112,8 @@ export const dsrForms = {
   "dsrf.leave_body": "Your changes to this form are lost.",
   "dsrf.leave": "Leave",
   "dsrf.problems": "Before you can publish",
+  "dsrf.problem": "1 problem",
+  "dsrf.problems_n": "{n} problems",
   "dsrf.fix": "Fix",
   "dsrf.editor": "Form settings",
   "dsrf.submissions": "Requests from this form",
@@ -273,6 +275,9 @@ export const dsrForms = {
   "dsrf.notify_all": "Every waiting request",
   "dsrf.notify_remove": "Remove {name}",
   "dsrf.integrations": "Integrations",
+  "dsrf.installs_error": "The installed integrations could not be read: {why}",
+  "dsrf.installs_denied":
+    "You cannot see the installed integrations. Ask an admin for the permission integrations:read.",
   "dsrf.assignee": "Responsible",
   "dsrf.nobody": "Nobody",
 

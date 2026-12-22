@@ -158,6 +158,15 @@ const inbox = {
   "dsr_submissions.get": {
     ...submissions[0],
     form: { id: form.id, slug: form.slug, name: form.name },
+    fields: [
+      {
+        key: "reason",
+        label: "Why are you leaving?",
+        options: [{ value: "privacy", label: "Privacy" }],
+      },
+      { key: "details", label: "Details", options: [] },
+      { key: "proof", label: "Proof of identity", options: [] },
+    ],
     identity: { email: "ann@example.com", account_id: "org_4411" },
     matched_user_id: "usr_01h455vb4pex5vsknk084sn02q",
     contact_email: "ann@example.com",
@@ -258,6 +267,7 @@ export const DSR_FORM_SHOTS: Shot[] = [
           { code: "no_requester_check", message: "" },
         ]),
     },
+    click: "Publish, 2 problems",
     frames: true,
   },
   { area, name: "builder-code", route: builder, ops, click: "Get code", frames: true },
