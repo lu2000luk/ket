@@ -61,7 +61,8 @@ Response `200`:
   "max_series_per_metric": 10000,
   "max_span_events": 128,
   "max_span_links": 128,
-  "store": "all"
+  "store": "all",
+  "warnings": []
 }
 ```
 

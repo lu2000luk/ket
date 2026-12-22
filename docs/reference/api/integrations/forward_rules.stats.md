@@ -18,9 +18,9 @@ GET /api/v1/environments/{env_id}/forward_rules/{id}/stats
 | Confirmation | never |
 | MCP tool | [`forward_rules_stats`](../../mcp/integrations.md#forward_rules_stats) |
 
-What a forward rule did over the last 1h, 24h or 7d: items matched, sampled out, sent and dropped by reason, in
+What a forward rule did over the last 1h, 24h, 7d or 30d: items matched, sampled out, sent and dropped by reason, in
 total and over time, with the last delivery error. Counts of every node, up to 15 seconds old; delivery is at
-least once, so an item can count twice after a restart. Kept 7 days.
+least once, so an item can count twice after a restart. Kept 7 days (KET_FORWARD_STATS_DAYS).
 
 ## Parameters
 
@@ -28,7 +28,7 @@ least once, so an item can count twice after a restart. Kept 7 days.
 |---|---|---|---|---|
 | `env_id` | path | string | yes | Environment id (`env_...`) |
 | `id` | path | string | yes | Forward rule id (`fwr_...`) |
-| `window` | query | "1h" \| "24h" \| "7d" |  | default 24h |
+| `window` | query | "1h" \| "24h" \| "30d" \| "7d" |  | default 24h |
 
 ## Example
 

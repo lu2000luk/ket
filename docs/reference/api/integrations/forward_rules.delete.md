@@ -20,7 +20,7 @@ DELETE /api/v1/environments/{env_id}/forward_rules/{id}
 
 Deletes a forward rule and its counts; the later rules of its destination move up. A destination without rules
 receives nothing. The last enabled rule cannot be deleted while the environment stores nothing (otel_settings
-store: forward_only).
+store: forward_only). Deleting a rule in front of an enabled `raw` one needs pii:read.
 
 ## Parameters
 

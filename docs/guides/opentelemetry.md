@@ -169,35 +169,46 @@ that are exported at different moments can still land in different batches and t
 temporality for metrics whose labels you drop, or put the series in one export.
 
 `forward_rules.preview` runs a draft on the newest stored items or on a pasted OTLP/JSON request and answers every item
-before and after, the step that kept it back and the expected rate. Nothing is sent.
+before and after, the step that kept it back and the expected rate. Nothing is sent. Without `pii:read` (and always for
+the agent) the sample is masked before the rules run, so a filter on a masked key sees `[masked]`.
+
+Without `pii:read` a rule in front of an enabled `raw` one cannot be deleted, turned off, moved behind it or made to
+match other items: more would leave as received.
 
 ### When a destination is down
 
 Forwarding reads the edge's write-ahead log with its own position per destination, so an outage or a restart loses
-nothing: a refused batch (429, 502, 503, 504 or no connection) is sent again, after `Retry-After` or with a growing
-pause of at most 30 seconds. A destination may be behind by 15 minutes (`KET_FORWARD_MAX_LAG_S`) or 512 MiB of log per
+nothing: a refused batch (429, 502, 503, 504 or no connection) is sent again, with a growing pause of at most 30 seconds
+or after the destination's own `Retry-After`, which holds back everything of that signal. A destination may be behind by 15 minutes (`KET_FORWARD_MAX_LAG_S`) or 512 MiB of log per
 node (`KET_FORWARD_MAX_LAG_BYTES`), whichever comes first. Past that the oldest items are dropped and counted, and the
-integration shows `degraded`. Any other answer drops the batch. Delivery is at least once: after a restart or a rule
+integration shows `degraded`. Per destination and environment 16 MiB wait in memory (`KET_FORWARD_PENDING_BYTES`), the
+rest in the log. Any other answer drops the batch. Delivery is at least once: after a restart or a rule
 change some items are sent twice. Turning the integration off gives up its position.
 
 What happened is in:
 
-- `forward_rules.stats`: matched, sampled out, sent and dropped (`lag`, `rejected`, `error`) per rule, and the last error
+- `forward_rules.stats`: matched, sampled out, sent and dropped (`lag`, `rejected`, `error`) per rule, and the last error;
+  kept 7 days (`KET_FORWARD_STATS_DAYS`, up to 30 are shown)
 - the metrics `ket.forward.items`, `ket.forward.dropped` and `ket.forward.lag` of service `ket` in the environment, and
   the dashboard template "Collector forwarding health"
-- the ingestion warning `otel_forward_dropped`
-- on `/metrics`: `ket_otel_forward_sent_total`, `ket_otel_forward_dropped_total{reason}` and
-  `ket_otel_forward_lag_seconds`
+- the ingestion warning `otel_forward_dropped`, by reason
+- on `/metrics`: `ket_otel_forward_sent_total`, `ket_otel_forward_dropped_total{reason}`,
+  `ket_otel_forward_looped_total` and `ket_otel_forward_lag_seconds`
 
 Not forwarded: exemplars, scope attributes and schema URLs, which Ket does not keep; Ket's own request traces (the
 `request_traces` signal of the integration exports those) and KRM's data. Requests carry `x-ket-forwarded` with the
-environments they passed, so two Kets that forward to each other do not loop.
+environments they passed (at most 8), so two Kets that forward to each other do not loop. Items that came different ways
+are sent in separate requests.
 
 ### Keeping nothing in Ket
 
 `otel_settings.update` with `"store": "forward_only"` stops storing received telemetry: it is only forwarded. Trace, log
 and metric pages, and alerts on them, then get no new data. It needs an enabled rule whose destination is on, and the
 last such rule cannot be removed while it is set. The write-ahead log still protects the items on their way.
+
+What no rule takes is lost: `otel_settings.get` and `.update` list the signals without a rule in `warnings`, and their
+items are counted as dropped with the reason `unmatched` (`loop` for items that already went through this environment).
+An item your filters leave out is not counted.
 
 ## Exporting to your own backend
 

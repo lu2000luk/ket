@@ -165,6 +165,8 @@ export const enSettings = {
   "admin.setting.wal_max_bytes": "WAL size limit",
   "admin.setting.forward_max_lag_s": "Telemetry forwarding max lag",
   "admin.setting.forward_max_lag_bytes": "Telemetry forwarding backlog",
+  "admin.setting.forward_pending_bytes": "Telemetry forwarding memory",
+  "admin.setting.forward_stats_days": "Forward rule counts kept (days)",
   "admin.setting.webhooks_allow_private_network": "Webhooks may reach private networks",
   "admin.setting.workerd_memory_max": "Worker memory limit",
   "admin.setting.workerd_procs": "Script workers",

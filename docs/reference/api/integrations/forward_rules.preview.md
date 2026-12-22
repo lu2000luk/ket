@@ -24,7 +24,7 @@ telemetry (needs analytics:read; at most 1000 items) or a pasted OTLP/JSON reque
 and after, the rule that took it, the step that dropped it (signal, filter, sample), metric points combined,
 and the expected items and bytes per second at the last hour's rate. Stored items were already scrubbed by the
 PII policy and hold metric attributes as text: paste a request to see a `raw` rule at work. Without pii:read
-the contents are masked.
+the sample is masked before the rules run, so filters see [masked] too.
 
 ## Parameters
 

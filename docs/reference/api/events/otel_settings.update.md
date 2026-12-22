@@ -26,9 +26,9 @@ max_log_body_bytes (256..1048576), max_span_events and max_span_links (0..1024),
 (1..1000000; new series past it are rejected with the ingestion warning otel_series_limit),
 federation_cache_s (0..600 seconds a federated obs.query answer is cached; 0 off), max_forward_rules per
 destination (1..200), max_forward_destinations (1..100). store: forward_only keeps no received telemetry in Ket
-and only sends it on; it needs an enabled forward rule whose destination is on (forward_rules.create). Traces,
-logs, metric charts, alerts and dashboards on received telemetry then have no new data. Applies within seconds
-on every edge node; stored telemetry is not rewritten.
+and only sends it on; it needs an enabled forward rule whose destination is on (forward_rules.create);
+`warnings` names the signals no rule takes. Traces, logs, metric charts and alerts on received telemetry then
+have no new data. Applies within seconds on every edge node; stored telemetry is not rewritten.
 
 ## Parameters
 
@@ -78,7 +78,8 @@ Response `200`:
   "max_series_per_metric": 50000,
   "max_span_events": 128,
   "max_span_links": 128,
-  "store": "all"
+  "store": "all",
+  "warnings": []
 }
 ```
 

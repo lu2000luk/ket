@@ -5317,7 +5317,7 @@
             "x-validate": null
           },
           "points": {
-            "description": "per 5 minutes (1h), hour (24h) or 6 hours (7d), oldest first, empty ones left out",
+            "description": "per 5 minutes (1h), hour (24h), 6 hours (7d) or day (30d), oldest first, empty ones left out",
             "items": {
               "properties": {
                 "at": {
@@ -33976,6 +33976,17 @@
               "forward_only"
             ],
             "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "warnings": {
+            "description": "forward_only: the signals no forward rule takes, which are lost",
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
             "x-struct": null,
             "x-validate": null
           }
@@ -101500,7 +101511,7 @@
     "/api/v1/environments/{env_id}/forward_rules/order": {
       "put": {
         "callbacks": {},
-        "description": "Sets the order of one destination's forward rules: `ids` lists each of them exactly once. The first enabled rule\nthat matches an item decides what the destination gets.\n",
+        "description": "Sets the order of one destination's forward rules: `ids` lists each of them exactly once. The first enabled rule\nthat matches an item decides what the destination gets. Moving a rule behind an enabled `raw` one needs pii:read.\n",
         "operationId": "forward_rules.reorder",
         "parameters": [
           {
@@ -107186,7 +107197,7 @@
     "/api/v1/environments/{env_id}/forward_rules/{id}": {
       "delete": {
         "callbacks": {},
-        "description": "Deletes a forward rule and its counts; the later rules of its destination move up. A destination without rules\nreceives nothing. The last enabled rule cannot be deleted while the environment stores nothing (otel_settings\nstore: forward_only).\n",
+        "description": "Deletes a forward rule and its counts; the later rules of its destination move up. A destination without rules\nreceives nothing. The last enabled rule cannot be deleted while the environment stores nothing (otel_settings\nstore: forward_only). Deleting a rule in front of an enabled `raw` one needs pii:read.\n",
         "operationId": "forward_rules.delete",
         "parameters": [
           {
@@ -107452,7 +107463,7 @@
       },
       "patch": {
         "callbacks": {},
-        "description": "Changes the given fields of a forward rule; `pii`, `attributes` and `batch` are replaced whole, filter: null\nremoves the filter. Applies within seconds; items still waiting for the destination go through the new rules.\nThe destination is fixed: create a rule there instead. The last enabled rule cannot be turned off while the\nenvironment stores nothing (otel_settings store: forward_only).\n",
+        "description": "Changes the given fields of a forward rule; `pii`, `attributes` and `batch` are replaced whole, filter: null\nremoves the filter. Applies within seconds; items still waiting for the destination go through the new rules.\nThe destination is fixed: create a rule there instead. Handing more items to a later `raw` rule needs pii:read.\nThe last enabled rule cannot be turned off while the environment stores nothing (otel_settings store:\nforward_only).\n",
         "operationId": "forward_rules.update",
         "parameters": [
           {
@@ -111391,6 +111402,14 @@
                     "x-struct": null,
                     "x-validate": null
                   },
+                  "forward_pending_bytes": {
+                    "description": "KET_FORWARD_PENDING_BYTES; null clears back to the default",
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "mcp_public_docs": {
                     "description": "KET_MCP_PUBLIC_DOCS; null clears back to the default",
                     "nullable": true,
@@ -111600,6 +111619,14 @@
                     "description": "KET_PUBLIC_URL; null clears back to the default",
                     "nullable": true,
                     "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "forward_stats_days": {
+                    "description": "KET_FORWARD_STATS_DAYS; null clears back to the default",
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
                     "x-struct": null,
                     "x-validate": null
                   },
@@ -207170,7 +207197,8 @@
                       "max_series_per_metric": 10000,
                       "max_span_events": 128,
                       "max_span_links": 128,
-                      "store": "all"
+                      "store": "all",
+                      "warnings": []
                     }
                   }
                 },
@@ -207219,7 +207247,7 @@
       },
       "patch": {
         "callbacks": {},
-        "description": "Changes how the edge's OTLP/HTTP receiver treats this environment; omitted fields are kept. enabled: false\nrefuses every OTLP request (403). accept_publishable_keys: false limits traces and logs to secret keys. Limits:\nmax_items per request (1..50000), max_attributes per item (1..1024), max_attribute_value_bytes (64..65536),\nmax_log_body_bytes (256..1048576), max_span_events and max_span_links (0..1024), max_series_per_metric\n(1..1000000; new series past it are rejected with the ingestion warning otel_series_limit),\nfederation_cache_s (0..600 seconds a federated obs.query answer is cached; 0 off), max_forward_rules per\ndestination (1..200), max_forward_destinations (1..100). store: forward_only keeps no received telemetry in Ket\nand only sends it on; it needs an enabled forward rule whose destination is on (forward_rules.create). Traces,\nlogs, metric charts, alerts and dashboards on received telemetry then have no new data. Applies within seconds\non every edge node; stored telemetry is not rewritten.\n",
+        "description": "Changes how the edge's OTLP/HTTP receiver treats this environment; omitted fields are kept. enabled: false\nrefuses every OTLP request (403). accept_publishable_keys: false limits traces and logs to secret keys. Limits:\nmax_items per request (1..50000), max_attributes per item (1..1024), max_attribute_value_bytes (64..65536),\nmax_log_body_bytes (256..1048576), max_span_events and max_span_links (0..1024), max_series_per_metric\n(1..1000000; new series past it are rejected with the ingestion warning otel_series_limit),\nfederation_cache_s (0..600 seconds a federated obs.query answer is cached; 0 off), max_forward_rules per\ndestination (1..200), max_forward_destinations (1..100). store: forward_only keeps no received telemetry in Ket\nand only sends it on; it needs an enabled forward rule whose destination is on (forward_rules.create);\n`warnings` names the signals no rule takes. Traces, logs, metric charts and alerts on received telemetry then\nhave no new data. Applies within seconds on every edge node; stored telemetry is not rewritten.\n",
         "operationId": "otel_settings.update",
         "parameters": [
           {
@@ -207374,7 +207402,8 @@
                       "max_series_per_metric": 50000,
                       "max_span_events": 128,
                       "max_span_links": 128,
-                      "store": "all"
+                      "store": "all",
+                      "warnings": []
                     }
                   }
                 },
@@ -212301,7 +212330,7 @@
     "/api/v1/environments/{env_id}/forward_rules/preview": {
       "post": {
         "callbacks": {},
-        "description": "Runs forward rules on real items without sending or saving anything, through the pipeline that forwards them: a\ndraft `rule`, ordered draft `rules`, or the destination's stored ones. The sample is the newest stored\ntelemetry (needs analytics:read; at most 1000 items) or a pasted OTLP/JSON request. Answers each item before\nand after, the rule that took it, the step that dropped it (signal, filter, sample), metric points combined,\nand the expected items and bytes per second at the last hour's rate. Stored items were already scrubbed by the\nPII policy and hold metric attributes as text: paste a request to see a `raw` rule at work. Without pii:read\nthe contents are masked.\n",
+        "description": "Runs forward rules on real items without sending or saving anything, through the pipeline that forwards them: a\ndraft `rule`, ordered draft `rules`, or the destination's stored ones. The sample is the newest stored\ntelemetry (needs analytics:read; at most 1000 items) or a pasted OTLP/JSON request. Answers each item before\nand after, the rule that took it, the step that dropped it (signal, filter, sample), metric points combined,\nand the expected items and bytes per second at the last hour's rate. Stored items were already scrubbed by the\nPII policy and hold metric attributes as text: paste a request to see a `raw` rule at work. Without pii:read\nthe sample is masked before the rules run, so filters see [masked] too.\n",
         "operationId": "forward_rules.preview",
         "parameters": [
           {
@@ -213636,7 +213665,7 @@
     "/api/v1/environments/{env_id}/forward_rules/{id}/stats": {
       "get": {
         "callbacks": {},
-        "description": "What a forward rule did over the last 1h, 24h or 7d: items matched, sampled out, sent and dropped by reason, in\ntotal and over time, with the last delivery error. Counts of every node, up to 15 seconds old; delivery is at\nleast once, so an item can count twice after a restart. Kept 7 days.\n",
+        "description": "What a forward rule did over the last 1h, 24h, 7d or 30d: items matched, sampled out, sent and dropped by reason, in\ntotal and over time, with the last delivery error. Counts of every node, up to 15 seconds old; delivery is at\nleast once, so an item can count twice after a restart. Kept 7 days (KET_FORWARD_STATS_DAYS).\n",
         "operationId": "forward_rules.stats",
         "parameters": [
           {
@@ -213673,6 +213702,7 @@
               "enum": [
                 "1h",
                 "24h",
+                "30d",
                 "7d"
               ],
               "type": "string",

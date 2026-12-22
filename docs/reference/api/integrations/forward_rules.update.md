@@ -21,8 +21,9 @@ PATCH /api/v1/environments/{env_id}/forward_rules/{id}
 
 Changes the given fields of a forward rule; `pii`, `attributes` and `batch` are replaced whole, filter: null
 removes the filter. Applies within seconds; items still waiting for the destination go through the new rules.
-The destination is fixed: create a rule there instead. The last enabled rule cannot be turned off while the
-environment stores nothing (otel_settings store: forward_only).
+The destination is fixed: create a rule there instead. Handing more items to a later `raw` rule needs pii:read.
+The last enabled rule cannot be turned off while the environment stores nothing (otel_settings store:
+forward_only).
 
 ## Parameters
 

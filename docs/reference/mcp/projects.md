@@ -352,6 +352,8 @@ Store instance settings. Permission `instance:admin`, risk write (idempotent) ·
 | `exports_allow_private_network` | boolean \| null |  | KET_EXPORTS_ALLOW_PRIVATE_NETWORK; null clears back to the default |
 | `forward_max_lag_bytes` | integer \| null |  | KET_FORWARD_MAX_LAG_BYTES; null clears back to the default |
 | `forward_max_lag_s` | integer \| null |  | KET_FORWARD_MAX_LAG_S; null clears back to the default |
+| `forward_pending_bytes` | integer \| null |  | KET_FORWARD_PENDING_BYTES; null clears back to the default |
+| `forward_stats_days` | integer \| null |  | KET_FORWARD_STATS_DAYS; null clears back to the default |
 | `geo_custom_headers` | string[] \| null |  | KET_GEO_CUSTOM_HEADERS; null clears back to the default |
 | `geo_headers` | "auto" \| "off" \| "cloudflare" \| "vercel" \| "cloudfront" \| "fastly" \| "custom" \| null |  | KET_GEO_HEADERS; null clears back to the default |
 | `geo_source` | "headers_then_geoip" \| "geoip" \| "headers" \| null |  | KET_GEO_SOURCE; null clears back to the default |

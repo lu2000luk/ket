@@ -20,7 +20,7 @@ PUT /api/v1/environments/{env_id}/forward_rules/order
 | MCP tool | [`forward_rules_reorder`](../../mcp/integrations.md#forward_rules_reorder) |
 
 Sets the order of one destination's forward rules: `ids` lists each of them exactly once. The first enabled rule
-that matches an item decides what the destination gets.
+that matches an item decides what the destination gets. Moving a rule behind an enabled `raw` one needs pii:read.
 
 ## Parameters
 

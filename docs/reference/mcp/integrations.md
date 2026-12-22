@@ -347,7 +347,7 @@ Read a forward rule's counters. Permission `integrations:read`, risk read (read-
 |---|---|---|---|
 | `env_id` | string | yes | Environment id (`env_...`) |
 | `id` | string | yes | Forward rule id (`fwr_...`) |
-| `window` | "1h" \| "24h" \| "7d" |  | default 24h |
+| `window` | "1h" \| "24h" \| "30d" \| "7d" |  | default 24h |
 
 ### `forward_rules_update`
 

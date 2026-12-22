@@ -6044,7 +6044,7 @@ export interface Schemas {
     last_error_at?: string | null;
     /** sent, sampled out and dropped */
     matched?: number;
-    /** per 5 minutes (1h), hour (24h) or 6 hours (7d), oldest first, empty ones left out */
+    /** per 5 minutes (1h), hour (24h), 6 hours (7d) or day (30d), oldest first, empty ones left out */
     points?: Array<{
       /** start of the point */
       at?: string;
@@ -8690,6 +8690,8 @@ export interface Schemas {
     max_span_links?: number;
     /** forward_only: received items are forwarded and not kept */
     store?: "all" | "forward_only";
+    /** forward_only: the signals no forward rule takes, which are lost */
+    warnings?: Array<string>;
   };
   OtelSpan: {
     attributes?: { [key: string]: unknown };
@@ -22468,7 +22470,7 @@ export interface Ops {
       /** Forward rule id (`fwr_...`) */
       id: string;
       /** default 24h */
-      window?: "1h" | "24h" | "7d";
+      window?: "1h" | "24h" | "30d" | "7d";
     };
     output: Schemas["ForwardRulesStatsOutput"];
   };
@@ -23936,6 +23938,10 @@ export interface Ops {
       forward_max_lag_bytes?: number | null;
       /** KET_FORWARD_MAX_LAG_S; null clears back to the default */
       forward_max_lag_s?: number | null;
+      /** KET_FORWARD_PENDING_BYTES; null clears back to the default */
+      forward_pending_bytes?: number | null;
+      /** KET_FORWARD_STATS_DAYS; null clears back to the default */
+      forward_stats_days?: number | null;
       /** KET_GEO_CUSTOM_HEADERS; null clears back to the default */
       geo_custom_headers?: Array<string> | null;
       /** KET_GEO_HEADERS; null clears back to the default */
