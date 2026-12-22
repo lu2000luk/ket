@@ -1,10 +1,10 @@
 <!-- ket: aliases=guides/integrations/grafana.md -->
 # Grafana
 
-Ket works with Grafana three ways:
+Ket works with Grafana four ways:
 
-- **Ket data in Grafana**: Grafana's Infinity data source calls the Op `insights.frame`, so panels and Grafana
-  alerting run on saved insights, insight queries and KetQL.
+- **Ket data in Grafana**: the Ket plugin, or Grafana's Infinity data source, calls the Op `insights.frame`, so
+  panels and Grafana alerting run on saved insights and KetQL.
 - **Grafana alerts in Ket**: a `grafana` integration is a webhook contact point; every alert becomes a Ket
   incident (with Ket's own, on `/alerts`).
 - **Ket changes in Grafana**: the same integration posts annotations for deploys, flag changes, release deploys,
@@ -14,7 +14,96 @@ Ket works with Grafana three ways:
   them in sync.
 
 Alerts from Ket to Grafana IRM use the [`grafana_irm` kind](README.md#kinds) (or the `irm_url` setting of the
-`grafana` kind). A Ket plugin for Grafana with its own query editor is planned separately; Infinity works today.
+`grafana` kind).
+
+## Ket as a data source (plugin)
+
+The Ket plugin has an insight picker, a KetQL editor with completion, dashboard variables and annotation queries,
+and a backend for Grafana alerting. If you cannot install plugins that Grafana Labs has not signed (Grafana Cloud),
+use [Infinity](#ket-as-a-data-source-infinity).
+
+### Install
+
+Get `ket-ket-datasource-<version>.zip` from the `grafana-datasource-v<version>` release of the Ket repository, or
+build it (`packages/grafana-datasource/README.md`). It needs Grafana 11.6 or later. The plugin is unsigned, so
+Grafana must allow its id. With Docker Compose:
+
+```yaml
+services:
+  grafana:
+    image: grafana/grafana:12.1.1
+    environment:
+      GF_PLUGINS_ALLOW_LOADING_UNSIGNED_PLUGINS: ket-ket-datasource
+      KET_URL: https://ket.example.com
+      KET_ENV_ID: env_…
+      KET_API_KEY: ${KET_API_KEY}
+    volumes:
+      - ./ket-ket-datasource:/var/lib/grafana/plugins/ket-ket-datasource:ro # the unzipped folder
+      - ./ket-datasource.yaml:/etc/grafana/provisioning/datasources/ket.yaml:ro
+```
+
+Without Docker, unzip it into Grafana's plugin folder (`/var/lib/grafana/plugins`), set
+`allow_loading_unsigned_plugins = ket-ket-datasource` under `[plugins]` in `grafana.ini` and restart Grafana. To drop
+that setting, sign the plugin for your own Grafana: the steps are in `packages/grafana-datasource/README.md`.
+
+### Connect
+
+[`deploy/grafana-examples/ket-datasource.yaml`](../../../deploy/grafana-examples/ket-datasource.yaml) provisions the
+data source; by hand it is **Connections → Add new connection → Ket**.
+
+| Setting | `jsonData` key | Default | |
+|---|---|---|---|
+| Ket URL | (`url`) | | the address the Grafana server reaches Ket at |
+| API key | (`secureJsonData.apiKey`) | | a secret key, or a service account token with `insights:read`; KetQL also needs `sql:read` and `pii:read` |
+| Environment ID | `envId` | the key's | required for a key that is not bound to one environment |
+| Project ID | `projectId` | looked up | only when the key has no `projects:read` |
+| Timeout | `timeout` | 60 | seconds, 1 to 600 |
+| Maximum response | `maxResponseMB` | 64 | MB per query, 1 to 1024 |
+| Concurrent queries | `maxConcurrentQueries` | 8 | per panel or alert rule, 1 to 100 |
+| Private CA certificate | `tlsAuthWithCACert`, `secureJsonData.tlsCACert` | off | PEM of the CA that signed Ket's certificate |
+| Skip TLS verification | `tlsSkipVerify` | off | |
+
+Restrict the key to the Grafana server's address with an IP allowlist. **Save & test** checks the key, the
+environment and whether KetQL is allowed. Everyone who can query the data source in Grafana reads Ket with this key.
+
+### Queries
+
+- **Insight**: pick a saved insight. The dashboard's time range and interval replace the insight's own; the
+  parameters of a saved SQL insight get an input each (empty: the insight's default).
+- **KetQL**: a query in Ket's [KetQL](../../guides/query-builder.md). `{date_from}`, `{date_to}` and `{interval}` are
+  the dashboard's range and interval.
+- **Annotations**: Ket's chart annotations (deploys, releases, flags, incidents, notes), by kind, tag or text. Use it
+  in **Dashboard settings → Annotations**. Annotations made on a single Ket dashboard or insight are left out
+  unless you include them.
+
+**Format** decides what panels get. *Time series* sorts by time and turns text columns into labels, one series per
+value; graphs and alert rules need it. *Table* keeps Ket's rows; *Long table* has one row per bucket and series.
+
+```sql
+SELECT toStartOfHour(timestamp) AS time, event, count() AS n
+FROM events
+WHERE timestamp >= {date_from} AND timestamp < {date_to} AND event IN {event:Array(String)}
+GROUP BY time, event
+ORDER BY time
+```
+
+### Variables
+
+- `{plan:String}` in KetQL takes the value of the dashboard variable `plan`, bound as a parameter, so no quoting is
+  needed. A multi-value variable needs an array type: `{plan:Array(String)}`. An input below the editor overrides
+  the value.
+- `$plan` is replaced in the text: write `'$plan'` for one value and `IN ($plan)` for a multi-value variable, whose
+  values are quoted for you. Quotes inside values are escaped.
+- Variables also work in parameter values, tags, the time zone and the insight field.
+- A query variable of type Ket lists the first text column of its query (or the columns `text` and `value`).
+
+### Alerting
+
+Grafana alert rules run insight and KetQL queries in the *Time series* format, with one alert instance per series.
+Dashboard variables do not exist in alert rules: write the values into the query.
+
+An error in a panel or rule says what to change (the key's permissions, the environment, the timeout). A warning on
+the panel means Ket cut the result at 100 000 rows.
 
 ## Ket as a data source (Infinity)
 
