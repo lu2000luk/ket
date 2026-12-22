@@ -44,7 +44,8 @@ export async function checkErrors(root) {
     if (!meaning) errors.push(`${at}: no meaning (Ket.Error @meaning)`);
     if (!cause) errors.push(`${at}: no cause (Ket.Error.Fixes)`);
     if (!fix?.text) errors.push(`${at}: no fix (Ket.Error.Fixes)`);
-    if (fix?.page && !tree.includes(`fullPath: '${fix.page.path}'`))
+    // an index route's fullPath ends with a slash
+    if (fix?.page && !["", "/"].some((s) => tree.includes(`fullPath: '${fix.page.path}${s}'`)))
       errors.push(`${at}: the dashboard has no page ${fix.page.path}`);
     if (fix?.setting && !vars.has(fix.setting))
       errors.push(`${at}: ${fix.setting} is not a registered variable`);

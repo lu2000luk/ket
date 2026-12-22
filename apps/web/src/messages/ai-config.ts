@@ -26,7 +26,6 @@ export const aiConfigEn = {
   "ai.test": "Test connection",
   "ai.test_ok": "Reachable",
   "ai.test_failed": "Failed",
-  "ai.type_to_confirm": "Type {name} to confirm",
   "ai.none_match": "Nothing matches",
   "ai.clear_filters": "Clear filters",
   "ai.load_more": "Load more",

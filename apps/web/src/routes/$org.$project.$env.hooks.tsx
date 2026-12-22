@@ -19,6 +19,7 @@ import {
   StatusBadge,
   When,
 } from "@/components/scripts/parts";
+import { ConfirmButton } from "@/components/settings/kit";
 import { QueryError } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardPanel, CardTitle } from "@/components/ui/card";
@@ -381,13 +382,13 @@ function ElixirHooks() {
                     </Button>
                   )}
                   {admin && !v.loaded && (
-                    <Button
+                    <ConfirmButton
                       size="xs"
-                      variant="destructive-outline"
-                      onClick={() => remove.mutate({ project_id: project.id, id: v.id })}
-                    >
-                      {t("elixir.delete")}
-                    </Button>
+                      label={t("elixir.delete")}
+                      title={t("elixir.delete_title", { name: `${v.slug} v${v.number}` })}
+                      description={t("elixir.delete_body")}
+                      onConfirm={() => remove.mutate({ project_id: project.id, id: v.id })}
+                    />
                   )}
                 </TableCell>
               </TableRow>

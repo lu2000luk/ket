@@ -25,17 +25,9 @@ import { ErrorFix } from "@/components/error-fix";
 import { ChoiceField } from "@/components/insights/fields";
 import { EnvLink } from "@/components/scripts/parts";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import {
-  AlertDialog,
-  AlertDialogClose,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogPopup,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
   Dialog,
   DialogClose,
@@ -242,27 +234,15 @@ export function ActionTileBody({
           </EnvLink>
         </div>
       )}
-      <AlertDialog open={!!confirming} onOpenChange={(o) => !o && setConfirming(null)}>
-        <AlertDialogPopup>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t("action.confirm_title", { label })}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {t("action.confirm_body", { job: `${a.script} · ${a.job}` })}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogClose render={<Button variant="outline" />}>
-              {t("common.cancel")}
-            </AlertDialogClose>
-            <Button
-              variant={a.style === "destructive" ? "destructive" : "default"}
-              onClick={() => confirming && go(confirming)}
-            >
-              {label}
-            </Button>
-          </AlertDialogFooter>
-        </AlertDialogPopup>
-      </AlertDialog>
+      <ConfirmDialog
+        open={!!confirming}
+        onOpenChange={(o) => !o && setConfirming(null)}
+        title={t("action.confirm_title", { label })}
+        description={t("action.confirm_body", { job: `${a.script} · ${a.job}` })}
+        confirmLabel={label}
+        destructive={a.style === "destructive"}
+        onConfirm={() => confirming && go(confirming)}
+      />
     </form>
   );
 }

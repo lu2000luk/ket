@@ -9,16 +9,8 @@ import { ErrorFix } from "@/components/error-fix";
 import { Ago, Section } from "@/components/settings/kit";
 import { StatusBadge, type Tone } from "@/components/status-badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import {
-  AlertDialog,
-  AlertDialogClose,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogPopup,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
   Dialog,
   DialogFooter,
@@ -234,28 +226,16 @@ export function RailwayAutoscale({ orgId }: { orgId: string; status: Status }) {
       <Dialog open={!!dry} onOpenChange={(o) => !o && setDry(null)}>
         <DialogPopup size="lg">{dry && <DryRun orgId={orgId} rule={dry} />}</DialogPopup>
       </Dialog>
-      <AlertDialog open={!!deleting} onOpenChange={(o) => !o && setDeleting(null)}>
-        <AlertDialogPopup>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              {t("rw.delete_rule", { name: deleting?.name ?? "" })}
-            </AlertDialogTitle>
-            <AlertDialogDescription>{t("rw.delete_rule_body")}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogClose render={<Button variant="ghost" />}>
-              {t("common.cancel")}
-            </AlertDialogClose>
-            <Button
-              variant="destructive"
-              loading={del.isPending}
-              onClick={() => deleting && del.mutate({ org_id: orgId, name: deleting.name })}
-            >
-              {t("rw.delete_rule", { name: deleting?.name ?? "" })}
-            </Button>
-          </AlertDialogFooter>
-        </AlertDialogPopup>
-      </AlertDialog>
+      <ConfirmDialog
+        open={!!deleting}
+        onOpenChange={(o) => !o && setDeleting(null)}
+        title={t("rw.delete_rule", { name: deleting?.name ?? "" })}
+        description={t("rw.delete_rule_body")}
+        confirmLabel={t("rw.delete_rule", { name: deleting?.name ?? "" })}
+        onConfirm={() => deleting && del.mutate({ org_id: orgId, name: deleting.name })}
+        keepOpen
+        pending={del.isPending}
+      />
     </Section>
   );
 }

@@ -71,7 +71,9 @@ export function FixSteps({
         </span>
       ))}
       {why && (
-        <span className="max-w-full text-pretty break-words text-muted-foreground"><Text>{why}</Text></span>
+        <span className="max-w-full text-pretty break-words text-muted-foreground">
+          <Text>{why}</Text>
+        </span>
       )}
       {fix?.command && (
         <span className="flex w-full min-w-0 items-center gap-1 rounded-md border bg-muted/50 py-0.5 ps-2 pe-0.5 text-foreground">
@@ -88,7 +90,7 @@ export function FixSteps({
         <span className="flex flex-wrap items-center gap-1.5 text-foreground">
           {to && router && (
             <Button size="xs" variant="outline" render={<Link to={to as never} />}>
-              {t("error.open", { page: fix.page?.label ?? "" })}
+              {t("error.open", { page: fix?.page?.label ?? "" })}
             </Button>
           )}
           {docs && (

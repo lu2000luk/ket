@@ -8,7 +8,6 @@ import { Archive, Plus, X } from "lucide-react";
 import { useState } from "react";
 import { ViewBand } from "@/components/dashboards/view-page";
 import { type Column, DataGrid } from "@/components/data-grid";
-import { ErrorFix } from "@/components/error-fix";
 import { FilterBar, type FilterDef, useUrlFilter } from "@/components/filter-bar";
 import { Choice } from "@/components/flags/choice";
 import { CreateFlagDialog } from "@/components/flags/create-flag-dialog";
@@ -19,17 +18,9 @@ import { EntityIcon } from "@/components/icons/entity-icon";
 import { HideWhenEmpty, Page, PageHeader } from "@/components/page";
 import { EmptyState, QueryError } from "@/components/states";
 import { StatusBadge, toneFromVariant } from "@/components/status-badge";
-import {
-  AlertDialog,
-  AlertDialogClose,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogPopup,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -554,6 +545,15 @@ function EnvScheduled() {
                 id: "cancel",
                 label: t("flags.sched_cancel"),
                 icon: <X aria-hidden />,
+                destructive: true,
+                confirm: {
+                  title: t("flags.sched_cancel_title"),
+                  description: t("flags.sched_cancel_body", {
+                    what: `${c.key}: ${describePatch(c.patch)}`,
+                    at: formatDateTime(c.run_at),
+                  }),
+                  action: t("flags.sched_cancel_confirm"),
+                },
                 onSelect: () => cancel.mutate({ env_id: env.id, id: c.id }),
               },
             ]
@@ -718,27 +718,17 @@ function StaleReport() {
           }
         />
       )}
-      <AlertDialog open={archive !== null} onOpenChange={(o) => !o && setArchive(null)}>
-        <AlertDialogPopup>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t("flags.archive_title", { key: archive ?? "" })}</AlertDialogTitle>
-            <AlertDialogDescription>{t("flags.archive_help")}</AlertDialogDescription>
-          </AlertDialogHeader>
-          {archiveOp.isError && <ErrorFix error={archiveOp.error} className="px-6 text-sm" />}
-          <AlertDialogFooter>
-            <AlertDialogClose render={<Button variant="outline" />}>
-              {t("common.cancel")}
-            </AlertDialogClose>
-            <Button
-              variant="destructive"
-              loading={archiveOp.isPending}
-              onClick={() => archive && archiveOp.mutate({ project_id: project.id, key: archive })}
-            >
-              {t("flags.archive")}
-            </Button>
-          </AlertDialogFooter>
-        </AlertDialogPopup>
-      </AlertDialog>
+      <ConfirmDialog
+        open={archive !== null}
+        onOpenChange={(o) => !o && setArchive(null)}
+        title={t("flags.archive_title", { key: archive ?? "" })}
+        description={t("flags.archive_help")}
+        confirmLabel={t("flags.archive")}
+        onConfirm={() => archive && archiveOp.mutate({ project_id: project.id, key: archive })}
+        keepOpen
+        pending={archiveOp.isPending}
+        error={archiveOp.error}
+      />
     </>
   );
 }

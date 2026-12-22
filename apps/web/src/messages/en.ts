@@ -759,6 +759,7 @@ export const en = {
   "nav.users": "Users",
   "nav.web": "Web analytics",
   "nav.webhooks": "Webhooks",
+  "op.confirm_title": "Run {op}?",
   "op.description":
     "Call any Op with a JSON input. The server checks your permissions and audits the call.",
   "op.input": "Input (JSON)",

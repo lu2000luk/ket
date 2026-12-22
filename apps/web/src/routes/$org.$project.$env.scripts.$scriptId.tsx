@@ -10,17 +10,9 @@ import { AllCapsBadge, Mono, useBase } from "@/components/scripts/parts";
 import { useScript } from "@/components/scripts/use-script";
 import { QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
-import {
-  AlertDialog,
-  AlertDialogClose,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogPopup,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useOpMutation } from "@/lib/api";
@@ -167,28 +159,17 @@ function ScriptLayout() {
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <Outlet />
       </div>
-      <AlertDialog open={deleting} onOpenChange={setDeleting}>
-        <AlertDialogPopup>
-          <AlertDialogHeader>
-            <AlertDialogTitle className="break-words">
-              {t("scripts.delete_title", { name: s?.name ?? "" })}
-            </AlertDialogTitle>
-            <AlertDialogDescription>{t("scripts.delete_body")}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogClose render={<Button variant="outline" />}>
-              {t("common.cancel")}
-            </AlertDialogClose>
-            <Button
-              variant="destructive"
-              loading={remove.isPending}
-              onClick={() => s && remove.mutate({ project_id: project.id, id: s.id })}
-            >
-              {t("scripts.delete")}
-            </Button>
-          </AlertDialogFooter>
-        </AlertDialogPopup>
-      </AlertDialog>
+      <ConfirmDialog
+        open={deleting}
+        onOpenChange={setDeleting}
+        title={t("scripts.delete_title", { name: s?.name ?? "" })}
+        description={t("scripts.delete_body")}
+        confirmLabel={t("scripts.delete")}
+        typed={s?.name ?? ""}
+        onConfirm={() => s && remove.mutate({ project_id: project.id, id: s.id })}
+        keepOpen
+        pending={remove.isPending}
+      />
     </Page>
   );
 }

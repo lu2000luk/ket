@@ -2,6 +2,7 @@
 // words, and the dialog that schedules one (`flags.schedule_change`, checked with its dry run on submit).
 import { useState } from "react";
 import { ErrorFix } from "@/components/error-fix";
+import { ConfirmButton } from "@/components/settings/kit";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -83,16 +84,16 @@ export function ScheduledItem({
       {c.error && <p className="text-destructive-foreground text-meta">{c.error}</p>}
       {canWrite && c.status === "pending" && (
         <div>
-          <Button
+          <ConfirmButton
             size="xs"
-            variant="ghost"
-            className="-ms-2 text-destructive-foreground"
-            aria-label={t("flags.sched_cancel_of", { what })}
-            loading={cancel.isPending}
-            onClick={() => cancel.mutate({ env_id: envId, id: c.id })}
-          >
-            {t("flags.sched_cancel")}
-          </Button>
+            label={t("flags.sched_cancel")}
+            ariaLabel={t("flags.sched_cancel_of", { what })}
+            title={t("flags.sched_cancel_title")}
+            description={t("flags.sched_cancel_body", { what, at: formatDateTime(c.run_at) })}
+            confirmLabel={t("flags.sched_cancel_confirm")}
+            pending={cancel.isPending}
+            onConfirm={() => cancel.mutate({ env_id: envId, id: c.id })}
+          />
         </div>
       )}
     </li>

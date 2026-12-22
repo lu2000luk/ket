@@ -77,18 +77,10 @@ import type { EditorHandle } from "@/components/sql/sql-editor";
 import { NoAccess } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import {
-  AlertDialog,
-  AlertDialogClose,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogPopup,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CodeBlock } from "@/components/ui/code-block";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { JsonInspector } from "@/components/ui/json-inspector";
@@ -1570,28 +1562,20 @@ function SqlWorkspace() {
         pending={create.isPending || update.isPending}
         error={create.error ?? update.error}
       />
-      <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
-        <AlertDialogPopup>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              {t("sql.delete_title", { name: current?.name ?? "" })}
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              {current?.view_name
-                ? t("sql.delete_view_body", { name: current.view_name })
-                : t("sql.delete_body")}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogClose render={<Button variant="outline" />}>
-              {t("common.cancel")}
-            </AlertDialogClose>
-            <Button variant="destructive" onClick={del} loading={remove.isPending}>
-              {t("sql.delete")}
-            </Button>
-          </AlertDialogFooter>
-        </AlertDialogPopup>
-      </AlertDialog>
+      <ConfirmDialog
+        open={deleteOpen}
+        onOpenChange={setDeleteOpen}
+        title={t("sql.delete_title", { name: current?.name ?? "" })}
+        description={
+          current?.view_name
+            ? t("sql.delete_view_body", { name: current.view_name })
+            : t("sql.delete_body")
+        }
+        confirmLabel={t("sql.delete")}
+        onConfirm={del}
+        keepOpen
+        pending={remove.isPending}
+      />
       <AddToDashboardDialog
         insight={adding?.candidate ?? null}
         viz={adding?.viz as Record<string, unknown> | undefined}

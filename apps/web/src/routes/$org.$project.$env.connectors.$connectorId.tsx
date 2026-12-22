@@ -20,6 +20,7 @@ import {
   useBase,
   When,
 } from "@/components/scripts/parts";
+import { ConfirmButton } from "@/components/settings/kit";
 import { QueryError } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from "@/components/ui/card";
@@ -68,13 +69,15 @@ function ConnectorPage() {
         meta={c.kind && <KindLabel set="connector" value={c.kind} />}
         actions={
           write && (
-            <Button
-              variant="destructive-outline"
-              loading={remove.isPending}
-              onClick={() => remove.mutate({ project_id: project.id, id: c.id })}
-            >
-              {t("connectors.delete")}
-            </Button>
+            <ConfirmButton
+              size="default"
+              label={t("connectors.delete")}
+              title={t("connectors.delete_title", { name: c.name ?? "" })}
+              description={t("connectors.delete_body")}
+              typed={c.name}
+              pending={remove.isPending}
+              onConfirm={() => remove.mutate({ project_id: project.id, id: c.id })}
+            />
           )
         }
       />
@@ -363,9 +366,16 @@ function ConfigForm({ connector }: { connector: Connector }) {
               {t("common.save")}
             </Button>
             {cfg && (
-              <Button type="button" variant="outline" onClick={() => void unconfigure()}>
-                {t("connectors.unconfigure")}
-              </Button>
+              <ConfirmButton
+                size="default"
+                label={t("connectors.unconfigure")}
+                title={t("connectors.unconfigure_title", {
+                  name: connector.name ?? "",
+                  env: env.name,
+                })}
+                description={t("connectors.unconfigure_body")}
+                onConfirm={() => void unconfigure()}
+              />
             )}
           </div>
         </form>

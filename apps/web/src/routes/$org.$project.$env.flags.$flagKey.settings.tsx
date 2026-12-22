@@ -9,16 +9,8 @@ import { useFlag } from "@/components/flags/use-flag";
 import { OptionalField, OptionalFields } from "@/components/optional-field";
 import { Section } from "@/components/page";
 import { SettingsGrid } from "@/components/settings/kit";
-import {
-  AlertDialog,
-  AlertDialogClose,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogPopup,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -283,27 +275,17 @@ function SettingsForm({ flag: f }: { flag: EnvFlag }) {
         </div>
       </Section>
 
-      <AlertDialog open={archive} onOpenChange={setArchive}>
-        <AlertDialogPopup>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t("flags.archive_title", { key: f.key })}</AlertDialogTitle>
-            <AlertDialogDescription>{t("flags.archive_help")}</AlertDialogDescription>
-          </AlertDialogHeader>
-          {archiveOp.isError && <ErrorFix error={archiveOp.error} className="px-6 text-sm" />}
-          <AlertDialogFooter>
-            <AlertDialogClose render={<Button variant="outline" />}>
-              {t("common.cancel")}
-            </AlertDialogClose>
-            <Button
-              variant="destructive"
-              loading={archiveOp.isPending}
-              onClick={() => archiveOp.mutate(ids)}
-            >
-              {t("flags.archive")}
-            </Button>
-          </AlertDialogFooter>
-        </AlertDialogPopup>
-      </AlertDialog>
+      <ConfirmDialog
+        open={archive}
+        onOpenChange={setArchive}
+        title={t("flags.archive_title", { key: f.key })}
+        description={t("flags.archive_help")}
+        confirmLabel={t("flags.archive")}
+        onConfirm={() => archiveOp.mutate(ids)}
+        keepOpen
+        pending={archiveOp.isPending}
+        error={archiveOp.error}
+      />
     </SettingsGrid>
   );
 }

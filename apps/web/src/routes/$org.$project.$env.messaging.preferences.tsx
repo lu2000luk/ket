@@ -150,6 +150,7 @@ function Topics() {
         title={t("mk.delete_topic", { name: deleting?.name ?? "" })}
         description={t("mk.delete_topic_body")}
         confirmLabel={t("mk.delete")}
+        typed={deleting?.key ?? ""}
         pending={del.isPending}
         onConfirm={() => deleting && del.mutate({ project_id: project.id, key: deleting.key })}
       />

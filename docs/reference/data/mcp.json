@@ -800,9 +800,14 @@
         "name": "error: not_found",
         "op_result": {
           "error": {
+            "cause": "It was deleted, its id or name is wrong, or your role does not include it.",
             "code": "not_found",
             "details": {
               "key": "x"
+            },
+            "fix": {
+              "docs": "admin/troubleshooting.md#a-member-cannot-see-something",
+              "text": "Check the id and that the right project and environment are open. Ask an admin when you should have access."
             },
             "message": "flag not found"
           }
@@ -810,13 +815,18 @@
         "result": {
           "content": [
             {
-              "text": "not_found: flag not found\n{\"code\":\"not_found\",\"key\":\"x\",\"message\":\"flag not found\"}",
+              "text": "not_found: flag not found\n{\"cause\":\"It was deleted, its id or name is wrong, or your role does not include it.\",\"code\":\"not_found\",\"fix\":{\"docs\":\"admin/troubleshooting.md#a-member-cannot-see-something\",\"text\":\"Check the id and that the right project and environment are open. Ask an admin when you should have access.\"},\"key\":\"x\",\"message\":\"flag not found\"}",
               "type": "text"
             }
           ],
           "isError": true,
           "structuredContent": {
+            "cause": "It was deleted, its id or name is wrong, or your role does not include it.",
             "code": "not_found",
+            "fix": {
+              "docs": "admin/troubleshooting.md#a-member-cannot-see-something",
+              "text": "Check the id and that the right project and environment are open. Ask an admin when you should have access."
+            },
             "key": "x",
             "message": "flag not found"
           }
@@ -826,6 +836,7 @@
         "name": "error: invalid_input",
         "op_result": {
           "error": {
+            "cause": "One or more fields hold a value this action does not accept.",
             "code": "invalid_input",
             "details": {
               "errors": [
@@ -835,18 +846,23 @@
                 }
               ]
             },
+            "fix": {
+              "docs": "reference/errors.md",
+              "text": "Correct the fields named in the message, then send it again."
+            },
             "message": "invalid input"
           }
         },
         "result": {
           "content": [
             {
-              "text": "invalid_input: invalid input\n{\"code\":\"invalid_input\",\"errors\":[{\"message\":\"is required\",\"path\":\"/key\"}],\"message\":\"invalid input\"}",
+              "text": "invalid_input: invalid input\n{\"cause\":\"One or more fields hold a value this action does not accept.\",\"code\":\"invalid_input\",\"errors\":[{\"message\":\"is required\",\"path\":\"/key\"}],\"fix\":{\"docs\":\"reference/errors.md\",\"text\":\"Correct the fields named in the message, then send it again.\"},\"message\":\"invalid input\"}",
               "type": "text"
             }
           ],
           "isError": true,
           "structuredContent": {
+            "cause": "One or more fields hold a value this action does not accept.",
             "code": "invalid_input",
             "errors": [
               {
@@ -854,6 +870,10 @@
                 "path": "/key"
               }
             ],
+            "fix": {
+              "docs": "reference/errors.md",
+              "text": "Correct the fields named in the message, then send it again."
+            },
             "message": "invalid input"
           }
         }

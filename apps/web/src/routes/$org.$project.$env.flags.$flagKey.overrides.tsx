@@ -7,21 +7,14 @@ import { useState } from "react";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { ErrorFix } from "@/components/error-fix";
 import { Choice } from "@/components/flags/choice";
+import { undoOverride } from "@/components/flags/undo-override";
 import { useFlag } from "@/components/flags/use-flag";
 import { HideWhenEmpty, Section } from "@/components/page";
 import { EmptyState, QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import {
-  AlertDialog,
-  AlertDialogClose,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogPopup,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
   Dialog,
   DialogClose,
@@ -88,10 +81,8 @@ function Overrides() {
     initialPageParam: null as string | null,
     getNextPageParam: (p) => p.next,
   });
-  const clear = useOpMutation("flags.clear_user_override", {
-    onSuccess: (_d, i) => toast.success(t("flags.override_cleared", { user: String(i.user_id) })),
-    onError: (e) => toast.error(e),
-  });
+  const clear = useOpMutation("flags.clear_user_override", { onError: (e) => toast.error(e) });
+  const set = useOpMutation("flags.set_user_override", { onError: (e) => toast.error(e) });
   const clearAllOp = useOpMutation("flags.clear_flag_overrides", {
     onSuccess: () => {
       setClearAll(false);
@@ -203,8 +194,14 @@ function Overrides() {
                       id: "clear",
                       label: t("flags.override_clear"),
                       icon: <X aria-hidden />,
-                      onSelect: () =>
-                        clear.mutate({ env_id: env.id, key: flagKey, user_id: o.user_id }),
+                      onSelect: () => {
+                        const ids = { env_id: env.id, key: flagKey, user_id: o.user_id };
+                        const done = t("flags.override_cleared", { user: o.user_id });
+                        clear.mutate(ids, {
+                          onSuccess: () =>
+                            undoOverride(o, done, (v) => set.mutate({ ...ids, ...v })),
+                        });
+                      },
                     },
                   ]
                 : undefined
@@ -230,29 +227,17 @@ function Overrides() {
         )}
       </Section>
       {add && <AddOverride flag={f} onOpenChange={setAdd} />}
-      <AlertDialog open={clearAll} onOpenChange={setClearAll}>
-        <AlertDialogPopup>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t("flags.overrides_clear_title")}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {t("flags.overrides_clear_body", { env: env.name })}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          {clearAllOp.isError && <ErrorFix error={clearAllOp.error} className="px-6 text-sm" />}
-          <AlertDialogFooter>
-            <AlertDialogClose render={<Button variant="outline" />}>
-              {t("common.cancel")}
-            </AlertDialogClose>
-            <Button
-              variant="destructive"
-              loading={clearAllOp.isPending}
-              onClick={() => clearAllOp.mutate({ env_id: env.id, key: flagKey })}
-            >
-              {t("flags.overrides_clear_all")}
-            </Button>
-          </AlertDialogFooter>
-        </AlertDialogPopup>
-      </AlertDialog>
+      <ConfirmDialog
+        open={clearAll}
+        onOpenChange={setClearAll}
+        title={t("flags.overrides_clear_title")}
+        description={t("flags.overrides_clear_body", { env: env.name })}
+        confirmLabel={t("flags.overrides_clear_all")}
+        onConfirm={() => clearAllOp.mutate({ env_id: env.id, key: flagKey })}
+        keepOpen
+        pending={clearAllOp.isPending}
+        error={clearAllOp.error}
+      />
     </div>
   );
 }

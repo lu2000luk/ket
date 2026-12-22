@@ -10708,6 +10708,12 @@
       },
       "Problem": {
         "properties": {
+          "cause": {
+            "description": "why it happened",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
           "code": {
             "type": "string",
             "x-struct": null,
@@ -10715,6 +10721,59 @@
           },
           "details": {
             "description": "e.g. `errors: [{path, message}]` for invalid_input",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "fix": {
+            "description": "how to fix it",
+            "properties": {
+              "command": {
+                "description": "a command to run on the server",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "docs": {
+                "description": "a page below `docs/`",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "page": {
+                "description": "the dashboard page that solves it",
+                "properties": {
+                  "label": {
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "path": {
+                    "description": "a route, with `$org`, `$project` and `$env` to fill in",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "setting": {
+                "description": "the env var or setting to change",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "text": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "required": [
+              "text"
+            ],
             "type": "object",
             "x-struct": null,
             "x-validate": null

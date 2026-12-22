@@ -6,6 +6,7 @@ import { type FormEvent, useState } from "react";
 import { ErrorFix } from "@/components/error-fix";
 import { OptionalField, OptionalFields } from "@/components/optional-field";
 import { Page, PageHeader, When } from "@/components/scripts/parts";
+import { ConfirmButton } from "@/components/settings/kit";
 import { QueryError } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -135,14 +136,15 @@ function Secrets() {
                       </Button>
                     )}
                     {write && (
-                      <Button
+                      <ConfirmButton
                         size="xs"
-                        variant="destructive-outline"
-                        aria-label={t("secrets.delete_named", { name: s.name ?? "" })}
-                        onClick={() => remove.mutate({ project_id: project.id, name: s.name })}
-                      >
-                        {t("secrets.delete")}
-                      </Button>
+                        label={t("secrets.delete")}
+                        ariaLabel={t("secrets.delete_named", { name: s.name ?? "" })}
+                        title={t("secrets.delete_title", { name: s.name ?? "" })}
+                        description={t("secrets.delete_body")}
+                        typed={s.name}
+                        onConfirm={() => remove.mutate({ project_id: project.id, name: s.name })}
+                      />
                     )}
                   </TableCell>
                 </TableRow>

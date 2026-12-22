@@ -11,6 +11,7 @@ import { Choice } from "@/components/data/parts";
 import { CodeEditor } from "@/components/editor";
 import { Panel, SectionHeader } from "@/components/page";
 import { Ago } from "@/components/scripts/parts";
+import { ConfirmButton } from "@/components/settings/kit";
 import { EmptyState, QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
@@ -1119,14 +1120,15 @@ function HistorySheet({
                   </span>
                 </span>
                 {i > 0 && !readOnly && (
-                  <Button
+                  <ConfirmButton
                     size="xs"
                     variant="ghost"
-                    loading={rollback.isPending && rollback.variables?.version === v.id}
-                    onClick={() => rollback.mutate({ env_id: envId, monitor, version: v.id })}
-                  >
-                    {t("nodes.rollback")}
-                  </Button>
+                    label={t("nodes.rollback")}
+                    title={t("nodes.rollback_title", { n: v.version ?? "" })}
+                    description={t("nodes.rollback_body")}
+                    pending={rollback.isPending && rollback.variables?.version === v.id}
+                    onConfirm={() => rollback.mutate({ env_id: envId, monitor, version: v.id })}
+                  />
                 )}
               </div>
             ))

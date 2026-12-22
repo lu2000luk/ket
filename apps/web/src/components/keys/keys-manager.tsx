@@ -23,16 +23,8 @@ import { Ago } from "@/components/settings/kit";
 import { Delayed, EmptyState, KpiStripSkeleton, QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import {
-  AlertDialog,
-  AlertDialogClose,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogPopup,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { CopyValue } from "@/components/ui/copy-value";
 import {
   Dialog,
@@ -61,7 +53,7 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
-import { ApiError, type OpInput, useApi, useOpMutation, useOpQuery } from "@/lib/api";
+import { type OpInput, useApi, useOpMutation, useOpQuery } from "@/lib/api";
 import { formatDateTime, formatNumber, type MessageKey, t } from "@/lib/i18n";
 import {
   type ApiKey,
@@ -939,28 +931,17 @@ function RevokeDialog({ k, onClose }: { k: ApiKey; onClose: () => void }) {
     onError: (e) => toast.error(e),
   });
   return (
-    <AlertDialog open onOpenChange={(o) => !o && onClose()}>
-      <AlertDialogPopup>
-        <AlertDialogHeader>
-          <AlertDialogTitle className="[overflow-wrap:anywhere]">
-            {t("keys.revoke_title", { name: k.name })}
-          </AlertDialogTitle>
-          <AlertDialogDescription>{t("keys.revoke_body")}</AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogClose render={<Button variant="outline" />}>
-            {t("common.cancel")}
-          </AlertDialogClose>
-          <Button
-            variant="destructive"
-            loading={revoke.isPending}
-            onClick={() => revoke.mutate({ org_id: k.org_id, key_id: k.id })}
-          >
-            {t("keys.revoke")}
-          </Button>
-        </AlertDialogFooter>
-      </AlertDialogPopup>
-    </AlertDialog>
+    <ConfirmDialog
+      open
+      onOpenChange={(o) => !o && onClose()}
+      title={t("keys.revoke_title", { name: k.name })}
+      description={t("keys.revoke_body")}
+      confirmLabel={t("keys.revoke")}
+      typed={k.name}
+      onConfirm={() => revoke.mutate({ org_id: k.org_id, key_id: k.id })}
+      keepOpen
+      pending={revoke.isPending}
+    />
   );
 }
 

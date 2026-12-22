@@ -840,7 +840,7 @@ export function ConfirmButton({
   typed,
   size = "sm",
 }: {
-  label: string;
+  label: ReactNode;
   title: string;
   description: string;
   confirmLabel?: string;
@@ -851,7 +851,7 @@ export function ConfirmButton({
   ariaLabel?: string;
   /** irreversible actions: the confirm button waits until this text is typed */
   typed?: string;
-  size?: "sm" | "default";
+  size?: "xs" | "sm" | "default";
 }) {
   const [open, setOpen] = useState(false);
   return (

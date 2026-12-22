@@ -5,6 +5,9 @@ export const flagsF = {
   "flags.optional": "(optional)",
   "flags.facts": "Flag facts",
   "flags.in_env": "In {env}",
+  "flags.sched_cancel_body": "{what} will not happen on {at}.",
+  "flags.sched_cancel_confirm": "Cancel change",
+  "flags.sched_cancel_title": "Cancel this scheduled change?",
   "flags.serving": "Serving",
   "flags.user": "User",
   "flags.state_in": "In {env}",
@@ -210,6 +213,8 @@ export const flagsF = {
     "No experiment on this flag. Measure what a rule's split does to a metric.",
   "nav.experiments": "Experiments",
   // experiments
+  "exp.archive_body": "It leaves the lists and cannot be started again. Its results stay readable.",
+  "exp.archive_title": "Archive {name}?",
   "exp.title": "Experiments",
   "exp.summary": "Experiments by status",
   "exp.new": "New experiment",

@@ -8912,9 +8912,27 @@ export interface Schemas {
     ua_mode?: "parsed" | "full";
   };
   Problem: {
+    /** why it happened */
+    cause?: string;
     code: string;
     /** e.g. `errors: [{path, message}]` for invalid_input */
     details?: { [key: string]: unknown };
+    /** how to fix it */
+    fix?: {
+      /** a command to run on the server */
+      command?: string;
+      /** a page below `docs/` */
+      docs?: string;
+      /** the dashboard page that solves it */
+      page?: {
+        label?: string;
+        /** a route, with `$org`, `$project` and `$env` to fill in */
+        path?: string;
+      };
+      /** the env var or setting to change */
+      setting?: string;
+      text: string;
+    };
     /** the `x-request-id` of the call, for support and logs */
     request_id?: string;
     status: number;

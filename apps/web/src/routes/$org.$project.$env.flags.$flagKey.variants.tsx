@@ -8,16 +8,8 @@ import { ErrorFix } from "@/components/error-fix";
 import { useFlag } from "@/components/flags/use-flag";
 import { JsonInput, ValueInput } from "@/components/flags/value-input";
 import { Section } from "@/components/page";
-import {
-  AlertDialog,
-  AlertDialogClose,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogPopup,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -233,28 +225,15 @@ function VariantsForm({ flag: f }: { flag: EnvFlag }) {
           {save.isError && <ErrorFix error={save.error} className="px-4 pb-4 text-sm" />}
         </div>
       </Section>
-      <AlertDialog open={confirm} onOpenChange={setConfirm}>
-        <AlertDialogPopup>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t("flags.remove_variants_title")}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {t("flags.remove_variants_body", { keys: removed.join(", ") })}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogClose render={<Button variant="outline" />}>
-              {t("common.cancel")}
-            </AlertDialogClose>
-            <Button
-              variant="destructive"
-              loading={save.isPending}
-              onClick={() => save.mutate(input)}
-            >
-              {t("common.confirm")}
-            </Button>
-          </AlertDialogFooter>
-        </AlertDialogPopup>
-      </AlertDialog>
+      <ConfirmDialog
+        open={confirm}
+        onOpenChange={setConfirm}
+        title={t("flags.remove_variants_title")}
+        description={t("flags.remove_variants_body", { keys: removed.join(", ") })}
+        onConfirm={() => save.mutate(input)}
+        keepOpen
+        pending={save.isPending}
+      />
     </fieldset>
   );
 }

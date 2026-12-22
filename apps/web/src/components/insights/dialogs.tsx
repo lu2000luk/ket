@@ -3,16 +3,8 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { ErrorFix } from "@/components/error-fix";
 import { OptionalField, OptionalFields } from "@/components/optional-field";
-import {
-  AlertDialog,
-  AlertDialogClose,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogPopup,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog as SharedConfirm } from "@/components/ui/confirm-dialog";
 import {
   Dialog,
   DialogDescription,
@@ -211,21 +203,13 @@ export function ConfirmDialog({
   onConfirm: () => void;
 }) {
   return (
-    <AlertDialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <AlertDialogPopup>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{title}</AlertDialogTitle>
-          <AlertDialogDescription>{body}</AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogClose render={<Button variant="outline" />}>
-            {t("common.cancel")}
-          </AlertDialogClose>
-          <Button variant="destructive" onClick={onConfirm}>
-            {action}
-          </Button>
-        </AlertDialogFooter>
-      </AlertDialogPopup>
-    </AlertDialog>
+    <SharedConfirm
+      open={open}
+      onOpenChange={(o) => !o && onClose()}
+      title={title}
+      description={body}
+      confirmLabel={action}
+      onConfirm={onConfirm}
+    />
   );
 }

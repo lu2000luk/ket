@@ -7,6 +7,7 @@ import { type FormEvent, useState } from "react";
 import { Choice } from "@/components/data/parts";
 import { ErrorFix } from "@/components/error-fix";
 import { Facts, SidePanel } from "@/components/page";
+import { ConfirmButton } from "@/components/settings/kit";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldLabel } from "@/components/ui/field";
@@ -315,15 +316,13 @@ function PermissionForm({
             {t("common.save")}
           </Button>
           {rule && (
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              loading={remove.isPending}
-              onClick={() => remove.mutate({ project_id: projectId, pattern: name })}
-            >
-              {t("perm.remove")}
-            </Button>
+            <ConfirmButton
+              label={t("perm.remove")}
+              title={t("perm.remove_title", { pattern: name })}
+              description={t("perm.remove_body")}
+              pending={remove.isPending}
+              onConfirm={() => remove.mutate({ project_id: projectId, pattern: name })}
+            />
           )}
         </div>
       )}

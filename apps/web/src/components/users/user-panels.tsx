@@ -6,7 +6,7 @@
 import { useQueries } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Download, Trash2 } from "lucide-react";
-import { type FormEvent, useState } from "react";
+import { useState } from "react";
 import { fmtMicros } from "@/components/charts/format";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { Facts, Section, SidePanel } from "@/components/page";
@@ -14,19 +14,8 @@ import { EmptyState, ListSkeleton, QueryError } from "@/components/states";
 import { StatusBadge, type Tone } from "@/components/status-badge";
 import { Ago } from "@/components/time";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { CopyValue } from "@/components/ui/copy-value";
-import {
-  Dialog,
-  DialogClose,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogPanel,
-  DialogPopup,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import {
   Sheet,
   SheetBody,
@@ -478,52 +467,18 @@ function EraseDialog({
   loading: boolean;
   onConfirm: () => void;
 }) {
-  const [typed, setTyped] = useState("");
-  const submit = (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    if (typed === label) onConfirm();
-  };
   return (
-    <Dialog
+    <ConfirmDialog
       open={open}
-      onOpenChange={(o) => {
-        if (!o) setTyped("");
-        onOpenChange(o);
-      }}
-    >
-      <DialogPopup className="max-w-md">
-        <form onSubmit={submit}>
-          <DialogHeader>
-            <DialogTitle>{t("user.dsr_erase_title")}</DialogTitle>
-            <DialogDescription>{t("user.dsr_erase_body")}</DialogDescription>
-          </DialogHeader>
-          <DialogPanel>
-            <Field>
-              <FieldLabel>{t("user.dsr_erase_type", { label })}</FieldLabel>
-              <Input
-                value={typed}
-                onChange={(e) => setTyped(e.target.value)}
-                autoComplete="off"
-                spellCheck={false}
-                className="font-mono"
-              />
-              <FieldDescription>{t("user.dsr_erase_help")}</FieldDescription>
-            </Field>
-          </DialogPanel>
-          <DialogFooter>
-            <DialogClose render={<Button variant="outline" />}>{t("common.cancel")}</DialogClose>
-            <Button
-              type="submit"
-              variant="destructive"
-              disabled={typed !== label}
-              loading={loading}
-            >
-              {t("user.dsr_erase")}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogPopup>
-    </Dialog>
+      onOpenChange={onOpenChange}
+      title={t("user.dsr_erase_title")}
+      description={t("user.dsr_erase_body")}
+      confirmLabel={t("user.dsr_erase")}
+      onConfirm={onConfirm}
+      keepOpen
+      pending={loading}
+      typed={label}
+    />
   );
 }
 

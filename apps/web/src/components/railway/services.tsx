@@ -10,6 +10,7 @@ import { StatusBadge } from "@/components/status-badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Dialog, DialogHeader, DialogPopup, DialogTitle } from "@/components/ui/dialog";
 import { Progress, ProgressIndicator, ProgressTrack } from "@/components/ui/progress";
 import { Switch } from "@/components/ui/switch";
@@ -62,6 +63,7 @@ function Services({ org, install }: { org: MeOrg; install: string }) {
     limit: 100,
   });
   const [editing, setEditing] = useState<Service | null>(null);
+  const [stopping, setStopping] = useState<Service | null>(null);
   const [backfill, setBackfill] = useState<Service | "all" | null>(null);
   const opts = (msg: string) => ({
     onSuccess: () => toast.success(msg),
@@ -101,7 +103,8 @@ function Services({ org, install }: { org: MeOrg; install: string }) {
           aria-label={t("rw.track", { name: sv.name ?? sv.service_id ?? "" })}
           checked={!!sv.tracked}
           disabled={!!sv.own || track.isPending || untrack.isPending}
-          onCheckedChange={(v) => toggle(sv, v)}
+          // off retires the service's nodes, so it asks first
+          onCheckedChange={(v) => (v ? toggle(sv, v) : setStopping(sv))}
         />
       ),
     },
@@ -163,6 +166,14 @@ function Services({ org, install }: { org: MeOrg; install: string }) {
         </Button>
       }
     >
+      <ConfirmDialog
+        open={!!stopping}
+        onOpenChange={(o) => !o && setStopping(null)}
+        title={t("rw.untrack_title", { name: stopping?.name ?? stopping?.service_id ?? "" })}
+        description={t("rw.untrack_body")}
+        confirmLabel={t("rw.untrack")}
+        onConfirm={() => stopping && toggle(stopping, false)}
+      />
       <div className="flex flex-col gap-3">
         {q.data?.reachable === false && (
           <Alert variant="warning">

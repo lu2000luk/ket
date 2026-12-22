@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { Json, Page, PageHeader, When } from "@/components/scripts/parts";
+import { ConfirmButton } from "@/components/settings/kit";
 import { QueryError } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from "@/components/ui/card";
@@ -228,14 +229,14 @@ function DeadLetters() {
                         >
                           {t("jobs.retry")}
                         </Button>
-                        <Button
+                        <ConfirmButton
                           size="xs"
-                          variant="destructive-outline"
-                          aria-label={t("jobs.discard_named", { id: d.id })}
-                          onClick={() => discard.mutate({ env_id: env.id, id: d.id })}
-                        >
-                          {t("jobs.discard")}
-                        </Button>
+                          label={t("jobs.discard")}
+                          ariaLabel={t("jobs.discard_named", { id: d.id })}
+                          title={t("jobs.discard_title", { hook: d.hook ?? d.worker ?? "" })}
+                          description={t("jobs.discard_body")}
+                          onConfirm={() => discard.mutate({ env_id: env.id, id: d.id })}
+                        />
                       </>
                     )}
                   </TableCell>

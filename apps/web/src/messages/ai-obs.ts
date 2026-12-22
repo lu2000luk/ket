@@ -117,7 +117,8 @@ export const aiObsEn = {
   "aio.decision_empty": "Ask a question to see the choice and its confidence.",
   "aio.delete": "Delete",
   "aio.delete_dataset": "Delete dataset",
-  "aio.delete_dataset_body": "Type {slug} to delete it. Past runs keep their results.",
+  "aio.delete_dataset_body": "Its items are deleted. Past runs keep their results.",
+  "aio.delete_dataset_title": "Delete {name}?",
   "aio.ds_agent_map":
     "Map the columns of the Hugging Face dataset {hf} to eval items for dataset {dataset}, then start the import.",
   "aio.ds_agent_preprocess":
@@ -605,7 +606,6 @@ export const aiObsEn = {
   "aio.ttft": "TTFT",
   "aio.ttft_30m": "TTFT 30 min",
   "aio.turns": "Turns",
-  "aio.type_slug": "Dataset slug",
   "aio.unsaved": "Unsaved changes",
   "aio.unset": "Not set",
   "aio.unusable": "Unusable",

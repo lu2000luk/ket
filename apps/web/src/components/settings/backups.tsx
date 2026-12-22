@@ -896,9 +896,10 @@ function RunDrawer({
       <ConfirmDialog
         open={deleting}
         onOpenChange={setDeleting}
-        title={t("bk.delete_backup")}
+        title={t("bk.delete_backup_title", { at: when(b.started_at) })}
         description={t("bk.delete_backup_body")}
         confirmLabel={t("bk.delete_backup")}
+        typed={b.id}
         onConfirm={() => remove.mutate(input)}
       />
     </SheetPopup>

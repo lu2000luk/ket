@@ -19,6 +19,7 @@ import { type Column, DataGrid } from "@/components/data-grid";
 import { ErrorFix } from "@/components/error-fix";
 import { FeedbackList } from "@/components/feedback/parts";
 import { useUrlFilter } from "@/components/filter-bar";
+import { undoOverride } from "@/components/flags/undo-override";
 import { EntityIcon, type IconSpec } from "@/components/icons/entity-icon";
 import { UserTraces } from "@/components/otel/parts";
 import { DetailLayout, Facts, Page, PageHeader, Section, SidePanel } from "@/components/page";
@@ -1087,10 +1088,8 @@ function FlagOverrides({ ctx, userId }: { ctx: Ctx; userId: string }) {
     },
     onError: (e) => toast.error(e),
   });
-  const clear = useOpMutation("flags.clear_user_override", {
-    onSuccess: () => toast.success(t("user.override_cleared")),
-    onError: (e) => toast.error(e),
-  });
+  const clear = useOpMutation("flags.clear_user_override", { onError: (e) => toast.error(e) });
+  const again = useOpMutation("flags.set_user_override", { onError: (e) => toast.error(e) });
   const all = flags.data?.pages.flatMap((p) => p.flags) ?? [];
   const overridable = all.filter((f) => f.allow_user_overrides !== false);
   const chosen = all.find((f) => f.key === flag);
@@ -1151,8 +1150,15 @@ function FlagOverrides({ ctx, userId }: { ctx: Ctx; userId: string }) {
                       id: "clear",
                       label: t("user.override_clear"),
                       icon: <X aria-hidden />,
-                      onSelect: () =>
-                        clear.mutate({ env_id: ctx.env.id, key: o.flag_key, user_id: userId }),
+                      onSelect: () => {
+                        const ids = { env_id: ctx.env.id, key: o.flag_key, user_id: userId };
+                        clear.mutate(ids, {
+                          onSuccess: () =>
+                            undoOverride(o, t("user.override_cleared"), (v) =>
+                              again.mutate({ ...ids, ...v }),
+                            ),
+                        });
+                      },
                     },
                   ]
                 : undefined

@@ -18,6 +18,7 @@ import {
   StatusBadge,
   When,
 } from "@/components/scripts/parts";
+import { ConfirmButton } from "@/components/settings/kit";
 import { QueryError } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -307,6 +308,10 @@ function Branches() {
     },
     onError: (e) => toast.error(e),
   });
+  const restore = useOpMutation("git_branches.create", {
+    onSuccess: () => invalidateOp(qc, "git_refs.list"),
+    onError: (e) => toast.error(e),
+  });
   const remove = useOpMutation("git_branches.delete", {
     onSuccess: () => invalidateOp(qc, "git_refs.list"),
     onError: (e) => toast.error(e),
@@ -352,7 +357,21 @@ function Branches() {
                           size="xs"
                           variant="destructive-outline"
                           aria-label={t("git.delete_branch", { name: b })}
-                          onClick={() => remove.mutate({ project_id: project.id, name: b })}
+                          onClick={() =>
+                            remove.mutate(
+                              { project_id: project.id, name: b },
+                              {
+                                onSuccess: () =>
+                                  toast.undo(t("repo.branch_deleted", { name: b }), () =>
+                                    restore.mutate({
+                                      project_id: project.id,
+                                      name: b,
+                                      from: r.sha,
+                                    }),
+                                  ),
+                              },
+                            )
+                          }
                         >
                           {t("git.delete")}
                         </Button>
@@ -558,14 +577,14 @@ function Remotes() {
                         <Button size="xs" variant="outline" onClick={() => setEditing(r)}>
                           {t("configs.edit")}
                         </Button>
-                        <Button
+                        <ConfirmButton
                           size="xs"
-                          variant="destructive-outline"
-                          aria-label={t("git.unlink_named", { url: r.url ?? "" })}
-                          onClick={() => remove.mutate({ project_id: project.id, id: r.id })}
-                        >
-                          {t("git.unlink")}
-                        </Button>
+                          label={t("git.unlink")}
+                          ariaLabel={t("git.unlink_named", { url: r.url ?? "" })}
+                          title={t("git.unlink_title", { url: r.url ?? "" })}
+                          description={t("git.unlink_body")}
+                          onConfirm={() => remove.mutate({ project_id: project.id, id: r.id })}
+                        />
                       </>
                     )}
                   </TableCell>

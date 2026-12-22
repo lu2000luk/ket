@@ -97,7 +97,6 @@ function DatasetPage() {
     onSuccess: () => void navigate({ href: `${base}/evals?view=datasets` }),
     onError: (e) => toast.error(e),
   });
-  const [typed, setTyped] = useState("");
 
   if (q.isError) return <QueryError error={q.error} retry={() => q.refetch()} />;
   if (!q.data) return <PageSkeleton />;
@@ -301,32 +300,16 @@ function DatasetPage() {
         loading={delItems.isPending}
         onConfirm={() => delItems.mutate({ ...ref, item_ids: selected })}
       />
-      <Dialog open={dialog === "delete"} onOpenChange={(o) => !o && setDialog(null)}>
-        <DialogPopup className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>{t("aio.delete_dataset")}</DialogTitle>
-            <DialogDescription>{t("aio.delete_dataset_body", { slug: d.slug })}</DialogDescription>
-          </DialogHeader>
-          <DialogPanel>
-            <Input
-              aria-label={t("aio.type_slug")}
-              value={typed}
-              onChange={(e) => setTyped(e.target.value)}
-            />
-          </DialogPanel>
-          <DialogFooter>
-            <DialogClose render={<Button variant="ghost" />}>{t("common.cancel")}</DialogClose>
-            <Button
-              variant="destructive"
-              disabled={typed !== d.slug}
-              loading={del.isPending}
-              onClick={() => del.mutate(ref)}
-            >
-              {t("aio.delete")}
-            </Button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
+      <Confirm
+        open={dialog === "delete"}
+        onOpenChange={(o) => !o && setDialog(null)}
+        title={t("aio.delete_dataset_title", { name: d.name ?? d.slug })}
+        description={t("aio.delete_dataset_body")}
+        action={t("aio.delete_dataset")}
+        typed={d.slug}
+        loading={del.isPending}
+        onConfirm={() => del.mutate(ref)}
+      />
     </Page>
   );
 }

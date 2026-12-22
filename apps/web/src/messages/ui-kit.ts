@@ -1,6 +1,8 @@
 // UI Kit strings (`/ui-kit`, 19 §13), spread into `en`.
 export const uiKitEn = {
   "nav.ui_kit": "UI Kit",
+  "uikit.revoke_body": "Everyone who has the link loses the preview. You can create a new one.",
+  "uikit.revoke_title": "Revoke the preview link of {name}?",
   "uikit.tab_items": "Items",
   "uikit.tab_starters": "Starters",
   "uikit.tab_bindings": "Bindings",

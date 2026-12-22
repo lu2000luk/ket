@@ -27,16 +27,8 @@ import { Panel, Section } from "@/components/page";
 import { ListSkeleton } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import {
-  AlertDialog,
-  AlertDialogClose,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogPopup,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -383,25 +375,16 @@ function Editor({ flag: f }: { flag: EnvFlag }) {
         pending={update.isPending}
         error={update.error}
       />
-      <AlertDialog
+      <ConfirmDialog
         open={blocker.status === "blocked"}
         onOpenChange={(o) => !o && blocker.reset?.()}
-      >
-        <AlertDialogPopup>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t("flags.leave_title")}</AlertDialogTitle>
-            <AlertDialogDescription>{t("flags.leave_body")}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogClose render={<Button variant="outline" />}>
-              {t("flags.leave_stay")}
-            </AlertDialogClose>
-            <Button variant="destructive" onClick={() => blocker.proceed?.()}>
-              {t("flags.leave_confirm")}
-            </Button>
-          </AlertDialogFooter>
-        </AlertDialogPopup>
-      </AlertDialog>
+        title={t("flags.leave_title")}
+        description={t("flags.leave_body")}
+        confirmLabel={t("flags.leave_confirm")}
+        cancelLabel={t("flags.leave_stay")}
+        keepOpen
+        onConfirm={() => blocker.proceed?.()}
+      />
     </div>
   );
 }

@@ -4,16 +4,8 @@ import { useState } from "react";
 import { ErrorFix } from "@/components/error-fix";
 import { Choice } from "@/components/flags/choice";
 import { JsonInput } from "@/components/flags/value-input";
-import {
-  AlertDialog,
-  AlertDialogClose,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogPopup,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetPopup } from "@/components/ui/sheet";
@@ -292,29 +284,17 @@ export function MetricSheet({
           </div>
         </form>
         {m && (
-          <AlertDialog open={confirm} onOpenChange={setConfirm}>
-            <AlertDialogPopup>
-              <AlertDialogHeader>
-                <AlertDialogTitle>
-                  {t("exp.metric_delete_title", { name: m.name })}
-                </AlertDialogTitle>
-                <AlertDialogDescription>{t("exp.metric_delete_body")}</AlertDialogDescription>
-              </AlertDialogHeader>
-              {del.isError && <ErrorFix error={del.error} className="px-6 text-sm" />}
-              <AlertDialogFooter>
-                <AlertDialogClose render={<Button variant="outline" />}>
-                  {t("common.cancel")}
-                </AlertDialogClose>
-                <Button
-                  variant="destructive"
-                  loading={del.isPending}
-                  onClick={() => del.mutate({ project_id: projectId, id: m.id })}
-                >
-                  {t("exp.metric_delete")}
-                </Button>
-              </AlertDialogFooter>
-            </AlertDialogPopup>
-          </AlertDialog>
+          <ConfirmDialog
+            open={confirm}
+            onOpenChange={setConfirm}
+            title={t("exp.metric_delete_title", { name: m.name })}
+            description={t("exp.metric_delete_body")}
+            confirmLabel={t("exp.metric_delete")}
+            onConfirm={() => del.mutate({ project_id: projectId, id: m.id })}
+            keepOpen
+            pending={del.isPending}
+            error={del.error}
+          />
         )}
       </SheetPopup>
     </Sheet>

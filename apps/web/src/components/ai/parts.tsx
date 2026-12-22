@@ -2,21 +2,13 @@
 // JSON, numbers and KEX, the provider/model picker with variants and the delete confirmation.
 import { useRouteContext } from "@tanstack/react-router";
 import { ArrowDown, ArrowUp, Plus, X } from "lucide-react";
-import { type ReactNode, useId, useState } from "react";
+import { type ReactNode, useId } from "react";
 import { ModelCombobox } from "@/components/ai/model-combobox";
 import { ErrorFix } from "@/components/error-fix";
 import { Choice } from "@/components/flags/choice";
 import type { PageTab } from "@/components/page";
-import {
-  AlertDialog,
-  AlertDialogClose,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogPopup,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { CopyValue } from "@/components/ui/copy-value";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -672,50 +664,19 @@ export function ConfirmDelete({
   confirmLabel?: string;
   typed?: string;
 }) {
-  const [text, setText] = useState("");
   return (
-    <AlertDialog
+    <ConfirmDialog
       open={open}
-      onOpenChange={(o) => {
-        setText("");
-        onOpenChange(o);
-      }}
-    >
-      <AlertDialogPopup>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{title}</AlertDialogTitle>
-          <AlertDialogDescription>{description}</AlertDialogDescription>
-        </AlertDialogHeader>
-        {typed && (
-          <div className="px-6">
-            <TextField
-              label={t("ai.type_to_confirm", { name: typed })}
-              value={text}
-              mono
-              onChange={setText}
-            />
-          </div>
-        )}
-        {!!error && (
-          <div className="px-6">
-            <SaveError error={error} />
-          </div>
-        )}
-        <AlertDialogFooter>
-          <AlertDialogClose render={<Button variant="outline" />}>
-            {t("common.cancel")}
-          </AlertDialogClose>
-          <Button
-            variant="destructive"
-            loading={pending}
-            disabled={!!typed && text !== typed}
-            onClick={onConfirm}
-          >
-            {confirmLabel}
-          </Button>
-        </AlertDialogFooter>
-      </AlertDialogPopup>
-    </AlertDialog>
+      onOpenChange={onOpenChange}
+      title={title}
+      description={description}
+      confirmLabel={confirmLabel}
+      onConfirm={onConfirm}
+      keepOpen
+      pending={pending}
+      error={error}
+      typed={typed}
+    />
   );
 }
 

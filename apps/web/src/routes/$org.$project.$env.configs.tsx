@@ -8,6 +8,7 @@ import { ErrorFix } from "@/components/error-fix";
 import { KindLabel, kindOptions } from "@/components/kind-label";
 import { OptionalField, OptionalFields } from "@/components/optional-field";
 import { ChoiceField, Json, Page, PageHeader } from "@/components/scripts/parts";
+import { ConfirmButton } from "@/components/settings/kit";
 import { QueryError } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardPanel, CardTitle } from "@/components/ui/card";
@@ -289,9 +290,13 @@ function VarDialog({ v, onClose }: { v: ConfigVar | null; onClose: () => void })
           </DialogPanel>
           <DialogFooter>
             {v && (
-              <Button type="button" variant="destructive-outline" onClick={() => void remove()}>
-                {t("configs.delete")}
-              </Button>
+              <ConfirmButton
+                size="default"
+                label={t("configs.delete")}
+                title={t("configs.delete_title", { key: v.key ?? "" })}
+                description={t("configs.delete_body")}
+                onConfirm={() => void remove()}
+              />
             )}
             <DialogClose render={<Button variant="outline" />}>{t("common.cancel")}</DialogClose>
             <Button type="submit" loading={busy}>

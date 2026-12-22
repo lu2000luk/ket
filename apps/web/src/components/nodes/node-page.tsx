@@ -160,6 +160,12 @@ export function NodeLayout({ monitorId }: { monitorId: string }) {
                   id: "toggle",
                   label: disabled ? t("nodes.enable") : t("nodes.disable"),
                   icon: disabled ? <Play aria-hidden /> : <Pause aria-hidden />,
+                  confirm: disabled
+                    ? undefined
+                    : {
+                        title: t("nodes.disable_title", { name: m.name ?? "" }),
+                        description: t("nodes.disable_body"),
+                      },
                   onSelect: () =>
                     (disabled ? enable : disable).mutate({ env_id: env.id, monitor: monitorId }),
                 },
