@@ -29,7 +29,7 @@ export interface RequestMetaOptions {
   trustProxy?: boolean;
 }
 
-const header = (r: AnyRequest, name: string): string | undefined => {
+export const header = (r: AnyRequest, name: string): string | undefined => {
   const h = r.headers as { get?: unknown };
   if (typeof h.get === "function")
     return (h.get as (n: string) => string | null)(name) ?? undefined;
