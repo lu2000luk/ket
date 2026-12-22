@@ -228,7 +228,7 @@ describe("the icon picker on a dashboard", () => {
     const { api, r } = setup({ type: "emoji", value: "📈" });
     // pinning the page stores its icon; the sidebar row draws it
     await r.findByRole("button", { name: "Change icon" });
-    await r.user.click(r.getByRole("button", { name: "Pin this page to the sidebar" }));
+    await r.user.click(r.getByRole("button", { name: "Pin to sidebar" }));
     const pins = () => JSON.parse(localStorage.getItem("ket:nav:pins:mem_1:prj_app") ?? "[]");
     await waitFor(() =>
       expect(pins()).toEqual([

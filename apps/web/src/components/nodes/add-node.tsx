@@ -2,7 +2,7 @@
 // platform from `krm_monitors.install_commands` (a minted token embedded once when the member may mint), and a
 // waiting state that turns green on the agent's first hello. Enrollment keys are the second tab, for fleets.
 import { useNavigate } from "@tanstack/react-router";
-import { CircleCheck, KeyRound, Plus } from "lucide-react";
+import { Ban, CircleCheck, KeyRound, Plus } from "lucide-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { CodeBlock } from "@/components/ai-obs/parts";
 import { type Column, DataGrid } from "@/components/data-grid";
@@ -346,22 +346,13 @@ function EnrollmentKeys() {
     },
     { id: "expires", header: t("nodes.expires"), cell: (k) => <Ago at={k.expires_at} /> },
     {
-      id: "actions",
+      id: "state",
       header: "",
       className: "w-0",
       hideable: false,
       cell: (k) =>
-        k.revoked_at ? (
+        k.revoked_at && (
           <span className="text-meta text-muted-foreground">{t("nodes.revoked")}</span>
-        ) : (
-          <Button
-            size="xs"
-            variant="ghost"
-            loading={revoke.isPending && revoke.variables?.key_id === k.id}
-            onClick={() => revoke.mutate({ env_id: env.id, key_id: k.id })}
-          >
-            {t("nodes.revoke")}
-          </Button>
         ),
     },
   ];
@@ -394,6 +385,19 @@ function EnrollmentKeys() {
             rows={keys.data?.keys}
             loading={keys.isPending}
             rowKey={(k) => k.id ?? ""}
+            rowActions={(k) => [
+              !k.revoked_at && {
+                id: "revoke",
+                label: t("nodes.revoke"),
+                icon: <Ban aria-hidden />,
+                destructive: true,
+                confirm: {
+                  title: t("nodes.revoke_title", { name: k.name ?? "" }),
+                  description: t("nodes.revoke_body"),
+                },
+                onSelect: () => revoke.mutateAsync({ env_id: env.id, key_id: k.id }),
+              },
+            ]}
             controls={false}
             empty={
               <EmptyState

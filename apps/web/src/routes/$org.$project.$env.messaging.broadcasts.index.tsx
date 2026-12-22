@@ -1,7 +1,7 @@
 // Broadcasts (22 §27, #421): the list (status, audience, channels, variants, next or last run, delivered, click rate,
 // goal rate); New broadcast asks only for a name and opens the composer. Audience lists are the second tab.
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { Plus, Send } from "lucide-react";
+import { Ban, Copy, Plus, Send } from "lucide-react";
 import { useState } from "react";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { Ago } from "@/components/detail";
@@ -11,7 +11,6 @@ import {
   derivedKey,
   label,
   NameKeyFields,
-  RowMenu,
   useCohorts,
   useScope,
 } from "@/components/marketing/shared";
@@ -29,7 +28,6 @@ import {
   DialogPopup,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { MenuItem, MenuSeparator } from "@/components/ui/menu";
 import { blockOf, defaultBlock, partKind, RUN_TONE, ratePct } from "@/lib/broadcasts";
 import { useOpPages } from "@/lib/data";
 import { formatNumber, type MessageKey, t } from "@/lib/i18n";
@@ -182,30 +180,6 @@ function BroadcastsPage() {
       hideable: true,
       cell: (b) => (b.run?.stats?.goal_rate != null ? ratePct(b.run.stats.goal_rate) : "—"),
     },
-    {
-      id: "menu",
-      header: <span className="sr-only">{t("mk.actions")}</span>,
-      className: "w-10",
-      sticky: true,
-      cell: (b) =>
-        write && (
-          <RowMenu label={t("mk.actions_of", { name: b.name })}>
-            <MenuItem
-              onClick={() => duplicate.mutate({ env_id: env.id, id: b.id, key: copyKey(b.key) })}
-            >
-              {t("bc.duplicate")}
-            </MenuItem>
-            {(b.next_run_at || b.run?.state === "planning") && (
-              <>
-                <MenuSeparator />
-                <MenuItem variant="destructive" onClick={() => setCancelling(b)}>
-                  {t("mk.cancel_broadcast")}
-                </MenuItem>
-              </>
-            )}
-          </RowMenu>
-        ),
-    },
   ];
 
   return (
@@ -234,6 +208,28 @@ function BroadcastsPage() {
           columns={columns}
           rows={rows}
           rowKey={(b) => b.id}
+          rowActions={
+            write
+              ? (b) => [
+                  {
+                    id: "duplicate",
+                    label: t("bc.duplicate"),
+                    icon: <Copy aria-hidden />,
+                    onSelect: () =>
+                      duplicate.mutate({ env_id: env.id, id: b.id, key: copyKey(b.key) }),
+                  },
+                  (b.next_run_at || b.run?.state === "planning") && {
+                    id: "cancel",
+                    label: t("mk.cancel_broadcast"),
+                    icon: <Ban aria-hidden />,
+                    destructive: true,
+                    confirm: "dialog",
+                    onSelect: () => setCancelling(b),
+                  },
+                ]
+              : undefined
+          }
+          rowActionsLabel={(b) => t("mk.actions_of", { name: b.name })}
           loading={q.isPending}
           onOpen={(b) => open(b.key)}
           paging={q}

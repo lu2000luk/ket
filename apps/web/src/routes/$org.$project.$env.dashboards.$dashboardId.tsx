@@ -9,7 +9,6 @@ import {
   Activity,
   BarChart3,
   ChevronDown,
-  Ellipsis,
   Flame,
   House,
   ListFilter,
@@ -30,7 +29,7 @@ import { type CSSProperties, useCallback, useRef, useState } from "react";
 import { ActionTileDialog } from "@/components/dashboards/action-tile";
 import { ChartTileDialog } from "@/components/dashboards/chart-tile-dialog";
 import { InsightPickerDialog, TextTileDialog } from "@/components/dashboards/dialogs";
-import { ExportItems } from "@/components/dashboards/export-items";
+import { exportItems } from "@/components/dashboards/export-items";
 import { ExternalTileDialog } from "@/components/dashboards/external-tile";
 import { LiveControl, LiveProvider } from "@/components/dashboards/live";
 import { ObsTileDialog } from "@/components/dashboards/obs-tile";
@@ -384,74 +383,67 @@ function DashboardView({ dashboard: d }: { dashboard: Dashboard }) {
               </Button>
             )}
             {canWrite && <AddTileMenu onPick={setDialog} />}
-            <Menu>
-              <MenuTrigger
-                render={<Button variant="ghost" size="icon" aria-label={t("dash.more_actions")} />}
-              >
-                <Ellipsis aria-hidden />
-              </MenuTrigger>
-              <MenuPopup align="end">
-                <ExportItems envId={env.id} id={d.id} variables={{ range, interval, filters }} />
-                {canWrite && (
-                  <>
-                    <MenuSeparator />
-                    <MenuItem onClick={() => setDialog("rename")}>
-                      <Pencil aria-hidden />
-                      {t("dash.rename")}
-                    </MenuItem>
-                    {can(project, "insights:admin") && !d.private && (
-                      <MenuItem
-                        onClick={() =>
-                          share.mutate({
-                            project_id: project.id,
-                            id: d.id,
-                            sidebar: d.sidebar?.pinned ? null : { pinned: true },
-                          })
-                        }
-                      >
-                        {d.sidebar?.pinned ? <PinOff aria-hidden /> : <Pin aria-hidden />}
-                        {t(d.sidebar?.pinned ? "views.unpin_everyone" : "views.pin_everyone")}
-                      </MenuItem>
-                    )}
-                    {/* a pinned dashboard is everyone's: unpin it first; hiding another member's needs insights:admin */}
-                    {(d.private ||
-                      (!d.sidebar?.pinned &&
-                        (d.created_by === me.member.id || can(project, "insights:admin")))) && (
-                      <MenuItem
-                        onClick={() =>
-                          share.mutate({ project_id: project.id, id: d.id, private: !d.private })
-                        }
-                      >
-                        {d.private ? <LockOpen aria-hidden /> : <Lock aria-hidden />}
-                        {t(d.private ? "views.make_shared" : "views.make_private")}
-                      </MenuItem>
-                    )}
-                    {can(project, "insights:admin") && (
-                      <MenuItem
-                        onClick={() =>
-                          asOverview.mutate({
-                            project_id: project.id,
-                            view_key: "overview",
-                            scope: "project",
-                            from_dashboard_id: d.id,
-                          })
-                        }
-                      >
-                        <House aria-hidden />
-                        {t("views.use_as_overview")}
-                      </MenuItem>
-                    )}
-                    <MenuSeparator />
-                    <MenuItem variant="destructive" onClick={() => setDialog("delete")}>
-                      <Trash2 aria-hidden />
-                      {t("dash.delete")}
-                    </MenuItem>
-                  </>
-                )}
-              </MenuPopup>
-            </Menu>
           </>
         }
+        overflow={[
+          canWrite && {
+            id: "rename",
+            label: t("dash.rename"),
+            icon: <Pencil aria-hidden />,
+            onSelect: () => setDialog("rename"),
+          },
+          canWrite &&
+            can(project, "insights:admin") &&
+            !d.private && {
+              id: "pin",
+              label: t(d.sidebar?.pinned ? "views.unpin_everyone" : "views.pin_everyone"),
+              icon: d.sidebar?.pinned ? <PinOff aria-hidden /> : <Pin aria-hidden />,
+              onSelect: () =>
+                share.mutate({
+                  project_id: project.id,
+                  id: d.id,
+                  sidebar: d.sidebar?.pinned ? null : { pinned: true },
+                }),
+            },
+          // a pinned dashboard is everyone's: unpin it first; hiding another member's needs insights:admin
+          canWrite &&
+            (d.private ||
+              (!d.sidebar?.pinned &&
+                (d.created_by === me.member.id || can(project, "insights:admin")))) && {
+              id: "private",
+              label: t(d.private ? "views.make_shared" : "views.make_private"),
+              icon: d.private ? <LockOpen aria-hidden /> : <Lock aria-hidden />,
+              onSelect: () =>
+                share.mutate({ project_id: project.id, id: d.id, private: !d.private }),
+            },
+          canWrite &&
+            can(project, "insights:admin") && {
+              id: "overview",
+              label: t("views.use_as_overview"),
+              icon: <House aria-hidden />,
+              onSelect: () =>
+                asOverview.mutate({
+                  project_id: project.id,
+                  view_key: "overview",
+                  scope: "project",
+                  from_dashboard_id: d.id,
+                }),
+            },
+          "separator",
+          ...exportItems(api, {
+            envId: env.id,
+            id: d.id,
+            variables: { range, interval, filters },
+          }),
+          canWrite && {
+            id: "delete",
+            label: t("dash.delete"),
+            icon: <Trash2 aria-hidden />,
+            destructive: true,
+            confirm: "dialog",
+            onSelect: () => setDialog("delete"),
+          },
+        ]}
       />
 
       <ParamsBar

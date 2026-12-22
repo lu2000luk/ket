@@ -124,46 +124,6 @@ function History() {
       title: (r) => r.comment ?? undefined,
       cell: (r) => <span className="truncate">{r.comment ?? ""}</span>,
     },
-    {
-      id: "actions",
-      header: <span className="sr-only">{t("flags.actions")}</span>,
-      hideable: false,
-      cell: (r) => (
-        <div className="flex justify-end gap-1">
-          <Button
-            size="icon-xs"
-            variant="ghost"
-            aria-label={t("flags.show_changes_of", { v: r.version })}
-            title={t("flags.show_changes")}
-            onClick={() => setSelected({ v: r.version, against: "previous" })}
-          >
-            <FileDiff aria-hidden />
-          </Button>
-          {r.version !== latest && (
-            <Button
-              size="icon-xs"
-              variant="ghost"
-              aria-label={t("flags.compare_current_of", { v: r.version })}
-              title={t("flags.compare_current")}
-              onClick={() => setSelected({ v: r.version, against: "current" })}
-            >
-              <GitCompareArrows aria-hidden />
-            </Button>
-          )}
-          {canRestore && r.version !== latest && (
-            <Button
-              size="icon-xs"
-              variant="ghost"
-              aria-label={t("flags.restore_version_of", { v: r.version })}
-              title={t("flags.restore_version")}
-              onClick={() => setRestore(r.version)}
-            >
-              <RotateCcw aria-hidden />
-            </Button>
-          )}
-        </div>
-      ),
-    },
   ];
 
   return (
@@ -178,6 +138,27 @@ function History() {
             columns={columns}
             rows={q.isPending ? undefined : revisions}
             rowKey={(r) => String(r.version)}
+            rowActions={(r) => [
+              {
+                id: "open",
+                label: t("flags.show_changes"),
+                icon: <FileDiff aria-hidden />,
+                onSelect: () => setSelected({ v: r.version, against: "previous" }),
+              },
+              r.version !== latest && {
+                id: "compare",
+                label: t("flags.compare_current"),
+                icon: <GitCompareArrows aria-hidden />,
+                onSelect: () => setSelected({ v: r.version, against: "current" }),
+              },
+              canRestore &&
+                r.version !== latest && {
+                  id: "restore",
+                  label: t("flags.restore_version"),
+                  icon: <RotateCcw aria-hidden />,
+                  onSelect: () => setRestore(r.version),
+                },
+            ]}
             loading={q.isPending}
             onOpen={(r) => setSelected({ v: r.version, against: "previous" })}
             toolbar={

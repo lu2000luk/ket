@@ -1,7 +1,7 @@
 // /scripts/$scriptId layout (08 §2.5): one header for every sub-page (breadcrumb, name, what runs in this env,
 // pause / resume and delete) and the link tabs (editor, versions, deployments, invocations).
 import { createFileRoute, Outlet, useNavigate } from "@tanstack/react-router";
-import { Copy, MoreHorizontal, Pause, Play, Trash2 } from "lucide-react";
+import { Copy, Pause, Play, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { AgentChangeLine } from "@/components/agent/change-line";
 import { copy } from "@/components/git/shared";
@@ -120,52 +120,41 @@ function ScriptLayout() {
         }
         actions={
           s &&
-          (can(project, "scripts:deploy") || writable) && (
-            <>
-              {can(project, "scripts:deploy") &&
-                (live?.status === "paused" ? (
-                  <Button
-                    variant="outline"
-                    loading={resume.isPending}
-                    onClick={() => resume.mutate({ env_id: env.id, script_id: s.id })}
-                  >
-                    <Play aria-hidden />
-                    {t("scripts.resume")}
-                  </Button>
-                ) : live ? (
-                  <Button
-                    variant="outline"
-                    loading={pause.isPending}
-                    onClick={() => pause.mutate({ env_id: env.id, script_id: s.id })}
-                  >
-                    <Pause aria-hidden />
-                    {t("scripts.pause")}
-                  </Button>
-                ) : null)}
-              {writable && (
-                <Menu>
-                  <MenuTrigger
-                    render={
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        aria-label={t("scripts.more")}
-                        title={t("scripts.more")}
-                      />
-                    }
-                  >
-                    <MoreHorizontal aria-hidden />
-                  </MenuTrigger>
-                  <MenuPopup align="end">
-                    <MenuItem variant="destructive" onClick={() => setDeleting(true)}>
-                      <Trash2 aria-hidden />
-                      {t("scripts.delete")}
-                    </MenuItem>
-                  </MenuPopup>
-                </Menu>
-              )}
-            </>
-          )
+          (can(project, "scripts:deploy") || writable) &&
+          can(project, "scripts:deploy") &&
+          (live?.status === "paused" ? (
+            <Button
+              variant="outline"
+              loading={resume.isPending}
+              onClick={() => resume.mutate({ env_id: env.id, script_id: s.id })}
+            >
+              <Play aria-hidden />
+              {t("scripts.resume")}
+            </Button>
+          ) : live ? (
+            <Button
+              variant="outline"
+              loading={pause.isPending}
+              onClick={() => pause.mutate({ env_id: env.id, script_id: s.id })}
+            >
+              <Pause aria-hidden />
+              {t("scripts.pause")}
+            </Button>
+          ) : null)
+        }
+        overflow={
+          writable && s
+            ? [
+                {
+                  id: "delete",
+                  label: t("scripts.delete"),
+                  icon: <Trash2 aria-hidden />,
+                  destructive: true,
+                  confirm: "dialog",
+                  onSelect: () => setDeleting(true),
+                },
+              ]
+            : []
         }
         tabs={[
           { label: t("scripts.tab_editor"), href, exact: true },

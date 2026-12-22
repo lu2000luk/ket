@@ -2,6 +2,7 @@
 // writes the draft block (`broadcasts.update`, with the draft revision so a newer save is a conflict); "Review and
 // send" saves, then confirms the numbers before `broadcasts.schedule`. Runs are the second tab.
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { CircleX, CopyPlus } from "lucide-react";
 import { useState } from "react";
 import {
   broadcastTabs,
@@ -18,7 +19,6 @@ import { ConfirmDialog, useSave } from "@/components/settings/kit";
 import { NoAccess, PageSkeleton, QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
-import { MenuItem, MenuSeparator } from "@/components/ui/menu";
 import { useOpQuery } from "@/lib/api";
 import { type Block, blockIssues, blockOf, stableJson } from "@/lib/broadcasts";
 import { t } from "@/lib/i18n";
@@ -132,25 +132,29 @@ function Editor({ broadcast: b }: { broadcast: Broadcast }) {
           </>
         }
         overflow={
-          write && (
-            <>
-              <MenuItem
-                onClick={() =>
-                  duplicate.mutate({ env_id: env.id, id: b.id, key: `${b.key.slice(0, 58)}-copy` })
-                }
-              >
-                {t("bc.duplicate")}
-              </MenuItem>
-              {b.next_run_at && (
-                <>
-                  <MenuSeparator />
-                  <MenuItem variant="destructive" onClick={() => setCancelling(true)}>
-                    {t("mk.cancel_broadcast")}
-                  </MenuItem>
-                </>
-              )}
-            </>
-          )
+          write
+            ? [
+                {
+                  id: "duplicate",
+                  label: t("bc.duplicate"),
+                  icon: <CopyPlus aria-hidden />,
+                  onSelect: () =>
+                    duplicate.mutate({
+                      env_id: env.id,
+                      id: b.id,
+                      key: `${b.key.slice(0, 58)}-copy`,
+                    }),
+                },
+                !!b.next_run_at && {
+                  id: "cancel",
+                  label: t("mk.cancel_broadcast"),
+                  icon: <CircleX aria-hidden />,
+                  destructive: true,
+                  confirm: "dialog",
+                  onSelect: () => setCancelling(true),
+                },
+              ]
+            : undefined
         }
       />
       <Composer

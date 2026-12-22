@@ -2,12 +2,12 @@
 // preference center lists), the env's frequency caps, quiet hours, consent default, the postal address footer and
 // the hosted preference pages' branding (#216).
 import { createFileRoute } from "@tanstack/react-router";
-import { BellDot, Plus, X } from "lucide-react";
+import { BellDot, Pencil, Plus, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { Choice } from "@/components/data/parts";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { Ago } from "@/components/detail";
-import { label, RowMenu, useScope } from "@/components/marketing/shared";
+import { label, useScope } from "@/components/marketing/shared";
 import {
   ConfirmDialog,
   type FieldSpec,
@@ -20,7 +20,6 @@ import { EmptyState, NoAccess, QueryError } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogHeader, DialogPopup, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { MenuItem, MenuSeparator } from "@/components/ui/menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useOpQuery } from "@/lib/api";
 import { useOpPages } from "@/lib/data";
@@ -90,21 +89,6 @@ function Topics() {
       className: "whitespace-nowrap",
       cell: (tp) => <Ago iso={tp.updated_at} />,
     },
-    {
-      id: "menu",
-      header: <span className="sr-only">{t("mk.actions")}</span>,
-      className: "w-10",
-      cell: (tp) =>
-        write && (
-          <RowMenu label={t("mk.actions_of", { name: tp.name })}>
-            <MenuItem onClick={() => setEditing(tp)}>{t("mk.edit")}</MenuItem>
-            <MenuSeparator />
-            <MenuItem variant="destructive" onClick={() => setDeleting(tp)}>
-              {t("mk.delete")}
-            </MenuItem>
-          </RowMenu>
-        ),
-    },
   ];
   return (
     <Section
@@ -129,6 +113,27 @@ function Topics() {
           columns={columns}
           rows={q.data?.pages.flatMap((p) => p.topics)}
           rowKey={(tp) => tp.id}
+          rowActions={
+            write
+              ? (tp) => [
+                  {
+                    id: "open",
+                    label: t("mk.edit"),
+                    icon: <Pencil aria-hidden />,
+                    onSelect: () => setEditing(tp),
+                  },
+                  {
+                    id: "delete",
+                    label: t("mk.delete"),
+                    icon: <Trash2 aria-hidden />,
+                    destructive: true,
+                    confirm: "dialog",
+                    onSelect: () => setDeleting(tp),
+                  },
+                ]
+              : undefined
+          }
+          rowActionsLabel={(tp) => t("mk.actions_of", { name: tp.name })}
           loading={q.isPending}
           onOpen={write ? setEditing : undefined}
           paging={q}

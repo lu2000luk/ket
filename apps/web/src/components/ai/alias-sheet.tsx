@@ -46,7 +46,7 @@ export function CapabilityChips({
             type="button"
             aria-pressed={on}
             onClick={() => onChange(on ? value.filter((x) => x !== c) : [...value, c])}
-            className="h-6 rounded-sm border px-1.5 font-mono text-micro outline-none transition-colors duration-(--duration-fast) hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring aria-pressed:border-brand aria-pressed:bg-brand-subtle aria-pressed:text-brand-text"
+            className="h-6 rounded-sm border px-1.5 font-mono text-micro outline-none press hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring aria-pressed:border-brand aria-pressed:bg-brand-subtle aria-pressed:text-brand-text"
           >
             {c}
           </button>

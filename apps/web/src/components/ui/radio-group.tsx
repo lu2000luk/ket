@@ -32,7 +32,7 @@ export function Radio({
       {...props}
     >
       <RadioPrimitive.Indicator
-        className="absolute -inset-px flex size-4 items-center justify-center rounded-full before:size-2 before:rounded-full before:bg-primary-foreground data-unchecked:hidden data-checked:bg-primary sm:before:size-1.5"
+        className="absolute -inset-px flex size-4 items-center justify-center rounded-full before:size-2 before:rounded-full before:bg-primary-foreground bg-primary transition-[scale,opacity] spring-bouncy data-starting-style:scale-50 data-starting-style:opacity-0 data-ending-style:scale-50 data-ending-style:opacity-0 data-ending-style:duration-(--duration-exit) data-ending-style:ease-out sm:before:size-1.5"
         data-slot="radio-indicator"
       />
     </RadioPrimitive.Root>

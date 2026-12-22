@@ -6,7 +6,7 @@
 // survey imports from (`components/feedback/survey-source.tsx`).
 
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { Ellipsis, Play, Trash2, Unlink } from "lucide-react";
+import { Play, Trash2, Unlink } from "lucide-react";
 import { useState } from "react";
 import { AgentChangeLine } from "@/components/agent/change-line";
 import { Bars } from "@/components/charts/bars";
@@ -28,10 +28,10 @@ import {
   QueryError,
 } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
+import { ActionMenu } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu";
 import { Switch } from "@/components/ui/switch";
 import {
   Table,
@@ -215,32 +215,24 @@ function SurveyActions({ s, dirty }: { s: Survey; dirty: boolean }) {
       >
         {s.archived ? t("fb.restore") : t("fb.archive")}
       </Button>
-      <Menu>
-        <MenuTrigger
-          render={
-            <Button
-              size="icon"
-              variant="ghost"
-              aria-label={t("cohort.more")}
-              title={t("cohort.more")}
-            />
-          }
-        >
-          <Ellipsis aria-hidden />
-        </MenuTrigger>
-        <MenuPopup align="end">
-          {s.external && (
-            <MenuItem onClick={() => setUnlinking(true)}>
-              <Unlink aria-hidden />
-              {t("sf.unlink")}
-            </MenuItem>
-          )}
-          <MenuItem variant="destructive" onClick={() => setConfirm(true)}>
-            <Trash2 aria-hidden />
-            {t("fb.delete")}
-          </MenuItem>
-        </MenuPopup>
-      </Menu>
+      <ActionMenu
+        actions={[
+          s.external && {
+            id: "unlink",
+            label: t("sf.unlink"),
+            icon: <Unlink aria-hidden />,
+            onSelect: () => setUnlinking(true),
+          },
+          {
+            id: "delete",
+            label: t("fb.delete"),
+            icon: <Trash2 aria-hidden />,
+            destructive: true,
+            confirm: "dialog",
+            onSelect: () => setConfirm(true),
+          },
+        ]}
+      />
       <Confirm
         open={confirm}
         onOpenChange={setConfirm}

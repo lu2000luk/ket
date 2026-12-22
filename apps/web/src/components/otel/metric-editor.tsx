@@ -8,7 +8,6 @@ import {
   ChartColumn,
   ChartLine,
   Copy,
-  Ellipsis,
   Hash,
   LayoutDashboard,
   type LucideIcon,
@@ -30,7 +29,6 @@ import { Page, PageHeader, Panel } from "@/components/page";
 import { ChartSkeleton, EmptyState, QueryError } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
 import { Picker } from "@/components/ui/picker";
 import { useOpMutation, useOpQuery } from "@/lib/api";
 import { formatAgo, formatDateTime, formatNumber, type MessageKey, t } from "@/lib/i18n";
@@ -168,32 +166,6 @@ export function MetricInsightEditor({
                 {t("dash.add_to")}
               </Button>
             )}
-            {canWrite && saved && (
-              <Menu>
-                <MenuTrigger
-                  render={
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label={t("insights.more_actions")}
-                    />
-                  }
-                >
-                  <Ellipsis aria-hidden />
-                </MenuTrigger>
-                <MenuPopup align="end">
-                  <MenuItem onClick={() => setDialog("save_as")}>
-                    <Copy aria-hidden />
-                    {t("insights.save_as")}
-                  </MenuItem>
-                  <MenuSeparator />
-                  <MenuItem variant="destructive" onClick={() => setDialog("delete")}>
-                    <Trash2 aria-hidden />
-                    {t("insights.delete")}
-                  </MenuItem>
-                </MenuPopup>
-              </Menu>
-            )}
             {canWrite && (
               <Button size="sm" disabled={!q.name} onClick={() => setDialog("save")}>
                 <Save aria-hidden />
@@ -201,6 +173,26 @@ export function MetricInsightEditor({
               </Button>
             )}
           </>
+        }
+        overflow={
+          canWrite && saved
+            ? [
+                {
+                  id: "save-as",
+                  label: t("insights.save_as"),
+                  icon: <Copy aria-hidden />,
+                  onSelect: () => setDialog("save_as"),
+                },
+                {
+                  id: "delete",
+                  label: t("insights.delete"),
+                  icon: <Trash2 aria-hidden />,
+                  destructive: true,
+                  confirm: "dialog",
+                  onSelect: () => setDialog("delete"),
+                },
+              ]
+            : []
         }
       />
 

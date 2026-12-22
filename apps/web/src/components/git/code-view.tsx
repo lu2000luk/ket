@@ -1,7 +1,9 @@
 // A file's lines as a table (08 §13): line numbers that are links (`#L12`, shift-click for `#L12-L20`), optional
 // Monaco highlighting and an optional blame gutter. shortcut: every line is a DOM row (files are capped at 5 MiB
 // server-side); virtualize with @tanstack/react-virtual if huge files get slow.
+import { FileText, Link2 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { ContextMenu, copyAction } from "@/components/ui/action-menu";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { highlightLines } from "./highlight";
@@ -68,7 +70,37 @@ export function CodeView({
   return (
     <div className="overflow-x-auto rounded-b-lg font-mono text-xs leading-5">
       <table aria-label={label} className="w-full border-collapse">
-        <tbody ref={body}>
+        <ContextMenu
+          actions={({ target }) => {
+            const n = Number(target.closest("tr[id]")?.id.slice(1));
+            if (!n) return [];
+            // on a line of the selected range, the whole range
+            const at: [number, number] =
+              selected && n >= selected[0] && n <= selected[1] ? selected : [n, n];
+            const many = at[0] !== at[1];
+            return [
+              copyAction(
+                "copy-lines",
+                t(many ? "repo.copy_lines" : "repo.copy_line"),
+                lines.slice(at[0] - 1, at[1]).join("\n"),
+              ),
+              {
+                ...copyAction(
+                  "copy-link",
+                  t("menu.copy_link"),
+                  new URL(`#${lineHash(at)}`, window.location.href).href,
+                ),
+                icon: <Link2 aria-hidden />,
+              },
+              "separator",
+              {
+                ...copyAction("copy-file", t("repo.copy_file"), lines.join("\n")),
+                icon: <FileText aria-hidden />,
+              },
+            ];
+          }}
+          render={<tbody ref={body} />}
+        >
           {lines.map((line, i) => {
             const n = i + 1;
             const on = selected !== null && n >= selected[0] && n <= selected[1];
@@ -114,7 +146,7 @@ export function CodeView({
               </tr>
             );
           })}
-        </tbody>
+        </ContextMenu>
       </table>
     </div>
   );

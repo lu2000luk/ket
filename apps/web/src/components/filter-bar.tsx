@@ -19,7 +19,7 @@ import {
 } from "@/components/ui/menu";
 import { Tip } from "@/components/ui/tooltip";
 import { t } from "@/lib/i18n";
-import { cn } from "@/lib/utils";
+import { cn, popIn } from "@/lib/utils";
 
 type Search = Record<string, unknown>;
 
@@ -88,7 +88,11 @@ export function FilterBar({
         return (
           <span
             key={f.key}
-            className="inline-flex h-7 max-w-full items-center rounded-md border border-brand/40 bg-brand-subtle text-body"
+            className={cn(
+              "inline-flex h-7 max-w-full items-center rounded-md border border-brand/40 bg-brand-subtle text-body",
+              popIn,
+              "starting:scale-90",
+            )}
           >
             <Menu>
               <MenuTrigger

@@ -156,7 +156,6 @@ export const flagsF = {
   "flags.override_source": "Set by",
   "flags.override_set_at": "Set",
   "flags.override_expires": "Expires",
-  "flags.override_remove_of": "Remove the override of {user}",
   "flags.overrides_none": "No overrides",
   "flags.overrides_none_body": "Serve one user a chosen variant to test it or to unblock them.",
   "flags.overrides_clear_all": "Remove all",

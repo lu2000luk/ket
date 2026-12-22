@@ -508,27 +508,6 @@ function Artifacts() {
           <span className="text-muted-foreground">{t("artifacts.never")}</span>
         ),
     },
-    ...(writable
-      ? [
-          {
-            id: "actions",
-            header: <span className="sr-only">{t("artifacts.delete")}</span>,
-            label: t("artifacts.delete"),
-            hideable: false,
-            className: "w-10",
-            cell: (a: Artifact) => (
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={t("artifacts.delete_named", { name: a.path || a.debug_id || a.id })}
-                onClick={() => setDeleting(a)}
-              >
-                <Trash2 aria-hidden />
-              </Button>
-            ),
-          },
-        ]
-      : []),
   ];
 
   return (
@@ -542,6 +521,21 @@ function Artifacts() {
           columns={columns}
           rows={rows}
           rowKey={(a) => a.id}
+          rowActions={
+            writable
+              ? (a) => [
+                  {
+                    id: "delete",
+                    label: t("artifacts.delete"),
+                    icon: <Trash2 aria-hidden />,
+                    destructive: true,
+                    confirm: "dialog",
+                    onSelect: () => setDeleting(a),
+                  },
+                ]
+              : undefined
+          }
+          rowId={(a) => a.debug_id || a.id}
           loading={q.isPending}
           toolbar={
             <FilterBar
