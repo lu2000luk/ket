@@ -125,10 +125,11 @@ defmodule Ket.DataRequests.Submissions do
   defp trap(f, input, true) do
     case Tokens.form_age(f, input[:form_token]) do
       :error ->
-        {:error,
-         Error.new(:invalid_input, "the form has expired or was changed: load it again", %{
-           reason: "form_token"
-         })}
+        {:error, stale(Tokens.form(f))}
+
+      # the person filled the form in once: sent again at once, it is not "too fast"
+      {:stale, age} ->
+        {:error, stale(Tokens.form(f, min(age, f.protection["min_fill_s"])))}
 
       {:ok, age} ->
         {:ok,
@@ -139,6 +140,14 @@ defmodule Ket.DataRequests.Submissions do
          end}
     end
   end
+
+  defp stale(token),
+    do:
+      Error.new(
+        :invalid_input,
+        "the form_token is missing, older than the form's form_ttl_s or of an earlier version of the form: send again with details.form_token",
+        %{reason: "form_token", form_token: token}
+      )
 
   defp captcha(_f, _input, _client, _recent, false), do: {:ok, "skipped"}
 
@@ -282,6 +291,7 @@ defmodule Ket.DataRequests.Submissions do
         {_, nil}, q -> q
         {:form_id, v}, q -> from(s in q, where: s.form_id == ^v)
         {:status, v}, q -> from(s in q, where: s.status == ^v)
+        {:undecided, true}, q -> from(s in q, where: s.status in ["verified", "needs_review"])
         {:type, v}, q -> from(s in q, where: s.request_type == ^v)
         {:dsr_id, v}, q -> from(s in q, where: s.dsr_id == ^v)
         _, q -> q
@@ -297,11 +307,15 @@ defmodule Ket.DataRequests.Submissions do
   call with the same token answers the same submission and changes nothing.
   """
   @spec verify(String.t()) :: {:ok, Submission.t()} | {:error, Error.t()}
-  def verify(token) do
+  def verify(token), do: with({:ok, s} <- by_verify(token), do: confirm(s))
+
+  @doc "The submission behind the emailed confirmation link, for the page that asks before `verify/1`."
+  @spec by_verify(String.t()) :: {:ok, Submission.t()} | {:error, Error.t()}
+  def by_verify(token) do
     with {:ok, id, hash} <- Tokens.open(token),
          %Submission{} = s <- Repo.get(Submission, id),
          true <- Tokens.same?(s.verify_hash, hash) and later?(s.verify_expires_at) do
-      confirm(s)
+      {:ok, s}
     else
       _ -> {:error, Error.new(:not_found, "this link is invalid or has expired")}
     end
@@ -982,11 +996,16 @@ defmodule Ket.DataRequests.Submissions do
   valid `protection.download_link_ttl_s`, at most `protection.max_downloads` times until the export is deleted. Audited.
   """
   @spec download(String.t(), String.t(), map()) :: {:ok, map()} | {:error, Error.t()}
-  def download(token, code, client) do
+  def download(token, code, client),
+    do: with({:ok, s} <- by_download(token), do: unlock(s, code, client))
+
+  @doc "The submission behind an emailed download link."
+  @spec by_download(String.t()) :: {:ok, Submission.t()} | {:error, Error.t()}
+  def by_download(token) do
     with {:ok, id, hash} <- Tokens.open(token),
          %Submission{} = s <- Repo.get(Submission, id),
          true <- Tokens.same?(s.download_hash, hash) and later?(s.download_expires_at) do
-      unlock(s, code, client)
+      {:ok, s}
     else
       _ -> {:error, Error.new(:not_found, "this link is invalid or has expired")}
     end

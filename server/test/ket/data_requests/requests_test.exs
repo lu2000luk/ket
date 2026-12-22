@@ -133,7 +133,7 @@ defmodule Ket.DataRequests.RequestsTest do
     token = link(m, "verify")
 
     # mail scanners open links: a GET confirms nothing
-    assert http(:get, "verify/" <> token).status == 405
+    assert http(:get, "verify/" <> token).status == 200
     assert row().status == "unverified"
 
     assert %{"status_url" => url} = confirm(m)
@@ -423,10 +423,12 @@ defmodule Ket.DataRequests.RequestsTest do
     assert [same, same] = states
     assert {:ok, %{submissions: rows}} = op(c, "dsr_submissions.list", %{})
     assert Enum.sort(Enum.map(rows, & &1.status)) == ["needs_review", "verified"]
+    assert {:ok, %{submissions: ^rows}} = op(c, "dsr_submissions.list", %{undecided: true})
 
     # a member may still answer for nobody: "no data" is told only then
     id = Enum.find(rows, &(&1.status == "verified")).id
     {:ok, %{dsr_id: dsr}} = op(c, "dsr_submissions.accept", %{id: id})
+    assert {:ok, %{submissions: [_]}} = op(c, "dsr_submissions.list", %{undecided: true})
     run_dsr(dsr)
     drain()
     assert Enum.any?(mails(), &(&1.text =~ "found no personal data"))

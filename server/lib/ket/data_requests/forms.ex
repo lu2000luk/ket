@@ -6,7 +6,7 @@ defmodule Ket.DataRequests.Forms do
   """
   import Ecto.Query, only: [from: 2]
 
-  alias Ket.DataRequests.{Copy, Definition, Form, Mail, Submission}
+  alias Ket.DataRequests.{Captcha, Copy, Definition, Form, Mail, Page, Submission}
   alias Ket.{Error, Repo, Tenancy}
 
   @doc "A page of the environment's forms by name, with each one's submission counts."
@@ -89,9 +89,16 @@ defmodule Ket.DataRequests.Forms do
 
   @doc "Changes the draft: every part given replaces that part whole (missing settings in it get their defaults)."
   @spec update(Form.t(), map()) :: {:ok, Form.t()} | {:error, term()}
-  def update(f, attrs) do
+  def update(f, attrs), do: f |> changed(attrs) |> save(&Repo.update/1)
+
+  @doc "The form with `attrs` as `update/2` would change it, not saved."
+  @spec overlay(Form.t(), map()) :: {:ok, Form.t()} | {:error, term()}
+  def overlay(f, attrs),
+    do: f |> changed(attrs) |> save(&{:ok, Ecto.Changeset.apply_changes(&1)})
+
+  defp changed(f, attrs) do
     {parts, head} = split(attrs)
-    f |> Form.changeset(Map.merge(head, Definition.fill(parts))) |> save(&Repo.update/1)
+    Form.changeset(f, Map.merge(head, Definition.fill(parts)))
   end
 
   defp split(attrs) do
@@ -149,10 +156,14 @@ defmodule Ket.DataRequests.Forms do
     "#{Mail.base()}/p/v1/dsr/#{org && org.slug}/#{project && project.slug}/#{f.slug}"
   end
 
-  @doc "The draft in `locale` (nil: its first): the public definition, the emails with sample values, what is missing."
-  @spec preview(Form.t(), String.t() | nil) :: map()
-  def preview(f, locale) do
-    locale = Definition.locale(f, List.wrap(locale))
+  @doc """
+  The draft in `opts.locale` (default its first): the public definition, the emails with sample values, what is missing,
+  and `html`, the page `opts.page` (`form`, `sent`, `code`, `verify`, `status`, `needs_info`, `download`, `closed`) in
+  `opts.scheme` with sample values, complete in itself for a frame's `srcdoc`.
+  """
+  @spec preview(Form.t(), map()) :: map()
+  def preview(f, opts) do
+    locale = Definition.locale(f, List.wrap(opts[:locale]))
     type = Enum.find_value(f.request_types, "access", &(&1["enabled"] && &1["type"]))
     project = Tenancy.get_project(f.project_id)
 
@@ -171,15 +182,54 @@ defmodule Ket.DataRequests.Forms do
     emails =
       for kind <- Enum.sort(Copy.email_kinds()) do
         m = Mail.render(f, %{locale: locale}, kind, Map.merge(vars, sample(f, type, kind)))
-        %{kind: kind, subject: m.subject, text: m.text}
+        tpl = Definition.email(f, kind, locale)
+        %{kind: kind, subject: m.subject, text: m.text, template: Map.take(tpl, ~w(subject body))}
       end
 
+    view = page(opts[:page] || "form", f, locale, type)
+
     %{
+      html:
+        f
+        |> Page.document(locale, view, scheme: opts[:scheme], base: Mail.base())
+        |> IO.iodata_to_binary(),
       definition: Definition.public(f, locale),
       emails: emails,
       missing: Map.get(Definition.missing(f), locale, []),
       problems: Definition.publish_problems(f)
     }
+  end
+
+  defp page("sent", _f, _l, _t), do: {:sent, %{submission: ""}}
+  defp page("code", _f, _l, _t), do: {:code, %{submission: ""}}
+  defp page("verify", _f, _l, type), do: {:verify, %{type: type}}
+  defp page("download", _f, _l, _t), do: {:download, %{}}
+  defp page("closed", _f, _l, _t), do: {:message, "closed_md"}
+
+  defp page(kind, f, locale, type) when kind in ~w(status needs_info) do
+    state = if kind == "status", do: "in_review", else: "needs_info"
+    now = DateTime.utc_now()
+
+    public = %{
+      type_label: Definition.label(f, type, locale),
+      state: state,
+      state_label: Definition.strings(f, locale)["state." <> state],
+      submitted_at: now,
+      deadline_at: DateTime.add(now, 30, :day),
+      reason: nil,
+      message: if(kind == "needs_info", do: "…"),
+      can_download: false
+    }
+
+    {:status, public, %{token: ""}}
+  end
+
+  defp page(_form, f, _locale, _type) do
+    c = Captcha.public(f)
+    shown = if c && c.mode == "always", do: c
+
+    # a preview runs no script: the place of the captcha, not its server
+    {:form, %{captcha: shown && %{shown | script: ""}}}
   end
 
   defp sample(f, type, "verify") do

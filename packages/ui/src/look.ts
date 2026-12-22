@@ -149,6 +149,8 @@ export interface Tokens {
   line: string;
   accent: string;
   "accent-fg": string;
+  /** The accent as text on the background, ≥ 4.5:1. */
+  link: string;
   error: string;
 }
 
@@ -177,6 +179,7 @@ export function derive(look: Look, dark: boolean, accent0 = "#1d4ed8"): Tokens {
     line: toHex(tone(0.09, 1)),
     accent: toHex(acc),
     "accent-fg": toHex(on),
+    link: toHex(away(acc, bg, 4.5, dir)),
     error: toHex(away([dark ? 0.78 : 0.5, 0.19, 25], bg, 4.5, dir)),
   };
 }

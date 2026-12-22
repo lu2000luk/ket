@@ -336,6 +336,15 @@ Copy a data request form. Permission `compliance:write`, risk write · REST: [`d
 | `name` | string | yes |  |
 | `slug` | string | yes | the last part of the public address: lowercase letters, digits and dashes, unique in the project |
 
+### `dsr_forms_embed_code`
+
+Get the code that puts a data request form on a site. Permission `compliance:read`, risk read (read-only, idempotent) · REST: [`dsr_forms.embed_code`](../api/compliance/dsr_forms.embed_code.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `id` | string | yes | the form's `dsf_` id or slug |
+
 ### `dsr_forms_get`
 
 Read a data request form. Permission `compliance:read`, risk read (read-only, idempotent) · REST: [`dsr_forms.get`](../api/compliance/dsr_forms.get.md).
@@ -362,9 +371,12 @@ Preview a data request form. Permission `compliance:write`, risk read (read-only
 
 | Argument | Type | Required | Description |
 |---|---|---|---|
+| `draft` | object |  | changes shown on top of the stored draft, as dsr_forms.update takes them; not saved |
 | `env_id` | string | yes | Environment id (`env_...`) |
 | `id` | string | yes | the form's `dsf_` id or slug |
 | `locale` | string |  | default: the form's first locale |
+| `page` | "form" \| "sent" \| "code" \| "verify" \| "status" \| "needs_info" \| "download" \| "closed" |  | the page html shows; default form |
+| `scheme` | "light" \| "dark" |  | default: the form's own, or the viewer's system |
 
 ### `dsr_forms_publish`
 
@@ -448,6 +460,7 @@ List data request submissions. Permission `dsr:read`, risk read (read-only, idem
 | `limit` | integer |  | page size (default 50) |
 | `status` | "unverified" \| "verified" \| "needs_review" \| "accepted" \| "rejected" \| "expired" \| "spam" |  |  |
 | `type` | string |  |  |
+| `undecided` | boolean |  | true: only what waits for accept or reject (verified, needs_review) |
 
 ### `dsr_submissions_mark_spam`
 

@@ -9,7 +9,7 @@ defmodule KetWeb.DataRequestsTest do
   import Plug.Test
 
   alias Ket.{Actor, Ops, Storage}
-  alias Ket.DataRequests.{Submission, Submissions}
+  alias Ket.DataRequests.{Forms, Submission, Submissions, Tokens}
   alias Ket.Test.ConnectorsFixture
 
   @moduletag :tmp_dir
@@ -187,6 +187,27 @@ defmodule KetWeb.DataRequestsTest do
                submit("privacy", Map.put(ask(), :form_token, "1.x"))
 
       assert Repo.aggregate(Submission, :count) == 0
+    end
+
+    test "a stale form token is answered with one that keeps the time the form was open", c do
+      form!(c, "slow", %{protection: %{min_fill_s: 60}})
+      {:ok, f} = Forms.get(c.env_id, "slow")
+
+      again = fn token ->
+        assert {400, %{"details" => %{"reason" => "form_token", "form_token" => new}}} =
+                 submit("slow", Map.put(ask(), :form_token, token))
+
+        assert {202, _} = submit("slow", Map.put(ask(), :form_token, new))
+        last().reason
+      end
+
+      # a day old; published again meanwhile
+      assert again.(Tokens.form(f, 90_000)) == nil
+      assert again.(Tokens.form(%{f | version: f.version - 1}, 61)) == nil
+      # filled too fast stays too fast, and an invented token earns no time
+      assert again.(Tokens.form(%{f | version: f.version - 1}, 2)) == "filled too fast"
+      assert again.("1.1.x") == "filled too fast"
+      assert Tokens.form_age(f, Tokens.form(f, -5)) == :error
     end
 
     test "answers the same over the person's limit, to the honeypot and to a robot's speed", c do
@@ -508,6 +529,34 @@ defmodule KetWeb.DataRequestsTest do
 
       assert {:ok, %{files: [_]}} = reply.(stale)
       assert Repo.exists?(from(a in Ket.Audit.Entry, where: a.op == "dsr_submissions.replied"))
+    end
+
+    test "read answers under the labels of the form", c do
+      form!(c, "privacy", %{
+        locales: ["en", "de"],
+        fields: [
+          %{key: "email", kind: "email", required: true},
+          %{
+            key: "reason",
+            kind: "select",
+            label: %{en: "Why?", de: "Warum?"},
+            options: [%{value: "a", label: %{en: "Privacy"}}, %{value: "b"}]
+          }
+        ]
+      })
+
+      assert {202, _} = submit("privacy", Map.put(ask(), :answers, %{reason: "a"}))
+
+      assert {:ok, %{answers: %{"reason" => "a"}, fields: [email, reason]}} =
+               op(c, "dsr_submissions.get", %{id: last().id})
+
+      assert email == %{key: "email", label: "Email address", options: []}
+
+      assert reason == %{
+               key: "reason",
+               label: "Why?",
+               options: [%{value: "a", label: "Privacy"}, %{value: "b", label: "b"}]
+             }
     end
 
     test "an app's backend submits for a person it signed in", c do

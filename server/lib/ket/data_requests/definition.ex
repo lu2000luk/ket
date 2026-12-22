@@ -20,7 +20,7 @@ defmodule Ket.DataRequests.Definition do
   a member gave, so a stored form always has every setting.
   """
   alias Ket.Compliance.{DSR, Jurisdictions}
-  alias Ket.DataRequests.{Captcha, Copy, Form, Mail}
+  alias Ket.DataRequests.{Captcha, Copy, Form, Mail, Theme}
   alias Ket.{Error, Integrations}
   alias Ket.Messaging.Templates.Liquid
 
@@ -209,6 +209,7 @@ defmodule Ket.DataRequests.Definition do
     |> Enum.map(&(&1 || nil))
     |> Kernel.++(Enum.flat_map(f.fields, &field_problems/1))
     |> Kernel.++(email_problems(f.content))
+    |> Kernel.++(Theme.problems(f.theme))
   end
 
   defp dup(list), do: List.first(list -- Enum.uniq(list))
@@ -353,6 +354,24 @@ defmodule Ket.DataRequests.Definition do
   def label(f, type, locale),
     do: text(type(f, type)["label"], f, locale) || strings(f, locale)["type.#{type}"] || type
 
+  @doc "What each field and its options are called in `locale`: `[%{key, label, options: [%{value, label}]}]`."
+  @spec labels(Form.t(), String.t()) :: [map()]
+  def labels(f, locale) do
+    s = strings(f, locale)
+
+    for field <- f.fields do
+      %{
+        key: field["key"],
+        label: text(field["label"], f, locale) || s["field.#{field["key"]}"] || field["key"],
+        options:
+          for(
+            o <- field["options"],
+            do: %{value: o["value"], label: text(o["label"], f, locale) || o["value"]}
+          )
+      }
+    end
+  end
+
   defp text(map, f, locale), do: blank((map || %{})[locale]) || blank((map || %{})[hd(f.locales)])
   defp blank(v) when v in [nil, ""], do: nil
   defp blank(v), do: v
@@ -404,21 +423,14 @@ defmodule Ket.DataRequests.Definition do
           }
         end,
       fields:
-        for field <- f.fields do
-          %{
-            key: field["key"],
+        for {field, names} <- Enum.zip(f.fields, labels(f, locale)) do
+          Map.merge(names, %{
             kind: field["kind"],
             identity: field["kind"] in @identity,
-            label: text(field["label"], f, locale) || s["field.#{field["key"]}"] || field["key"],
             help: text(field["help"], f, locale),
             required: field["required"],
-            types: field["types"],
-            options:
-              for(
-                o <- field["options"],
-                do: %{value: o["value"], label: text(o["label"], f, locale) || o["value"]}
-              )
-          }
+            types: field["types"]
+          })
         end,
       jurisdictions: %{
         selector: j["selector"],

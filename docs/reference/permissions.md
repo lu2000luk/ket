@@ -215,7 +215,7 @@ Each Op page names its permission. The Roles column names the built-in roles gra
 | <a id="alerts-delete"></a>`alerts:delete` |  | `owner`, `admin`, `project_admin` | 0 |
 | <a id="alerts-deploy"></a>`alerts:deploy` |  | `owner`, `admin`, `project_admin`, `developer` | 0 |
 | <a id="alerts-admin"></a>`alerts:admin` |  | `owner`, `admin`, `project_admin` | 0 |
-| <a id="compliance-read"></a>`compliance:read` |  | `owner`, `admin`, `project_admin` | 13 |
+| <a id="compliance-read"></a>`compliance:read` |  | `owner`, `admin`, `project_admin` | 14 |
 | <a id="compliance-write"></a>`compliance:write` |  | `owner`, `admin`, `project_admin` | 7 |
 | <a id="compliance-delete"></a>`compliance:delete` |  | `owner`, `admin`, `project_admin` | 0 |
 | <a id="compliance-deploy"></a>`compliance:deploy` |  | `owner`, `admin`, `project_admin` | 0 |

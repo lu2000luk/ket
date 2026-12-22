@@ -1,12 +1,14 @@
 // `/compliance/requests` (08 §2.5, 06 §5.6): data subject requests (dsr.list, filters status/type) and the create
-// dialog (dsr.create: access, erase, object, restrict, rectify). Subject values are masked without pii:read.
+// dialog (dsr.create). Subject values are masked without pii:read.
 import type { Schemas } from "@ket/api";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { FileLock2, Plus } from "lucide-react";
 import { type FormEvent, useState } from "react";
+import { dsrTabs } from "@/components/compliance/dsr-tabs";
 import {
   ALL,
   codes,
+  Due,
   MaybeMasked,
   StateBadge,
   unlessAll,
@@ -33,6 +35,7 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { useOpPages } from "@/lib/data";
+import { DSR_STATUSES, DSR_TYPES, dsrLabel, dsrOptions, JURISDICTIONS } from "@/lib/dsr";
 import { type MessageKey, t } from "@/lib/i18n";
 import { can } from "@/lib/session";
 
@@ -41,20 +44,9 @@ export const Route = createFileRoute("/$org/$project/$env/compliance/requests/")
   component: RequestsPage,
 });
 
-export const DSR_TYPES = ["access", "erase", "object", "restrict", "rectify"] as const;
-export const DSR_STATUSES = [
-  "received",
-  "resolving",
-  "processing",
-  "logically_complete",
-  "complete",
-  "failed",
-  "canceled",
-] as const;
 const SUBJECT_KINDS = ["app_user_id", "anonymous_id", "user_id", "email"] as const;
 /** dsr.create takes only these identifiers for a rectification. */
 const RECTIFY_KINDS = ["app_user_id", "anonymous_id"] as const;
-const REGIONS = ["gdpr", "ccpa", "lgpd"] as const;
 
 type Dsr = NonNullable<Schemas["DsrListOutput"]["requests"]>[number];
 const OPEN = new Set(["received", "resolving", "processing"]);
@@ -113,7 +105,7 @@ function RequestsPage() {
         </span>
       ),
     },
-    { id: "type", header: t("dsr.type"), cell: (r) => r.type },
+    { id: "type", header: t("dsr.type"), cell: (r) => dsrLabel("t", r.type) },
     { id: "status", header: t("dsr.status"), cell: (r) => <StateBadge state={r.status} /> },
     {
       id: "subject",
@@ -126,24 +118,24 @@ function RequestsPage() {
         </span>
       ),
     },
-    { id: "region", header: t("dsr.region"), cell: (r) => r.region ?? "—", defaultHidden: true },
+    {
+      id: "jurisdiction",
+      header: t("dsr.jurisdiction"),
+      cell: (r) => dsrLabel("j", r.jurisdiction),
+      defaultHidden: true,
+    },
     { id: "requested", header: t("dsr.requested"), cell: (r) => <Ago at={r.requested_at} /> },
     {
       id: "deadline",
       header: t("dsr.deadline"),
       cell: (r) =>
-        r.deadline_at && OPEN.has(r.status ?? "") && Date.parse(r.deadline_at) < Date.now() ? (
-          <span className="text-destructive-foreground">
-            <Ago at={r.deadline_at} />
-          </span>
-        ) : (
-          <Ago at={r.deadline_at} />
-        ),
+        OPEN.has(r.status ?? "") ? <Due at={r.deadline_at} /> : <Ago at={r.deadline_at} />,
     },
   ];
   return (
     <SettingsPage
       title={t("nav.requests")}
+      tabs={dsrTabs(params, project)}
       actions={
         can(project, "dsr:write") && (
           <Button onClick={() => setOpen(true)}>
@@ -193,7 +185,7 @@ function RequestsPage() {
               <Choice
                 label={t("dsr.type")}
                 value={type}
-                options={withAll(DSR_TYPES, t("dsr.all_types"))}
+                options={[{ value: ALL, label: t("dsr.all_types") }, ...dsrOptions("t", DSR_TYPES)]}
                 onChange={setType}
               />
             </>
@@ -243,7 +235,7 @@ function CreateDialog({
   const navigate = useNavigate();
   const [type, setType] = useState<string>("access");
   const [kind, setKind] = useState<string>("app_user_id");
-  const [region, setRegion] = useState<string>("gdpr");
+  const [jurisdiction, setJurisdiction] = useState<string>("gdpr");
   const [retainProof, setRetainProof] = useState(true);
   const [derived, setDerived] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -279,7 +271,7 @@ function CreateDialog({
       env_id: env.id,
       type,
       subject: { [kind]: value },
-      region,
+      jurisdiction,
       reference: String(f.get("reference") ?? "").trim() || undefined,
       deadline_at: deadline ? new Date(deadline).toISOString() : undefined,
       options: { retain_consent_proof: retainProof, include_derived: derived },
@@ -301,7 +293,7 @@ function CreateDialog({
               <Choice
                 label={t("dsr.type")}
                 value={type}
-                options={codes(DSR_TYPES)}
+                options={dsrOptions("t", DSR_TYPES)}
                 onChange={(v) => {
                   setType(v);
                   if (v === "rectify" && !(RECTIFY_KINDS as readonly string[]).includes(kind))
@@ -330,13 +322,14 @@ function CreateDialog({
                 <Input name="subject" maxLength={512} autoComplete="off" required />
               </Field>
             </div>
-            <Field className="w-32">
-              <FieldLabel>{t("dsr.region")}</FieldLabel>
+            <Field className="w-56">
+              <FieldLabel>{t("dsr.jurisdiction")}</FieldLabel>
               <Choice
-                label={t("dsr.region")}
-                value={region}
-                options={codes(REGIONS)}
-                onChange={setRegion}
+                className="w-full"
+                label={t("dsr.jurisdiction")}
+                value={jurisdiction}
+                options={dsrOptions("j", JURISDICTIONS)}
+                onChange={setJurisdiction}
               />
             </Field>
             {type === "rectify" && (

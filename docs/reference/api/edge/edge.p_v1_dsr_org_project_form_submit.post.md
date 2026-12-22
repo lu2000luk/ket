@@ -10,7 +10,7 @@ Submit a data request form.
 POST /p/v1/dsr/{org}/{project}/{form}/submit
 ```
 
-`{type, jurisdiction, identity: {email, app_user_id}, answers: {<key>: …}, locale, form_token, user_token, captcha_token}`; documents as multipart `files[<key>]`. 202 `{status: check_email | received, submission, verify: link | code | null, status_url, message}`, the same whether the person is known or not; 400 with `details.fields` `{<key>: <error code>}`; 403 for the captcha; 429 over a limit.
+`{type, jurisdiction, identity: {email, app_user_id}, answers: {<key>: …}, locale, form_token, user_token, captcha_token}`; documents as multipart `files[<key>]`. 202 `{status: check_email | received, submission, verify: link | code | null, status_url, message}`, the same whether the person is known or not; 400 with `details.fields` `{<key>: <error code>}`, or `details.reason: form_token` when the form was open for over a day or published again (send again with `details.form_token`); 403 for the captcha; 429 over a limit.
 
 ## Parameters
 

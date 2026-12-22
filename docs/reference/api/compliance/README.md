@@ -33,9 +33,10 @@
 | [`dsr_forms.create`](dsr_forms.create.md) | `POST /api/v1/environments/{env_id}/dsr_forms` | Create a data request form |
 | [`dsr_forms.delete`](dsr_forms.delete.md) | `DELETE /api/v1/environments/{env_id}/dsr_forms/{id}` | Delete a data request form |
 | [`dsr_forms.duplicate`](dsr_forms.duplicate.md) | `POST /api/v1/environments/{env_id}/dsr_forms/{id}/duplicate` | Copy a data request form |
+| [`dsr_forms.embed_code`](dsr_forms.embed_code.md) | `GET /api/v1/environments/{env_id}/dsr_forms/{id}/embed_code` | Get the code that puts a data request form on a site |
 | [`dsr_forms.get`](dsr_forms.get.md) | `GET /api/v1/environments/{env_id}/dsr_forms/{id}` | Read a data request form |
 | [`dsr_forms.list`](dsr_forms.list.md) | `GET /api/v1/environments/{env_id}/dsr_forms` | List data request forms |
-| [`dsr_forms.preview`](dsr_forms.preview.md) | `GET /api/v1/environments/{env_id}/dsr_forms/{id}/preview` | Preview a data request form |
+| [`dsr_forms.preview`](dsr_forms.preview.md) | `POST /api/v1/environments/{env_id}/dsr_forms/{id}/preview` | Preview a data request form |
 | [`dsr_forms.publish`](dsr_forms.publish.md) | `POST /api/v1/environments/{env_id}/dsr_forms/{id}/publish` | Publish a data request form |
 | [`dsr_forms.update`](dsr_forms.update.md) | `PATCH /api/v1/environments/{env_id}/dsr_forms/{id}` | Change a data request form |
 | [`dsr_submissions.accept`](dsr_submissions.accept.md) | `POST /api/v1/environments/{env_id}/dsr_submissions/{id}/accept` | Accept a data request submission |

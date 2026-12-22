@@ -1,8 +1,8 @@
 defmodule Ket.DataRequests.Input do
   @moduledoc """
   Checks what a requester sent against the published form (14 §14.1-§14.3): the request type, the jurisdiction, who
-  they say they are, the answers and the documents. Nothing here looks at who exists, and an error names the field and
-  a code, never the value.
+  they say they are, the answers and the documents. Nothing here looks at who exists, and an error names every field
+  that is wrong with a code, never the value.
   """
   alias Ket.Compliance.Jurisdictions
   alias Ket.DataRequests.{Copy, Definition, Files, Form}
@@ -17,21 +17,29 @@ defmodule Ket.DataRequests.Input do
   """
   @spec check(Form.t(), map(), map()) :: {:ok, map()} | {:error, Error.t()}
   def check(f, input, client) do
-    with {:ok, type} <- request_type(f, input[:type]),
-         {:ok, jurisdiction} <- jurisdiction(f, type, input[:jurisdiction], client[:region]),
-         {:ok, token_user} <- token_user(f, input[:user_token]),
-         {:ok, identity} <- identity(f, type, input, token_user, client[:verified_by]),
-         {:ok, answers} <- answers(f, type, input[:answers] || %{}),
-         {:ok, files} <- files(f, type, input[:files] || []) do
-      {:ok,
-       %{
-         type: type["type"],
-         jurisdiction: jurisdiction,
-         token_user: token_user,
-         identity: identity,
-         answers: answers,
-         files: files
-       }}
+    with {:ok, token_user} <- token_user(f, input[:user_token]) do
+      chosen = request_type(f, input[:type])
+      # without a type only the fields every type asks for can be judged
+      type = if match?({:ok, _}, chosen), do: elem(chosen, 1), else: %{}
+
+      parts = [
+        type: chosen,
+        jurisdiction: jurisdiction(f, type, input[:jurisdiction], client[:region]),
+        identity: identity(f, type, input, token_user, client[:verified_by]),
+        answers: answers(f, type, input[:answers] || %{}),
+        files: files(f, type, input[:files] || [])
+      ]
+
+      with {:ok, values} <- together(parts),
+           do: {:ok, Map.merge(values, %{type: type["type"], token_user: token_user})}
+    end
+  end
+
+  # every wrong part at once, so one round trip shows them all
+  defp together(parts) do
+    case for({_, {:error, e}} <- parts, do: e.details.fields) do
+      [] -> {:ok, Map.new(parts, fn {k, {:ok, v}} -> {k, v} end)}
+      fields -> fields |> Enum.reduce(&Map.merge/2) |> errors()
     end
   end
 
@@ -132,15 +140,17 @@ defmodule Ket.DataRequests.Input do
   defp enough(map, _asked, true) when not is_map_key(map, "email"), do: error("email", "required")
   defp enough(map, _asked, _need_email), do: {:ok, map}
 
-  # `%{key => value}` of the fields that have one, or the first field's error
+  # `%{key => value}` of the fields that have one, or every field's error
   defp collect(fields, value) do
-    Enum.reduce_while(fields, {:ok, %{}}, fn field, {:ok, acc} ->
-      case value.(field) do
-        {:ok, nil} -> {:cont, {:ok, acc}}
-        {:ok, v} -> {:cont, {:ok, Map.put(acc, field["key"], v)}}
-        {:error, code} -> {:halt, error(field["key"], code)}
-      end
-    end)
+    checked = for x <- fields, do: {x["key"], value.(x)}
+
+    case for({k, {:error, code}} <- checked, into: %{}, do: {k, code}) do
+      wrong when wrong == %{} ->
+        {:ok, for({k, {:ok, v}} <- checked, v != nil, into: %{}, do: {k, v})}
+
+      wrong ->
+        errors(wrong)
+    end
   end
 
   defp identity_value(_k, nil, true), do: {:error, "required"}
@@ -217,14 +227,17 @@ defmodule Ket.DataRequests.Input do
   defp files(f, type, given) do
     fields = f |> Definition.fields(type["type"]) |> Enum.filter(&(&1["kind"] == "file"))
     keys = Enum.map(fields, & &1["key"])
+    # a page without JavaScript also sends what was chosen for another request type
+    other = for x <- f.fields, x["kind"] == "file", x["key"] not in keys, do: x["key"]
+    given = Enum.reject(given, &(&1.field in other))
 
     missing =
-      Enum.find(
-        fields,
-        &(&1["required"] and not Enum.any?(given, fn g -> g.field == &1["key"] end))
-      )
+      for x <- fields,
+          x["required"] and not Enum.any?(given, &(&1.field == x["key"])),
+          into: %{},
+          do: {x["key"], "required"}
 
-    if missing, do: error(missing["key"], "required"), else: check_files(f, given, keys)
+    if missing == %{}, do: check_files(f, given, keys), else: errors(missing)
   end
 
   @doc "Checks uploaded `given` (`[%{field, data}]`) for the fields `keys`: count, size and type."
@@ -251,8 +264,12 @@ defmodule Ket.DataRequests.Input do
 
   @doc "`invalid_input` for one field: `details.fields` is `%{key => code}`, the codes of the `error.*` strings."
   @spec error(String.t(), String.t()) :: {:error, Error.t()}
-  def error(key, code) do
-    message = "#{key}: #{Copy.strings()["error." <> code]}"
-    {:error, Error.new(:invalid_input, message, %{fields: %{key => code}})}
+  def error(key, code), do: errors(%{key => code})
+
+  defp errors(fields) do
+    message =
+      Enum.map_join(fields, "; ", fn {k, code} -> "#{k}: #{Copy.strings()["error." <> code]}" end)
+
+    {:error, Error.new(:invalid_input, message, %{fields: fields})}
   end
 end

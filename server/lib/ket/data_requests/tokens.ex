@@ -6,7 +6,7 @@ defmodule Ket.DataRequests.Tokens do
   the link without the token being stored. Codes are 6 random digits, stored as an HMAC under the environment's
   pepper (a plain hash of 6 digits could be searched).
 
-  A form token proves a page or widget loaded this version of the form at a time: `<unix seconds>.<HMAC>`.
+  A form token proves a page or widget loaded a version of the form at a time: `<unix seconds>.<version>.<HMAC>`.
   """
   alias Ket.Compliance.Subject
   alias Ket.DataRequests.{Form, Submission}
@@ -60,23 +60,26 @@ defmodule Ket.DataRequests.Tokens do
   def same?(a, b) when is_binary(a) and is_binary(b), do: Plug.Crypto.secure_compare(a, b)
   def same?(_a, _b), do: false
 
-  @doc "The form token of `f`'s published version, issued now."
-  @spec form(Form.t()) :: String.t()
-  def form(%Form{} = f) do
-    at = Integer.to_string(System.os_time(:second))
+  @doc "The form token of `f`'s published version, issued now or `age` seconds ago."
+  @spec form(Form.t(), non_neg_integer()) :: String.t()
+  def form(%Form{} = f, age \\ 0) do
+    at = "#{System.os_time(:second) - age}.#{f.version}"
     at <> "." <> form_mac(f, at)
   end
 
-  @doc "`{:ok, seconds since the form was loaded}` or `:error` for a missing, altered or too old token (`form_ttl_s`)."
-  @spec form_age(Form.t(), term()) :: {:ok, non_neg_integer()} | :error
+  @doc """
+  `{:ok, seconds since the form was loaded}`; `{:stale, seconds}` for a token of ours that is older than the form's
+  `form_ttl_s` or of another version; `:error` for a missing or altered one.
+  """
+  @spec form_age(Form.t(), term()) :: {:ok | :stale, non_neg_integer()} | :error
   def form_age(%Form{} = f, token) when is_binary(token) do
-    ttl = f.protection["form_ttl_s"]
-
-    with [at, mac] <- String.split(token, ".", parts: 2),
-         true <- Plug.Crypto.secure_compare(mac, form_mac(f, at)),
+    with [at, version, mac] <- String.split(token, "."),
+         true <- Plug.Crypto.secure_compare(mac, form_mac(f, at <> "." <> version)),
          {at, ""} <- Integer.parse(at),
-         age when age in 0..ttl//1 <- System.os_time(:second) - at do
-      {:ok, age}
+         age when age >= 0 <- System.os_time(:second) - at do
+      if age <= f.protection["form_ttl_s"] and version == "#{f.version}",
+        do: {:ok, age},
+        else: {:stale, age}
     else
       _ -> :error
     end
@@ -87,6 +90,6 @@ defmodule Ket.DataRequests.Tokens do
   defp form_mac(f, at),
     do:
       f.env_id
-      |> Subject.hash("dsf-token:", "#{f.id}:#{f.version}:#{at}")
+      |> Subject.hash("dsf-token:", "#{f.id}:#{at}")
       |> Base.url_encode64(padding: false)
 end

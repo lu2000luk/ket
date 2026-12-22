@@ -1166,6 +1166,7 @@ defmodule Ket.Ops do
     Ket.Ops.DsrForms.Close,
     Ket.Ops.DsrForms.Duplicate,
     Ket.Ops.DsrForms.Preview,
+    Ket.Ops.DsrForms.EmbedCode,
     Ket.Ops.DsrSubmissions.List,
     Ket.Ops.DsrSubmissions.Get,
     Ket.Ops.DsrSubmissions.Create,

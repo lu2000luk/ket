@@ -9,6 +9,12 @@ on where you and your users are: check them with your counsel.
 
 ## Setting one up
 
+In the dashboard, open **Compliance > Data requests > Forms** and create a form. The builder shows the page next to its
+settings while you change them, and says what is missing before you can publish. **Get code** has the snippets for your
+site.
+
+With the API:
+
 1. Make sure Ket can send email in the environment: a default email connection (`channel_connections`), else
    `KET_SMTP_URL`. Set `KET_PUBLIC_URL`, since the emails link to it.
 2. Create a draft. Only a name and a slug are needed:
@@ -20,7 +26,8 @@ on where you and your users are: check them with your counsel.
    ```
 
 3. Read `problems` and `missing` in the answer, change what you need with `dsr_forms.update`, and look at the result
-   with `dsr_forms.preview`: the form in each language and every email with sample values.
+   with `dsr_forms.preview`: the page as HTML in each language, and every email with sample values. Its `draft` input
+   tries changes without saving them.
 4. `dsr_forms.publish`. The public gets the published copy; later edits stay in the draft until you publish again.
 
 Publishing is refused while something would break for the requester: no request type, nothing that identifies a person,
@@ -28,6 +35,55 @@ no way to send the confirmation, or a captcha or notification integration that d
 
 `dsr_forms.close` stops new requests and shows the `closed_md` text instead. Say there how to reach you: closing the form
 does not end anybody's right to ask.
+
+## Putting it on your site
+
+Every form has a page at `https://<ket>/p/v1/dsr/<org>/<project>/<form>`. It works without JavaScript, so link to it from
+your privacy policy in any case. `?type=erase` preselects a request type and `?lang=de` a language.
+
+`dsr_forms.embed_code` returns ready code for the rest:
+
+```html
+<!-- the form where the tag is -->
+<script src="https://ket.example.com/p/v1/dsr/widget.js"
+  data-form="https://ket.example.com/p/v1/dsr/acme/shop/privacy" async></script>
+
+<!-- a dialog, opened by your own link; without JavaScript the link is the page -->
+<a id="privacy-request" href="https://ket.example.com/p/v1/dsr/acme/shop/privacy">Privacy request</a>
+<script src="https://ket.example.com/p/v1/dsr/widget.js"
+  data-form="https://ket.example.com/p/v1/dsr/acme/shop/privacy" data-trigger="#privacy-request" async></script>
+```
+
+```tsx
+import { DataRequestForm } from '@ket/ui/dsr/react'
+
+<DataRequestForm
+  url="https://ket.example.com/p/v1/dsr/acme/shop/privacy"
+  userToken={() => fetch('/api/ket-token').then((r) => r.text())}
+  type="access"
+/>
+```
+
+`createDataRequestForm` from `@ket/ui/dsr` is the same without React. For a site that allows no script, put the page in
+an `<iframe>`.
+
+- Everything but a link needs your site in `protection.allowed_origins`, then a publish. The browser blocks the form
+  elsewhere.
+- With a Content Security Policy, allow your Ket address in `script-src` and `connect-src`, or in `frame-src` for the
+  frame.
+- The pinned snippet has the integrity hash of the script. Replace it after every update of Ket: the browser refuses a
+  changed file.
+- Pass a [user token](../recipes/identity-verification/README.md) only when the form accepts one (`verification.user_token`).
+
+## Look
+
+The form takes three colors and derives the rest, with readable contrast in light and dark:
+
+```json
+{"theme": {"scheme": "auto", "accent": "#047857", "background": "#ffffff", "contrast": 30, "radius": 8}}
+```
+
+`theme.logo_data` takes a logo as base64 PNG, WebP or SVG, at most 256 KB. Ket stores it and sets `theme.logo`.
 
 ## Request types
 
@@ -89,8 +145,12 @@ for submissions held as spam.
 
 ## Working the inbox
 
-- `dsr_submissions.list` shows what waits: `needs_review` (with `reason`) and `verified`.
-- `dsr_submissions.get` shows what they typed, for members with `pii:read`. Every read is in the audit log.
+**Compliance > Data requests > Inbox** lists what waits for a decision, with the days left. Open one to accept it, reject
+it or ask for more; the next one follows. `J` and `K` move through the list. With the API:
+
+- `dsr_submissions.list` with `undecided: true` shows what waits: `needs_review` (with `reason`) and `verified`.
+- `dsr_submissions.get` shows what they typed, for members with `pii:read`, and in `fields` what the form calls each
+  answer and choice. Every read is in the audit log.
 - `accept` files the request. Pass `subject` when the submission names nobody or different people.
 - `reject` tells the requester why. `mark_spam` tells nobody.
 - `request_info` emails a question. They answer on their status page, and the submission comes back as `needs_review`.
@@ -170,11 +230,14 @@ const answer = await fetch(`${base}/submit`, {
 
 - A wrong field answers 400 with `details.fields`, such as `{"email": "invalid_email"}`; the matching text is the string
   `error.invalid_email`.
+- `details.reason: "form_token"` means the form was open for over a day or was published again: load `<url>.json` again
+  and send with `details.form_token`, which keeps the time the person already spent.
 - With `verify: "code"`, send `{submission, code}` to `<url>/verify`. `<url>/resend` sends another one.
 - Add a hidden field named `website` and leave it empty: whatever fills it is held as spam.
 - Send documents as `multipart/form-data`, in `files[<field key>]`. Any other name answers 400.
 
-The emailed links open `/p/v1/dsr/verify/…`, `/status/…` and `/download/…` on your Ket address. The endpoints behind them
+The emailed links open pages at `/p/v1/dsr/verify/…`, `/status/…` and `/download/…` on your Ket address, in the form's
+look and language. A link confirms nothing by itself: the page has a button for it, because mail scanners open links. The endpoints behind them
 are in the API reference: `POST /p/v1/dsr/verify/{token}`, `GET /p/v1/dsr/status/{token}.json`,
 `POST /p/v1/dsr/status/{token}/reply` and `POST /p/v1/dsr/download/{token}`.
 

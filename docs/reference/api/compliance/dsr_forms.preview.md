@@ -7,7 +7,7 @@
 Preview a data request form.
 
 ```http
-GET /api/v1/environments/{env_id}/dsr_forms/{id}/preview
+POST /api/v1/environments/{env_id}/dsr_forms/{id}/preview
 ```
 
 | | |
@@ -18,9 +18,10 @@ GET /api/v1/environments/{env_id}/dsr_forms/{id}/preview
 | Confirmation | never |
 | MCP tool | [`dsr_forms_preview`](../../mcp/compliance.md#dsr_forms_preview) |
 
-Shows the draft of a data request form in one locale without publishing it: the definition the page and the widget
-would get, every email a requester can receive rendered with sample values, the texts missing in that locale, and
-what stops the draft from being published. Changes nothing and sends nothing.
+Shows the draft of a data request form in one locale without publishing it: the HTML of one of its pages with sample
+values, the definition the page and the widget would get, every email a requester can receive, the texts missing in
+that locale, and what stops the draft from being published. `draft` tries changes on top of the stored draft.
+Saves nothing and sends nothing.
 
 ## Parameters
 
@@ -28,7 +29,10 @@ what stops the draft from being published. Changes nothing and sends nothing.
 |---|---|---|---|---|
 | `env_id` | path | string | yes | Environment id (`env_...`) |
 | `id` | path | string | yes | the form's `dsf_` id or slug |
-| `locale` | query | string |  | default: the form's first locale |
+| `draft` | body | object |  | changes shown on top of the stored draft, as dsr_forms.update takes them; not saved |
+| `locale` | body | string |  | default: the form's first locale |
+| `page` | body | "form" \| "sent" \| "code" \| "verify" \| "status" \| "needs_info" \| "download" \| "closed" |  | the page html shows; default form |
+| `scheme` | body | "light" \| "dark" |  | default: the form's own, or the viewer's system |
 
 ## Example
 
@@ -55,9 +59,14 @@ Response `200`:
     {
       "kind": "received",
       "subject": "We received your privacy request",
+      "template": {
+        "body": "We received your request to {{ app }}: {{ request }}.",
+        "subject": "We received your privacy request"
+      },
       "text": "We received your request to Shop: Get a copy of my data."
     }
   ],
+  "html": "<!doctype html><html lang=\"en\" dir=\"ltr\">…</html>",
   "missing": [],
   "problems": []
 }
@@ -65,4 +74,4 @@ Response `200`:
 
 ## Errors
 
-`forbidden`, `internal`, `invalid_input`, `not_found`, `rate_limited`, `unauthenticated`.
+`forbidden`, `internal`, `invalid_input`, `not_found`, `payload_too_large`, `rate_limited`, `unauthenticated`.

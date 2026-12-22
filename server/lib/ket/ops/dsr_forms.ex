@@ -212,16 +212,27 @@ defmodule Ket.Ops.DsrForms.Schemas do
       theme:
         object(
           %{
-            accent: %Schema{type: :string, maxLength: 64, description: "a CSS color"},
-            background: %Schema{type: :string, maxLength: 64, description: "a CSS color"},
-            contrast: int(0, 100),
+            scheme: enum(~w(auto light dark), "default auto: the visitor's system"),
+            accent: %Schema{type: :string, maxLength: 7, description: "`#rrggbb`"},
+            background: %Schema{
+              type: :string,
+              maxLength: 7,
+              description: "`#rrggbb`; the other scheme and every other color are derived"
+            },
+            contrast: int(0, 100, "default 30"),
             logo: %Schema{
               type: :string,
               maxLength: 512,
               description: "a content-addressed icon (`/api/v1/icons/…`)"
             },
+            logo_data: %Schema{
+              type: :string,
+              writeOnly: true,
+              maxLength: div(Ket.Icons.max_bytes() * 4, 3) + 100,
+              description: "a new logo: base64 PNG, WebP or SVG, at most 256 KB; stored as `logo`"
+            },
             radius: int(0, 32, "px"),
-            font: %Schema{type: :string, maxLength: 200, description: "a stack of system fonts"}
+            font: %Schema{type: :string, maxLength: 200, description: "a CSS font-family list"}
           },
           [],
           "the look of the page and the widget"
@@ -476,6 +487,17 @@ defmodule Ket.Ops.DsrForms.Schemas do
     do: input |> Map.take(keys) |> Map.reject(fn {_, v} -> is_nil(v) end)
 
   @doc false
+  # a logo sent as `theme.logo_data` is stored and named by `theme.logo`
+  def store_logo(%{theme: %{logo_data: data} = theme} = attrs) when is_binary(data) do
+    with {:ok, %{"value" => file}} <- Ket.Icons.prepare(%{type: "image", data: data}) do
+      theme = theme |> Map.delete(:logo_data) |> Map.put(:logo, "/api/v1/icons/" <> file)
+      {:ok, %{attrs | theme: theme}}
+    end
+  end
+
+  def store_logo(attrs), do: {:ok, attrs}
+
+  @doc false
   def actor_id(actor), do: actor.key_id || actor.id
 end
 
@@ -653,7 +675,8 @@ defmodule Ket.Ops.DsrForms.Create do
   def run(actor, input, opts) do
     attrs = Schemas.given(input, [:name, :slug | Definition.parts()])
 
-    with {:ok, f} <- Forms.create(opts[:target], attrs, Schemas.actor_id(actor)),
+    with {:ok, attrs} <- Schemas.store_logo(attrs),
+         {:ok, f} <- Forms.create(opts[:target], attrs, Schemas.actor_id(actor)),
          do: {:ok, Schemas.view(f), Map.put(Schemas.changes(nil, f), :form_id, [nil, f.id])}
   end
 end
@@ -705,6 +728,7 @@ defmodule Ket.Ops.DsrForms.Update do
     attrs = Schemas.given(input, [:name, :slug | Definition.parts()])
 
     with {:ok, old} <- Forms.get(opts[:target].env_id, input.id),
+         {:ok, attrs} <- Schemas.store_logo(attrs),
          {:ok, f} <- Forms.update(old, attrs),
          do: {:ok, Schemas.view(f), Schemas.changes(old, f)}
   end
@@ -911,7 +935,7 @@ end
 
 defmodule Ket.Ops.DsrForms.Preview do
   @moduledoc "Op `dsr_forms.preview` (14 §15, §21)."
-  alias Ket.DataRequests.Forms
+  alias Ket.DataRequests.{Definition, Forms}
   alias Ket.Ops.DsrForms.Schemas
   alias OpenApiSpex.Schema
 
@@ -925,6 +949,23 @@ defmodule Ket.Ops.DsrForms.Preview do
           type: :string,
           maxLength: 35,
           description: "default: the form's first locale"
+        },
+        page: %Schema{
+          type: :string,
+          enum: ~w(form sent code verify status needs_info download closed),
+          description: "the page html shows; default form"
+        },
+        scheme: %Schema{
+          type: :string,
+          enum: ~w(light dark),
+          description: "default: the form's own, or the viewer's system"
+        },
+        draft: %Schema{
+          type: :object,
+          properties: Map.merge(Schemas.head(), Schemas.parts()),
+          additionalProperties: false,
+          description:
+            "changes shown on top of the stored draft, as dsr_forms.update takes them; not saved"
         }
       })
     )
@@ -938,6 +979,11 @@ defmodule Ket.Ops.DsrForms.Preview do
       title: "DsrFormsPreviewOutput",
       type: :object,
       properties: %{
+        html: %Schema{
+          type: :string,
+          description:
+            "the page as the public would see it, complete in itself (an iframe's srcdoc)"
+        },
         definition: %Schema{
           type: :object,
           additionalProperties: true,
@@ -951,7 +997,12 @@ defmodule Ket.Ops.DsrForms.Preview do
             properties: %{
               kind: %Schema{type: :string},
               subject: %Schema{type: :string},
-              text: %Schema{type: :string}
+              text: %Schema{type: :string},
+              template: %Schema{
+                type: :object,
+                description: "the Liquid it is rendered from: the form's own or the built-in one",
+                properties: %{subject: %Schema{type: :string}, body: %Schema{type: :string}}
+              }
             }
           }
         },
@@ -969,27 +1020,33 @@ defmodule Ket.Ops.DsrForms.Preview do
     name: "dsr_forms.preview",
     summary: "Preview a data request form",
     description: """
-    Shows the draft of a data request form in one locale without publishing it: the definition the page and the widget
-    would get, every email a requester can receive rendered with sample values, the texts missing in that locale, and
-    what stops the draft from being published. Changes nothing and sends nothing.
+    Shows the draft of a data request form in one locale without publishing it: the HTML of one of its pages with sample
+    values, the definition the page and the widget would get, every email a requester can receive, the texts missing in
+    that locale, and what stops the draft from being published. `draft` tries changes on top of the stored draft.
+    Saves nothing and sends nothing.
     """,
     permission: "compliance:write",
     scope: :environment,
     input: Input,
     output: Output,
-    http: {:get, "/api/v1/environments/:env_id/dsr_forms/:id/preview"},
+    http: {:post, "/api/v1/environments/:env_id/dsr_forms/:id/preview"},
     risk: :read,
     toolset: :compliance,
     examples: [
       %{
         input: %{env_id: Schemas.ids().env, id: "privacy", locale: "en"},
         output: %{
+          html: "<!doctype html><html lang=\"en\" dir=\"ltr\">…</html>",
           definition: %{"id" => Schemas.ids().form, "version" => 2, "locale" => "en"},
           emails: [
             %{
               kind: "received",
               subject: "We received your privacy request",
-              text: "We received your request to Shop: Get a copy of my data."
+              text: "We received your request to Shop: Get a copy of my data.",
+              template: %{
+                subject: "We received your privacy request",
+                body: "We received your request to {{ app }}: {{ request }}."
+              }
             }
           ],
           missing: [],
@@ -1001,7 +1058,109 @@ defmodule Ket.Ops.DsrForms.Preview do
 
   @impl true
   def run(_actor, input, opts) do
+    draft = Schemas.given(input.draft || %{}, [:name, :slug | Definition.parts()])
+
     with {:ok, f} <- Forms.get(opts[:target].env_id, input.id),
-         do: {:ok, Forms.preview(f, input.locale)}
+         {:ok, f} <- Forms.overlay(f, draft),
+         do: {:ok, Forms.preview(f, Map.take(input, [:locale, :page, :scheme]))}
+  end
+end
+
+defmodule Ket.Ops.DsrForms.EmbedCode do
+  @moduledoc "Op `dsr_forms.embed_code` (14 §15 \"Get code\", §16.2)."
+  alias Ket.DataRequests.{Assets, Forms}
+  alias Ket.Ops.DsrForms.Schemas
+  alias OpenApiSpex.Schema
+
+  defmodule Input do
+    @moduledoc false
+    require OpenApiSpex
+    OpenApiSpex.schema(Schemas.ref_input("DsrFormsEmbedCodeInput"))
+  end
+
+  defmodule Output do
+    @moduledoc false
+    require OpenApiSpex
+
+    OpenApiSpex.schema(%{
+      title: "DsrFormsEmbedCodeOutput",
+      type: :object,
+      properties: %{
+        url: %Schema{type: :string, description: "the hosted page"},
+        status: %Schema{type: :string, enum: ~w(draft published closed)},
+        allowed_origins: %Schema{
+          type: :array,
+          items: %Schema{type: :string},
+          description:
+            "the sites that may embed the form; without the site here only a link works"
+        },
+        snippets: %Schema{
+          type: :array,
+          items: %Schema{
+            type: :object,
+            properties: %{
+              kind: %Schema{type: :string, enum: ~w(script dialog pinned react js iframe link)},
+              title: %Schema{type: :string},
+              language: %Schema{type: :string},
+              content: %Schema{type: :string}
+            }
+          }
+        }
+      }
+    })
+  end
+
+  use Ket.Op,
+    name: "dsr_forms.embed_code",
+    summary: "Get the code that puts a data request form on a site",
+    description: """
+    Copy-paste code for a data request form: script (the widget where the tag is), dialog (opened by your own
+    link or button), pinned (the script with its integrity hash: replace it after every Ket update, the browser refuses the
+    changed file), react and js (the npm package @ket/ui), iframe and link (the hosted page). All but link need the
+    site's origin in protection.allowed_origins (dsr_forms.update, then dsr_forms.publish). The page works without
+    JavaScript, so link to it from <noscript> or the privacy policy too.
+    """,
+    permission: "compliance:read",
+    scope: :environment,
+    input: Input,
+    output: Output,
+    http: {:get, "/api/v1/environments/:env_id/dsr_forms/:id/embed_code"},
+    risk: :read,
+    toolset: :compliance,
+    examples: [
+      %{
+        input: %{env_id: Schemas.ids().env, id: "privacy"},
+        output: %{
+          url: "https://ket.example.com/p/v1/dsr/acme/shop/privacy",
+          status: "published",
+          allowed_origins: ["https://shop.example"],
+          snippets: [
+            %{
+              kind: "script",
+              title: "Script",
+              language: "html",
+              content:
+                ~s(<script src="https://ket.example.com/p/v1/dsr/widget.js" ) <>
+                  ~s(data-form="https://ket.example.com/p/v1/dsr/acme/shop/privacy" async></script>)
+            }
+          ]
+        },
+        note: "the first of the snippets"
+      }
+    ]
+
+  @impl true
+  def run(_actor, input, opts) do
+    with {:ok, f} <- Forms.get(opts[:target].env_id, input.id) do
+      url = Forms.url(f)
+
+      {:ok,
+       %{
+         url: url,
+         status: f.status,
+         allowed_origins: f.protection["allowed_origins"],
+         snippets: Assets.snippets(url)
+       }}
+    end
   end
 end

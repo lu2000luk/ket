@@ -65,6 +65,18 @@ Response `200`:
   "dsr_id": null,
   "env_id": "env_01h455vb4pex5vsknk084sn02q",
   "expires_at": null,
+  "fields": [
+    {
+      "key": "email",
+      "label": "Email address",
+      "options": []
+    },
+    {
+      "key": "proof",
+      "label": "Proof of identity",
+      "options": []
+    }
+  ],
   "files": 1,
   "form": {
     "id": "dsf_01h455vb4pex5vsknk084sn02q",

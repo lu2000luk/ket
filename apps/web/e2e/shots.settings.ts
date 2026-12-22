@@ -877,7 +877,7 @@ export const SETTINGS_SHOTS_2: Shot[] = [
 const PII_CTX = ["event_props", "crash", "breadcrumbs", "feedback", "ai_outbound"];
 const dsr = (o: Record<string, unknown>) => ({
   env_id: "env_production",
-  region: "gdpr",
+  jurisdiction: "gdpr",
   reference: null,
   requested_by: "mem_2",
   options: { retain_consent_proof: true, include_derived: true },
@@ -939,7 +939,7 @@ const dsrs = [
     type: "rectify",
     status: "failed",
     subject: { kind: "app_user_id", value: "u_19ab" },
-    region: "ccpa",
+    jurisdiction: "ccpa",
     requested_at: ago(60 * 24 * 12),
     deadline_at: ahead(33),
     error: "rectify: property plan is not stored for this user",

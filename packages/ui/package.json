@@ -1,7 +1,7 @@
 {
   "name": "@ket/ui",
   "version": "0.1.0",
-  "description": "Ket UI shared by the SDKs and customer apps: the feedback widget and the survey renderer (framework-free Shadow DOM embed and React bindings, DOM screenshots with masking, annotation and redaction) and the cookie consent banner (<ket-consent-banner>, a React wrapper and a shadcn registry item)",
+  "description": "Ket UI shared by the SDKs and customer apps: the feedback widget, the survey renderer (framework-free Shadow DOM embed and React bindings, DOM screenshots with masking, annotation and redaction), the data request form (GDPR, CCPA) and the cookie consent banner (<ket-consent-banner>, a React wrapper and a shadcn registry item)",
   "license": "AGPL-3.0-only",
   "type": "module",
   "sideEffects": [
@@ -32,6 +32,14 @@
       "types": "./dist/consent-banner/react.d.ts",
       "default": "./dist/consent-banner/react.js"
     },
+    "./dsr": {
+      "types": "./dist/dsr/index.d.ts",
+      "default": "./dist/dsr/index.js"
+    },
+    "./dsr/react": {
+      "types": "./dist/dsr/react.d.ts",
+      "default": "./dist/dsr/react.js"
+    },
     "./styles/tokens.css": "./styles/tokens.css"
   },
   "files": [
@@ -42,6 +50,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "registry": "node scripts/registry.mjs",
+    "dsr": "node scripts/dsr.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "biome check .",
     "test": "vitest run"

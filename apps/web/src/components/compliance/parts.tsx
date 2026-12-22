@@ -2,7 +2,9 @@
 // "all" filter choice.
 import { StatusBadge } from "@/components/status-badge";
 import { Tip } from "@/components/ui/tooltip";
-import { t } from "@/lib/i18n";
+import { daysLeft, dsrLabel } from "@/lib/dsr";
+import { formatDateTime, t } from "@/lib/i18n";
+import { cn } from "@/lib/utils";
 
 /** A value the server masked (null without `pii:read`): shown as masked, never as empty (06 §5.4.3). */
 export function Masked() {
@@ -52,3 +54,49 @@ export const PII_ACTIONS = [
   "flag_only",
   "keep",
 ] as const;
+
+const SUBMISSION_TONE: Record<string, "success" | "warning" | "error" | "info" | "neutral"> = {
+  needs_review: "warning",
+  verified: "info",
+  accepted: "success",
+  rejected: "error",
+};
+
+/** The status of a data request submission; `waiting` when a question to the requester is open. */
+export function DsrStatus({ status, waiting }: { status?: string; waiting?: boolean }) {
+  return (
+    <StatusBadge
+      status={status}
+      tone={waiting ? "neutral" : (SUBMISSION_TONE[status ?? ""] ?? "neutral")}
+      label={waiting ? t("dsri.waiting") : dsrLabel("s", status)}
+    />
+  );
+}
+
+/** What is left of a legal deadline in days, red once it is over. */
+export function Due({ at }: { at: string | null | undefined }) {
+  if (!at) return <span className="text-muted-foreground">—</span>;
+  const n = daysLeft(at);
+  const text =
+    n === 0
+      ? t("dsr.due_today")
+      : n > 0
+        ? n === 1
+          ? t("dsr.day_left")
+          : t("dsr.days_left", { n })
+        : n === -1
+          ? t("dsr.day_over")
+          : t("dsr.days_over", { n: -n });
+  return (
+    <time
+      dateTime={at}
+      title={formatDateTime(at)}
+      className={cn(
+        "tabular-nums",
+        n < 0 ? "text-destructive-foreground" : n <= 3 && "text-warning-foreground",
+      )}
+    >
+      {text}
+    </time>
+  );
+}

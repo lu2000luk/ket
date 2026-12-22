@@ -26,6 +26,7 @@ export function ConfirmDialog({
   destructive = true,
   typed,
   extra,
+  disabled = false,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -38,6 +39,8 @@ export function ConfirmDialog({
   typed?: string;
   /** a field the action takes (a reason), above the typed confirmation */
   extra?: ReactNode;
+  /** something `extra` asks for is missing */
+  disabled?: boolean;
 }) {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -88,7 +91,7 @@ export function ConfirmDialog({
           <Button
             variant={destructive ? "destructive" : "default"}
             loading={pending || busy}
-            disabled={typed !== undefined && text !== typed}
+            disabled={disabled || (typed !== undefined && text !== typed)}
             onClick={confirm}
           >
             {confirmLabel ?? t("common.confirm")}
