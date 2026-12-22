@@ -165882,7 +165882,7 @@
         "readOnlyHint": true,
         "title": "Get the KRM config JSON Schema"
       },
-      "description": "Get the KRM config JSON Schema.\n\nThe JSON Schema of a KRM monitor config, generated from the agent's own types and bundled with this Ket, with\nthe built-in defaults: collectors (cpu, memory, disk, network, uptime, temperature, fds, self; enabled,\ninterval, deadline, filters, per-metric settings), flush_interval, batching, compression, labels,\ndrop_labels, rename_labels, retention, buffer, transport, max_series, agent and lock. Profiles, overrides and\nenv defaults are partial configs of this shape.\n\nRisk: read. Permission: monitors:read.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\"}",
+      "description": "Get the KRM config JSON Schema.\n\nThe JSON Schema of a KRM monitor config, generated from the agent's own types and bundled with this Ket, with\nthe built-in defaults: collectors (cpu, memory, disk, network, uptime, temperature, fds, runtimes, self;\nenabled, interval, deadline, filters, per-metric settings), runtimes (language runtimes to read), flush_interval, batching, compression, labels,\ndrop_labels, rename_labels, retention, buffer, transport, max_series, agent and lock. Profiles, overrides and\nenv defaults are partial configs of this shape.\n\nRisk: read. Permission: monitors:read.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\"}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -167965,7 +167965,7 @@
         "readOnlyHint": true,
         "title": "List the language runtimes KRM agents measure"
       },
-      "description": "List the language runtimes KRM agents measure.\n\nThe Runtimes tab of a node: one row per monitor and attached runtime process (runtime, process.pid) with the\nnewest value of each of its metrics (JVM heap and GC, V8 heap and event loop, CPython GC, Go goroutines, .NET\nGC, BEAM schedulers…) reported within lookback_s (default 300). Runtimes detected but not attached:\nkrm_runtimes.detected. monitors narrows.\n\nRisk: read. Permission: analytics:read.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\"}",
+      "description": "List the language runtimes KRM agents measure.\n\nThe Runtimes tab of a node: one row per monitor, runtimes[] target and process (runtime, target,\nprocess.pid) with the newest value of each of its metrics reported within lookback_s (default 300): for every\nruntime krm.runtime.up, krm.runtime.cpu.utilization, krm.runtime.memory.usage, krm.runtime.memory.heap and\nkrm.runtime.thread.count, plus its own (JVM GC, V8 event loop, Go goroutines, .NET GC, BEAM schedulers…). A\nmetric with several series (a JVM memory pool each) shows one of them: read it with krm_metrics.query. A target\nKRM cannot read has krm.runtime.up 0. Runtimes detected but not read: krm_runtimes.detected. monitors narrows.\n\nRisk: read. Permission: analytics:read.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\"}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -171637,7 +171637,7 @@
         "readOnlyHint": true,
         "title": "List language runtimes KRM agents detected"
       },
-      "description": "List language runtimes KRM agents detected.\n\nThe language runtimes (java, node, python, beam, dotnet, go, ruby, php, bun, deno) the KRM agents of the\nenvironment detected on their hosts in their newest status report, optionally of one monitor (`krm_` id or\nname). Nothing is attached without configuration: add a runtimes[] target to a profile or the monitor's\noverrides (krm_config.update) to collect its metrics.\n\nRisk: read. Permission: monitors:read.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\"}",
+      "description": "List language runtimes KRM agents detected.\n\nThe language runtimes (java, node, python, beam, dotnet, go, ruby, php, bun, deno) the KRM agents of the\nenvironment detected on their hosts in their newest status report, optionally of one monitor (`krm_` id or\nname). Nothing is attached without configuration: add a runtimes[] target ({\"name\": \"api\", \"runtime\": \"node\",\n\"match\": {\"exe\": \"/usr/bin/node\"}}) to a profile or the monitor's overrides (krm_config.update) to collect its\nmetrics. An agent lists about 500 at most, every program at least once; total counts all.\n\nRisk: read. Permission: monitors:read.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\"}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -171675,7 +171675,7 @@
                   ]
                 },
                 "runtime": {
-                  "description": "as the agent reported it: runtime, process.pid, exe, version, attach methods",
+                  "description": "as the agent reported it: runtime, process.pid, exe, version, methods (how its runtime can be read)",
                   "type": [
                     "object",
                     "null"
@@ -171689,6 +171689,13 @@
             },
             "type": [
               "array",
+              "null"
+            ]
+          },
+          "total": {
+            "description": "how many were found; more than listed when a host runs too many for one report",
+            "type": [
+              "number",
               "null"
             ]
           }

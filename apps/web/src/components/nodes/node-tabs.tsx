@@ -191,12 +191,29 @@ export function NodeGpus({ monitorId }: { monitorId: string }) {
   );
 }
 
+function upColumn(metric: string): Column<TableRow> {
+  return {
+    id: "up",
+    header: t("nodes.status"),
+    className: "w-24",
+    cell: (r) => {
+      const up = r.metrics?.[metric];
+      if (up == null) return <span className="text-muted-foreground">—</span>;
+      return up >= 1 ? (
+        <StatusBadge tone="success" label={t("nodes.up")} />
+      ) : (
+        <StatusBadge tone="error" label={t("nodes.down")} />
+      );
+    },
+  };
+}
+
 type Detected = { monitor_id?: string; runtime?: Obj };
 
 export function NodeRuntimes({ monitorId }: { monitorId: string }) {
   const { project, env } = useScope();
   const write = can(project, "monitors:write");
-  const detected = useOpQuery<{ runtimes?: Detected[] }>("krm_runtimes.detected", {
+  const detected = useOpQuery<{ runtimes?: Detected[]; total?: number }>("krm_runtimes.detected", {
     env_id: env.id,
     monitor: monitorId,
   });
@@ -208,11 +225,17 @@ export function NodeRuntimes({ monitorId }: { monitorId: string }) {
     onSuccess: () => toast.success(t("nodes.watch_added")),
     onError: (e) => toast.error(e),
   });
-  const watched = (
-    ((cfg.data?.config?.runtimes as Obj | undefined)?.watch as Obj[] | undefined) ?? []
-  ).filter((w) => w && typeof w === "object");
-  const isWatched = (r: Obj) =>
-    watched.some((w) => w.runtime === r.runtime && (w.exe ? w.exe === r.exe : true));
+  const shown = detected.data?.runtimes?.length ?? 0;
+  const targets = (cfg.data?.config?.runtimes as Obj[] | undefined) ?? [];
+  const isWatched = (r: Obj) => {
+    const exe = String(r.exe ?? "");
+    return targets.some((w) => {
+      if (w.runtime !== r.runtime) return false;
+      if (w.pid != null) return w.pid === r["process.pid"];
+      const want = (w.match as Obj | null | undefined)?.exe;
+      return want == null || want === exe || want === exe.split(/[\\/]/).pop();
+    });
+  };
   const columns: Column<Detected>[] = [
     {
       id: "runtime",
@@ -257,14 +280,21 @@ export function NodeRuntimes({ monitorId }: { monitorId: string }) {
           <Button
             size="xs"
             variant="outline"
-            loading={watch.isPending && watch.variables?.patch !== undefined}
+            loading={watch.isPending}
+            disabled={!cfg.data}
             onClick={(e) => {
               e.stopPropagation();
-              const entry = { runtime: r.runtime, ...(r.exe ? { exe: r.exe } : {}) };
+              const base = String(r.exe ?? r.runtime)
+                .split(/[\\/]/)
+                .pop()
+                ?.slice(0, 60) as string;
+              let name = base;
+              for (let i = 2; targets.some((w) => w.name === name); i++) name = `${base}-${i}`;
+              const target = { name, runtime: r.runtime, match: { exe: r.exe } };
               watch.mutate({
                 env_id: env.id,
                 monitor: monitorId,
-                patch: { runtimes: { watch: [...watched, entry] } },
+                patch: { runtimes: [...targets, target] },
                 summary: t("nodes.watch_summary", { runtime: String(r.runtime ?? "") }),
               });
             }}
@@ -284,17 +314,18 @@ export function NodeRuntimes({ monitorId }: { monitorId: string }) {
           id="node-runtimes"
           monitorId={monitorId}
           keys={[
+            { key: "target", label: t("nodes.target") },
             { key: "runtime", label: t("nodes.runtime") },
             { key: "process.pid", label: "PID", mono: true },
             { key: "service.name", label: t("nodes.service") },
           ]}
           metrics={[
-            { metric: "jvm.memory.used", label: "JVM heap", unit: "By" },
-            { metric: "v8js.memory.heap.used", label: "V8 heap", unit: "By" },
-            { metric: "nodejs.eventloop.delay.p99", label: t("nodes.event_loop"), unit: "s" },
-            { metric: "go.goroutine.count", label: "Goroutines", unit: "{goroutine}" },
-            { metric: "dotnet.gc.heap.total_allocated", label: ".NET GC", unit: "By" },
+            { metric: "krm.runtime.cpu.utilization", label: t("nodes.cpu"), unit: "1" },
+            { metric: "krm.runtime.memory.usage", label: t("nodes.memory"), unit: "By" },
+            { metric: "krm.runtime.memory.heap", label: t("nodes.heap"), unit: "By" },
+            { metric: "krm.runtime.thread.count", label: t("nodes.threads"), unit: "{thread}" },
           ]}
+          extra={[upColumn("krm.runtime.up")]}
           empty={t("nodes.no_attached")}
         />
       </Section>
@@ -311,6 +342,11 @@ export function NodeRuntimes({ monitorId }: { monitorId: string }) {
             rowKey={(d) => `${d.runtime?.runtime}/${d.runtime?.["process.pid"]}`}
             empty={<EmptyState variant="no-results" title={t("nodes.no_detected")} />}
           />
+        )}
+        {shown < (detected.data?.total ?? 0) && (
+          <p className="text-meta text-muted-foreground tabular-nums">
+            {t("nodes.detected_of", { shown, total: detected.data?.total ?? 0 })}
+          </p>
         )}
       </Section>
     </div>
@@ -339,20 +375,7 @@ export function NodeChecks({ monitorId }: { monitorId: string }) {
       ]}
       empty={t("nodes.no_checks")}
       extra={[
-        {
-          id: "up",
-          header: t("nodes.status"),
-          className: "w-24",
-          cell: (r) => {
-            const up = r.metrics?.["krm.check.up"];
-            if (up == null) return <span className="text-muted-foreground">—</span>;
-            return up >= 1 ? (
-              <StatusBadge tone="success" label={t("nodes.up")} />
-            ) : (
-              <StatusBadge tone="error" label={t("nodes.down")} />
-            );
-          },
-        },
+        upColumn("krm.check.up"),
         ...(alerts
           ? [
               {

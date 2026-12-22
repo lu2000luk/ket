@@ -1,6 +1,9 @@
 //! Committed artifacts stay equal to the code: `catalog.json`, `config.schema.json` and the series-hash goldens.
 //! `KRM_BLESS=1 cargo test --test goldens` rewrites them after an intended change.
 
+// the sample config is one json! literal
+#![recursion_limit = "256"]
+
 use std::collections::BTreeSet;
 use std::path::Path;
 
@@ -124,8 +127,28 @@ fn full_config() -> Value {
                 "poll_interval": "500ms", "rotate_wait": "10s"},
             "otlp_local": {"enabled": true, "interval": "1m", "deadline": "30s", "metrics": {"krm.otlp_local.received": {"enabled": false}},
                 "http": "127.0.0.1:4318", "grpc": "127.0.0.1:4317",
-                "max_body_bytes": 1048576}
+                "max_body_bytes": 1048576},
+            "runtimes": {"enabled": true, "interval": "15s", "deadline": "10s", "filters": {}, "metrics":
+                {"jvm.memory.used": {"enabled": false}}, "detect": true, "detect_interval": "1m"}
         },
+        "runtimes": [{
+            "name": "api", "runtime": "beam", "method": "auto", "interval": "15s", "timeout": "5s", "service_name": "api",
+            "match": {"exe": "beam.smp", "name": "beam*", "cmdline": "*api*", "user": "app", "pidfile": "/run/api.pid",
+                "systemd_unit": "api", "container": "4f1c"},
+            "endpoint": "https://127.0.0.1:4000/metrics",
+            "auth": {"username": "krm", "password": "vault:api-metrics"},
+            "headers": {"x-key": "vault:api-key"},
+            "options": {"max_processes": 16, "allow_inspector_signal": false, "event_loop_delay": false,
+                "py_spy_path": "/usr/bin/py-spy", "rbspy_path": "/usr/bin/rbspy", "sampler_interval": "1m",
+                "dotnet_counters_path": "/usr/bin/dotnet-counters", "command_timeout": "30s", "node": "api@web-1",
+                "cookie": "vault:beam-cookie", "epmd_port": 4369, "dist_port": 9100, "allow_scheduler_wall_time": true,
+                "ets_top": 20, "status_path": "/status", "max_body_bytes": 33554432}
+        }, {
+            "name": "one", "runtime": "go", "pid": 12, "method": "expvar", "endpoint": "http://127.0.0.1:6060",
+            "auth": {"bearer_token": "vault:go"}, "options": {"max_processes": 1, "allow_inspector_signal": true,
+                "event_loop_delay": true, "sampler_interval": "2m", "command_timeout": "10s", "epmd_port": 4369,
+                "allow_scheduler_wall_time": false, "ets_top": 0, "status_path": "/fpm", "max_body_bytes": 1024}
+        }],
         "flush_interval": "10s",
         "max_batch_series": 2000,
         "max_batch_bytes": 1048576,
@@ -205,7 +228,10 @@ fn schema_round_trips_against_the_types() {
     // one in a command, a target or a check fails that item when it runs
     assert_eq!(secrets - errors.len(), 1, "the OTLP headers cannot do without theirs");
     assert!(errors.is_empty(), "{errors:?}");
-    assert_eq!(serde_json::to_value(&cfg).unwrap(), full, "serialize(deserialize(x)) == x");
+    // the runtimes collector has no filter dimension, so its sample is the empty map that is not written back
+    let mut written = full.clone();
+    written["collectors"]["runtimes"].as_object_mut().unwrap().remove("filters");
+    assert_eq!(serde_json::to_value(&cfg).unwrap(), written, "serialize(deserialize(x)) == x");
 
     let s = schema();
     let mut seen = BTreeSet::new();
@@ -222,6 +248,7 @@ fn schema_round_trips_against_the_types() {
         "ChecksConfig.max_items",
         "LogsConfig.max_items",
         "OtlpLocalConfig.max_items",
+        "RuntimesConfig.max_items",
     ];
     seen.extend(shared.map(String::from));
     let mut declared = BTreeSet::new();

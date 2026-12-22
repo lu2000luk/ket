@@ -1,0 +1,11 @@
+phpfpm_up{pool="www",scrape_uri="tcp://127.0.0.1:9000/status"} 1
+phpfpm_active_processes{pool="www",scrape_uri="tcp://127.0.0.1:9000/status"} 6
+phpfpm_idle_processes{pool="www",scrape_uri="tcp://127.0.0.1:9000/status"} 4
+phpfpm_total_processes{pool="www",scrape_uri="tcp://127.0.0.1:9000/status"} 10
+phpfpm_listen_queue{pool="www",scrape_uri="tcp://127.0.0.1:9000/status"} 3
+phpfpm_accepted_connections{pool="www",scrape_uri="tcp://127.0.0.1:9000/status"} 18211
+opcache_used_memory_bytes 50000000
+opcache_free_memory_bytes 80000000
+opcache_wasted_memory_bytes 0
+opcache_hits_total 900
+opcache_misses_total 100

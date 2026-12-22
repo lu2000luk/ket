@@ -1,0 +1,45 @@
+goroutine profile: total 9
+5 @ 0x7ff71464576e 0x7ff714623146 0x7ff7148468ef 0x7ff71464ce81
+#	0x7ff7148468ee	main.main.func1+0xe	/src/main.go:5
+
+1 @ 0x7ff714604211 0x7ff71464455d 0x7ff71482a871 0x7ff71482a6a5 0x7ff714827529 0x7ff71484192a 0x7ff7148423ba 0x7ff714803c69 0x7ff714805a07 0x7ff71480be6e 0x7ff7148020d0 0x7ff71464ce81
+#	0x7ff71482a870	runtime/pprof.writeRuntimeProfile+0xb0	/src/pprof.go:851
+#	0x7ff71482a6a4	runtime/pprof.writeGoroutine+0x44	/src/pprof.go:784
+#	0x7ff714827528	runtime/pprof.(*Profile).WriteTo+0x148	/src/pprof.go:408
+#	0x7ff714841929	net/http/pprof.handler.ServeHTTP+0x529	/src/pprof.go:273
+#	0x7ff7148423b9	net/http/pprof.Index+0xd9		/src/pprof.go:397
+#	0x7ff714803c68	net/http.HandlerFunc.ServeHTTP+0x28	/src/server.go:2286
+#	0x7ff714805a06	net/http.(*ServeMux).ServeHTTP+0x1c6	/src/server.go:2828
+#	0x7ff71480be6d	net/http.serverHandler.ServeHTTP+0x8d	/src/server.go:3311
+#	0x7ff7148020cf	net/http.(*conn).serve+0x64f		/src/server.go:2073
+
+1 @ 0x7ff71464576e 0x7ff714607717 0x7ff7146448e5 0x7ff714693a67 0x7ff7146941cc 0x7ff714694825 0x7ff71469518e 0x7ff7147160c5 0x7ff7147210a5 0x7ff7147fbd93 0x7ff71464ce81
+#	0x7ff7146448e4	internal/poll.runtime_pollWait+0x84		/src/netpoll.go:351
+#	0x7ff714693a66	internal/poll.(*pollDesc).wait+0x26		/src/fd_poll_runtime.go:84
+#	0x7ff7146941cb	internal/poll.(*FD).waitIO+0x4b			/src/fd_windows.go:228
+#	0x7ff714694824	internal/poll.(*FD).execIO+0x364		/src/fd_windows.go:311
+#	0x7ff71469518d	internal/poll.(*FD).Read+0x20d			/src/fd_windows.go:600
+#	0x7ff7147160c4	net.(*netFD).Read+0x24				/src/fd_posix.go:68
+#	0x7ff7147210a4	net.(*conn).Read+0x44				/src/net.go:196
+#	0x7ff7147fbd92	net/http.(*connReader).backgroundRead+0x32	/src/server.go:702
+
+1 @ 0x7ff71464576e 0x7ff714607717 0x7ff7146448e5 0x7ff714693a67 0x7ff7146941cc 0x7ff714694825 0x7ff7146967d9 0x7ff714696b50 0x7ff71471728b 0x7ff71472825b 0x7ff714727530 0x7ff714806dac 0x7ff714806992 0x7ff7148468b8 0x7ff7148468b9 0x7ff714610727 0x7ff71464ce81
+#	0x7ff7146448e4	internal/poll.runtime_pollWait+0x84	/src/netpoll.go:351
+#	0x7ff714693a66	internal/poll.(*pollDesc).wait+0x26	/src/fd_poll_runtime.go:84
+#	0x7ff7146941cb	internal/poll.(*FD).waitIO+0x4b		/src/fd_windows.go:228
+#	0x7ff714694824	internal/poll.(*FD).execIO+0x364	/src/fd_windows.go:311
+#	0x7ff7146967d8	internal/poll.(*FD).acceptOne+0x78	/src/fd_windows.go:1129
+#	0x7ff714696b4f	internal/poll.(*FD).Accept+0x18f	/src/fd_windows.go:1164
+#	0x7ff71471728a	net.(*netFD).accept+0x4a		/src/fd_windows.go:202
+#	0x7ff71472825a	net.(*TCPListener).accept+0x1a		/src/tcpsock_posix.go:159
+#	0x7ff71472752f	net.(*TCPListener).Accept+0x2f		/src/tcpsock.go:387
+#	0x7ff714806dab	net/http.(*Server).Serve+0x30b		/src/server.go:3434
+#	0x7ff714806991	net/http.(*Server).ListenAndServe+0x71	/src/server.go:3360
+#	0x7ff7148468b7	net/http.ListenAndServe+0xd7		/src/server.go:3675
+#	0x7ff7148468b8	main.main+0xd8				/src/main.go:8
+#	0x7ff714610726	runtime.main+0x2c6			/src/proc.go:290
+
+1 @ 0x7ff71464576e 0x7ff714649687 0x7ff714846925 0x7ff71464ce81
+#	0x7ff714649686	time.Sleep+0x166	/src/time.go:363
+#	0x7ff714846924	main.main.func2+0x24	/src/main.go:6
+

@@ -1041,10 +1041,12 @@ defmodule Ket.Ops.Krm.MetricsRuntimes do
     name: "krm_metrics.runtimes",
     summary: "List the language runtimes KRM agents measure",
     description: """
-    The Runtimes tab of a node: one row per monitor and attached runtime process (runtime, process.pid) with the
-    newest value of each of its metrics (JVM heap and GC, V8 heap and event loop, CPython GC, Go goroutines, .NET
-    GC, BEAM schedulers…) reported within lookback_s (default 300). Runtimes detected but not attached:
-    krm_runtimes.detected. monitors narrows.
+    The Runtimes tab of a node: one row per monitor, runtimes[] target and process (runtime, target,
+    process.pid) with the newest value of each of its metrics reported within lookback_s (default 300): for every
+    runtime krm.runtime.up, krm.runtime.cpu.utilization, krm.runtime.memory.usage, krm.runtime.memory.heap and
+    krm.runtime.thread.count, plus its own (JVM GC, V8 event loop, Go goroutines, .NET GC, BEAM schedulers…). A
+    metric with several series (a JVM memory pool each) shows one of them: read it with krm_metrics.query. A target
+    KRM cannot read has krm.runtime.up 0. Runtimes detected but not read: krm_runtimes.detected. monitors narrows.
     """,
     permission: "analytics:read",
     scope: :environment,
@@ -1057,8 +1059,9 @@ defmodule Ket.Ops.Krm.MetricsRuntimes do
       %{
         input: %{env_id: C.ids().env_id},
         output:
-          T.example(%{"runtime" => "node", "process.pid" => "4121"}, %{
-            "v8js.memory.heap.used" => 58_720_256
+          T.example(%{"runtime" => "node", "target" => "api", "process.pid" => "4121"}, %{
+            "krm.runtime.up" => 1,
+            "krm.runtime.memory.heap" => 58_720_256
           }),
         note: "a Node.js process"
       }

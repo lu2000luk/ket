@@ -85,6 +85,11 @@ defmodule Ket.Ops.Krm.Hello do
         available: %Schema{type: :array, items: %Schema{type: :string}},
         overrides: Schemas.json("the krm.toml [overrides]"),
         runtimes: %Schema{type: :array, items: %Schema{type: :object}},
+        runtimes_total: %Schema{
+          type: :integer,
+          minimum: 0,
+          description: "how many runtimes were found; runtimes may be cut"
+        },
         sent_at_ms: %Schema{
           type: :integer,
           description: "the agent clock (Unix ms) when it sent the hello"
@@ -377,6 +382,11 @@ defmodule Ket.Ops.Krm.StatusReport do
           ),
         inventory: Schemas.json("CPUs, mounts, interfaces, containers, GPUs, checks (≤ 256 KiB)"),
         runtimes: %Schema{type: :array, items: %Schema{type: :object}},
+        runtimes_total: %Schema{
+          type: :integer,
+          minimum: 0,
+          description: "how many runtimes were found; runtimes may be cut"
+        },
         clock_skew_ms: %Schema{type: :integer},
         last_seq: %Schema{type: :integer},
         transport: Schemas.json("mode, state, last_error, last_success (shown on the monitor)")

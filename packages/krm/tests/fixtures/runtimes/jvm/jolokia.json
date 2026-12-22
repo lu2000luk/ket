@@ -1,0 +1,10 @@
+[{"request":{"mbean":"java.lang:name=*,type=MemoryPool","attribute":["Usage","Type"],"type":"read"},"value":{
+  "java.lang:name=G1 Eden Space,type=MemoryPool":{"Type":"HEAP","Usage":{"init":27262976,"committed":25165824,"max":-1,"used":16777216}},
+  "java.lang:name=G1 Old Gen,type=MemoryPool":{"Type":"HEAP","Usage":{"init":507510784,"committed":508559360,"max":8589934592,"used":8000000}},
+  "java.lang:name=Metaspace,type=MemoryPool":{"Type":"NON_HEAP","Usage":{"init":0,"committed":41000000,"max":-1,"used":40000000}}},"status":200,"timestamp":1797908675},
+ {"request":{"mbean":"java.lang:name=*,type=GarbageCollector","attribute":["CollectionCount","CollectionTime"],"type":"read"},"value":{
+  "java.lang:name=G1 Young Generation,type=GarbageCollector":{"CollectionCount":9,"CollectionTime":70}},"status":200,"timestamp":1797908675},
+ {"request":{"mbean":"java.lang:type=Threading","type":"read"},"value":{"ThreadCount":42,"DaemonThreadCount":30,"PeakThreadCount":45,"TotalStartedThreadCount":60},"status":200,"timestamp":1797908675},
+ {"request":{"mbean":"java.lang:type=ClassLoading","type":"read"},"value":{"LoadedClassCount":12000,"TotalLoadedClassCount":12003,"UnloadedClassCount":3},"status":200,"timestamp":1797908675},
+ {"request":{"mbean":"java.lang:type=OperatingSystem","type":"read"},"value":{"ProcessCpuLoad":0.031},"status":200,"timestamp":1797908675},
+ {"request":{"mbean":"java.lang:type=Compilation","type":"read"},"error_type":"javax.management.InstanceNotFoundException","error":"no such bean","status":404}]

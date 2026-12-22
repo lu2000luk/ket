@@ -279,6 +279,8 @@ fn print(path: Option<&std::path::Path>, effective: bool) -> Result<(), String> 
     };
     config::custom::mask(&mut cfg);
     let sources = config::overrides::sources(&cfg, label, &report);
+    let mut cfg = serde_json::json!(cfg);
+    config::runtimes::mask_secrets(&mut cfg);
     println!("{}", pretty(&serde_json::json!({"config": cfg, "sources": sources, "overrides": report})));
     Ok(())
 }

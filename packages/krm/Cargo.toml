@@ -52,6 +52,10 @@ x509-parser = "=0.18.1"
 time = { version = "=0.3.55", default-features = false, features = ["std", "parsing"] }
 glob = "=0.3.4"
 hickory-resolver = { version = "=0.26.4", default-features = false, features = ["tokio", "system-config"] }
+# BEAM distribution attach (26 §6.2, #548), MIT; its I/O traits come from futures-io (MIT OR Apache-2.0); checked on
+# crates.io 2026-12-22
+erl_dist = "=0.8.0"
+futures-io = "=0.3.34"
 
 [target.'cfg(unix)'.dependencies]
 libc = "=0.2.191"

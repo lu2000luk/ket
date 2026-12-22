@@ -342,10 +342,15 @@ defmodule Ket.Ops.Krm.RuntimesDetected do
               monitor: %Schema{type: :string, description: "the monitor's name"},
               runtime:
                 Schemas.json(
-                  "as the agent reported it: runtime, process.pid, exe, version, attach methods"
+                  "as the agent reported it: runtime, process.pid, exe, version, methods (how its runtime can be read)"
                 )
             }
           }
+        },
+        total: %Schema{
+          type: :integer,
+          description:
+            "how many were found; more than listed when a host runs too many for one report"
         }
       }
     })
@@ -357,8 +362,9 @@ defmodule Ket.Ops.Krm.RuntimesDetected do
     description: """
     The language runtimes (java, node, python, beam, dotnet, go, ruby, php, bun, deno) the KRM agents of the
     environment detected on their hosts in their newest status report, optionally of one monitor (`krm_` id or
-    name). Nothing is attached without configuration: add a runtimes[] target to a profile or the monitor's
-    overrides (krm_config.update) to collect its metrics.
+    name). Nothing is attached without configuration: add a runtimes[] target ({"name": "api", "runtime": "node",
+    "match": {"exe": "/usr/bin/node"}}) to a profile or the monitor's overrides (krm_config.update) to collect its
+    metrics. An agent lists about 500 at most, every program at least once; total counts all.
     """,
     permission: "monitors:read",
     scope: :environment,
@@ -379,10 +385,12 @@ defmodule Ket.Ops.Krm.RuntimesDetected do
                 "runtime" => "node",
                 "process.pid" => 4121,
                 "exe" => "/usr/bin/node",
-                "version" => "24.2.0"
+                "version" => "24.2.0",
+                "methods" => ["prometheus", "inspector"]
               }
             }
-          ]
+          ],
+          total: 1
         },
         note: "one Node.js process"
       }
@@ -392,8 +400,10 @@ defmodule Ket.Ops.Krm.RuntimesDetected do
   def run(_actor, input, opts) do
     target = opts[:target]
 
-    with {:ok, id} <- monitor_id(target, input.monitor),
-         do: {:ok, %{runtimes: Ket.Krm.runtimes_detected([target.env_id], id)}}
+    with {:ok, id} <- monitor_id(target, input.monitor) do
+      {runtimes, total} = Ket.Krm.runtimes_detected([target.env_id], id)
+      {:ok, %{runtimes: runtimes, total: total}}
+    end
   end
 
   defp monitor_id(_target, nil), do: {:ok, nil}

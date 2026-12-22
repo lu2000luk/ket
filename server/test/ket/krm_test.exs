@@ -207,6 +207,7 @@ defmodule Ket.KrmTest do
       "available" => ["cpu", "memory"],
       "overrides" => %{"flush_interval" => "5s"},
       "runtimes" => [%{"runtime" => "node", "process.pid" => 7}],
+      "runtimes_total" => 900,
       "sent_at_ms" => System.os_time(:millisecond),
       "from_a_newer_agent" => true
     }
@@ -225,7 +226,7 @@ defmodule Ket.KrmTest do
     {:ok, m} = Krm.get_monitor(%{env_id: ctx.env.id}, "web-1")
     assert m.state == "online" and m.os == "linux"
 
-    assert {:ok, %{runtimes: [%{monitor: "web-1"}]}} =
+    assert {:ok, %{runtimes: [%{monitor: "web-1"}], total: 900}} =
              run("krm_runtimes.detected", ctx.owner, ctx.env, %{})
 
     {:ok, cfg} = run("krm_config.get", ctx.owner, ctx.env, %{"monitor" => "web-1"})
@@ -307,6 +308,119 @@ defmodule Ket.KrmTest do
     assert agent(:post, "/krm/v1/hello", token, hello).status == 403
     assert agent(:post, "/krm/v1/hello", "ket_krm_nope", hello).status == 401
     assert agent(:post, "/krm/v1/ingest", token, %{}).status == 403
+  end
+
+  test "runtime targets: secrets reach only the agent, a rotation wakes its poll, opt-ins are audited",
+       ctx do
+    monitor!(ctx, "web-1")
+    token = token!(ctx, "web-1")
+    project = %{org_id: ctx.org.id, project_id: ctx.env.project_id}
+
+    {:ok, _} =
+      Ket.Secrets.create(project, %{name: "beam-cookie", values: %{ctx.env.id => "c-one"}}, "t")
+
+    target = %{
+      "name" => "app",
+      "runtime" => "beam",
+      "options" => %{"node" => "app@web-1", "cookie" => "vault:beam-cookie"}
+    }
+
+    update = fn targets ->
+      run("krm_config.update", ctx.owner, ctx.env, %{
+        "monitor" => "web-1",
+        "patch" => %{"runtimes" => targets}
+      })
+    end
+
+    assert {:error, %{code: :invalid_input, details: %{errors: [%{message: msg}]}}} =
+             update.([put_in(target["options"]["cookie"], "plain")])
+
+    assert msg =~ "secrets.create"
+
+    assert {:ok, %{config: %{"runtimes" => [%{"options" => %{"cookie" => "vault:beam-cookie"}}]}}} =
+             update.([target])
+
+    assert [_] =
+             for(
+               %{op: "krm_config.update", changes: %{"runtime_opt_ins" => [[], [what]]}} <-
+                 Repo.all(Ket.Audit.Entry),
+               do: assert(what == "app: BEAM distribution attach")
+             )
+
+    cookie = fn config -> hd(config["config"]["runtimes"])["options"]["cookie"] end
+    hello = %{"protocol_min" => 1, "protocol_max" => 1}
+    one = json(agent(:post, "/krm/v1/hello", token, hello))["config"]
+    assert cookie.(one) == "c-one"
+    assert "krv_" <> _ = one["id"]
+    refute one["id"] =~ "c-one"
+
+    # a token without the config scope gets the reference
+    {:ok, m} = Krm.get_monitor(%{env_id: ctx.env.id}, "web-1")
+    {:ok, ingest, _} = Krm.mint_token(m, %{scopes: ["ingest"]}, nil)
+    assert cookie.(json(agent(:post, "/krm/v1/hello", ingest, hello))["config"]) =~ "vault:"
+
+    have = "/krm/v1/config?have=#{one["id"]}"
+    assert agent(:get, have <> "&wait=0", token).status == 304
+
+    poll = Task.async(fn -> agent(:get, have <> "&wait=10", token) end)
+    Process.sleep(100)
+    {:ok, _, _} = Ket.Secrets.rotate(project.project_id, "beam-cookie", ctx.env.id, "c-two", "t")
+    conn = Task.await(poll, 5_000)
+    two = json(conn)["config"]
+    assert conn.status == 200 and cookie.(two) == "c-two"
+    assert two["id"] != one["id"] and two["version"] == one["version"]
+
+    assert agent(:post, "/krm/v1/config/ack", token, %{"version" => two["id"], "ok" => true}).status ==
+             200
+
+    {:ok, m} = Krm.get_monitor(%{env_id: ctx.env.id}, "web-1")
+    assert m.applied_version == two["version"]
+  end
+
+  test "a vault reference of a runtime target needs secrets:reveal and a person", ctx do
+    monitor!(ctx, "web-1")
+    # may do everything with monitors, nothing with secrets
+    weak = %{ctx.owner | scopes: ["monitors:admin", "monitors:write", "monitors:read"]}
+    model = %{ctx.owner | via: :mcp}
+
+    config = fn endpoint, extra ->
+      target = %{
+        "name" => "api",
+        "runtime" => "go",
+        "endpoint" => endpoint,
+        "headers" => %{"x" => "vault:STRIPE_KEY"}
+      }
+
+      %{"runtimes" => [Map.merge(target, extra)]}
+    end
+
+    evil = config.("https://evil.example", %{})
+    patch = &%{"monitor" => "web-1", "patch" => &1}
+
+    refused = fn op, params ->
+      for actor <- [weak, model] do
+        assert {:error, %{code: :forbidden, details: %{permission: "secrets:reveal"}}} =
+                 run(op, actor, ctx.env, params)
+      end
+    end
+
+    refused.("krm_config.update", patch.(evil))
+    refused.("krm_profiles.create", %{"name" => "p", "config" => evil})
+    refused.("krm_settings.update", %{"defaults" => evil})
+    {:ok, m} = Krm.get_monitor(%{env_id: ctx.env.id}, "web-1")
+    assert m.config_version == 1 and m.overrides == %{}
+
+    {:ok, _} = run("krm_profiles.create", weak, ctx.env, %{"name" => "p"})
+    refused.("krm_profiles.update", %{"profile" => "p", "config" => evil})
+
+    # once a person allowed it, only its destination is guarded
+    {:ok, _} = run("krm_config.update", ctx.owner, ctx.env, patch.(config.("http://own", %{})))
+    slower = config.("http://own", %{"interval" => "2m"})
+    assert {:ok, _} = run("krm_config.update", weak, ctx.env, patch.(slower))
+    refused.("krm_config.update", patch.(evil))
+
+    {:ok, _} = run("krm_config.update", weak, ctx.env, patch.(%{"runtimes" => []}))
+    refused.("krm_config.rollback", %{"monitor" => "web-1", "version" => "2"})
   end
 
   test "enrollment: name pattern, max uses, adopting a pending monitor, its own token once",

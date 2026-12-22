@@ -503,10 +503,13 @@ jobs:
       - uses: actions/checkout@v7.0.1
       - uses: jdx/mise-action@v5.2.10
         with:
-          install_args: rust
+          install_args: ${{ runner.os == 'Linux' && 'rust erlang' || 'rust' }}
       - if: runner.os == 'Linux'
         run: rustup component add rustfmt clippy && cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings
-      - run: cargo test --locked
+      # with KRM_ERL set, the BEAM attach test (only allowlisted calls reach a node) fails instead of skipping
+      - run: |
+          if [ "$RUNNER_OS" = Linux ]; then KRM_ERL=$(command -v erl) && export KRM_ERL; fi
+          cargo test --locked
       - name: musl builds (cargo-zigbuild, zig from packages/krm/mise.toml)
         if: runner.os == 'Linux'
         run: |

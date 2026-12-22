@@ -34,6 +34,8 @@ Operate:
   command lines, permissions
 - [Custom collection](krm/custom-collection.md): commands, Prometheus scrapes, HTTP, TCP, ping, DNS and TLS checks,
   log files, journald, Windows events and a local OTLP receiver on a monitored machine
+- [Language runtimes](krm/runtimes.md): JVM, Node.js, Python, Go, .NET, BEAM, Ruby and PHP-FPM metrics from the
+  resource monitor agent
 - [Platform monitors (Railway)](krm/platform-monitors.md): Railway services and replicas as resource monitors,
   states, metric names
 - [Profiling a node and deciding native offloads](profiling.md): harnesses, flame graphs, call counts

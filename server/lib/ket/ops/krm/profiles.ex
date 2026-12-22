@@ -173,7 +173,7 @@ defmodule Ket.Ops.Krm.ProfilesCreate do
 
     with {:ok, p} <- Ket.Krm.create_profile(opts[:target], attrs, actor.id),
          :ok <- VaultRefs.allowed(actor, opts[:target], [], seen),
-         do: {:ok, hd(ProfilesList.views(p.env_id, [p]))}
+         do: {:ok, hd(ProfilesList.views(p.env_id, [p])), Ket.Krm.opt_ins_changed(nil, p.config)}
   end
 end
 
@@ -247,12 +247,14 @@ defmodule Ket.Ops.Krm.ProfilesUpdate do
       |> Map.merge(Ket.Op.nulls(opts, [:description]))
       |> Map.take([:name, :description, :config])
 
-    with {:ok, p} <- Ket.Krm.get_profile(opts[:target], input.profile),
-         users = Ket.Krm.profile_users(p.env_id, [p.id])[p.id],
+    with {:ok, old} <- Ket.Krm.get_profile(opts[:target], input.profile),
+         users = Ket.Krm.profile_users(old.env_id, [old.id])[old.id],
          seen = VaultRefs.seen(opts[:target], users),
-         {:ok, p} <- Ket.Krm.update_profile(p, attrs, actor.id),
+         {:ok, p} <- Ket.Krm.update_profile(old, attrs, actor.id),
          :ok <- VaultRefs.allowed(actor, opts[:target], users, seen),
-         do: {:ok, hd(ProfilesList.views(p.env_id, [p]))}
+         do:
+           {:ok, hd(ProfilesList.views(p.env_id, [p])),
+            Ket.Krm.opt_ins_changed(old.config, p.config)}
   end
 end
 

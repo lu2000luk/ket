@@ -30,6 +30,7 @@ pub mod watch;
 
 use std::collections::{HashMap, HashSet};
 use std::fmt;
+use std::path::Path;
 use std::sync::Arc;
 
 use serde::Serialize;
@@ -102,14 +103,21 @@ impl Sample {
 
 /// Which metrics are due this run; collectors skip reads no due metric needs.
 #[derive(Debug, Clone, Default)]
-pub struct Due(HashSet<&'static str>);
+pub struct Due(HashSet<&'static str>, bool);
 
 impl Due {
     pub fn all_of(c: &ResolvedCollector) -> Self {
-        Due(c.metrics.iter().filter(|m| m.enabled).map(|m| m.name).collect())
+        Due(c.metrics.iter().filter(|m| m.enabled).map(|m| m.name).collect(), false)
+    }
+    /// The same metrics for a single run (`krm test`): sources with an interval of their own are read too.
+    pub fn now(self) -> Self {
+        Due(self.0, true)
+    }
+    pub fn is_now(&self) -> bool {
+        self.1
     }
     pub fn from_names(names: impl IntoIterator<Item = &'static str>) -> Self {
-        Due(names.into_iter().collect())
+        Due(names.into_iter().collect(), false)
     }
     pub fn has(&self, metric: &str) -> bool {
         self.0.contains(metric)
@@ -149,6 +157,10 @@ pub fn build(rc: &ResolvedCollector, host: Arc<dyn Host>, stats: Arc<Stats>) -> 
         "self" => Box::new(selfmon::SelfCollector::new(stats)),
         "logs" => Box::new(selfmon::LogsCollector(stats)),
         "otlp_local" => Box::new(selfmon::OtlpLocalCollector(stats)),
+        "runtimes" => {
+            let root = host.root().unwrap_or(Path::new("/"));
+            Box::new(crate::runtime::RuntimesCollector::new(rc, root, stats))
+        }
         other => unreachable!("collector {other} is in the catalog without an implementation"),
     }
 }

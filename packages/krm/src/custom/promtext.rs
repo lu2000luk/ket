@@ -1,10 +1,43 @@
 //! Parser of the Prometheus text format 0.0.4 and OpenMetrics 1.0 text. Exposition timestamps and exemplars are read
-//! over: a sample gets the time of the scrape.
+//! over: a sample gets the time of the scrape. [`parse`] is for scrapes, whose text must be right; [`lines`] reads what it
+//! can of a runtime's exporter.
 
 use std::collections::HashMap;
 
 use super::CustomSample;
 use crate::semconv::Kind;
+
+/// One sample line.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Line {
+    pub name: String,
+    pub labels: Vec<(String, String)>,
+    pub value: f64,
+}
+
+impl Line {
+    pub fn label(&self, key: &str) -> Option<&str> {
+        self.labels.iter().find(|(k, _)| k == key).map(|(_, v)| v.as_str())
+    }
+}
+
+/// One line at a time: an endpoint may answer with millions, and few of them are kept. A line that does not parse is
+/// skipped.
+pub fn lines(text: &str) -> impl Iterator<Item = Line> {
+    let word = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == ':';
+    text.lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        .filter_map(|l| sample(l).ok())
+        .filter(move |l| l.name.chars().all(word))
+}
+
+fn sample(line: &str) -> Result<Line, String> {
+    let (name, labels, rest) = series(line)?;
+    let value = rest.split_whitespace().next().ok_or("no value")?;
+    let value = number(value).ok_or("the value is not a number")?;
+    Ok(Line { name, labels, value })
+}
 
 #[derive(Debug, Default)]
 struct Family {
@@ -37,9 +70,7 @@ pub fn parse(
             }
             continue;
         }
-        let (name, labels, rest) = series(line).map_err(|e| at(i, line, &e))?;
-        let value = rest.split_whitespace().next().ok_or_else(|| at(i, line, "no value"))?;
-        let value = number(value).ok_or_else(|| at(i, line, "the value is not a number"))?;
+        let Line { name, labels, value } = sample(line).map_err(|e| at(i, line, &e))?;
         let Some((kind, unit)) = describe(&name, &families) else { continue };
         let mut s = CustomSample { name: name.into(), kind, unit: unit.into(), labels, value };
         if !keep(&mut s) {
@@ -250,6 +281,25 @@ rpc_duration_seconds_count 2693
         ] {
             assert!(parse(text, 10, |_| true).unwrap_err().contains(needle), "{text}");
         }
+    }
+
+    #[test]
+    fn lines_with_everything_the_formats_allow() {
+        let got: Vec<Line> = lines(
+            "# HELP a b\n# TYPE a gauge\na 1\nb{} 2 1700000000\n\
+             c{x=\"1\",y=\"a \\\"q\\\" \\\\ {b}, c=d\\n\",} 3e3\n\
+             d_bucket{le=\"+Inf\"} 5 # {trace_id=\"x\"} 0.67 1.5\ne NaN\nf{x=\"open\ng{x} 1\nbad-name 1\nh +Inf\n# EOF\n",
+        )
+        .collect();
+        let show = |l: &Line| (l.name.clone(), l.labels.clone(), l.value);
+        let s = |k: &str, v: &str| (k.to_string(), v.to_string());
+        assert_eq!(show(&got[0]), ("a".into(), vec![], 1.0));
+        assert_eq!(show(&got[1]), ("b".into(), vec![], 2.0));
+        assert_eq!(show(&got[2]), ("c".into(), vec![s("x", "1"), s("y", "a \"q\" \\ {b}, c=d\n")], 3000.0));
+        assert_eq!(show(&got[3]), ("d_bucket".into(), vec![s("le", "+Inf")], 5.0));
+        assert!(got[4].value.is_nan());
+        assert_eq!(show(&got[5]), ("h".into(), vec![], f64::INFINITY));
+        assert_eq!(got.len(), 6);
     }
 
     proptest! {

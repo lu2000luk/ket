@@ -8614,9 +8614,11 @@ export interface Schemas {
       /** the monitor's name */
       monitor?: string;
       monitor_id?: string;
-      /** as the agent reported it: runtime, process.pid, exe, version, attach methods */
+      /** as the agent reported it: runtime, process.pid, exe, version, methods (how its runtime can be read) */
       runtime?: { [key: string]: unknown };
     }>;
+    /** how many were found; more than listed when a host runs too many for one report */
+    total?: number;
   };
   KrmSelfDisableOutput: {
     /** where the self-monitors write: env_id, else the first production environment */
@@ -27216,6 +27218,8 @@ export interface Ops {
       protocol_max?: number;
       protocol_min?: number;
       runtimes?: Array<{ [key: string]: unknown }>;
+      /** how many runtimes were found; runtimes may be cut */
+      runtimes_total?: number;
       /** the agent clock (Unix ms) when it sent the hello */
       sent_at_ms?: number;
     };
@@ -27256,6 +27260,8 @@ export interface Ops {
       inventory?: { [key: string]: unknown };
       last_seq?: number;
       runtimes?: Array<{ [key: string]: unknown }>;
+      /** how many runtimes were found; runtimes may be cut */
+      runtimes_total?: number;
       /** mode, state, last_error, last_success (shown on the monitor) */
       transport?: { [key: string]: unknown };
     };

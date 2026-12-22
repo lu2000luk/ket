@@ -549,6 +549,18 @@ defmodule Ket.Krm do
   end
 
   @doc """
+  What `config` lets KRM do inside other processes (BEAM attach, py-spy, rbspy, inspector signal, 26 §24), for the
+  audit diff of a change: `%{}` when `old` lets it do the same.
+  """
+  @spec opt_ins_changed(map() | nil, map() | nil) :: map()
+  def opt_ins_changed(old, new) do
+    case {Config.Runtimes.opt_ins(old), Config.Runtimes.opt_ins(new)} do
+      {same, same} -> %{}
+      {old, new} -> %{runtime_opt_ins: [old, new]}
+    end
+  end
+
+  @doc """
   What the env's configs do with secrets (`Ket.Krm.Config.secret_uses/1`): its defaults, its profiles and the current
   configs of `monitors` (ids, or `:all`). An Op that changes a config compares this before and after its change.
   """
@@ -1053,7 +1065,7 @@ defmodule Ket.Krm do
           machine_changed_at: if(changed?, do: now, else: m.machine_changed_at),
           available: List.wrap(payload["available"]),
           local_overrides: payload["overrides"] || %{},
-          inventory: hello_inventory(m.inventory, payload["runtimes"]),
+          inventory: hello_inventory(m.inventory, payload),
           clock_skew_ms: skew,
           last_seen_at: now
         )
@@ -1078,10 +1090,14 @@ defmodule Ket.Krm do
     end
   end
 
-  defp hello_inventory(inventory, runtimes) when is_list(runtimes),
-    do: Map.put(inventory || %{}, "runtimes", runtimes)
+  defp hello_inventory(inventory, %{"runtimes" => runtimes} = payload) when is_list(runtimes),
+    do:
+      Map.merge(inventory || %{}, %{
+        "runtimes" => runtimes,
+        "runtimes_total" => payload["runtimes_total"]
+      })
 
-  defp hello_inventory(inventory, _runtimes), do: inventory
+  defp hello_inventory(inventory, _payload), do: inventory
 
   defp negotiate(payload) do
     lo = payload["protocol_min"] || payload["protocol_max"] || @protocol
@@ -1356,7 +1372,7 @@ defmodule Ket.Krm do
   @doc """
   `krm.status_report` (every 60 s and on change): `collectors` (name → `%{state, reason?, message?, grant?}`),
   `buffer` (`bytes`, `oldest_age_s`, `dropped_batches`, `dropped_points`), `inventory` (≤ 256 KiB of JSON),
-  `runtimes` (detected, 26 §6.1), `clock_skew_ms`, `last_seq`, `transport` (mode, state, last error, last success;
+  `runtimes` (detected, 26 §6.1; `runtimes_total` when the agent cut the list), `clock_skew_ms`, `last_seq`, `transport` (mode, state, last error, last success;
   kept in the inventory as `transport`).
   """
   @spec status_report(map(), map()) :: {:ok, Monitor.t()} | {:error, Error.t()}
@@ -1364,6 +1380,7 @@ defmodule Ket.Krm do
     inventory =
       (payload["inventory"] || %{})
       |> Map.put("runtimes", payload["runtimes"] || [])
+      |> Map.put("runtimes_total", payload["runtimes_total"])
       |> then(
         &if(is_map(payload["transport"]),
           do: Map.put(&1, "transport", payload["transport"]),
@@ -1429,14 +1446,26 @@ defmodule Ket.Krm do
       else: :ok
   end
 
-  @doc "The runtimes the agents of `env_ids` detected (26 §6.1), optionally of one monitor."
-  @spec runtimes_detected([String.t()], String.t() | nil) :: [map()]
+  @doc """
+  The runtimes the agents of `env_ids` detected (26 §6.1), optionally of one monitor: the list, and how many there are
+  (more than listed when an agent found too many for its report).
+  """
+  @spec runtimes_detected([String.t()], String.t() | nil) :: {[map()], non_neg_integer()}
   def runtimes_detected(env_ids, monitor_id) do
     q = from(m in Monitor, where: m.env_id in ^env_ids, order_by: [asc: m.name])
     q = if monitor_id, do: from(m in q, where: m.id == ^monitor_id), else: q
 
-    for m <- Repo.all(q), r <- List.wrap((m.inventory || %{})["runtimes"]), is_map(r) do
-      %{monitor_id: m.id, monitor: m.name, runtime: r}
-    end
+    {lists, totals} =
+      for m <- Repo.all(q) do
+        inventory = m.inventory || %{}
+        list = inventory["runtimes"] |> List.wrap() |> Enum.filter(&is_map/1)
+        total = inventory["runtimes_total"]
+
+        {for(r <- list, do: %{monitor_id: m.id, monitor: m.name, runtime: r}),
+         if(is_integer(total), do: max(total, length(list)), else: length(list))}
+      end
+      |> Enum.unzip()
+
+    {Enum.concat(lists), Enum.sum(totals)}
   end
 end

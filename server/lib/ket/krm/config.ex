@@ -15,9 +15,9 @@ defmodule Ket.Krm.Config do
   keys) plus the agent's semantic rules that need no metric catalog: flush 1 s..10 m, intervals 100 ms..1 h, a
   sub-second interval only with an aggregation window of at least 1 s, window between the interval and the flush,
   deadline at most the interval, batch and series limits, ≤ 32 static labels with values ≤ 256 bytes, retention
-  minimums, buffer, transport, worker threads, lock paths, filter regexes, process watches, container sockets and the
-  custom collectors (`Ket.Krm.Config.Custom`). Metric names are the agent's to check
-  (a rejected push comes back as the ack's `config_error`).
+  minimums, buffer, transport, worker threads, lock paths, filter regexes, process watches, container sockets, the
+  custom collectors (`Ket.Krm.Config.Custom`) and the runtime targets (`Ket.Krm.Config.Runtimes`). Metric names are the
+  agent's to check (a rejected push comes back as the ack's `config_error`).
 
   **Secrets** are written as `vault:<secret name>` and resolved into what the agent receives, never into what is
   stored (`resolve_secrets/2`).
@@ -26,7 +26,7 @@ defmodule Ket.Krm.Config do
   is one step, as in the agent.
   """
   alias Ket.Flags.Schema, as: JsonSchema
-  alias Ket.Krm.Config.Custom
+  alias Ket.Krm.Config.{Custom, Runtimes}
   alias Ket.Krm.Metrics
 
   @file_path Path.expand("../../../priv/krm/config.schema.json", __DIR__)
@@ -101,7 +101,13 @@ defmodule Ket.Krm.Config do
 
   @doc "Checks a partial config (a profile, overrides, env defaults) against the schema: `[]` when valid."
   @spec check_partial(term()) :: [problem()]
-  def check_partial(partial) when is_map(partial), do: schema_problems(partial)
+  def check_partial(partial) when is_map(partial) do
+    case schema_problems(partial) do
+      [] -> partial |> Runtimes.literal_secrets() |> problems()
+      problems -> problems
+    end
+  end
+
   def check_partial(_), do: [%{path: "", message: "must be an object"}]
 
   @doc "Checks an effective (full) config: the schema plus the semantic rules. `[]` when valid."
@@ -182,7 +188,8 @@ defmodule Ket.Krm.Config do
       ),
       lock_problems(c["lock"]),
       collectors(c["collectors"] || %{}, flush),
-      Custom.problems(c)
+      Custom.problems(c),
+      problems(Runtimes.problems(c))
     ])
   end
 
@@ -195,6 +202,7 @@ defmodule Ket.Krm.Config do
   defp range(_v, _lo, _hi, path, _msg), do: [problem(path, "is not a valid value")]
 
   defp problem(path, msg), do: %{path: path, message: msg}
+  defp problems(list), do: Enum.map(list, fn {path, msg} -> problem(path, msg) end)
 
   @reserved ["monitor", "host.name"]
 
@@ -438,20 +446,19 @@ defmodule Ket.Krm.Config do
         do: problem("#{base}.filters.#{dim}", msg)
   end
 
-  # a `/…/` entry is a regex (anchored by the agent); anything else is a glob
+  @doc false
+  # a `/…/` entry is a regex (anchored by the agent); anything else, a path too, is a glob
   # sobelow_skip ["DOS.Regex"]
-  defp pattern_problem("/" <> rest) do
-    with true <- String.ends_with?(rest, "/") and byte_size(rest) > 1,
-         {:ok, _} <- Regex.compile(String.slice(rest, 0..-2//1)) do
-      nil
+  def pattern_problem(p) when is_binary(p) and p != "" do
+    with true <- byte_size(p) > 1 and String.starts_with?(p, "/") and String.ends_with?(p, "/"),
+         {:error, {msg, _}} <- Regex.compile(String.slice(p, 1..-2//1)) do
+      "#{inspect(p)}: #{msg}"
     else
-      false -> "#{inspect("/" <> rest)}: a regex is written /…/"
-      {:error, {msg, _}} -> "#{inspect("/" <> rest)}: #{msg}"
+      _ -> nil
     end
   end
 
-  defp pattern_problem(p) when is_binary(p) and p != "", do: nil
-  defp pattern_problem(p), do: "#{inspect(p)}: empty pattern"
+  def pattern_problem(p), do: "#{inspect(p)}: empty pattern"
 
   # --- resolution -------------------------------------------------------------------------------------------------
 

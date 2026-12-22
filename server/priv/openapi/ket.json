@@ -47546,7 +47546,7 @@
                   "x-validate": null
                 },
                 "runtime": {
-                  "description": "as the agent reported it: runtime, process.pid, exe, version, attach methods",
+                  "description": "as the agent reported it: runtime, process.pid, exe, version, methods (how its runtime can be read)",
                   "type": "object",
                   "x-struct": null,
                   "x-validate": null
@@ -47557,6 +47557,12 @@
               "x-validate": null
             },
             "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "total": {
+            "description": "how many were found; more than listed when a host runs too many for one report",
+            "type": "integer",
             "x-struct": null,
             "x-validate": null
           }
@@ -105291,7 +105297,7 @@
     "/api/v1/environments/{env_id}/krm-metrics/runtimes": {
       "get": {
         "callbacks": {},
-        "description": "The Runtimes tab of a node: one row per monitor and attached runtime process (runtime, process.pid) with the\nnewest value of each of its metrics (JVM heap and GC, V8 heap and event loop, CPython GC, Go goroutines, .NET\nGC, BEAM schedulers…) reported within lookback_s (default 300). Runtimes detected but not attached:\nkrm_runtimes.detected. monitors narrows.\n",
+        "description": "The Runtimes tab of a node: one row per monitor, runtimes[] target and process (runtime, target,\nprocess.pid) with the newest value of each of its metrics reported within lookback_s (default 300): for every\nruntime krm.runtime.up, krm.runtime.cpu.utilization, krm.runtime.memory.usage, krm.runtime.memory.heap and\nkrm.runtime.thread.count, plus its own (JVM GC, V8 event loop, Go goroutines, .NET GC, BEAM schedulers…). A\nmetric with several series (a JVM memory pool each) shows one of them: read it with krm_metrics.query. A target\nKRM cannot read has krm.runtime.up 0. Runtimes detected but not read: krm_runtimes.detected. monitors narrows.\n",
         "operationId": "krm_metrics.runtimes",
         "parameters": [
           {
@@ -105365,14 +105371,17 @@
                         {
                           "key": {
                             "process.pid": "4121",
-                            "runtime": "node"
+                            "runtime": "node",
+                            "target": "api"
                           },
                           "labels": {
                             "process.pid": "4121",
-                            "runtime": "node"
+                            "runtime": "node",
+                            "target": "api"
                           },
                           "metrics": {
-                            "v8js.memory.heap.used": 58720256
+                            "krm.runtime.memory.heap": 58720256,
+                            "krm.runtime.up": 1
                           },
                           "monitor": "web-1",
                           "monitor_id": "krm_01h455vb4pex5vsknk084sn02q",
@@ -186093,7 +186102,7 @@
     "/api/v1/environments/{env_id}/krm-config/schema": {
       "get": {
         "callbacks": {},
-        "description": "The JSON Schema of a KRM monitor config, generated from the agent's own types and bundled with this Ket, with\nthe built-in defaults: collectors (cpu, memory, disk, network, uptime, temperature, fds, self; enabled,\ninterval, deadline, filters, per-metric settings), flush_interval, batching, compression, labels,\ndrop_labels, rename_labels, retention, buffer, transport, max_series, agent and lock. Profiles, overrides and\nenv defaults are partial configs of this shape.\n",
+        "description": "The JSON Schema of a KRM monitor config, generated from the agent's own types and bundled with this Ket, with\nthe built-in defaults: collectors (cpu, memory, disk, network, uptime, temperature, fds, runtimes, self;\nenabled, interval, deadline, filters, per-metric settings), runtimes (language runtimes to read), flush_interval, batching, compression, labels,\ndrop_labels, rename_labels, retention, buffer, transport, max_series, agent and lock. Profiles, overrides and\nenv defaults are partial configs of this shape.\n",
         "operationId": "krm_config.schema",
         "parameters": [
           {
@@ -190157,7 +190166,7 @@
     "/api/v1/environments/{env_id}/krm-runtimes": {
       "get": {
         "callbacks": {},
-        "description": "The language runtimes (java, node, python, beam, dotnet, go, ruby, php, bun, deno) the KRM agents of the\nenvironment detected on their hosts in their newest status report, optionally of one monitor (`krm_` id or\nname). Nothing is attached without configuration: add a runtimes[] target to a profile or the monitor's\noverrides (krm_config.update) to collect its metrics.\n",
+        "description": "The language runtimes (java, node, python, beam, dotnet, go, ruby, php, bun, deno) the KRM agents of the\nenvironment detected on their hosts in their newest status report, optionally of one monitor (`krm_` id or\nname). Nothing is attached without configuration: add a runtimes[] target ({\"name\": \"api\", \"runtime\": \"node\",\n\"match\": {\"exe\": \"/usr/bin/node\"}}) to a profile or the monitor's overrides (krm_config.update) to collect its\nmetrics. An agent lists about 500 at most, every program at least once; total counts all.\n",
         "operationId": "krm_runtimes.detected",
         "parameters": [
           {
@@ -190199,12 +190208,17 @@
                           "monitor_id": "krm_01h455vb4pex5vsknk084sn02q",
                           "runtime": {
                             "exe": "/usr/bin/node",
+                            "methods": [
+                              "prometheus",
+                              "inspector"
+                            ],
                             "process.pid": 4121,
                             "runtime": "node",
                             "version": "24.2.0"
                           }
                         }
-                      ]
+                      ],
+                      "total": 1
                     }
                   }
                 },
@@ -201968,6 +201982,13 @@
                       "x-validate": null
                     },
                     "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "runtimes_total": {
+                    "description": "how many runtimes were found; runtimes may be cut",
+                    "minimum": 0,
+                    "type": "integer",
                     "x-struct": null,
                     "x-validate": null
                   },
@@ -226265,6 +226286,13 @@
                       "x-validate": null
                     },
                     "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "runtimes_total": {
+                    "description": "how many runtimes were found; runtimes may be cut",
+                    "minimum": 0,
+                    "type": "integer",
                     "x-struct": null,
                     "x-validate": null
                   },

@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 
 use super::custom::{self, ChecksConfig, ExecConfig, LogsConfig, OtlpLocalConfig, ScrapeConfig};
 use super::dur::Dur;
+use super::runtimes::{self, RuntimeTarget};
 use crate::filter::{self, Filter};
 use crate::semconv::{self, Kind};
 
@@ -29,6 +30,10 @@ const MAX_PORTS: usize = 1_024;
 pub struct ServerConfig {
     /// Built-in collectors (26 §4.3); every one can be switched off, re-timed and filtered.
     pub collectors: Collectors,
+    /// Language runtimes to read (26 §6). Detection lists what runs; only a target here is read.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[schemars(length(max = 256))]
+    pub runtimes: Vec<RuntimeTarget>,
     /// How often a batch is sent (1s..10m).
     pub flush_interval: Dur,
     /// A batch also flushes at this many series.
@@ -57,6 +62,7 @@ impl Default for ServerConfig {
     fn default() -> Self {
         Self {
             collectors: Collectors::default(),
+            runtimes: Vec::new(),
             flush_interval: Dur::secs(10),
             max_batch_series: 2000,
             max_batch_bytes: 1 << 20,
@@ -99,6 +105,7 @@ pub struct Collectors {
     pub checks: ChecksConfig,
     pub logs: LogsConfig,
     pub otlp_local: OtlpLocalConfig,
+    pub runtimes: RuntimesConfig,
 }
 
 impl Collectors {
@@ -125,9 +132,24 @@ impl Collectors {
             "checks" => &self.checks.base,
             "logs" => &self.logs.base,
             "otlp_local" => &self.otlp_local.base,
+            "runtimes" => &self.runtimes.base,
             _ => return None,
         })
     }
+}
+
+/// The `runtimes` collector: detection, and the interval of targets that set none [15s].
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+pub struct RuntimesConfig {
+    #[serde(flatten)]
+    pub base: CollectorConfig,
+    /// List the language runtimes on the machine [true].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub detect: Option<bool>,
+    /// How often the list is refreshed (10s..1h) [1m].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub detect_interval: Option<Dur>,
 }
 
 /// One collector. Unset fields take the catalog defaults.
@@ -589,6 +611,23 @@ pub struct ResolvedCollector {
     pub metrics: Vec<ResolvedMetric>,
     /// The whole collector config, for the options only one collector has.
     pub options: Arc<Collectors>,
+    /// What the `runtimes` collector reads (empty for the others).
+    pub runtimes: RuntimesPlan,
+}
+
+#[derive(Debug, Clone)]
+pub struct RuntimesPlan {
+    pub targets: Vec<RuntimeTarget>,
+    /// Interval of a target that sets none.
+    pub interval: Dur,
+    /// How often runtimes are detected.
+    pub detect: Option<Dur>,
+}
+
+impl RuntimesPlan {
+    fn none() -> Self {
+        Self { targets: Vec::new(), interval: Dur::secs(15), detect: None }
+    }
 }
 
 impl ResolvedCollector {
@@ -598,20 +637,37 @@ impl ResolvedCollector {
 }
 
 impl ServerConfig {
+    fn runtimes_plan(&self) -> RuntimesPlan {
+        let c = &self.collectors.runtimes;
+        RuntimesPlan {
+            targets: self.runtimes.clone(),
+            interval: c.base.interval.unwrap_or(Dur::secs(15)),
+            detect: c.detect.unwrap_or(true).then(|| c.detect_interval.unwrap_or(Dur::mins(1))),
+        }
+    }
+
     /// Every collector of the catalog with its effective settings. Call [`ServerConfig::validate`] first: patterns
     /// that fail to compile resolve to "accept everything".
     pub fn resolve(&self) -> Vec<ResolvedCollector> {
         let options = Arc::new(self.collectors.clone());
+        let plan = self.runtimes_plan();
+        let own = plan.targets.iter().map(|t| t.interval.unwrap_or(plan.interval));
+        // the collector runs as often as its most frequent target and paces the others itself
+        let runtimes_tick = own.chain(plan.detect).min();
         semconv::COLLECTORS
             .iter()
             .map(|def| {
                 let cc = self.collectors.get(def.name).cloned().unwrap_or_default();
                 let configured = custom::configured(&self.collectors, def.name);
-                let enabled = configured && cc.enabled.unwrap_or(def.default_enabled);
+                let runtimes = def.name == "runtimes";
+                let enabled = configured
+                    && cc.enabled.unwrap_or(def.default_enabled)
+                    && (!runtimes || runtimes_tick.is_some());
                 let metrics: Vec<ResolvedMetric> = semconv::metrics_of(def.name)
                     .map(|m| {
                         let mc = cc.metrics.get(m.name).cloned().unwrap_or_default();
-                        let interval = mc.interval.or(cc.interval).unwrap_or(Dur(m.default_interval_ms));
+                        let common = if runtimes { runtimes_tick } else { cc.interval };
+                        let interval = mc.interval.or(common).unwrap_or(Dur(m.default_interval_ms));
                         let window = match mc.aggregate {
                             Some(Aggregate::Window) => Some((
                                 mc.window.unwrap_or(self.flush_interval),
@@ -651,6 +707,7 @@ impl ServerConfig {
                     max_items: cc.max_items.map_or(def.max_items, |n| n as usize),
                     metrics,
                     options: options.clone(),
+                    runtimes: if runtimes { plan.clone() } else { RuntimesPlan::none() },
                 }
             })
             .collect()
@@ -724,6 +781,14 @@ impl ServerConfig {
             }
         }
         self.validate_collectors(&mut err);
+        runtimes::validate(&self.runtimes, &mut err);
+        let r = &self.collectors.runtimes;
+        if r.detect_interval.is_some_and(|v| !(Dur::secs(10)..=Dur::hours(1)).contains(&v)) {
+            err("collectors.runtimes.detect_interval".into(), "must be between 10s and 1h".into());
+        }
+        if r.base.interval.is_some_and(|v| v < Dur::secs(1)) {
+            err("collectors.runtimes.interval".into(), "must be at least 1s".into());
+        }
         errs
     }
 

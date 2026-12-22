@@ -383,6 +383,9 @@ impl Control {
     fn hello_body(&self) -> Value {
         let (os, arch) = crate::platform();
         let available: Vec<&str> = crate::semconv::COLLECTORS.iter().map(|c| c.name).collect();
+        // secrets in krm.toml stay on this machine
+        let mut overrides = json!(self.b.overrides);
+        crate::config::runtimes::mask_secrets(&mut overrides);
         json!({
             "name": self.monitor,
             "agent_version": crate::VERSION,
@@ -394,8 +397,9 @@ impl Control {
             "machine_id_hash": machine_id_hash(self.b.host_root.as_deref(), &self.host_name),
             "boot_id": boot_id(self.b.host_root.as_deref()),
             "available": available,
-            "overrides": self.b.overrides,
-            "runtimes": [],
+            "overrides": overrides,
+            "runtimes": crate::runtime::inventory(&self.shared.stats),
+            "runtimes_total": self.shared.stats.runtimes_total.load(Ordering::Relaxed),
             "sent_at_ms": now_ms(),
         })
     }
@@ -525,21 +529,25 @@ fn status_body(shared: &Shared) -> Value {
             "dropped_points": buf.dropped_points,
         },
         "inventory": inventory,
-        "runtimes": [],
+        "runtimes": crate::runtime::inventory(&shared.stats),
+        "runtimes_total": shared.stats.runtimes_total.load(Ordering::Relaxed),
         "clock_skew_ms": shared.clock_offset_ms.load(Ordering::Relaxed),
         "last_seq": shared.last_seq.load(Ordering::Relaxed),
         "transport": transport,
     })
 }
 
-/// What a status report is sent again for: collector states, checks that turned, the transport state, and new drops.
+/// What a status report is sent again for: collector states, checks that turned, the transport state, new drops, and the
+/// runtimes found.
 fn status_key(shared: &Shared) -> String {
     let states: Vec<(&str, &str)> = shared.stats.statuses().into_iter().map(|(n, s)| (n, s.state)).collect();
     let t = shared.transport.lock().unwrap_or_else(|p| p.into_inner()).state;
     let drops = shared.stats.dropped_batches.load(Ordering::Relaxed);
     let checks = scheduler::lock(&shared.stats.checks);
     let up: Vec<(&String, Option<bool>)> = checks.iter().map(|(n, c)| (n, c.up)).collect();
-    format!("{states:?}|{t}|{drops}|{up:?}")
+    // a runtime that starts or stops shows on the node page at once
+    let runtimes = crate::runtime::inventory(&shared.stats);
+    format!("{states:?}|{t}|{drops}|{up:?}|{runtimes:?}")
 }
 
 async fn status_loop(

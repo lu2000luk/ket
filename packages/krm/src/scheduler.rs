@@ -403,14 +403,14 @@ pub fn run_once(
         })
         .collect();
     for (rc, c) in &mut collectors {
-        let _ = c.collect(&Due::all_of(rc), &mut Vec::new());
+        let _ = c.collect(&Due::all_of(rc).now(), &mut Vec::new());
     }
     std::thread::sleep(gap);
     let mut points = Vec::new();
     let mut results = Vec::new();
     let ts = now_ms();
     for (rc, c) in &mut collectors {
-        let due = Due::all_of(rc);
+        let due = Due::all_of(rc).now();
         let mut samples = Vec::new();
         let r = c.collect(&due, &mut samples);
         // `krm test` shows raw values even for aggregated metrics

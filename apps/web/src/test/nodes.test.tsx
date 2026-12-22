@@ -186,6 +186,49 @@ describe("node config editor", () => {
   });
 });
 
+describe("node runtimes", () => {
+  it("shows what is measured and adds a target for a detected runtime", async () => {
+    const targets = [{ name: "node", runtime: "java", match: { exe: "java" } }];
+    const detected = (runtime: string, pid: number, exe: string) => ({
+      monitor_id: "krm_1",
+      runtime: { runtime, "process.pid": pid, exe, methods: [] },
+    });
+    const a = api({
+      "krm_config.get": () => ({ ...CONFIG, config: { runtimes: targets } }),
+      "krm_runtimes.detected": () => ({
+        runtimes: [detected("java", 7, "/opt/jdk/bin/java"), detected("node", 9, "/usr/bin/node")],
+        total: 812,
+      }),
+      "krm_metrics.runtimes": () => ({
+        rows: [
+          {
+            monitor_id: "krm_1",
+            key: { runtime: "java", target: "node", "process.pid": "7" },
+            metrics: { "krm.runtime.up": 0, "krm.runtime.memory.heap": 1024 },
+          },
+        ],
+      }),
+    });
+    const { findByText, findByRole, user } = renderRoute(`${BASE}/nodes/krm_1/runtimes`, {
+      api: a,
+    });
+    expect(await findByText("Down")).toBeTruthy();
+    expect(await findByText("Watched")).toBeTruthy();
+    expect(await findByText("2 of 812 shown")).toBeTruthy();
+    await user.click(await findByRole("button", { name: "Add watch" }));
+    await waitFor(() =>
+      expect(callOf(a, "krm_config.update")).toMatchObject({
+        patch: {
+          runtimes: [
+            ...targets,
+            { name: "node-2", runtime: "node", match: { exe: "/usr/bin/node" } },
+          ],
+        },
+      }),
+    );
+  });
+});
+
 describe("add node wizard", () => {
   it("creates the node, shows the install commands with the token and turns connected", async () => {
     const a = api({

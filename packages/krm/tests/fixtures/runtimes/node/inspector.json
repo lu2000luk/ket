@@ -1,0 +1,51 @@
+{
+ "calls": [
+  [
+   {
+    "id": 1,
+    "result": {
+     "usedSize": 5510720,
+     "totalSize": 10719232,
+     "embedderHeapUsedSize": 128968,
+     "backingStorageSize": 2125885
+    }
+   },
+   {
+    "id": 2,
+    "result": {
+     "result": {
+      "type": "string",
+      "value": "{\"pid\":30232,\"used\":6734144,\"external\":2125909,\"spaces\":[[\"read_only_space\",0,0],[\"new_space\",4194304,1054016],[\"old_space\",4370432,4043704],[\"code_space\",262144,54592],[\"shared_space\",0,0],[\"trusted_space\",1441792,1038088],[\"shared_trusted_space\",0,0],[\"new_large_object_space\",184320,180680],[\"large_object_space\",450560,442840],[\"code_large_object_space\",0,0],[\"shared_large_object_space\",0,0],[\"shared_trusted_large_object_space\",0,0],[\"trusted_large_object_space\",0,0]],\"idle\":1491.6643,\"active\":39.958700025749295,\"resources\":[\"TCPServerWrap\",\"Timeout\"],\"delay\":null}"
+     }
+    }
+   }
+  ],
+  [
+   {
+    "id": 1,
+    "result": {
+     "usedSize": 10207520,
+     "totalSize": 16699392,
+     "embedderHeapUsedSize": 128968,
+     "backingStorageSize": 2212498
+    }
+   },
+   {
+    "id": 2,
+    "result": {
+     "result": {
+      "type": "string",
+      "value": "{\"pid\":30232,\"used\":10221168,\"external\":2212522,\"spaces\":[[\"read_only_space\",0,0],[\"new_space\",8388608,3119088],[\"old_space\",5419008,4827832],[\"code_space\",262144,54592],[\"shared_space\",0,0],[\"trusted_space\",1441792,1055672],[\"shared_trusted_space\",0,0],[\"new_large_object_space\",552960,542040],[\"large_object_space\",634880,623520],[\"code_large_object_space\",0,0],[\"shared_large_object_space\",0,0],[\"shared_trusted_large_object_space\",0,0],[\"trusted_large_object_space\",0,0]],\"idle\":2491.0898,\"active\":62.24540001173,\"resources\":[\"TCPServerWrap\",\"Timeout\"],\"delay\":[15663103,16433151,15520941.292307692,16990207]}"
+     }
+    }
+   }
+  ]
+ ],
+ "list": [
+  {
+   "id": "850472f3-58e0-4fdc-964a-8db3bc6dd606",
+   "type": "node",
+   "webSocketDebuggerUrl": "ws://127.0.0.1:9377/850472f3-58e0-4fdc-964a-8db3bc6dd606"
+  }
+ ]
+}

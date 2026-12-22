@@ -96,7 +96,7 @@
             "type": "prometheus",
             "uid": "ket-prom-env_01h455vb4pex5vsknk084sn02q"
           },
-          "expr": "avg by (monitor, target) (v8js_memory_heap_used_bytes{monitor=~\"$monitor\", target=~\"$target\"})",
+          "expr": "sum by (monitor, target) (v8js_memory_heap_used_bytes{monitor=~\"$monitor\", target=~\"$target\"})",
           "legendFormat": "{{monitor}} {{target}}",
           "range": true,
           "refId": "A"

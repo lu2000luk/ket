@@ -214,6 +214,142 @@ defmodule Ket.Krm.ConfigTest do
     assert Config.ms(250) == 250
   end
 
+  # the agent's cases (`bad_targets_say_what_to_change` in packages/krm/src/config/runtimes.rs)
+  test "runtime targets: the agent's rules" do
+    good = [
+      %{"name" => "api", "runtime" => "java", "match" => %{"exe" => "/usr/bin/java"}},
+      %{"name" => "web", "runtime" => "php", "endpoint" => "unix:///run/php-fpm.sock"},
+      %{
+        "name" => "beam",
+        "runtime" => "beam",
+        "method" => "distribution",
+        "options" => %{"node" => "app@web-1", "cookie" => "vault:beam"}
+      },
+      %{"name" => "misc", "runtime" => "other", "pid" => 12}
+    ]
+
+    check = &Config.check(Map.put(Config.defaults(), "runtimes", &1))
+    assert check.(good) == []
+
+    too_many = put_in(hd(good), ["options"], %{"ets_top" => 900})
+    assert [%{path: "runtimes.0.options.ets_top"}] = check.([too_many])
+
+    problems =
+      check.([
+        %{"name" => "a", "runtime" => "java"},
+        %{
+          "name" => "a",
+          "runtime" => "node",
+          "method" => "expvar",
+          "pid" => 1,
+          "match" => %{"exe" => "/(/"}
+        },
+        %{
+          "name" => "b",
+          "runtime" => "go",
+          "method" => "expvar",
+          "pid" => 1,
+          "interval" => "10ms"
+        },
+        %{
+          "name" => "c",
+          "runtime" => "python",
+          "method" => "py-spy",
+          "pid" => 1,
+          "endpoint" => "unix:///x"
+        },
+        %{
+          "name" => "d",
+          "runtime" => "beam",
+          "options" => %{"node" => "app", "sampler_interval" => "5s"}
+        },
+        %{
+          "name" => "e",
+          "runtime" => "go",
+          "endpoint" => "http://x",
+          "auth" => %{"username" => "u", "bearer_token" => "vault:t"}
+        }
+      ])
+
+    text = Enum.map_join(problems, "\n", &"#{&1.path}: #{&1.message}")
+
+    for want <- [
+          "runtimes.0: set match, pid or endpoint",
+          "runtimes.1.name: another target is named \"a\"",
+          "runtimes.1.method: expvar is not a method of node (use auto, process, prometheus, inspector)",
+          "runtimes.1.match.exe: ",
+          "runtimes.1.pid: set match or pid",
+          "runtimes.2.endpoint: the expvar method needs",
+          "runtimes.2.interval: ",
+          "runtimes.3.options.py_spy_path: the py-spy method needs it",
+          "runtimes.3.endpoint: must be an http(s) URL",
+          "runtimes.4.options.node: must be name@host",
+          "runtimes.4.options.sampler_interval",
+          "runtimes.5.auth"
+        ],
+        do: assert(text =~ want)
+  end
+
+  test "secrets: no plain value in a target, references resolved wherever a credential goes" do
+    target = %{
+      "name" => "a",
+      "runtime" => "go",
+      "endpoint" => "http://u:hunter2@x/metrics?a=b@c",
+      "auth" => %{"username" => "u", "password" => "hunter2"},
+      "headers" => %{"x-key" => "k"}
+    }
+
+    assert [
+             %{path: "runtimes.0.auth.password", message: msg},
+             %{path: "runtimes.0.headers.x-key"},
+             %{path: "runtimes.0.endpoint", message: url}
+           ] =
+             Config.check_partial(%{"runtimes" => [target]})
+
+    assert msg =~ "vault:" and not String.contains?(msg, "hunter2")
+    assert url =~ "auth" and not String.contains?(url, "hunter2")
+    fine = %{"name" => "a", "runtime" => "go", "endpoint" => "http://x/metrics?a=b@c"}
+    assert Config.check_partial(%{"runtimes" => [fine]}) == []
+
+    config = %{
+      "labels" => %{"password" => "vault:one"},
+      "transport" => %{"otlp" => %{"headers" => %{"x-key" => "vault:one"}}},
+      "runtimes" => [
+        %{"auth" => %{"password" => "vault:two"}, "options" => %{"cookie" => "vault:missing"}}
+      ]
+    }
+
+    {out, values} = Config.resolve_secrets(config, &%{"one" => "1", "two" => "2"}[&1])
+
+    assert out == %{
+             "labels" => %{"password" => "vault:one"},
+             "transport" => %{"otlp" => %{"headers" => %{"x-key" => "1"}}},
+             "runtimes" => [
+               %{"auth" => %{"password" => "2"}, "options" => %{"cookie" => "vault:missing"}}
+             ]
+           }
+
+    assert values == %{"one" => "1", "two" => "2", "missing" => nil}
+  end
+
+  test "secret_uses: what a target sends where, without what does not matter for it" do
+    target = %{
+      "name" => "a",
+      "interval" => "5s",
+      "endpoint" => "http://x",
+      "auth" => %{"password" => "vault:two"}
+    }
+
+    config = %{
+      "labels" => %{"a" => "vault:one"},
+      "transport" => %{"otlp" => %{"headers" => %{"x" => "vault:one"}, "endpoint" => "https://o"}},
+      "runtimes" => [target, %{"name" => "b", "pid" => 1}]
+    }
+
+    assert Enum.sort(Config.secret_uses(config)) ==
+             Enum.sort([{"https://o", "vault:one"}, Map.drop(target, ["name", "interval"])])
+  end
+
   test "sha256 ignores key order; diff lists changed leaves" do
     a = %{"b" => 1, "a" => %{"y" => 2, "x" => 1}}
     b = %{"a" => %{"x" => 1, "y" => 2}, "b" => 1}

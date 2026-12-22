@@ -1,0 +1,8 @@
+jvm_memory_used_bytes{area="heap"} 24777216.0
+jvm_memory_used_bytes{area="nonheap"} 4.0E7
+jvm_memory_pool_used_bytes{pool="G1 Old Gen"} 8000000.0
+jvm_gc_collection_seconds_count{gc="G1 Young Generation"} 9
+jvm_gc_collection_seconds_sum{gc="G1 Young Generation"} 0.07
+jvm_threads_current 42.0
+jvm_classes_currently_loaded 12000.0
+jvm_classes_loaded_total 12003.0

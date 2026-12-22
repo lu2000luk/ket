@@ -85,11 +85,21 @@ pub struct Stats {
     pub checks: Mutex<BTreeMap<String, CheckState>>,
     pub logs: Mutex<BTreeMap<String, LogTotals>>,
     pub otlp_local: OtlpTotals,
+    /// Language runtimes found on the machine, for the status inventory (26 §6.1).
+    pub runtimes: Mutex<Vec<serde_json::Value>>,
+    /// How many were found; `runtimes` holds at most what a report may carry.
+    pub runtimes_total: AtomicU64,
 }
 
 impl Stats {
     pub fn set_status(&self, name: &'static str, st: CollectorStatus) {
         self.collectors.lock().unwrap_or_else(|p| p.into_inner()).insert(name, st);
+    }
+
+    pub fn set_runtimes(&self, found: Vec<serde_json::Value>) {
+        self.runtimes_total.store(found.len() as u64, Ordering::Relaxed);
+        let found = crate::runtime::detect::limit(found, crate::runtime::detect::MAX_LIST);
+        *self.runtimes.lock().unwrap_or_else(|p| p.into_inner()) = found;
     }
 
     pub fn statuses(&self) -> BTreeMap<&'static str, CollectorStatus> {
