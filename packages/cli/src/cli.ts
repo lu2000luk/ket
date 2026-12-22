@@ -20,7 +20,13 @@ import { type Lock, resolveDeps } from "./local/deps.ts";
 import { LocalRuntime } from "./local/runtime.ts";
 import { workerdVersion } from "./local/workerd.ts";
 import { runMcpBridge } from "./mcp.ts";
-import { findScripts, findTests, type ScriptSource, scriptForTest } from "./scripts.ts";
+import {
+  findScripts,
+  findTests,
+  localScripts,
+  type ScriptSource,
+  scriptForTest,
+} from "./scripts.ts";
 import { bundle, debugFileType, inject, uploadArtifact } from "./sourcemaps.ts";
 
 type Obj = Record<string, unknown>;
@@ -652,7 +658,7 @@ async function runTests(p: Project, pattern: string | undefined, io: Io): Promis
     io.out("no *.test.ts files found\n");
     return 0;
   }
-  const scripts = findScripts(p.scriptsDir);
+  const scripts = localScripts(p.scriptsDir);
   let globals: string;
   try {
     globals = createRequire(join(p.root, "package.json")).resolve("@ket/script-test/globals");
@@ -718,31 +724,36 @@ interface VersionOut {
   }[];
 }
 
-async function ensureScript(c: Api, prj: string, slug: string) {
+async function ensureScript(c: Api, prj: string, { slug, external }: ScriptSource) {
   try {
     return await c.call<{ id: string }>("scripts.get", { project_id: prj, id: slug });
   } catch (e) {
     if (!(e instanceof ApiError) || e.status !== 404) throw e;
-    return c.call<{ id: string }>("scripts.create", { project_id: prj, slug, name: slug });
+    return c.call<{ id: string }>("scripts.create", {
+      project_id: prj,
+      slug,
+      name: slug,
+      runtime: external ? "external" : undefined,
+    });
   }
 }
 
 async function pushOne(p: Project, a: Args, io: Io, c: Api, s: ScriptSource): Promise<VersionOut> {
   const prj = project(p, a);
-  await ensureScript(c, prj, s.slug);
+  await ensureScript(c, prj, s);
   // the lock the author tested with goes along, so the server pins the same versions (03 §15.2)
   const lockFile = join(p.root, ".ket", "deps.lock.json");
   const lock = existsSync(lockFile)
     ? (JSON.parse(readFileSync(lockFile, "utf8")) as Obj)
     : undefined;
-  const pkg = packageJson(s.kind === "dir" ? s.dir : p.root);
+  const pkg = s.external ? undefined : packageJson(s.kind === "dir" ? s.dir : p.root);
   let v = await c.call<VersionOut>("script_versions.create", {
     project_id: prj,
     script_id: s.slug,
     files: s.files(),
-    entry: s.entryName,
+    entry: s.external ? undefined : s.entryName,
     package_json: pkg ? { dependencies: pkg.dependencies ?? {} } : undefined,
-    lock,
+    lock: s.external ? undefined : lock,
     update_deps: a.flags["update-deps"] === true ? true : undefined,
     message: str(a, "message"),
   });
@@ -1021,7 +1032,7 @@ async function replay(p: Project, a: Args, io: Io): Promise<number> {
   const rt = await LocalRuntime.start();
   try {
     seedWorld(rt, p);
-    const all = findScripts(p.scriptsDir);
+    const all = localScripts(p.scriptsDir);
     for (const s of all) await rt.load(s.slug, s.entry);
     const r = await rt.invoke(got.invocation.hook, got.capture.ctx);
     io.out(`${JSON.stringify({ local: r, original: got.capture.output ?? null }, null, 2)}\n`);

@@ -1,5 +1,6 @@
 // Script sources on disk: `scripts/<slug>.ts` (one file) or `scripts/<slug>/index.ts` (a directory, every source
-// file uploaded), tests `*.test.ts` beside them and never uploaded.
+// file uploaded), tests `*.test.ts` beside them and never uploaded. `scripts/<slug>/ket.external.json` is a script
+// another tool runs.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 
@@ -11,18 +12,32 @@ export interface ScriptSource {
   files(): Record<string, string>;
   entryName: string;
   kind: "file" | "dir";
+  /** no code: another tool runs its hooks (12 §5), so nothing here can load it */
+  external?: true;
 }
 
 const SRC = /\.(ts|mts|cts|tsx|js|mjs|cjs|jsx|json)$/;
 const TEST = /\.test\.(ts|mts|js|mjs)$/;
 const ENTRY = ["index.ts", "index.js", "index.mts", "index.mjs"];
+const EXTERNAL = "ket.external.json";
 
 export function findScripts(dir: string): ScriptSource[] {
   if (!existsSync(dir)) return [];
   const out: ScriptSource[] = [];
   for (const name of readdirSync(dir).sort()) {
     const p = join(dir, name);
-    if (statSync(p).isDirectory()) {
+    if (existsSync(join(p, EXTERNAL))) {
+      const entry = join(p, EXTERNAL);
+      out.push({
+        slug: name,
+        dir: p,
+        entry,
+        entryName: EXTERNAL,
+        kind: "dir",
+        external: true,
+        files: () => ({ [EXTERNAL]: readFileSync(entry, "utf8") }),
+      });
+    } else if (statSync(p).isDirectory()) {
       const entry = ENTRY.find((e) => existsSync(join(p, e)));
       if (!entry) continue;
       out.push({
@@ -48,6 +63,9 @@ export function findScripts(dir: string): ScriptSource[] {
   }
   return out;
 }
+
+/** The scripts the local runtime can load: those with code. */
+export const localScripts = (dir: string) => findScripts(dir).filter((s) => !s.external);
 
 function walk(root: string, d = root, out: Record<string, string> = {}) {
   for (const name of readdirSync(d).sort()) {
