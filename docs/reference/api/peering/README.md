@@ -6,9 +6,12 @@
 | Operation | Route | Summary |
 |---|---|---|
 | [`ket_peers.handshake`](ket_peers.handshake.md) | `POST /api/v1/environments/{env_id}/ket_peers/{integration}/handshake` | Handshake with a connected Ket instance now |
+| [`ket_peers.op`](ket_peers.op.md) | `POST /api/v1/environments/{env_id}/ket_peers/{integration}/op` | Run an Op of a connected Ket instance |
 | [`ket_peers.ops`](ket_peers.ops.md) | `GET /api/v1/environments/{env_id}/ket_peers/{integration}/ops` | What a connected Ket instance shares and which Ops it allows |
 | [`ket_peers.pair`](ket_peers.pair.md) | `POST /api/v1/environments/{env_id}/ket_peers/pair` | Ask another Ket instance to share data |
 | [`ket_peers.pair_status`](ket_peers.pair_status.md) | `GET /api/v1/environments/{env_id}/ket_peers/pairings/{pairing_id}` | The state of a pairing this instance started |
+| [`ket_peers.query`](ket_peers.query.md) | `POST /api/v1/environments/{env_id}/ket_peers/{integration}/query` | Run an insight on a connected Ket instance |
+| [`ket_peers.sql`](ket_peers.sql.md) | `POST /api/v1/environments/{env_id}/ket_peers/{integration}/sql` | Run SQL on a connected Ket instance |
 | [`ket_shares.create`](ket_shares.create.md) | `POST /api/v1/orgs/{org_id}/ket_shares` | Share data with another Ket instance |
 | [`ket_shares.get`](ket_shares.get.md) | `GET /api/v1/orgs/{org_id}/ket_shares/{share_id}` | Get a Ket share |
 | [`ket_shares.list`](ket_shares.list.md) | `GET /api/v1/orgs/{org_id}/ket_shares` | List the shares given to other Ket instances |
@@ -16,8 +19,15 @@
 | [`ket_shares.rotate_key`](ket_shares.rotate_key.md) | `POST /api/v1/orgs/{org_id}/ket_shares/{share_id}/rotate_key` | Give a Ket share a new key |
 | [`ket_shares.update`](ket_shares.update.md) | `PATCH /api/v1/orgs/{org_id}/ket_shares/{share_id}` | Change a Ket share |
 | [`ket_shares.usage`](ket_shares.usage.md) | `GET /api/v1/orgs/{org_id}/ket_shares/{share_id}/usage` | Show how a Ket share is used |
+| [`peering.alerts_push`](peering.alerts_push.md) | `POST /api/v1/peering/alerts_push` | Send an incident here (share key) |
+| [`peering.call`](peering.call.md) | `POST /api/v1/peering/ops/{op}` | Run an Op the share allows (share key) |
+| [`peering.dsr_forward`](peering.dsr_forward.md) | `POST /api/v1/peering/dsr_forward` | Report people erased at the other instance (share key) |
+| [`peering.dsr_log`](peering.dsr_log.md) | `POST /api/v1/peering/dsr_log` | Read the erased people of a shared environment (share key) |
+| [`peering.export`](peering.export.md) | `POST /api/v1/peering/export` | Read shared rows page by page (share key) |
 | [`peering.hello`](peering.hello.md) | `GET /api/v1/peering/hello` | Handshake with this instance (share key) |
+| [`peering.obs_query`](peering.obs_query.md) | `POST /api/v1/peering/obs_query` | Query shared traces, logs and metrics (share key) |
 | [`peering.ops`](peering.ops.md) | `GET /api/v1/peering/ops` | The Ops a share allows (share key) |
+| [`peering.query`](peering.query.md) | `POST /api/v1/peering/query` | Run an insight or SQL over shared data (share key) |
 | [`peering.request_create`](peering.request_create.md) | `POST /api/v1/peering/requests` | Ask this instance for a pairing |
 | [`peering.request_status`](peering.request_status.md) | `GET /api/v1/peering/requests/{request_id}` | The state of a pairing request |
 | [`peering_requests.approve`](peering_requests.approve.md) | `POST /api/v1/orgs/{org_id}/peering/requests/{request_id}/approve` | Approve a pairing request |

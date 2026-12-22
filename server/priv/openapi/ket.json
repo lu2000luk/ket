@@ -1751,6 +1751,19 @@
         "x-struct": "Elixir.Ket.Ops.RequestTraces.Variables.Output",
         "x-validate": null
       },
+      "PeeringCallOutput": {
+        "properties": {
+          "result": {
+            "description": "the Op's output, by its output_schema",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "PeeringCallOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Peering.Call.Output",
+        "x-validate": null
+      },
       "ChannelsTestOutput": {
         "properties": {
           "error": {
@@ -12277,6 +12290,25 @@
         "x-struct": "Elixir.Ket.Ops.Feedback.BulkUpdate.Output",
         "x-validate": null
       },
+      "PeeringAlertsPushOutput": {
+        "properties": {
+          "status": {
+            "description": "filtered: the share's push filter left it out",
+            "enum": [
+              "firing",
+              "resolved",
+              "filtered"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "PeeringAlertsPushOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Peering.AlertsPush.Output",
+        "x-validate": null
+      },
       "ScriptTypes": {
         "properties": {
           "api_version": {
@@ -13261,6 +13293,43 @@
         "title": "OtelSpan",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Otel.Span",
+        "x-validate": null
+      },
+      "PeeringDsrLogOutput": {
+        "properties": {
+          "entries": {
+            "description": "in order of time; fewer than limit: the end",
+            "items": {
+              "properties": {
+                "erased_ms": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "hash": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "salt": {
+            "description": "the environment's; hash = sha256(salt:id)",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "PeeringDsrLogOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Peering.DsrLog.Output",
         "x-validate": null
       },
       "Insight": {
@@ -26928,6 +26997,57 @@
         "x-struct": "Elixir.Ket.Ops.Integrations.Test.Output",
         "x-validate": null
       },
+      "PeeringExportOutput": {
+        "properties": {
+          "hours": {
+            "description": "with counts: the hours that have rows",
+            "items": {
+              "properties": {
+                "hour": {
+                  "description": "start, unix ms",
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "rows": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "cursor of the next page; null at the end",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "rows": {
+            "description": "rows with their schema_version (row_schemas of peering.hello)",
+            "items": {
+              "additionalProperties": true,
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "PeeringExportOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Peering.Export.Output",
+        "x-validate": null
+      },
       "RetentionPoliciesListOutput": {
         "properties": {
           "next": {
@@ -29686,7 +29806,7 @@
             "x-validate": null
           },
           "filter": {
-            "description": "KEX, true sends the item (empty: all): attrs.*, body, duration_ms, kind, metric.kind, metric.unit, name, resource.*, sampled, service, severity, severity_text, signal, source, status, trace_id",
+            "description": "KEX, true sends the item (empty: all): attrs.*, body, duration_ms, kind, metric.kind, metric.unit, name, resource.*, sampled, service, severity, severity_text, signal, source, status, trace_id, user",
             "maxLength": 4096,
             "nullable": true,
             "type": "string",
@@ -29813,18 +29933,20 @@
             "x-validate": null
           },
           "signals": {
-            "description": "default: all the destination receives",
+            "description": "default: traces, logs and metrics, as far as the destination receives them; events and alerts (incidents) go to a Ket peer whose share takes them",
             "items": {
               "enum": [
                 "traces",
                 "logs",
-                "metrics"
+                "metrics",
+                "events",
+                "alerts"
               ],
               "type": "string",
               "x-struct": null,
               "x-validate": null
             },
-            "maxItems": 3,
+            "maxItems": 5,
             "minItems": 1,
             "type": "array",
             "x-struct": null,
@@ -36979,6 +37101,20 @@
         "x-struct": "Elixir.Ket.Ops.UiKit.Stats.Output",
         "x-validate": null
       },
+      "PeeringDsrForwardOutput": {
+        "properties": {
+          "filed": {
+            "description": "requests filed for people known here",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "PeeringDsrForwardOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Peering.DsrForward.Output",
+        "x-validate": null
+      },
       "BroadcastsScheduleOutput": {
         "properties": {
           "broadcast": {
@@ -37828,7 +37964,7 @@
                   "x-validate": null
                 },
                 "signal": {
-                  "description": "traces, logs or metrics",
+                  "description": "traces, logs, metrics or events",
                   "type": "string",
                   "x-struct": null,
                   "x-validate": null
@@ -37905,7 +38041,8 @@
                   "enum": [
                     "traces",
                     "logs",
-                    "metrics"
+                    "metrics",
+                    "events"
                   ],
                   "type": "string",
                   "x-struct": null,
@@ -54185,6 +54322,19 @@
         "x-struct": "Elixir.Ket.Ops.Scripts.Test.Output",
         "x-validate": null
       },
+      "KetPeersOpOutput": {
+        "properties": {
+          "result": {
+            "description": "the Op's output, by the output_schema of ket_peers.ops",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "KetPeersOpOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Peering.PeersOp.Output",
+        "x-validate": null
+      },
       "AdminTelemetryOutput": {
         "properties": {
           "metrics": {
@@ -56408,6 +56558,26 @@
         "title": "ExportRun",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.ExportDestinations.Run",
+        "x-validate": null
+      },
+      "PeeringObsQueryOutput": {
+        "properties": {
+          "result": {
+            "additionalProperties": true,
+            "description": "spans, traces, logs, series, names or values by shape",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "shape": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "PeeringObsQueryOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Peering.ObsQuery.Output",
         "x-validate": null
       },
       "KrmProfilesListOutput": {
@@ -61293,6 +61463,21 @@
         "title": "KrmHelloOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Krm.Hello.Output",
+        "x-validate": null
+      },
+      "PeeringQueryOutput": {
+        "properties": {
+          "result": {
+            "additionalProperties": true,
+            "description": "as insights.query answers, or for sql {columns, rows, sql, meta}",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "PeeringQueryOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Peering.Query.Output",
         "x-validate": null
       },
       "AiRoutingRulesListOutput": {
@@ -85025,6 +85210,151 @@
         "x-ket-scope": "org"
       }
     },
+    "/api/v1/peering/alerts_push": {
+      "post": {
+        "callbacks": {},
+        "description": "Called by the other Ket instance with its share key when an alert of its fires or resolves and a forward rule sends\nalerts here: opens or resolves an incident in the environment named by the share's push.alerts and notifies\nthrough its default alert routes. The incident's source is ket_peer. Sending the same alert again counts one more\noccurrence and notifies nobody.\n",
+        "operationId": "peering.alerts_push",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "id": {
+                    "description": "incident id there",
+                    "maxLength": 100,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "labels": {
+                    "additionalProperties": true,
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "severity": {
+                    "enum": [
+                      "critical",
+                      "error",
+                      "warning",
+                      "info"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "source": {
+                    "description": "what raised it there",
+                    "maxLength": 100,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "status": {
+                    "enum": [
+                      "firing",
+                      "resolved"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "summary": {
+                    "maxLength": 10000,
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "title": {
+                    "maxLength": 500,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "id",
+                  "title",
+                  "status"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Peering.AlertsPush.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "an edge instance reports to the central one",
+                    "value": {
+                      "status": "firing"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/PeeringAlertsPushOutput"
+                }
+              }
+            },
+            "description": "Send an incident here (share key)"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Send an incident here (share key)",
+        "tags": [
+          "peering"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "id": "inc_01h455vb4pex5vsknk084sn02q",
+              "labels": {
+                "service": "checkout"
+              },
+              "severity": "critical",
+              "status": "firing",
+              "title": "Checkout errors above 5 %"
+            },
+            "note": "an edge instance reports to the central one"
+          }
+        ],
+        "x-ket-permission": "alerts:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "instance"
+      }
+    },
     "/api/v1/environments/{env_id}/ai/presets/render": {
       "post": {
         "callbacks": {},
@@ -96066,9 +96396,11 @@
                     "x-validate": null
                   },
                   "signals": {
-                    "description": "observability kinds: the signals to backfill (default: every signal the kind backfills)",
+                    "description": "observability kinds and Ket peers: the signals to backfill (default: every signal the kind backfills)",
                     "items": {
                       "enum": [
+                        "events",
+                        "users",
                         "traces",
                         "logs",
                         "metrics"
@@ -104900,6 +105232,160 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/ket_peers/{integration}/query": {
+      "post": {
+        "callbacks": {},
+        "description": "Runs one insight (trends, funnel, retention, ...; the AST of insights.query) on the shared events of another Ket\ninstance, live, and answers what insights.query answers. The share must give events, and users for user\nproperties; rows its row filters leave out are not counted. With a masked share an insight that breaks down or\nfilters by a personal property is refused. Needs analytics:read here.\n",
+        "operationId": "ket_peers.query",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the `ket` integration: `int_` id or name",
+            "in": "path",
+            "name": "integration",
+            "required": true,
+            "schema": {
+              "description": "the `ket` integration: `int_` id or name",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "env": {
+                    "description": "environment of the other instance: id, slug or `<project>/<env>` slugs; not needed when the share reaches one",
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "insight": {
+                    "additionalProperties": true,
+                    "description": "an insights.query input without env_id",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "timeout_ms": {
+                    "description": "how long to wait for the answer; default KET_PEERING_CALL_TIMEOUT_MS (60000)",
+                    "maximum": 600000,
+                    "minimum": 1000,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "insight"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Peering.PeersQuery.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "purchases of the partner's shop",
+                    "value": {
+                      "interval": "day",
+                      "kind": "trends",
+                      "meta": {
+                        "query_ms": 18
+                      },
+                      "series": [
+                        {
+                          "data": [
+                            12,
+                            9
+                          ],
+                          "label": "purchase"
+                        }
+                      ],
+                      "timezone": "UTC"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/InsightsQueryOutput"
+                }
+              }
+            },
+            "description": "Run an insight on a connected Ket instance"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Run an insight on a connected Ket instance",
+        "tags": [
+          "peering"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "insight": {
+                "date_range": {
+                  "from": "-7d"
+                },
+                "kind": "trends",
+                "series": [
+                  {
+                    "event": "purchase"
+                  }
+                ]
+              },
+              "integration": "partner"
+            },
+            "note": "purchases of the partner's shop"
+          }
+        ],
+        "x-ket-permission": "integrations:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/query": {
       "post": {
         "callbacks": {},
@@ -110867,7 +111353,7 @@
                     "x-validate": null
                   },
                   "filter": {
-                    "description": "KEX, true sends the item (empty: all): attrs.*, body, duration_ms, kind, metric.kind, metric.unit, name, resource.*, sampled, service, severity, severity_text, signal, source, status, trace_id",
+                    "description": "KEX, true sends the item (empty: all): attrs.*, body, duration_ms, kind, metric.kind, metric.unit, name, resource.*, sampled, service, severity, severity_text, signal, source, status, trace_id, user",
                     "maxLength": 4096,
                     "nullable": true,
                     "type": "string",
@@ -110960,18 +111446,20 @@
                     "x-validate": null
                   },
                   "signals": {
-                    "description": "default: all the destination receives",
+                    "description": "default: traces, logs and metrics, as far as the destination receives them; events and alerts (incidents) go to a Ket peer whose share takes them",
                     "items": {
                       "enum": [
                         "traces",
                         "logs",
-                        "metrics"
+                        "metrics",
+                        "events",
+                        "alerts"
                       ],
                       "type": "string",
                       "x-struct": null,
                       "x-validate": null
                     },
-                    "maxItems": 3,
+                    "maxItems": 5,
                     "minItems": 1,
                     "type": "array",
                     "x-struct": null,
@@ -116210,6 +116698,148 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/ket_peers/{integration}/op": {
+      "post": {
+        "callbacks": {},
+        "description": "Runs an Op on the other instance behind a ket integration and returns its output. ket_peers.ops lists the Ops its\nshare allows, their risk and, with schemas: true, their input. The other side checks the call: its share decides\nprojects, environments, data kinds, writes and masking, and its audit log has the call. Here it needs the Op's own\npermission in this environment too, integrations:write when the Op is not a read, and pii:read when the share\ngives unmasked personal data. An Op that writes asks a model for a confirmation. A run that takes long answers\nits handle; wait: true waits for the end.\n",
+        "operationId": "ket_peers.op",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the `ket` integration: `int_` id or name",
+            "in": "path",
+            "name": "integration",
+            "required": true,
+            "schema": {
+              "description": "the `ket` integration: `int_` id or name",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "input": {
+                    "additionalProperties": true,
+                    "description": "its input, with the ids of the other instance (ket_peers.ops: peer.environments has them); fields it does not know are left out",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "op": {
+                    "description": "an Op of ket_peers.ops",
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "timeout_ms": {
+                    "description": "how long to wait for the answer; default KET_PEERING_CALL_TIMEOUT_MS (60000)",
+                    "maximum": 600000,
+                    "minimum": 1000,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "wait": {
+                    "description": "a long run: wait for its end, at most timeout_ms; else its handle comes back",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "op"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Peering.PeersOp.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "the partner's flags",
+                    "value": {
+                      "result": {
+                        "flags": []
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/KetPeersOpOutput"
+                }
+              }
+            },
+            "description": "Run an Op of a connected Ket instance"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Run an Op of a connected Ket instance",
+        "tags": [
+          "peering"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "input": {
+                "env_id": "env_01h455vb4pex5vsknk084sn02r"
+              },
+              "integration": "partner",
+              "op": "flags.list"
+            },
+            "note": "the partner's flags"
+          }
+        ],
+        "x-ket-permission": "integrations:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/orgs/{org_id}/keys": {
       "get": {
         "callbacks": {},
@@ -117034,6 +117664,132 @@
         "x-ket-permission": "ui:write",
         "x-ket-risk": "write",
         "x-ket-scope": "project"
+      }
+    },
+    "/api/v1/peering/obs_query": {
+      "post": {
+        "callbacks": {},
+        "description": "Called by the other Ket instance with its share key when its obs.query asks this one: answers one normalized query\n(trace_get, trace_search, log_search, metric_range, labels) from this instance's own traces, logs and metrics of an\nenvironment of the share. The signal's data kind must be shared; its row filter is applied by the database, and\nwith pii masked names, attributes and bodies are masked. Other sources of this instance are never asked.\n",
+        "operationId": "peering.obs_query",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "env_id": {
+                    "description": "Environment id (`env_...`)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "query": {
+                    "additionalProperties": true,
+                    "description": "the shape's fields, as obs.query takes them",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "shape": {
+                    "enum": [
+                      "trace_get",
+                      "trace_search",
+                      "log_search",
+                      "metric_range",
+                      "labels"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "env_id",
+                  "shape"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Peering.ObsQuery.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "failed checkouts of the last hour",
+                    "value": {
+                      "result": {
+                        "partial": false,
+                        "traces": [
+                          {
+                            "duration_ms": 250,
+                            "error_count": 1,
+                            "root_name": "POST /cart/checkout",
+                            "root_service": "checkout",
+                            "span_count": 4,
+                            "start_ms": 1795000000000,
+                            "trace_id": "5b8efff798038103d269b633813fc60c"
+                          }
+                        ]
+                      },
+                      "shape": "trace_search"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/PeeringObsQueryOutput"
+                }
+              }
+            },
+            "description": "Query shared traces, logs and metrics (share key)"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Query shared traces, logs and metrics (share key)",
+        "tags": [
+          "peering"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "query": {
+                "service": "checkout",
+                "status": "error"
+              },
+              "shape": "trace_search"
+            },
+            "note": "failed checkouts of the last hour"
+          }
+        ],
+        "x-ket-permission": "analytics:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/environments/{env_id}/messages": {
@@ -125046,6 +125802,163 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/peering/query": {
+      "post": {
+        "callbacks": {},
+        "description": "Called by the other Ket instance with its share key: runs one insight (insight) or one read-only SELECT (sql) in\nan environment of the share, as a database user of the share alone. That user reads only the tables of the shared\ndata kinds and, of a kind with a row filter, only the rows that pass, whatever the query says. sql needs the\nshare's sql setting and pii raw, because raw SQL cannot be masked; with pii masked an insight that names a\nPII-tagged property is refused. Results are not cached.\n",
+        "operationId": "peering.query",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "env_id": {
+                    "description": "Environment id (`env_...`)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "insight": {
+                    "additionalProperties": true,
+                    "description": "an insights.query input without env_id",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "sql": {
+                    "additionalProperties": false,
+                    "description": "one SELECT; dialect ketql (default) or the one of analytics_backend",
+                    "properties": {
+                      "dialect": {
+                        "enum": [
+                          "ketql",
+                          "clickhouse",
+                          "duckdb",
+                          "doris"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "params": {
+                        "additionalProperties": true,
+                        "type": "object",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "query": {
+                        "maxLength": 65536,
+                        "minLength": 1,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "required": [
+                      "query"
+                    ],
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "env_id"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Peering.Query.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "purchases per day in the partner's shop",
+                    "value": {
+                      "result": {
+                        "kind": "trends",
+                        "meta": {
+                          "query_ms": 18
+                        },
+                        "series": [
+                          {
+                            "data": [
+                              12,
+                              9
+                            ],
+                            "label": "purchase"
+                          }
+                        ],
+                        "timezone": "UTC"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/PeeringQueryOutput"
+                }
+              }
+            },
+            "description": "Run an insight or SQL over shared data (share key)"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Run an insight or SQL over shared data (share key)",
+        "tags": [
+          "peering"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "insight": {
+                "date_range": {
+                  "from": "-7d"
+                },
+                "interval": "day",
+                "kind": "trends",
+                "series": [
+                  {
+                    "event": "purchase"
+                  }
+                ]
+              }
+            },
+            "note": "purchases per day in the partner's shop"
+          }
+        ],
+        "x-ket-permission": "analytics:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/c/v1/users/{app_user_id}/kv/{key}": {
       "put": {
         "callbacks": {},
@@ -125119,7 +126032,7 @@
     "/api/v1/environments/{env_id}/obs/sources": {
       "get": {
         "callbacks": {},
-        "description": "Lists the sources obs.query asks in this environment, in merge order: local (Ket's own traces, logs and\nmetrics), Ket peers, then every enabled observability integration whose provides include otel_federated\n(Tempo, Jaeger, Zipkin, Loki, Prometheus, ...), each with the signals it answers, its health and whether a\ntrace can be imported from it (obs.import_trace).\n",
+        "description": "Lists the sources obs.query asks in this environment, in merge order: local (Ket's own traces, logs and\nmetrics), Ket peers (one source per environment they share), then every enabled observability integration whose provides include otel_federated\n(Tempo, Jaeger, Zipkin, Loki, Prometheus, ...), each with the signals it answers, its health and whether a\ntrace can be imported from it (obs.import_trace).\n",
         "operationId": "obs.sources",
         "parameters": [
           {
@@ -133421,9 +134334,9 @@
                     "x-validate": null
                   },
                   "sources": {
-                    "description": "source names from obs.sources (default: all)",
+                    "description": "source names from obs.sources (default: all; another environment of a Ket peer only by name)",
                     "items": {
-                      "maxLength": 64,
+                      "maxLength": 200,
                       "type": "string",
                       "x-struct": null,
                       "x-validate": null
@@ -141356,6 +142269,164 @@
         ]
       }
     },
+    "/api/v1/peering/export": {
+      "post": {
+        "callbacks": {},
+        "description": "Called by the other Ket instance with its share key while it copies data: the rows of one data kind (events, users,\ntraces, logs, metrics) of an environment in [from, to), ordered by time and key, with the share's row filter and,\nwith pii masked, without personal data. Rows that came from another instance and erased people are left out. next\ncontinues; counts: true gives the rows per hour instead, to compare with a copy. At most export_rows_per_min rows a\nminute (429 with retry-after).\n",
+        "operationId": "peering.export",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "counts": {
+                    "description": "only the row count of every hour",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "cursor": {
+                    "description": "next of the previous page",
+                    "maxLength": 300,
+                    "pattern": "^\\d{1,16}:",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "env_id": {
+                    "description": "Environment id (`env_...`)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "from": {
+                    "description": "start of the range, unix ms (users: when they were last seen)",
+                    "minimum": 0,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "kind": {
+                    "enum": [
+                      "events",
+                      "users",
+                      "traces",
+                      "logs",
+                      "metrics"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "limit": {
+                    "description": "rows, default 1000",
+                    "maximum": 10000,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "max_bytes": {
+                    "description": "ends the page early (at least one row comes); default 8 MiB",
+                    "maximum": 67108864,
+                    "minimum": 1024,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "to": {
+                    "description": "end of the range, exclusive",
+                    "minimum": 0,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "env_id",
+                  "kind",
+                  "from",
+                  "to"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Peering.Export.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "the first event of a minute",
+                    "value": {
+                      "next": "1795000001000:0190b0a0-0000-7000-8000-000000000001",
+                      "rows": [
+                        {
+                          "event": "purchase",
+                          "schema_version": "1.1",
+                          "ts": 1795000001000,
+                          "uuid": "0190b0a0-0000-7000-8000-000000000001"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/PeeringExportOutput"
+                }
+              }
+            },
+            "description": "Read shared rows page by page (share key)"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Read shared rows page by page (share key)",
+        "tags": [
+          "peering"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "from": 1795000000000,
+              "kind": "events",
+              "limit": 1,
+              "to": 1795000060000
+            },
+            "note": "the first event of a minute"
+          }
+        ],
+        "x-ket-permission": "analytics:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/events": {
       "post": {
         "callbacks": {},
@@ -141770,6 +142841,121 @@
         ],
         "x-ket-permission": "sql:read",
         "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/peering/dsr_forward": {
+      "post": {
+        "callbacks": {},
+        "description": "Called by the other Ket instance with its share key when it copies data from here and its dsr_forward setting is\non: salted hashes of the people it erased. For each one with events in what the share gives, a manual data subject\nrequest is filed for this instance's admins, who decide (compliance.dsr). Nothing is erased by itself.\n",
+        "operationId": "peering.dsr_forward",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "env_id": {
+                    "description": "Environment id (`env_...`)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "hashes": {
+                    "description": "sha256(salt:id) of every distinct id erased there",
+                    "items": {
+                      "pattern": "^[0-9a-f]{64}$",
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 5000,
+                    "minItems": 1,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "salt": {
+                    "maxLength": 128,
+                    "minLength": 16,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "env_id",
+                  "salt",
+                  "hashes"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Peering.DsrForward.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "one person who also has data here",
+                    "value": {
+                      "filed": 1
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/PeeringDsrForwardOutput"
+                }
+              }
+            },
+            "description": "Report people erased at the other instance (share key)"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Report people erased at the other instance (share key)",
+        "tags": [
+          "peering"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "hashes": [
+                "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2"
+              ],
+              "salt": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+            },
+            "note": "one person who also has data here"
+          }
+        ],
+        "x-ket-permission": "analytics:write",
+        "x-ket-risk": "write",
         "x-ket-scope": "environment"
       }
     },
@@ -152364,7 +153550,7 @@
                       "ops_hash": "9f2c4b6a81d3e5f70a1b2c3d4e5f6071",
                       "peering_protocol": 1,
                       "row_schemas": {
-                        "events": "1.0"
+                        "events": "1.1"
                       },
                       "share": {
                         "allow_destructive": false,
@@ -152865,7 +154051,7 @@
                     "x-validate": null
                   },
                   "filter": {
-                    "description": "KEX, true sends the item (empty: all): attrs.*, body, duration_ms, kind, metric.kind, metric.unit, name, resource.*, sampled, service, severity, severity_text, signal, source, status, trace_id",
+                    "description": "KEX, true sends the item (empty: all): attrs.*, body, duration_ms, kind, metric.kind, metric.unit, name, resource.*, sampled, service, severity, severity_text, signal, source, status, trace_id, user",
                     "maxLength": 4096,
                     "nullable": true,
                     "type": "string",
@@ -152965,18 +154151,20 @@
                     "x-validate": null
                   },
                   "signals": {
-                    "description": "default: all the destination receives",
+                    "description": "default: traces, logs and metrics, as far as the destination receives them; events and alerts (incidents) go to a Ket peer whose share takes them",
                     "items": {
                       "enum": [
                         "traces",
                         "logs",
-                        "metrics"
+                        "metrics",
+                        "events",
+                        "alerts"
                       ],
                       "type": "string",
                       "x-struct": null,
                       "x-validate": null
                     },
-                    "maxItems": 3,
+                    "maxItems": 5,
                     "minItems": 1,
                     "type": "array",
                     "x-struct": null,
@@ -173498,6 +174686,177 @@
           "items": "users"
         },
         "x-ket-permission": "users:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/ket_peers/{integration}/sql": {
+      "post": {
+        "callbacks": {},
+        "description": "Runs one read-only SELECT (KetQL, or the SQL of the other instance's analytics backend) on the shared data of\nanother Ket instance, live. The views are those of sql.query (events, users, sessions, ...), only for the data\nkinds the share gives; rows its row filters leave out never come back. The share needs sql on and pii raw. Needs\nanalytics:read and, because values come unmasked, pii:read here.\n",
+        "operationId": "ket_peers.sql",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the `ket` integration: `int_` id or name",
+            "in": "path",
+            "name": "integration",
+            "required": true,
+            "schema": {
+              "description": "the `ket` integration: `int_` id or name",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "dialect": {
+                    "description": "ketql (default) runs on any backend; else the other instance's analytics_backend",
+                    "enum": [
+                      "ketql",
+                      "clickhouse",
+                      "duckdb",
+                      "doris"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "env": {
+                    "description": "environment of the other instance: id, slug or `<project>/<env>` slugs; not needed when the share reaches one",
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "params": {
+                    "additionalProperties": true,
+                    "description": "values of the query's `{name:Type}` parameters",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "query": {
+                    "description": "one SELECT (or WITH … SELECT)",
+                    "maxLength": 65536,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "timeout_ms": {
+                    "description": "how long to wait for the answer; default KET_PEERING_CALL_TIMEOUT_MS (60000)",
+                    "maximum": 600000,
+                    "minimum": 1000,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "query"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Peering.PeersSQL.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "the partner's events by name",
+                    "value": {
+                      "columns": [
+                        {
+                          "name": "event",
+                          "type": "String"
+                        },
+                        {
+                          "name": "n",
+                          "type": "UInt64"
+                        }
+                      ],
+                      "meta": {
+                        "query_ms": 31,
+                        "truncated": false
+                      },
+                      "rows": [
+                        [
+                          "purchase",
+                          512
+                        ]
+                      ],
+                      "sql": "SELECT event, count() AS n FROM events GROUP BY event ORDER BY n DESC"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/SqlQueryOutput"
+                }
+              }
+            },
+            "description": "Run SQL on a connected Ket instance"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Run SQL on a connected Ket instance",
+        "tags": [
+          "peering"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env": "shop/production",
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "integration": "partner",
+              "query": "SELECT event, count() AS n FROM events GROUP BY event ORDER BY n DESC"
+            },
+            "note": "the partner's events by name"
+          }
+        ],
+        "x-ket-permission": "integrations:read",
         "x-ket-risk": "read",
         "x-ket-scope": "environment"
       }
@@ -217673,7 +219032,7 @@
                         "x-validate": null
                       },
                       "filter": {
-                        "description": "KEX, true sends the item (empty: all): attrs.*, body, duration_ms, kind, metric.kind, metric.unit, name, resource.*, sampled, service, severity, severity_text, signal, source, status, trace_id",
+                        "description": "KEX, true sends the item (empty: all): attrs.*, body, duration_ms, kind, metric.kind, metric.unit, name, resource.*, sampled, service, severity, severity_text, signal, source, status, trace_id, user",
                         "maxLength": 4096,
                         "nullable": true,
                         "type": "string",
@@ -217766,18 +219125,20 @@
                         "x-validate": null
                       },
                       "signals": {
-                        "description": "default: all the destination receives",
+                        "description": "default: traces, logs and metrics, as far as the destination receives them; events and alerts (incidents) go to a Ket peer whose share takes them",
                         "items": {
                           "enum": [
                             "traces",
                             "logs",
-                            "metrics"
+                            "metrics",
+                            "events",
+                            "alerts"
                           ],
                           "type": "string",
                           "x-struct": null,
                           "x-validate": null
                         },
-                        "maxItems": 3,
+                        "maxItems": 5,
                         "minItems": 1,
                         "type": "array",
                         "x-struct": null,
@@ -217941,7 +219302,7 @@
                           "x-validate": null
                         },
                         "filter": {
-                          "description": "KEX, true sends the item (empty: all): attrs.*, body, duration_ms, kind, metric.kind, metric.unit, name, resource.*, sampled, service, severity, severity_text, signal, source, status, trace_id",
+                          "description": "KEX, true sends the item (empty: all): attrs.*, body, duration_ms, kind, metric.kind, metric.unit, name, resource.*, sampled, service, severity, severity_text, signal, source, status, trace_id, user",
                           "maxLength": 4096,
                           "nullable": true,
                           "type": "string",
@@ -218034,18 +219395,20 @@
                           "x-validate": null
                         },
                         "signals": {
-                          "description": "default: all the destination receives",
+                          "description": "default: traces, logs and metrics, as far as the destination receives them; events and alerts (incidents) go to a Ket peer whose share takes them",
                           "items": {
                             "enum": [
                               "traces",
                               "logs",
-                              "metrics"
+                              "metrics",
+                              "events",
+                              "alerts"
                             ],
                             "type": "string",
                             "x-struct": null,
                             "x-validate": null
                           },
-                          "maxItems": 3,
+                          "maxItems": 5,
                           "minItems": 1,
                           "type": "array",
                           "x-struct": null,
@@ -225992,6 +227355,121 @@
         ]
       }
     },
+    "/api/v1/peering/dsr_log": {
+      "post": {
+        "callbacks": {},
+        "description": "Called by the other Ket instance with its share key on every copy run: the people erased in an environment of the\nshare, each distinct id only as sha256(salt:id), so the caller finds the ones it copied and learns nothing about\nthe others. It removes them from its copy. Kept for KET_PEERING_DSR_LOG_DAYS.\n",
+        "operationId": "peering.dsr_log",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "after_hash": {
+                    "description": "its hash",
+                    "maxLength": 64,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "after_ms": {
+                    "description": "erased_ms of the last entry read; 0 from the start",
+                    "minimum": 0,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "env_id": {
+                    "description": "Environment id (`env_...`)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "limit": {
+                    "maximum": 5000,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "env_id"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Peering.DsrLog.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "one person erased so far",
+                    "value": {
+                      "entries": [
+                        {
+                          "erased_ms": 1795000000000,
+                          "hash": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2"
+                        }
+                      ],
+                      "salt": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/PeeringDsrLogOutput"
+                }
+              }
+            },
+            "description": "Read the erased people of a shared environment (share key)"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Read the erased people of a shared environment (share key)",
+        "tags": [
+          "peering"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "after_ms": 0,
+              "env_id": "env_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "one person erased so far"
+          }
+        ],
+        "x-ket-permission": "analytics:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/orgs/{org_id}/audit/export": {
       "get": {
         "callbacks": {},
@@ -233092,6 +234570,111 @@
         "x-ket-permission": "releases:write",
         "x-ket-risk": "write",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/peering/ops/{op}": {
+      "post": {
+        "callbacks": {},
+        "description": "Called by the other Ket instance with its share key: runs one Op of peering.ops with input and answers its output\nas result. The share decides: its ops patterns, mode, allow_destructive, data kinds, row filters, projects and\nenvironments, masking and limits. The audit log has the Op with the share as actor. ket-op-schema names the schema\nthe caller knows; when the input does not fit the current one the answer is invalid_input with reason\npeer_schema_mismatch. An Op that starts a long run answers its handle; read it with the Op that polls it.\n",
+        "operationId": "peering.call",
+        "parameters": [
+          {
+            "description": "a name of peering.ops",
+            "in": "path",
+            "name": "op",
+            "required": true,
+            "schema": {
+              "description": "a name of peering.ops",
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "input": {
+                    "additionalProperties": true,
+                    "description": "the Op's input, by its input_schema",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Peering.Call.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "the partner's flags",
+                    "value": {
+                      "result": {
+                        "flags": []
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/PeeringCallOutput"
+                }
+              }
+            },
+            "description": "Run an Op the share allows (share key)"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Run an Op the share allows (share key)",
+        "tags": [
+          "peering"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "input": {
+                "env_id": "env_01h455vb4pex5vsknk084sn02q"
+              },
+              "op": "flags.list"
+            },
+            "note": "the partner's flags"
+          }
+        ],
+        "x-ket-permission": "shares:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "instance"
       }
     },
     "/api/v1/orgs/{org_id}/docs/read": {

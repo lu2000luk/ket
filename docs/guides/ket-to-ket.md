@@ -4,7 +4,8 @@ One Ket instance can share data and Ops with another: a partner reads some of yo
 its subsidiaries, a staging instance calls the flags of production. The instance that gives access is the
 **sharing** side, the one that uses it the **connecting** side. An instance can be both, with any number of peers.
 
-Nothing is copied when you connect. The sharing side decides what the other one may read and call, and can end it
+Connecting copies nothing. After it, the connecting side can [query](#query-shared-data) what is shared,
+[copy](#copy-data-here) it, [call Ops](#call-ops) and [send its own data](#send-data-as-it-comes-in). The sharing side decides what the other one may read and call, and can end it
 at any time.
 
 ```sh
@@ -113,13 +114,129 @@ Row filters read the event as `event.name` and `props.<key>`, and any column of 
 }
 ```
 
-A filtered kind is not readable through Ops yet, because an Op would also show the rows the filter hides: the
-call answers `forbidden` with `details.reason` `row_filter`. This holds for everything computed over the kind too:
-insights, cohorts and computed values, experiment results, message statistics, alert previews.
+The analytics database applies the filter: the share has a database user of its own (on DuckDB, views of its own) that
+sees only the matching rows. So it also holds for raw SQL. This works through the [abilities below](#query-shared-data).
+Other Ops would show the rows the filter hides, so on a filtered kind they answer `forbidden` with `details.reason`
+`row_filter`, and so does everything computed over the kind: cohorts and computed values, experiment results, message
+statistics, alert previews.
+
+A filter compares, calculates and searches text (`==`, `in`, `<`, `+`, `contains`, `startsWith`, `matches`, `has`, ...).
+`inCohort`, `inCidr`, `semver`, `exists` and `all` have no form in the database; saving a share with one is refused.
+On merged tables (`users`, `sessions`, `crashes`, `feedback`, `ai_requests`) a filter is only applied when users are
+copied; queries then do not see that table.
 
 Those Ops of other features need the data kinds they read, and a pattern in `ops` that names them. For example
 `experiments.results` needs `events` and `users` in `data_kinds` and `experiments.*` in `ops`. Ops that can read
 anything (`product_metrics.preview`, `script_logs.query`, `alert_rules.test`) need every data kind.
+
+## Query shared data
+
+All of these run live on the sharing instance and are read-only. `integration` is the name of the `ket` integration.
+
+- **Insights:** `ket_peers.query` takes an insight as `insights.query` does and answers the same.
+- **SQL:** `ket_peers.sql` runs a SELECT, in KetQL or the SQL of the other side's analytics database. The share needs
+  `sql: true` and `pii: "raw"`, because the values of a query cannot be masked. Only the views of the shared data kinds exist.
+- **Traces, logs and metrics:** the other instance is a source of the [federated queries](opentelemetry.md) here, named
+  like the integration, or `<integration>/<project>/<env>` when the share reaches several environments. `obs.sources`
+  lists it. A source that does not answer leaves the rest of the result in place.
+
+```sh
+curl -X POST https://local.example.com/api/v1/environments/<env_id>/ket_peers/partner/sql \
+  -H "Authorization: Bearer ket_pat_…" -H "Content-Type: application/json" \
+  -d '{"env": "shop/production", "query": "SELECT event, count() AS n FROM events GROUP BY event"}'
+```
+
+`env` names an environment of the other instance (id, slug, or project and environment). Leave it out when the share
+reaches only one.
+
+## Copy data here
+
+`sync` in the integration's settings copies environments of the other instance into yours:
+
+```sh
+curl -X PATCH https://local.example.com/api/v1/orgs/<org_id>/integrations/<int_id> \
+  -H "Authorization: Bearer ket_pat_…" -H "Content-Type: application/json" \
+  -d '{"config": {"sync": [{"remote_env": "shop/production", "env_id": "env_…", "kinds": ["events", "users"]}]}}'
+```
+
+| Setting | Meaning | Default |
+|---|---|---|
+| `sync[].remote_env` | the environment to copy: id, slug or `project/environment` | |
+| `sync[].env_id` | the environment here that receives it | the integration's own |
+| `sync[].kinds` | `events`, `users`, `traces`, `logs`, `metrics` | all of them |
+| `sync[].continuous` | `false` copies only when you start a backfill | `true` |
+| `interval_s` | seconds between two runs, 60 to 3600 | 60 |
+| `dsr_forward` | [report erasures](#erasures) to the other side | `false` |
+
+- **Each row once.** A run starts 10 minutes before the last one ended, so rows that arrived late are found, and rows
+  that are already here are left out. Once a day the hourly counts of the last 7 days are compared, and an hour that
+  differs is copied again. The first run copies those 7 days.
+- **Older data.** `integrations.backfill` copies a time range, newest day first. A backfill that stopped continues where
+  it was when you start it again with the same range.
+- **How it looks here.** Events have the source `import:ket`, telemetry `peer:<integration>`. Events keep their id. People
+  are matched by app user id and anonymous id. The property rules of your environment apply. Rows the other instance
+  copied from somebody else are not passed on.
+- **What a masked share gives.** Tagged properties read `[pii]`, telemetry has no user, and users come without tagged
+  properties.
+- **Not copied:** region, city and the bot mark of events, and users without an app user id.
+
+### Erasures
+
+When the sharing instance erases a person ([data subject requests](../admin/compliance/dsr-api.md)), the next run removes that person from your copy. A person
+you know only from the copy is erased here completely, as a request with the reference `peer:<int_id>`. The other side
+sends salted hashes, so you learn nothing about people you do not have. It keeps them for a year
+([`KET_PEERING_DSR_LOG_DAYS`](../reference/env-vars.md#ket_peering_dsr_log_days)): after a longer pause, delete the copy and start again.
+
+With `dsr_forward` your own erasures are reported the same way. Nothing is erased there by itself: its admins get a
+request of type `manual` for each person they know. The share must give `events`.
+The hashes of everybody erased in the copied environment are sent, also of people the other side does not know.
+
+## Call Ops
+
+`ket_peers.ops` lists the Ops the share allows, with `schemas: true` also their input. `ket_peers.op` runs one:
+
+```sh
+curl -X POST https://local.example.com/api/v1/environments/<env_id>/ket_peers/partner/op \
+  -H "Authorization: Bearer ket_pat_…" -H "Content-Type: application/json" \
+  -d '{"op": "flags.list", "input": {"env_id": "env_…"}}'
+```
+
+The ids in `input` are those of the other instance. The caller needs the Op's own permission here too, and
+`integrations:write` when the Op changes something. The audit log of the sharing instance has the Op with the share as
+actor; the one here has who called it, without the input. With `wait: true` a long run is waited for, at most
+`timeout_ms`; else its handle comes back.
+
+An assistant can run it too: an Op that writes waits for your approval first, and a read-only MCP connection does not
+offer `ket_peers_op` at all.
+
+## Send data as it comes in
+
+An instance near its users (the edge) can send what it collects to a central one, all the time.
+
+1. On the central instance, say what the share takes and where it goes. `filter` is optional:
+
+   ```json
+   {
+     "push": {
+       "events": {"env_id": "env_…", "filter": "event.name != \"debug\""},
+       "logs": {"env_id": "env_…"},
+       "alerts": {"env_id": "env_…", "filter": "alert.severity == \"critical\""}
+     }
+   }
+   ```
+
+   The kinds are `events`, `traces`, `logs`, `metrics` and `alerts`. Run `ket_peers.handshake` on the edge, or wait for
+   the hourly one.
+2. On the edge, add a [forward rule](opentelemetry.md#forwarding-to-other-backends) with the integration as `destination`.
+   It filters, samples and scrubs before anything leaves.
+
+While the connection is down, the data waits in the edge's write-ahead log for up to 15 minutes or 512 MiB
+(`KET_FORWARD_MAX_LAG_S`, `KET_FORWARD_MAX_LAG_BYTES`); raise both when your uplink fails for longer. Events that are sent twice
+are stored once.
+
+Events arrive with `$peer`, the name of the sending instance. An event that was in an environment before is not stored
+there again, so two instances may send to each other. An incident opens an alert incident of the source `ket_peer` on
+the central instance, which notifies through that environment's default routes and closes it when the edge does.
 
 ## Change, rotate, revoke
 
@@ -174,7 +291,10 @@ address, such as a public name inside a VPN, set
 | `requests_off` | the other instance takes no pairing requests | its instance admin opens a window |
 | `unauthenticated` | the key is wrong, rotated, revoked or expired, or the caller's address is not in `ip_allow` | create a new key, or check the share |
 | `handshake_required` | the key was used before the first hello | connect through a `ket` integration, or call `GET /api/v1/peering/hello` first |
-| `forbidden` with `reason` | the share does not allow the call: `mode`, `data_kinds`, `ops`, `allow_destructive`, `sql`, `row_filter` or `scope` (project or environment) | the sharing admin changes that field with `ket_shares.update` |
+| `forbidden` with `reason` | the share does not allow the call: `mode`, `data_kinds`, `ops`, `allow_destructive`, `sql`, `row_filter`, `push`, `pii` or `scope` (project or environment) | the sharing admin changes that field with `ket_shares.update` |
+| "names no environment", "shares no environment" | `env` or `remote_env` is missing or not shared | use a name from the message |
+| the integration shows `erasures not forwarded` | the other instance does not take them: an older version, a share without `events`, or an analytics database without data subject requests | upgrade it or change the share, or set `dsr_forward` to `false` |
+| events or alerts are not sent | the share has no `push` for the kind, or the handshake is older than the change | change `push`, then `ket_peers.handshake` |
 | `code_mismatch` | something between the two instances changed the request | check the address and proxies; do not approve |
 | `too_large` | the other instance answered more than this one reads | raise the `KET_PEERING_MAX_…` variable the message names |
 | `rate_limited` | the share's own limit | raise `limits`, or call less |

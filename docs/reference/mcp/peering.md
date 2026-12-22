@@ -14,6 +14,20 @@ Handshake with a connected Ket instance now. Permission `integrations:write`, ri
 | `env_id` | string | yes | Environment id (`env_...`) |
 | `integration` | string | yes | the `ket` integration: `int_` id or name |
 
+### `ket_peers_op`
+
+Run an Op of a connected Ket instance. Permission `integrations:read`, risk read · REST: [`ket_peers.op`](../api/peering/ket_peers.op.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `input` | object |  | its input, with the ids of the other instance (ket_peers.ops: peer.environments has them); fields it does not know are left out |
+| `integration` | string | yes | the `ket` integration: `int_` id or name |
+| `op` | string | yes | an Op of ket_peers.ops |
+| `timeout_ms` | integer |  | how long to wait for the answer; default KET_PEERING_CALL_TIMEOUT_MS (60000) |
+| `wait` | boolean |  | a long run: wait for its end, at most timeout_ms; else its handle comes back |
+
 ### `ket_peers_ops`
 
 What a connected Ket instance shares and which Ops it allows. Permission `integrations:read`, risk read (read-only, idempotent) · REST: [`ket_peers.ops`](../api/peering/ket_peers.ops.md).
@@ -47,6 +61,32 @@ The state of a pairing this instance started. Permission `integrations:read`, ri
 |---|---|---|---|
 | `env_id` | string | yes | Environment id (`env_...`) |
 | `pairing_id` | string | yes | `kpr_` id |
+
+### `ket_peers_query`
+
+Run an insight on a connected Ket instance. Permission `integrations:read`, risk read (read-only, idempotent) · REST: [`ket_peers.query`](../api/peering/ket_peers.query.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `env` | string |  | environment of the other instance: id, slug or `<project>/<env>` slugs; not needed when the share reaches one |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `insight` | object | yes | an insights.query input without env_id |
+| `integration` | string | yes | the `ket` integration: `int_` id or name |
+| `timeout_ms` | integer |  | how long to wait for the answer; default KET_PEERING_CALL_TIMEOUT_MS (60000) |
+
+### `ket_peers_sql`
+
+Run SQL on a connected Ket instance. Permission `integrations:read`, risk read (read-only, idempotent) · REST: [`ket_peers.sql`](../api/peering/ket_peers.sql.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `dialect` | "ketql" \| "clickhouse" \| "duckdb" \| "doris" |  | ketql (default) runs on any backend; else the other instance's analytics_backend |
+| `env` | string |  | environment of the other instance: id, slug or `<project>/<env>` slugs; not needed when the share reaches one |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `integration` | string | yes | the `ket` integration: `int_` id or name |
+| `params` | object |  | values of the query's `{name:Type}` parameters |
+| `query` | string | yes | one SELECT (or WITH … SELECT) |
+| `timeout_ms` | integer |  | how long to wait for the answer; default KET_PEERING_CALL_TIMEOUT_MS (60000) |
 
 ### `ket_shares_get`
 

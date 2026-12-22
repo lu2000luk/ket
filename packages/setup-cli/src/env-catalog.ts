@@ -768,6 +768,36 @@ export const ENV_GROUPS: { group: string; vars: EnvVar[] }[] = [
         "name": "KET_PEERING_MAX_GRACE_DAYS",
         "def": "30",
         "help": "longest time an old share key may still work after a rotation, days"
+      },
+      {
+        "name": "KET_PEERING_CALL_TIMEOUT_MS",
+        "def": "60000",
+        "help": "timeout of a query, export page or Op call to another Ket instance, milliseconds; a ket_peers call may set its own"
+      },
+      {
+        "name": "KET_PEERING_SYNC_PAGE",
+        "def": "5000",
+        "help": "rows asked for per page while copying data from another instance (the other side gives at most 10000)"
+      },
+      {
+        "name": "KET_PEERING_SYNC_OVERLAP_S",
+        "def": "600",
+        "help": "how far each copy run reads back before its last position, seconds: rows that arrived late are found this way"
+      },
+      {
+        "name": "KET_PEERING_RECONCILE_H",
+        "def": "24",
+        "help": "how often copied hours are counted against the other instance and pulled again when they differ, hours"
+      },
+      {
+        "name": "KET_PEERING_RECONCILE_DAYS",
+        "def": "7",
+        "help": "how many days back that comparison goes"
+      },
+      {
+        "name": "KET_PEERING_DSR_LOG_DAYS",
+        "def": "365",
+        "help": "how long the salted hashes of erased people are kept for the instances that copy from this one, days"
       }
     ]
   },

@@ -1349,6 +1349,10 @@ All env vars, validated at boot by `Ket.Config` (NimbleOptions); invalid config 
 | `KET_PEERING_POLL_S` / `KET_PEERING_HANDSHAKE_S` / `KET_PEERING_TIMEOUT_MS` | 5 / 3600 / 10000 | local side: poll of a pairing, repeat of the handshake, timeout of a call to a peer (21 §8.3–§8.4) |
 | `KET_PEERING_MAX_ANSWER_MB` / `KET_PEERING_MAX_HELLO_KB` / `KET_PEERING_ALLOW_HTTP` | 32 / 256 / `false` | local side: largest answer of a peer (its whole Op list) and largest handshake answer; plain http outside the private network (21 §8.4) |
 | `KET_PEERING_POLLS_PER_MIN` / `KET_PEERING_KEEP_DAYS` / `KET_PEERING_MAX_GRACE_DAYS` | 60 / 90 / 30 | remote side: pairing calls per address and minute, life of decided requests, longest rotation grace (21 §8.2–§8.3) |
+| `KET_PEERING_CALL_TIMEOUT_MS` | 60000 | local side: timeout of a query, export page or Op call to a peer (21 §9) |
+| `KET_PEERING_SYNC_PAGE` / `KET_PEERING_SYNC_OVERLAP_S` | 5000 / 600 | local side: rows per page of a sync, how far a run reads back (21 §9.2) |
+| `KET_PEERING_RECONCILE_H` / `KET_PEERING_RECONCILE_DAYS` | 24 / 7 | local side: how often the hourly counts are compared, how many days back (21 §9.2) |
+| `KET_PEERING_DSR_LOG_DAYS` | 365 | remote side: how long tombstones of erased subjects are kept for peers (21 §9.2) |
 | `KET_AUTO_MIGRATE` | `true` | run app-DB/CH migrations at boot (08 §6) |
 | `KET_STOP_ON_ROLE_FAILURE` | `true` | stop the BEAM (exit 1) when the role keeper gives up on a role, so the restart policy starts a fresh node (§12) |
 | `KET_PHONE_HOME` | `off` | opt-in anonymous usage ping (08 §9.5) |

@@ -58363,9 +58363,9 @@
             "type": "string"
           },
           "sources": {
-            "description": "source names from obs.sources (default: all)",
+            "description": "source names from obs.sources (default: all; another environment of a Ket peer only by name)",
             "items": {
-              "maxLength": 64,
+              "maxLength": 200,
               "type": "string"
             },
             "maxItems": 32,
@@ -58498,7 +58498,7 @@
         "readOnlyHint": true,
         "title": "List the federated observability sources"
       },
-      "description": "List the federated observability sources.\n\nLists the sources obs.query asks in this environment, in merge order: local (Ket's own traces, logs and\nmetrics), Ket peers, then every enabled observability integration whose provides include otel_federated\n(Tempo, Jaeger, Zipkin, Loki, Prometheus, ...), each with the signals it answers, its health and whether a\ntrace can be imported from it (obs.import_trace).\n\nRisk: read. Permission: analytics:read.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\"}",
+      "description": "List the federated observability sources.\n\nLists the sources obs.query asks in this environment, in merge order: local (Ket's own traces, logs and\nmetrics), Ket peers (one source per environment they share), then every enabled observability integration whose provides include otel_federated\n(Tempo, Jaeger, Zipkin, Loki, Prometheus, ...), each with the signals it answers, its health and whether a\ntrace can be imported from it (obs.import_trace).\n\nRisk: read. Permission: analytics:read.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\"}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -119679,7 +119679,7 @@
             "type": "string"
           },
           "filter": {
-            "description": "KEX, true sends the item (empty: all): attrs.*, body, duration_ms, kind, metric.kind, metric.unit, name, resource.*, sampled, service, severity, severity_text, signal, source, status, trace_id",
+            "description": "KEX, true sends the item (empty: all): attrs.*, body, duration_ms, kind, metric.kind, metric.unit, name, resource.*, sampled, service, severity, severity_text, signal, source, status, trace_id, user",
             "maxLength": 4096,
             "type": [
               "string",
@@ -119757,16 +119757,18 @@
             "type": "number"
           },
           "signals": {
-            "description": "default: all the destination receives",
+            "description": "default: traces, logs and metrics, as far as the destination receives them; events and alerts (incidents) go to a Ket peer whose share takes them",
             "items": {
               "enum": [
                 "traces",
                 "logs",
-                "metrics"
+                "metrics",
+                "events",
+                "alerts"
               ],
               "type": "string"
             },
-            "maxItems": 3,
+            "maxItems": 5,
             "minItems": 1,
             "type": "array"
           }
@@ -119964,7 +119966,7 @@
             ]
           },
           "filter": {
-            "description": "KEX, true sends the item (empty: all): attrs.*, body, duration_ms, kind, metric.kind, metric.unit, name, resource.*, sampled, service, severity, severity_text, signal, source, status, trace_id",
+            "description": "KEX, true sends the item (empty: all): attrs.*, body, duration_ms, kind, metric.kind, metric.unit, name, resource.*, sampled, service, severity, severity_text, signal, source, status, trace_id, user",
             "type": [
               "string",
               "null"
@@ -120079,7 +120081,7 @@
             ]
           },
           "signals": {
-            "description": "default: all the destination receives",
+            "description": "default: traces, logs and metrics, as far as the destination receives them; events and alerts (incidents) go to a Ket peer whose share takes them",
             "items": {
               "type": [
                 "string",
@@ -120327,7 +120329,7 @@
             ]
           },
           "filter": {
-            "description": "KEX, true sends the item (empty: all): attrs.*, body, duration_ms, kind, metric.kind, metric.unit, name, resource.*, sampled, service, severity, severity_text, signal, source, status, trace_id",
+            "description": "KEX, true sends the item (empty: all): attrs.*, body, duration_ms, kind, metric.kind, metric.unit, name, resource.*, sampled, service, severity, severity_text, signal, source, status, trace_id, user",
             "type": [
               "string",
               "null"
@@ -120442,7 +120444,7 @@
             ]
           },
           "signals": {
-            "description": "default: all the destination receives",
+            "description": "default: traces, logs and metrics, as far as the destination receives them; events and alerts (incidents) go to a Ket peer whose share takes them",
             "items": {
               "type": [
                 "string",
@@ -120686,7 +120688,7 @@
             ]
           },
           "filter": {
-            "description": "KEX, true sends the item (empty: all): attrs.*, body, duration_ms, kind, metric.kind, metric.unit, name, resource.*, sampled, service, severity, severity_text, signal, source, status, trace_id",
+            "description": "KEX, true sends the item (empty: all): attrs.*, body, duration_ms, kind, metric.kind, metric.unit, name, resource.*, sampled, service, severity, severity_text, signal, source, status, trace_id, user",
             "type": [
               "string",
               "null"
@@ -120801,7 +120803,7 @@
             ]
           },
           "signals": {
-            "description": "default: all the destination receives",
+            "description": "default: traces, logs and metrics, as far as the destination receives them; events and alerts (incidents) go to a Ket peer whose share takes them",
             "items": {
               "type": [
                 "string",
@@ -121065,7 +121067,7 @@
                   ]
                 },
                 "filter": {
-                  "description": "KEX, true sends the item (empty: all): attrs.*, body, duration_ms, kind, metric.kind, metric.unit, name, resource.*, sampled, service, severity, severity_text, signal, source, status, trace_id",
+                  "description": "KEX, true sends the item (empty: all): attrs.*, body, duration_ms, kind, metric.kind, metric.unit, name, resource.*, sampled, service, severity, severity_text, signal, source, status, trace_id, user",
                   "type": [
                     "string",
                     "null"
@@ -121180,7 +121182,7 @@
                   ]
                 },
                 "signals": {
-                  "description": "default: all the destination receives",
+                  "description": "default: traces, logs and metrics, as far as the destination receives them; events and alerts (incidents) go to a Ket peer whose share takes them",
                   "items": {
                     "type": [
                       "string",
@@ -121359,7 +121361,7 @@
                 "type": "boolean"
               },
               "filter": {
-                "description": "KEX, true sends the item (empty: all): attrs.*, body, duration_ms, kind, metric.kind, metric.unit, name, resource.*, sampled, service, severity, severity_text, signal, source, status, trace_id",
+                "description": "KEX, true sends the item (empty: all): attrs.*, body, duration_ms, kind, metric.kind, metric.unit, name, resource.*, sampled, service, severity, severity_text, signal, source, status, trace_id, user",
                 "maxLength": 4096,
                 "type": [
                   "string",
@@ -121432,16 +121434,18 @@
                 "type": "number"
               },
               "signals": {
-                "description": "default: all the destination receives",
+                "description": "default: traces, logs and metrics, as far as the destination receives them; events and alerts (incidents) go to a Ket peer whose share takes them",
                 "items": {
                   "enum": [
                     "traces",
                     "logs",
-                    "metrics"
+                    "metrics",
+                    "events",
+                    "alerts"
                   ],
                   "type": "string"
                 },
-                "maxItems": 3,
+                "maxItems": 5,
                 "minItems": 1,
                 "type": "array"
               }
@@ -121566,7 +121570,7 @@
                   "type": "boolean"
                 },
                 "filter": {
-                  "description": "KEX, true sends the item (empty: all): attrs.*, body, duration_ms, kind, metric.kind, metric.unit, name, resource.*, sampled, service, severity, severity_text, signal, source, status, trace_id",
+                  "description": "KEX, true sends the item (empty: all): attrs.*, body, duration_ms, kind, metric.kind, metric.unit, name, resource.*, sampled, service, severity, severity_text, signal, source, status, trace_id, user",
                   "maxLength": 4096,
                   "type": [
                     "string",
@@ -121639,16 +121643,18 @@
                   "type": "number"
                 },
                 "signals": {
-                  "description": "default: all the destination receives",
+                  "description": "default: traces, logs and metrics, as far as the destination receives them; events and alerts (incidents) go to a Ket peer whose share takes them",
                   "items": {
                     "enum": [
                       "traces",
                       "logs",
-                      "metrics"
+                      "metrics",
+                      "events",
+                      "alerts"
                     ],
                     "type": "string"
                   },
-                  "maxItems": 3,
+                  "maxItems": 5,
                   "minItems": 1,
                   "type": "array"
                 }
@@ -121718,7 +121724,7 @@
                   ]
                 },
                 "signal": {
-                  "description": "traces, logs or metrics",
+                  "description": "traces, logs, metrics or events",
                   "type": [
                     "string",
                     "null"
@@ -122090,7 +122096,7 @@
                   ]
                 },
                 "filter": {
-                  "description": "KEX, true sends the item (empty: all): attrs.*, body, duration_ms, kind, metric.kind, metric.unit, name, resource.*, sampled, service, severity, severity_text, signal, source, status, trace_id",
+                  "description": "KEX, true sends the item (empty: all): attrs.*, body, duration_ms, kind, metric.kind, metric.unit, name, resource.*, sampled, service, severity, severity_text, signal, source, status, trace_id, user",
                   "type": [
                     "string",
                     "null"
@@ -122205,7 +122211,7 @@
                   ]
                 },
                 "signals": {
-                  "description": "default: all the destination receives",
+                  "description": "default: traces, logs and metrics, as far as the destination receives them; events and alerts (incidents) go to a Ket peer whose share takes them",
                   "items": {
                     "type": [
                       "string",
@@ -122561,7 +122567,7 @@
             "type": "string"
           },
           "filter": {
-            "description": "KEX, true sends the item (empty: all): attrs.*, body, duration_ms, kind, metric.kind, metric.unit, name, resource.*, sampled, service, severity, severity_text, signal, source, status, trace_id",
+            "description": "KEX, true sends the item (empty: all): attrs.*, body, duration_ms, kind, metric.kind, metric.unit, name, resource.*, sampled, service, severity, severity_text, signal, source, status, trace_id, user",
             "maxLength": 4096,
             "type": [
               "string",
@@ -122638,16 +122644,18 @@
             "type": "number"
           },
           "signals": {
-            "description": "default: all the destination receives",
+            "description": "default: traces, logs and metrics, as far as the destination receives them; events and alerts (incidents) go to a Ket peer whose share takes them",
             "items": {
               "enum": [
                 "traces",
                 "logs",
-                "metrics"
+                "metrics",
+                "events",
+                "alerts"
               ],
               "type": "string"
             },
-            "maxItems": 3,
+            "maxItems": 5,
             "minItems": 1,
             "type": "array"
           }
@@ -122844,7 +122852,7 @@
             ]
           },
           "filter": {
-            "description": "KEX, true sends the item (empty: all): attrs.*, body, duration_ms, kind, metric.kind, metric.unit, name, resource.*, sampled, service, severity, severity_text, signal, source, status, trace_id",
+            "description": "KEX, true sends the item (empty: all): attrs.*, body, duration_ms, kind, metric.kind, metric.unit, name, resource.*, sampled, service, severity, severity_text, signal, source, status, trace_id, user",
             "type": [
               "string",
               "null"
@@ -122959,7 +122967,7 @@
             ]
           },
           "signals": {
-            "description": "default: all the destination receives",
+            "description": "default: traces, logs and metrics, as far as the destination receives them; events and alerts (incidents) go to a Ket peer whose share takes them",
             "items": {
               "type": [
                 "string",
@@ -124568,9 +124576,11 @@
             "type": "string"
           },
           "signals": {
-            "description": "observability kinds: the signals to backfill (default: every signal the kind backfills)",
+            "description": "observability kinds and Ket peers: the signals to backfill (default: every signal the kind backfills)",
             "items": {
               "enum": [
+                "events",
+                "users",
                 "traces",
                 "logs",
                 "metrics"
@@ -161211,6 +161221,77 @@
     {
       "_meta": {
         "io.ket/core": false,
+        "io.ket/op": "ket_peers.op",
+        "io.ket/permission": "integrations:read",
+        "io.ket/risk": "read",
+        "io.ket/toolset": "peering"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Run an Op of a connected Ket instance"
+      },
+      "description": "Run an Op of a connected Ket instance.\n\nRuns an Op on the other instance behind a ket integration and returns its output. ket_peers.ops lists the Ops its\nshare allows, their risk and, with schemas: true, their input. The other side checks the call: its share decides\nprojects, environments, data kinds, writes and masking, and its audit log has the call. Here it needs the Op's own\npermission in this environment too, integrations:write when the Op is not a read, and pii:read when the share\ngives unmasked personal data. An Op that writes asks a model for a confirmation. A run that takes long answers\nits handle; wait: true waits for the end.\n\nRisk: read. Permission: integrations:read.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"input\":{\"env_id\":\"env_01h455vb4pex5vsknk084sn02r\"},\"integration\":\"partner\",\"op\":\"flags.list\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "confirmation_id": {
+            "description": "`prp_` id of an approved proposal: repeats a call that answered confirmation_required",
+            "type": "string"
+          },
+          "env_id": {
+            "description": "Environment id (`env_...`)",
+            "type": "string"
+          },
+          "input": {
+            "additionalProperties": true,
+            "description": "its input, with the ids of the other instance (ket_peers.ops: peer.environments has them); fields it does not know are left out",
+            "type": "object"
+          },
+          "integration": {
+            "description": "the `ket` integration: `int_` id or name",
+            "type": "string"
+          },
+          "op": {
+            "description": "an Op of ket_peers.ops",
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "timeout_ms": {
+            "description": "how long to wait for the answer; default KET_PEERING_CALL_TIMEOUT_MS (60000)",
+            "maximum": 600000,
+            "minimum": 1000,
+            "type": "integer"
+          },
+          "wait": {
+            "description": "a long run: wait for its end, at most timeout_ms; else its handle comes back",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "env_id",
+          "integration",
+          "op"
+        ],
+        "type": "object"
+      },
+      "name": "ket_peers_op",
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "description": "the Op's output, by the output_schema of ket_peers.ops"
+          }
+        },
+        "type": "object"
+      },
+      "title": "Run an Op of a connected Ket instance"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
         "io.ket/op": "ket_peers.ops",
         "io.ket/permission": "integrations:read",
         "io.ket/risk": "read",
@@ -162050,6 +162131,413 @@
         "type": "object"
       },
       "title": "The state of a pairing this instance started"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "ket_peers.query",
+        "io.ket/permission": "integrations:read",
+        "io.ket/risk": "read",
+        "io.ket/toolset": "peering"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Run an insight on a connected Ket instance"
+      },
+      "description": "Run an insight on a connected Ket instance.\n\nRuns one insight (trends, funnel, retention, ...; the AST of insights.query) on the shared events of another Ket\ninstance, live, and answers what insights.query answers. The share must give events, and users for user\nproperties; rows its row filters leave out are not counted. With a masked share an insight that breaks down or\nfilters by a personal property is refused. Needs analytics:read here.\n\nRisk: read. Permission: integrations:read.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"insight\":{\"date_range\":{\"from\":\"-7d\"},\"kind\":\"trends\",\"series\":[{\"event\":\"purchase\"}]},\"integration\":\"partner\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "env": {
+            "description": "environment of the other instance: id, slug or `<project>/<env>` slugs; not needed when the share reaches one",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "env_id": {
+            "description": "Environment id (`env_...`)",
+            "type": "string"
+          },
+          "insight": {
+            "additionalProperties": true,
+            "description": "an insights.query input without env_id",
+            "type": "object"
+          },
+          "integration": {
+            "description": "the `ket` integration: `int_` id or name",
+            "type": "string"
+          },
+          "timeout_ms": {
+            "description": "how long to wait for the answer; default KET_PEERING_CALL_TIMEOUT_MS (60000)",
+            "maximum": 600000,
+            "minimum": 1000,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "env_id",
+          "integration",
+          "insight"
+        ],
+        "type": "object"
+      },
+      "name": "ket_peers_query",
+      "outputSchema": {
+        "properties": {
+          "annotations": {
+            "description": "with include [\"annotations\"]: the visible annotations overlapping the range (≤ 200, oldest first)",
+            "items": {
+              "properties": {
+                "color": {
+                  "description": "chart-1..chart-8",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "created_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "created_by": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "ends_at": {
+                  "description": "null: a moment; now for an open range",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "env_id": {
+                  "description": "null: every env of the project",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "hidden": {
+                  "description": "hidden by a member (annotations.hide)",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "hidden_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "id": {
+                  "description": "`ann_` id",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "kind": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "open": {
+                  "description": "an automatic range still running (a firing incident)",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "project_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "scope": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "scope_id": {
+                  "description": "`dsh_` or `ins_` id",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "source": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "source_ref": {
+                  "description": "the entity an automatic annotation describes",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "starts_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "tags": {
+                  "items": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
+                "text": {
+                  "description": "inline Markdown (bold, italics, links, code)",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "updated_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "url": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "visible": {
+                  "description": "shown on charts: not hidden and its kind on for its env (annotations.settings_get)",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "compare": {
+            "items": {
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "formula": {
+            "items": {
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "interval": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "meta": {
+            "description": "query_ms, rows_read, bytes_read, plans, rollup, sampled, cached, computed_at (the query clock of the result)",
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "series": {
+            "items": {
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "timezone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Run an insight on a connected Ket instance"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "ket_peers.sql",
+        "io.ket/permission": "integrations:read",
+        "io.ket/risk": "read",
+        "io.ket/toolset": "peering"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Run SQL on a connected Ket instance"
+      },
+      "description": "Run SQL on a connected Ket instance.\n\nRuns one read-only SELECT (KetQL, or the SQL of the other instance's analytics backend) on the shared data of\nanother Ket instance, live. The views are those of sql.query (events, users, sessions, ...), only for the data\nkinds the share gives; rows its row filters leave out never come back. The share needs sql on and pii raw. Needs\nanalytics:read and, because values come unmasked, pii:read here.\n\nRisk: read. Permission: integrations:read.\nExample input: {\"env\":\"shop/production\",\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"integration\":\"partner\",\"query\":\"SELECT event, count() AS n FROM events GROUP BY event ORDER BY n DESC\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "dialect": {
+            "description": "ketql (default) runs on any backend; else the other instance's analytics_backend",
+            "enum": [
+              "ketql",
+              "clickhouse",
+              "duckdb",
+              "doris"
+            ],
+            "type": "string"
+          },
+          "env": {
+            "description": "environment of the other instance: id, slug or `<project>/<env>` slugs; not needed when the share reaches one",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "env_id": {
+            "description": "Environment id (`env_...`)",
+            "type": "string"
+          },
+          "integration": {
+            "description": "the `ket` integration: `int_` id or name",
+            "type": "string"
+          },
+          "params": {
+            "additionalProperties": true,
+            "description": "values of the query's `{name:Type}` parameters",
+            "type": "object"
+          },
+          "query": {
+            "description": "one SELECT (or WITH … SELECT)",
+            "maxLength": 65536,
+            "minLength": 1,
+            "type": "string"
+          },
+          "timeout_ms": {
+            "description": "how long to wait for the answer; default KET_PEERING_CALL_TIMEOUT_MS (60000)",
+            "maximum": 600000,
+            "minimum": 1000,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "env_id",
+          "integration",
+          "query"
+        ],
+        "type": "object"
+      },
+      "name": "ket_peers_sql",
+      "outputSchema": {
+        "properties": {
+          "columns": {
+            "description": "result columns with their ClickHouse types",
+            "items": {
+              "properties": {
+                "name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "type": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "meta": {
+            "description": "query_id, query_ms, rows_read, bytes_read, row_limit, truncated",
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "rows": {
+            "description": "row values, ClickHouse JSON encoding",
+            "items": {
+              "items": {},
+              "type": [
+                "array",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "sql": {
+            "description": "the ClickHouse SQL that ran (before the outer LIMIT)",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Run SQL on a connected Ket instance"
     },
     {
       "_meta": {
