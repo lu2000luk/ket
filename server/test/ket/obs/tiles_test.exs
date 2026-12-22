@@ -337,6 +337,72 @@ defmodule Ket.Obs.TilesTest do
              })
   end
 
+  test "LogQL tiles and several queries in one chart", c do
+    assert {:ok, %{result: %{"series" => series}}} =
+             tile(
+               c,
+               "log_volume",
+               %{
+                 "logql" =>
+                   ~S|sum by (service_name) (count_over_time({service_name=~"$svc"}[$__auto]))|,
+                 "legend" => "{{service_name}} lines"
+               },
+               %{"params" => %{"svc" => ""}}
+             )
+
+    assert series |> Enum.map(& &1["legend"]) |> Enum.sort() == ["api lines", "worker lines"]
+
+    assert {:ok, %{result: %{"logs" => [l | _] = logs}}} =
+             tile(c, "log_stream", %{"logql" => ~S|{service_name="api"}|})
+
+    assert Enum.map(logs, & &1["body"]) == ["card declined", "cart saved"]
+    assert %{"service" => "api", "severity_text" => "error", "source" => "local"} = l
+
+    assert {:ok, %{result: %{"series" => both}}} =
+             tile(c, "metric", %{
+               "queries" => [
+                 %{
+                   "lang" => "logql",
+                   "query" => ~S|sum(count_over_time({service_name="api"}[$__auto]))|,
+                   "legend" => "lines"
+                 },
+                 %{"lang" => "traceql", "query" => "{ } | count_over_time()", "legend" => "spans"}
+               ]
+             })
+
+    assert Enum.map(both, & &1["legend"]) == ["lines", "spans"]
+
+    # a query of the wrong kind says which tile takes it; one of several is named
+    assert {:error, %{message: m}} = tile(c, "log_volume", %{"logql" => ~S|{service_name="api"}|})
+    assert m =~ "log_stream"
+
+    assert {:error, %{message: "query 2: " <> _}} =
+             tile(c, "metric", %{
+               "queries" => [
+                 %{"lang" => "traceql", "query" => "{ } | rate()"},
+                 %{"lang" => "promql", "query" => "up["}
+               ]
+             })
+
+    assert {:error, %{code: :invalid_input}} =
+             tile(c, "log_volume", %{"logql" => "x", "service" => "api"})
+
+    assert {:ok, %{values: values}} =
+             Ops.run(
+               "dashboards.variable_values",
+               c.owner,
+               %{
+                 "env_id" => c.env.id,
+                 "kind" => "loki_label",
+                 "label" => "service_name"
+               },
+               conn: c.fx.r,
+               database: c.fx.db
+             )
+
+    assert Enum.map(values, & &1.value) |> Enum.sort() == ["api", "worker"]
+  end
+
   test "placeholders and steps" do
     assert Tiles.fill(%{"service" => "${s}", "contains" => "${missing}", "limit" => 5}, %{
              "s" => "api"
@@ -347,6 +413,33 @@ defmodule Ket.Obs.TilesTest do
     assert Tiles.fill(%{"promql" => ~S|up{service_name="${s}"}|, "service" => "${s}"}, %{
              "s" => ~S|a"b\c|
            }) == %{"promql" => ~S|up{service_name="a\"b\\c"}|, "service" => ~S|a"b\c|}
+
+    # Grafana's syntax: $name, ${name:format}, [[name]], the built-ins; an empty param matches everything
+    w = %{from_ms: 0, to_ms: 3_600_000, step_s: 30}
+    fill = fn lang, q, vars -> Tiles.fill(%{lang => q}, vars, w)[lang] end
+
+    assert fill.("promql", ~S|rate(x{a="$a",b=~"${b:regex}",c=~"^[[c]]$"}[$__rate_interval])|, %{
+             "a" => "1",
+             "b" => "x|y",
+             "c" => ""
+           }) == ~S'rate(x{a="1",b=~"x|y",c=~"^.*$"}[60s])'
+
+    assert fill.("promql", ~S|x{a="$a",b!="$a"} > $__range_s + $other|, %{"a" => ""}) ==
+             ~S|x{a=~".*",b!=""} > 3600 + $other|
+
+    assert fill.("logql", ~S'{app=~"$app"} |= "$q" | json [$__auto]', %{"app" => "", "q" => ""}) ==
+             ~S'{app=~".+"} |= "" | json [30s]'
+
+    assert Tiles.Text.legend("{{ job }}/{{mode}}", %{"job" => "a"}) == "a/"
+    assert Tiles.Text.legend("__auto", %{}) == nil
+
+    assert {:ok, :series} =
+             Tiles.check("logql", ~S|count_over_time({a="$x"}[$__auto])|, %{"x" => ""})
+
+    assert {:ok, :traces} = Tiles.check("traceql", "{ status = error }", %{})
+
+    assert {:error, %{details: %{unsupported: _}}} =
+             Tiles.check("promql", "max_over_time(up[1h:1m])", %{})
 
     assert Tiles.step(nil, 3600) == 30
     assert Tiles.step(nil, 86_400) == 1800

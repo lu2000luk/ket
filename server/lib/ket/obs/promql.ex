@@ -430,6 +430,15 @@ defmodule Ket.Obs.PromQL do
     end
   end
 
+  @doc "The Prometheus families of the env's OTel metrics in `window` by OTel name (`Compile.families/1`)."
+  @spec names(String.t(), map(), keyword()) ::
+          {:ok, %{String.t() => [map()]}} | {:error, Error.t()}
+  def names(env_id, window, opts \\ []) do
+    with {:ok, ed} <- ed(env_id, opts),
+         {:ok, catalog} <- run(opts, Compile.statement(:catalog, ed, window)),
+         do: {:ok, catalog |> Compile.families() |> Enum.group_by(& &1.otel)}
+  end
+
   @doc """
   Metric metadata in `window` by family name (`%{name => [%{type, help, unit}]}`), optionally one `metric`, at
   most `limit` families. KRM metrics' HELP comes from the agent's catalog.

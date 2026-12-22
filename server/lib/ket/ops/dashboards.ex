@@ -22,13 +22,16 @@ defmodule Ket.Ops.Dashboards.Dashboard do
     do: %Schema{
       type: :object,
       description: """
-      a tile: {"id"?, "type": "insight"|"text"|"stat"|"view"|"query"|"widget"|"action"|"external", "insight_id"?:
+      a tile: {"id"?, "type": "insight"|"text"|"stat"|"view"|"query"|"widget"|"action"|"external"|"unsupported"|the
+      obs.tile types, "insight_id"?:
       "ins_…" (insight, stat, view), "text"?: markdown (text), "query"?: an insight query or a SQL insight {"kind":
       "sql", "query": "SELECT …"} (query; SQL tiles need sql:read and pii:read to be seen), "widget"?: a
       dashboards.widgets key and "config"?: {...} (widget; external: {"connector": a prometheus, loki or tempo
       connector, "op": "query_range"|"query"|"logs"|"search"|"trace", "query": PromQL/LogQL/TraceQL or a trace id,
-      "step"?, "limit"?}), "lock"?: {"range"?, "interval"?}, "title"?, "w"?: 1..12 (twelfths of the width), "h"?:
-      1..8 (rows), "viz"?: {...} (external: {"mode": "line"|"area"|"bar"|"stacked"|"table"})}
+      "step"?, "limit"?}; an obs.tile type: that tile's config), "lock"?: {"range"?, "interval"?}, "title"?, "w"?: 1..12 (twelfths of the width), "h"?:
+      1..8 (rows), "viz"?: {...} (external, metric and query-language tiles: {"mode":
+      "line"|"area"|"bar"|"stacked"|"value"|"table", "unit"?: a Grafana unit id such as "bytes" or "percentunit",
+      "decimals"?, "min"?, "max"?, "thresholds"?: [{"value", "color"}]})}
       """,
       additionalProperties: true
     }
@@ -41,7 +44,8 @@ defmodule Ket.Ops.Dashboards.Dashboard do
       description: """
       dashboard-level variables every tile gets: "range" (e.g. "7d"), "date_from"/"date_to" (dates), "interval"
       (minute..year), "filters" (list), "params" (SQL insight params by name), "param_sources" (per param:
-      {"kind": "krm_monitor" | "krm_label", "metric"?, "label"?, "multi"?}, where its values come from)
+      {"kind": "krm_monitor" | "krm_label" | "prom_label" | "loki_label" | "options", "metric"?, "label"?, "query"?,
+      "options"?: [...], "multi"?, "title"?}, where its values come from)
       """
     }
 
