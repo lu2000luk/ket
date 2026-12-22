@@ -577,7 +577,7 @@ defmodule Ket.Scripts.ExternalTest do
     assert :none = fire(c)
     assert status(c) == :failing
     # the kind has no health check: the periodic one leaves the delivery's verdict alone
-    assert %{status: :failing} = i |> Repo.reload() |> Integrations.check()
+    assert %{status: :failing} = Integration |> Repo.get!(i.id) |> Integrations.check()
 
     assert {:ok, _} =
              Ops.run("scripts.resume", c.admin, %{env_id: c.env, script_id: "orders"})

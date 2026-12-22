@@ -106,16 +106,18 @@ export function createEngine(deps: EngineDeps) {
   const res = new Map<string, Map<string, Resource>>();
   const routes: Route[] = index.routes.map(([method, path, op, tag]) => {
     const names: string[] = [];
+    const plain = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const segs = path.split("/").map((s) => {
-      const m = /^\{(\w+)\}$/.exec(s);
-      if (!m) return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      // a parameter may carry a literal suffix: `{token}.json`
+      const m = /^\{(\w+)\}(.*)$/.exec(s);
+      if (!m) return plain(s);
       names.push(m[1]);
-      return "([^/]+)";
+      return `([^/]+)${plain(m[2])}`;
     });
-    // literal segments first: "1" sorts before "0" descending, so /flags/archived beats /flags/{key}
+    // literal segments first, then a parameter with a suffix: /flags/archived beats /flags/{key}
     const literal = path
       .split("/")
-      .map((s) => (s.startsWith("{") ? "0" : "1"))
+      .map((s) => (!s.startsWith("{") ? "2" : s.endsWith("}") ? "0" : "1"))
       .join("");
     return { method, re: new RegExp(`^${segs.join("/")}$`), names, literal, op, tag };
   });
