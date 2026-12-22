@@ -1,6 +1,6 @@
 // Loading, empty, no-access and error states every page reuses (08 §2.6, §2.8: 403 is inline, not a redirect).
 import { type ErrorComponentProps, Link, useRouter } from "@tanstack/react-router";
-import { CircleAlert, Copy, Inbox, Lock, SearchX } from "lucide-react";
+import { ChartNoAxesColumn, CircleAlert, Copy, Inbox, Lock, SearchX } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { useFirstRunEmpty } from "@/components/page";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -251,6 +251,27 @@ export function EmptyState({
   );
 }
 
+/**
+ * What an aggregate-only analytics source (Plausible, 12 §9.5) has no data for: never an empty chart, as if there
+ * were none. `what` names the part ("Filtering").
+ */
+export function AggregateOnly({ what, description }: { what?: string; description?: string }) {
+  return (
+    <State
+      icon={<ChartNoAxesColumn aria-hidden />}
+      title={what ? t("source.aggregate_only_what", { what }) : t("source.aggregate_only")}
+      description={description}
+    />
+  );
+}
+
+/** The part an `aggregate_only` refusal names, as the start of a sentence; undefined for every other error. */
+function refusedPart(error: unknown): string | undefined {
+  if (!(error instanceof ApiError) || error.details?.reason !== "aggregate_only") return undefined;
+  const what = String(error.details.what ?? "");
+  return what.charAt(0).toUpperCase() + what.slice(1);
+}
+
 /** Inline error for a failed query: 403 → no access, else the message with a retry. */
 export function QueryError({
   error,
@@ -263,6 +284,9 @@ export function QueryError({
   className?: string;
 }) {
   if (error instanceof ApiError && error.status === 403) return <NoAccess />;
+  const part = refusedPart(error);
+  if (part !== undefined)
+    return <AggregateOnly what={part} description={t("source.aggregate_only_body")} />;
   const details =
     error instanceof ApiError
       ? JSON.stringify(

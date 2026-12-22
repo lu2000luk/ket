@@ -831,7 +831,7 @@ export const SETTINGS_SHOTS_2: Shot[] = [
       "ingest.get_settings": {
         store_ip: "truncated",
         bot_policy: "tag",
-        primary_source: "import:posthog",
+        primary_source: "import:umami",
         strict_schema: false,
         blocked_events: ["debug_*", "test_event"],
         event_allowlist: [],

@@ -8,6 +8,7 @@ import {
   schemaFields,
   splitChanges,
   statText,
+  switchDefaults,
 } from "@/components/settings/integrations";
 import type { OpName } from "@/lib/api";
 import { env, me, mockApi, org, project, signedIn } from "@/test/api";
@@ -113,6 +114,15 @@ describe("run stats", () => {
 });
 
 describe("schema forms", () => {
+  it("shows a switch that is on by default as on", () => {
+    const properties = {
+      a: { type: "boolean", default: true },
+      b: { type: "boolean", default: false },
+      c: { type: "integer", default: 5 },
+    };
+    expect(switchDefaults({ properties })).toEqual({ a: true });
+  });
+
   it("maps properties to fields and splits credentials from config", () => {
     const fields = schemaFields(webhookSchema, { set: ["secret"] });
     expect(fields.map((f) => [f.name, f.kind, !!f.required])).toEqual([

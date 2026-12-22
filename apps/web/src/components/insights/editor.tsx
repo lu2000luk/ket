@@ -39,7 +39,7 @@ import { EntityIconButton } from "@/components/icons/icon-picker";
 import { Page, PageHeader, Panel } from "@/components/page";
 import { OpenInScratchpad } from "@/components/scratchpad/open-in-scratchpad";
 import { ShareDialog } from "@/components/shares/share-dialog";
-import { ChartSkeleton, EmptyState } from "@/components/states";
+import { ChartSkeleton, EmptyState, QueryError } from "@/components/states";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Menu, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@/components/ui/menu";
@@ -75,7 +75,7 @@ import { type CohortChoice, ResultView, type Viz } from "./result-view";
 import { SeriesEditor } from "./series";
 import { isShareViz, SHARE_VIZ, ShareVizOptions } from "./share-viz";
 import { TimeHeatmapOptionsPanel } from "./time-heatmap-options";
-import { useImportSources, useVocab } from "./vocab";
+import { useAnalyticsSources, useVocab } from "./vocab";
 
 const VIZ: NonNullable<Viz["type"]>[] = [
   "line",
@@ -121,7 +121,7 @@ export function InsightEditor({
 }) {
   const navigate = useNavigate();
   const vocab = useVocab(project, env);
-  const sources = useImportSources(org, project, env);
+  const sources = useAnalyticsSources(project, env);
   const [q, setQ] = useState<InsightQuery>(initial);
   const [viz, setViz] = useState<Viz>(initialViz ?? {});
   const [run, setRun] = useState<InsightQuery>(initial);
@@ -547,6 +547,9 @@ export function InsightEditor({
 
 /** A failed run: validation errors listed (`details.errors`), 403 as no access, else the message with a retry. */
 function QueryProblem({ error, retry }: { error: unknown; retry: () => void }) {
+  // the source has no events: a notice, not a failure
+  if (error instanceof ApiError && error.details.reason === "aggregate_only")
+    return <QueryError error={error} />;
   const errors =
     error instanceof ApiError && Array.isArray(error.details.errors)
       ? (error.details.errors as { path?: string; message?: string }[])

@@ -1,9 +1,10 @@
 // Suggestions for the builders: the project's event and property definitions, cohorts and the env's group types.
 // Each list is fetched only with the permission that reads it; a failed list just leaves the input free text.
+import type { Schemas } from "@ket/api";
 import { type IconSpec, iconOf } from "@/components/icons/entity-icon";
 import { useOpQuery } from "@/lib/api";
 import { t } from "@/lib/i18n";
-import { can, type MeEnv, type MeOrg, type MeProject } from "@/lib/session";
+import { can, type MeEnv, type MeProject } from "@/lib/session";
 
 export interface Vocab {
   events: string[];
@@ -14,31 +15,52 @@ export interface Vocab {
   groupTypes: string[];
 }
 
-/** Kinds that import raw events (server `Ket.Integrations.Imports.event_kinds/0`). */
-const EVENT_IMPORT_KINDS = ["posthog"];
+/** One analytics source a query can count (`insights.sources`). */
+export type AnalyticsSource = NonNullable<Schemas["InsightsSourcesOutput"]["sources"]>[number];
 
-/**
- * The `import:<kind>` analytics sources of the enabled event imports visible from `env`: the source pickers show
- * only these (none without an import, so the pickers hide).
- */
-export function useImportSources(org: MeOrg, project: MeProject, env: MeEnv): string[] {
-  const q = useOpQuery<{ integrations: { kind?: string; status?: string }[] }>(
-    "integrations.list",
-    { org_id: org.id, project_id: project.id, env_id: env.id, limit: 200 },
-    { enabled: can(org, "integrations:read") },
+/** The analytics sources of `env`: Ket's SDK, everything, each import kind and each import. */
+export function useAnalyticsSources(project: MeProject, env: MeEnv): AnalyticsSource[] {
+  const q = useOpQuery<Schemas["InsightsSourcesOutput"]>(
+    "insights.sources",
+    { env_id: env.id },
+    { enabled: can(project, "insights:read") },
   );
-  const kinds = (q.data?.integrations ?? []).flatMap((i) =>
-    i.kind && EVENT_IMPORT_KINDS.includes(i.kind) && i.status !== "disabled" ? [i.kind] : [],
-  );
-  return [...new Set(kinds)].map((k) => `import:${k}`);
+  return q.data?.sources ?? [];
 }
 
-/** The label of an analytics source value (`sdk`, `all`, `import:<kind>`). */
-export function sourceLabel(source: string): string {
-  if (source === "sdk") return t("source.sdk");
-  if (source === "all") return t("source.all");
-  if (source === "import:posthog") return t("source.posthog");
-  return source;
+/**
+ * What a source picker offers: `sdk`, `all`, the import kinds, and single imports where a kind has several. Empty
+ * without an import, so the pickers hide. `value` stays an option when its import is gone.
+ */
+export function sourceOptions(
+  sources: AnalyticsSource[],
+  value?: string | null,
+): { value: string; label: string }[] {
+  if (!sources.some((s) => s.kind) && !value) return [];
+  const several = (kind: string | null | undefined) =>
+    sources.filter((s) => s.kind === kind && s.source?.startsWith("int_")).length > 1;
+  const options = sources
+    .filter((s) => !s.source?.startsWith("int_") || several(s.kind))
+    .map((s) => ({
+      value: s.source ?? "",
+      label: s.aggregate_only
+        ? t("source.aggregates", { name: s.name ?? "" })
+        : (s.name ?? s.source ?? ""),
+    }));
+  if (value && !options.some((o) => o.value === value)) {
+    const s = sources.find((x) => x.source === value);
+    options.push({ value, label: s?.name ?? value });
+  }
+  return options;
+}
+
+/** The aggregate-only source a query counts (its own `source`, else the env's primary one), if it is one. */
+export function aggregateSource(
+  sources: AnalyticsSource[],
+  source?: string | null,
+): AnalyticsSource | undefined {
+  const s = source ? sources.find((x) => x.source === source) : sources.find((x) => x.primary);
+  return s?.aggregate_only ? s : undefined;
 }
 
 export function useVocab(project: MeProject, env: MeEnv): Vocab {

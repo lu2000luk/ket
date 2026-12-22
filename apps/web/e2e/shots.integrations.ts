@@ -131,7 +131,7 @@ export const KINDS = [
   ),
 ];
 
-const install = (o: Record<string, unknown>): Record<string, unknown> => ({
+export const install = (o: Record<string, unknown>): Record<string, unknown> => ({
   org_id: ORG,
   project_id: null,
   env_id: null,
@@ -248,7 +248,7 @@ const CONNECTORS = [
   updated_at: ago(60 * 24 * 3),
 }));
 
-const run = (o: Record<string, unknown>) => ({
+export const run = (o: Record<string, unknown>) => ({
   integration_id: "int_01hook",
   env_id: null,
   params: null,

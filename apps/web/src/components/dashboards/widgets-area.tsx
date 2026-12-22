@@ -245,15 +245,23 @@ interface Vital {
 }
 
 function WebVitals({ title, menu, run }: Props) {
-  const q = useGroup<{ vitals?: Partial<Record<(typeof VITALS)[number], Vital>> }>(
-    run,
-    "insights.web",
-  );
+  const q = useGroup<{
+    vitals?: Partial<Record<(typeof VITALS)[number], Vital>>;
+    meta?: { aggregate_only?: boolean };
+  }>(run, "insights.web");
   const v = q.data?.vitals ?? {};
   const shown = VITALS.filter((k) => v[k]?.p75 != null);
   return (
     <WidgetPanel title={title} menu={menu}>
-      <WidgetState q={q} rows={shown.length} empty={t("insights.no_data")}>
+      <WidgetState
+        q={q}
+        rows={shown.length}
+        empty={
+          q.data?.meta?.aggregate_only
+            ? t("source.aggregate_only_what", { what: t("web.vitals") })
+            : t("insights.no_data")
+        }
+      >
         <dl className="divide-y px-4 pb-2">
           {shown.map((k) => {
             const m = v[k] as Vital;

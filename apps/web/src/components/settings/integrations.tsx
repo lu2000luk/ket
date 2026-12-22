@@ -16,8 +16,18 @@ import { StatusBadge as Status } from "@/components/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CopyValue } from "@/components/ui/copy-value";
+import {
+  Dialog,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogPanel,
+  DialogPopup,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
 import {
   Select,
   SelectItem,
@@ -138,6 +148,7 @@ interface Prop {
   enum?: string[];
   format?: string;
   writeOnly?: boolean;
+  default?: unknown;
   minimum?: number;
   maximum?: number;
   examples?: unknown[];
@@ -208,6 +219,14 @@ export function schemaFields(
     };
   });
 }
+
+/** The switches that are on when a config leaves them out, so a form shows (and can turn off) what is in effect. */
+export const switchDefaults = (schema: KindSchema | undefined) =>
+  Object.fromEntries(
+    Object.entries(schema?.properties ?? {})
+      .filter(([, p]) => p.type === "boolean" && p.default === true)
+      .map(([k]) => [k, true]),
+  );
 
 /** A form's changes as the Op input: credentials apart from config. Exported for tests. */
 export function splitChanges(schema: KindSchema | undefined, changes: Record<string, unknown>) {
@@ -660,7 +679,7 @@ function CreateForm({
       </div>
       <SettingsForm
         layout="plain"
-        value={{ name: kind.kind, where: "project" }}
+        value={{ ...switchDefaults(schema), name: kind.kind, where: "project" }}
         fields={fields}
         saveLabel={t("integrations.create")}
         pending={create.isPending}
@@ -704,10 +723,19 @@ export function IntegrationDetail({
   const navigate = useNavigate();
   const kinds = useKinds(place.orgId);
   const q = useOpQuery<Install>("integrations.get", input);
-  const runs = useOpPages<Schemas["IntegrationRunsListOutput"]>("integration_runs.list", {
-    ...input,
-    limit: 50,
-  });
+  const runs = useOpPages<Schemas["IntegrationRunsListOutput"]>(
+    "integration_runs.list",
+    {
+      ...input,
+      limit: 50,
+    },
+    {
+      // counts of a running import move as it works
+      refetchInterval: (r) =>
+        r.state.data?.pages[0]?.runs?.some((x) => x.status === "running") ? 5000 : false,
+    },
+  );
+  const [backfilling, setBackfilling] = useState(false);
   const after = () => void runs.refetch();
   const test = useSave<Schemas["IntegrationsTestOutput"]>("integrations.test", after, null);
   const check = useSave<Install>("integrations.check_now", after, t("integrations.check_done"));
@@ -755,6 +783,11 @@ export function IntegrationDetail({
             {kind?.syncs && (
               <Button variant="outline" loading={sync.isPending} onClick={() => sync.mutate(input)}>
                 {t("integrations.sync_now")}
+              </Button>
+            )}
+            {kind?.syncs && kind.category === "analytics" && (
+              <Button variant="outline" onClick={() => setBackfilling(true)}>
+                {t("integrations.backfill")}
               </Button>
             )}
             {own && (
@@ -806,7 +839,105 @@ export function IntegrationDetail({
         <GrafanaDashboards envId={place.env.id} install={i.name ?? id} canWrite={canWrite} />
       )}
       <Runs q={runs} scope={scope} canWrite={canWrite} />
+      <Dialog open={backfilling} onOpenChange={setBackfilling}>
+        <DialogPopup size="sm">
+          <BackfillForm
+            input={input}
+            onDone={(started) => {
+              setBackfilling(false);
+              if (started) after();
+            }}
+          />
+        </DialogPopup>
+      </Dialog>
     </SettingsPage>
+  );
+}
+
+const PERIODS = [30, 90, 365] as const;
+const isoDay = (daysAgo: number) =>
+  new Date(Date.now() - daysAgo * 86_400_000).toISOString().slice(0, 10);
+
+/** The history to import (`integrations.backfill`): a preset fills the dates, the dates stay editable. */
+function BackfillForm({ input, onDone }: { input: OpInput; onDone: (started: boolean) => void }) {
+  const [from, setFrom] = useState(isoDay(90));
+  const [to, setTo] = useState(isoDay(0));
+  const start = useSave<Run>(
+    "integrations.backfill",
+    () => onDone(true),
+    t("integrations.backfill_started"),
+  );
+  return (
+    <form
+      className="contents"
+      onSubmit={(e) => {
+        e.preventDefault();
+        start.mutate({
+          ...input,
+          from: `${from}T00:00:00Z`,
+          // today: up to now (the server's default); another day counts whole
+          ...(to < isoDay(0) ? { to: `${to}T23:59:59Z` } : {}),
+        });
+      }}
+    >
+      <DialogHeader>
+        <DialogTitle>{t("integrations.backfill_title")}</DialogTitle>
+        <DialogDescription>{t("integrations.backfill_body")}</DialogDescription>
+      </DialogHeader>
+      <DialogPanel className="flex flex-col gap-4">
+        <SegmentedControl role="group" aria-label={t("integrations.backfill_period")}>
+          {PERIODS.map((n) => {
+            const on = to === isoDay(0) && from === isoDay(n);
+            return (
+              <SegmentedControlItem
+                key={n}
+                aria-pressed={on}
+                data-pressed={on ? "" : undefined}
+                onClick={() => {
+                  setFrom(isoDay(n));
+                  setTo(isoDay(0));
+                }}
+              >
+                {n === 365
+                  ? t("integrations.backfill_year")
+                  : t("integrations.backfill_days", { n })}
+              </SegmentedControlItem>
+            );
+          })}
+        </SegmentedControl>
+        <div className="grid grid-cols-2 gap-3">
+          <Label className="flex flex-col items-start gap-1.5">
+            {t("integrations.backfill_from")}
+            <Input
+              type="date"
+              required
+              value={from}
+              max={to}
+              onChange={(e) => setFrom(e.target.value)}
+            />
+          </Label>
+          <Label className="flex flex-col items-start gap-1.5">
+            {t("integrations.backfill_to")}
+            <Input
+              type="date"
+              required
+              value={to}
+              min={from}
+              max={isoDay(0)}
+              onChange={(e) => setTo(e.target.value)}
+            />
+          </Label>
+        </div>
+      </DialogPanel>
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={() => onDone(false)}>
+          {t("common.cancel")}
+        </Button>
+        <Button type="submit" loading={start.isPending}>
+          {t("integrations.backfill_start")}
+        </Button>
+      </DialogFooter>
+    </form>
   );
 }
 
@@ -854,7 +985,7 @@ function InstallSettings({
     <Section title={t("integrations.settings")} variant="flush">
       <SettingsForm
         key={JSON.stringify([i.updated_at, i.config])}
-        value={{ ...i.config, name: i.name, enabled: i.enabled }}
+        value={{ ...switchDefaults(schema), ...i.config, name: i.name, enabled: i.enabled }}
         fields={fields}
         disabled={!canWrite}
         pending={update.isPending}
@@ -1119,7 +1250,7 @@ function Runs({
           <span className="truncate text-muted-foreground tabular-nums">
             {Object.entries(r.stats ?? {})
               .map(([k, v]) => statText(k, v))
-              .join(" ") || "—"}
+              .join(" · ") || "—"}
           </span>
         ),
     },

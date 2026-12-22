@@ -23,9 +23,14 @@ import { CacheInfo } from "@/components/insights/cache";
 import { ChoiceField, NumberField, TextField } from "@/components/insights/fields";
 import { FilterList } from "@/components/insights/filters";
 import { DateRangeField } from "@/components/insights/options";
-import { useVocab } from "@/components/insights/vocab";
-import { Page, PageHeader } from "@/components/page";
-import { NoAccess, QueryError } from "@/components/states";
+import {
+  aggregateSource,
+  sourceOptions,
+  useAnalyticsSources,
+  useVocab,
+} from "@/components/insights/vocab";
+import { Page, PageHeader, Panel } from "@/components/page";
+import { AggregateOnly, NoAccess, QueryError } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from "@/components/ui/card";
@@ -85,7 +90,7 @@ type WebResult = Period & {
   interval: string;
   timezone: string;
   compare: Period | null;
-  meta: QueryMeta;
+  meta: QueryMeta & { aggregate_only?: boolean };
 };
 interface Goal {
   name: string;
@@ -255,6 +260,8 @@ function Releases({ envId, range }: { envId: string; range: DateRange }) {
 function WebAnalytics() {
   const { org, project, env } = Route.useRouteContext();
   const vocab = useVocab(project, env);
+  const sources = useAnalyticsSources(project, env);
+  const [source, setSource] = useState<string | undefined>(undefined);
   const [range, setRange] = useState<DateRange>({ from: "-7d" });
   const [interval, setBucket] = useState<Interval | undefined>(undefined);
   const [compare, setCompare] = useState(true);
@@ -274,6 +281,7 @@ function WebAnalytics() {
     ...(interval ? { interval } : {}),
     ...(compare ? { compare: "previous_period" } : {}),
     bots,
+    ...(source ? { source } : {}),
     ...(prefix ? { path_prefix: prefix } : {}),
     ...(filters.length ? { filters } : {}),
     ...(goals.filter((g) => g.name && (g.event || g.path)).length
@@ -305,6 +313,10 @@ function WebAnalytics() {
   const d = q.data;
   const prev = d?.compare;
   const ov = d?.overview;
+  const picks = sourceOptions(sources, source);
+  // totals only (Plausible): no live visitors, vitals or engagement, and only the breakdowns it has
+  const totals = d ? d.meta.aggregate_only === true : !!aggregateSource(sources, source);
+  const tables = TABLES.filter((name) => !totals || d?.tables[name]);
   const cols = d
     ? toColumns(
         (["visitors", "pageviews", "sessions"] as const).map((k) => ({
@@ -380,6 +392,15 @@ function WebAnalytics() {
             onChange={setBots}
             className="w-36"
           />
+          {picks.length > 0 && (
+            <ChoiceField
+              label={t("insights.source")}
+              value={source ?? "default"}
+              options={[{ value: "default", label: t("insights.source_default") }, ...picks]}
+              onChange={(v) => setSource(v === "default" ? undefined : v)}
+              className="w-44"
+            />
+          )}
           <TextField
             label={t("web.path_prefix")}
             value={prefix}
@@ -466,7 +487,8 @@ function WebAnalytics() {
       {q.isError && <QueryError error={q.error} retry={() => q.refetch()} />}
 
       <div className="grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-3">
-        <Live envId={env.id} />
+        {/* it has no source filter, so a picked source hides it */}
+        {!totals && !source && <Live envId={env.id} />}
         {ov ? (
           <>
             <Stat
@@ -568,13 +590,13 @@ function WebAnalytics() {
       {d && (
         <Tabs defaultValue="pages">
           <TabsList aria-label={t("web.tables")} className="flex-wrap">
-            {TABLES.map((name) => (
+            {tables.map((name) => (
               <TabsTab key={name} value={name}>
                 {t(`web.table.${name}` as MessageKey)}
               </TabsTab>
             ))}
           </TabsList>
-          {TABLES.map((name) => {
+          {tables.map((name) => {
             const { columns, rows } = rowsOf(name, d.tables[name] ?? []);
             return (
               <TabsPanel key={name} value={name} className="pt-3">
@@ -591,6 +613,12 @@ function WebAnalytics() {
             );
           })}
         </Tabs>
+      )}
+
+      {totals && (
+        <Panel>
+          <AggregateOnly what={t("web.vitals_engagement")} />
+        </Panel>
       )}
 
       {d?.vitals && (

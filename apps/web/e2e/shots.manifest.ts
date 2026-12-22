@@ -20,6 +20,7 @@ import { DOCS_SHOTS } from "./shots.docs";
 import { GIT_SHOTS } from "./shots.git";
 import { HELPER_SHOTS } from "./shots.helpers";
 import { ICON_SHOTS } from "./shots.icons";
+import { importShots } from "./shots.imports";
 import { insightShots } from "./shots.insights";
 import { INTEGRATION_SHOTS } from "./shots.integrations";
 import { JOURNEY_SHOTS } from "./shots.journeys";
@@ -748,6 +749,7 @@ const PAGE_SHOTS: Shot[] = [
   ...SETTINGS_SHOTS_3,
   ...ssoShots(ME),
   ...INTEGRATION_SHOTS,
+  ...importShots(),
   ...ALERT_SHOTS,
   ...WIDGET_SHOTS,
   ...UI_KIT_SHOTS,
