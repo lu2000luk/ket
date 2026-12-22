@@ -105,8 +105,8 @@ Each Op page names its permission. The Roles column names the built-in roles gra
 | <a id="analytics-delete"></a>`analytics:delete` |  | `owner`, `admin`, `project_admin` | 0 |
 | <a id="analytics-deploy"></a>`analytics:deploy` |  | `owner`, `admin`, `project_admin`, `developer` | 0 |
 | <a id="analytics-admin"></a>`analytics:admin` |  | `owner`, `admin`, `project_admin` | 0 |
-| <a id="insights-read"></a>`insights:read` |  | `owner`, `admin`, `viewer`, `project_admin`, `developer`, `analyst` | 44 |
-| <a id="insights-write"></a>`insights:write` |  | `owner`, `admin`, `project_admin`, `developer` | 29 |
+| <a id="insights-read"></a>`insights:read` |  | `owner`, `admin`, `viewer`, `project_admin`, `developer`, `analyst` | 45 |
+| <a id="insights-write"></a>`insights:write` |  | `owner`, `admin`, `project_admin`, `developer` | 31 |
 | <a id="insights-delete"></a>`insights:delete` |  | `owner`, `admin`, `project_admin` | 0 |
 | <a id="insights-deploy"></a>`insights:deploy` |  | `owner`, `admin`, `project_admin`, `developer` | 0 |
 | <a id="insights-admin"></a>`insights:admin` |  | `owner`, `admin`, `project_admin` | 1 |

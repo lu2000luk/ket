@@ -216,7 +216,7 @@ Add a tile to a dashboard. Permission `insights:write`, risk write · REST: [`da
 | `id` | string | yes | `dsh_` id |
 | `index` | integer |  | position in the layout (default: the end) |
 | `project_id` | string | yes | Project id (`prj_...`) |
-| `tile` | object | yes | a tile: {"id"?, "type": "insight"\|"text"\|"stat"\|"view"\|"query"\|"widget"\|"action"\|"external", "insight_id"?: "ins_…" (insight, stat, view), "text"?: markdown (text), "query"?: an insight query or a SQL insight {"kind": "sql", "query": "SELECT …"} (query; SQL tiles need sql:read and pii:read to be seen), "widget"?: a dashboards.widgets key and "config"?: {...} (widget; external: {"connector": a prometheus, loki or tempo connector, "op": "query_range"\|"query"\|"logs"\|"search"\|"trace", "query": PromQL/LogQL/TraceQL or a trace id, "step"?, "limit"?}), "lock"?: {"range"?, "interval"?}, "title"?, "w"?: 1..12 (twelfths of the width), "h"?: 1..8 (rows), "viz"?: {...} (external: {"mode": "line"\|"area"\|"bar"\|"stacked"\|"table"})}  |
+| `tile` | object | yes | a tile: {"id"?, "type": "insight"\|"text"\|"stat"\|"view"\|"query"\|"widget"\|"action"\|"external"\|"unsupported"\|the obs.tile types, "insight_id"?: "ins_…" (insight, stat, view), "text"?: markdown (text), "query"?: an insight query or a SQL insight {"kind": "sql", "query": "SELECT …"} (query; SQL tiles need sql:read and pii:read to be seen), "widget"?: a dashboards.widgets key and "config"?: {...} (widget; external: {"connector": a prometheus, loki or tempo connector, "op": "query_range"\|"query"\|"logs"\|"search"\|"trace", "query": PromQL/LogQL/TraceQL or a trace id, "step"?, "limit"?}; an obs.tile type: that tile's config), "lock"?: {"range"?, "interval"?}, "title"?, "w"?: 1..12 (twelfths of the width), "h"?: 1..8 (rows), "viz"?: {...} (external, metric and query-language tiles: {"mode": "line"\|"area"\|"bar"\|"stacked"\|"value"\|"table", "unit"?: a Grafana unit id such as "bytes" or "percentunit", "decimals"?, "min"?, "max"?, "thresholds"?: [{"value", "color"}]})}  |
 
 ### `dashboards_create`
 
@@ -232,7 +232,7 @@ Create a dashboard. Permission `insights:write`, risk write · REST: [`dashboard
 | `project_id` | string | yes | Project id (`prj_...`) |
 | `sidebar` | object \| null |  | pins the dashboard in everyone's sidebar (needs insights:admin; not on a private one); null unpins |
 | `tiles` | object[] |  |  |
-| `variables` | object |  | dashboard-level variables every tile gets: "range" (e.g. "7d"), "date_from"/"date_to" (dates), "interval" (minute..year), "filters" (list), "params" (SQL insight params by name), "param_sources" (per param: {"kind": "krm_monitor" \| "krm_label", "metric"?, "label"?, "multi"?}, where its values come from)  |
+| `variables` | object |  | dashboard-level variables every tile gets: "range" (e.g. "7d"), "date_from"/"date_to" (dates), "interval" (minute..year), "filters" (list), "params" (SQL insight params by name), "param_sources" (per param: {"kind": "krm_monitor" \| "krm_label" \| "prom_label" \| "loki_label" \| "options", "metric"?, "label"?, "query"?, "options"?: [...], "multi"?, "title"?}, where its values come from)  |
 
 ### `dashboards_create_from_template`
 
@@ -278,6 +278,18 @@ Export a dashboard as a file. Permission `insights:read`, risk read (read-only, 
 | `variables` | object |  | over the saved variables: range ("7d"), date_from/date_to, interval, filters, params |
 | `wait` | boolean |  | write the file within this call (returns status done) |
 
+### `dashboards_export_grafana`
+
+Export a dashboard as Grafana JSON. Permission `insights:read`, risk read (read-only, idempotent) · REST: [`dashboards.export_grafana`](../api/insights/dashboards.export_grafana.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `datasource` | "inputs" \| "provisioned" |  | inputs: Grafana asks for the data sources when it imports the file; provisioned: the uids of grafana_dashboards.provision_datasources |
+| `env_id` | string | yes | Environment id (`env_...`) of the project: the one whose data the queries read |
+| `id` | string | yes | `dsh_` id |
+| `project_id` | string | yes | Project id (`prj_...`) |
+| `target_plugin` | "infinity" \| "ket" |  | what insight panels use: the Infinity plugin or Ket's own Grafana plugin |
+
 ### `dashboards_get`
 
 Get a dashboard. Permission `insights:read`, risk read (read-only, idempotent) · REST: [`dashboards.get`](../api/insights/dashboards.get.md).
@@ -290,6 +302,35 @@ Get a dashboard. Permission `insights:read`, risk read (read-only, idempotent) �
 | `include` | "annotations"[] |  | extra data in the result: annotations = the chart annotations overlapping its date range |
 | `project_id` | string | yes | Project id (`prj_...`) |
 | `to` | string |  | with include annotations: the range end (default now) |
+
+### `dashboards_import_grafana`
+
+Import a Grafana dashboard. Permission `insights:write`, risk write · REST: [`dashboards.import_grafana`](../api/insights/dashboards.import_grafana.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `datasources` | object |  | per data source key of the preview: prometheus, loki or tempo (Ket's metrics, logs or traces answer its queries), ket (panels over insights.frame) or skip; default: by the source's type |
+| `env_id` | string | yes | Environment id (`env_...`) of the project: the one whose data the queries read |
+| `icon` | object \| null |  | sets the icon; null removes it. emoji: value = one emoji. icon: value = a Lucide icon name (kebab case), color? = brand, success, warning, destructive, info, chart-1, chart-2, chart-3, chart-4, chart-5, chart-6, chart-7, chart-8, chart-9, chart-10. image: data = a base64 PNG, WebP or SVG (at most 256 KB; SVGs are sanitized), or value = an image icon already uploaded.  |
+| `json` | object |  | the dashboard's JSON as Grafana exports it (classic model) |
+| `name` | string |  | the dashboard's name (default: Grafana's title) |
+| `private` | boolean |  | true: only the caller (a member) lists and opens it; false: the whole project |
+| `project_id` | string | yes | Project id (`prj_...`) |
+| `skip` | string[] |  | keys of the preview's tiles to leave out |
+| `url` | string |  | instead of json: where to fetch it, e.g. https://grafana.com/grafana/dashboards/1860-node-exporter-full/ |
+
+### `dashboards_import_grafana_preview`
+
+Preview the import of a Grafana dashboard. Permission `insights:write`, risk read (read-only, idempotent) · REST: [`dashboards.import_grafana_preview`](../api/insights/dashboards.import_grafana_preview.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `datasources` | object |  | per data source key of the preview: prometheus, loki or tempo (Ket's metrics, logs or traces answer its queries), ket (panels over insights.frame) or skip; default: by the source's type |
+| `env_id` | string | yes | Environment id (`env_...`) of the project: the one whose data the queries read |
+| `json` | object |  | the dashboard's JSON as Grafana exports it (classic model) |
+| `project_id` | string | yes | Project id (`prj_...`) |
+| `url` | string |  | instead of json: where to fetch it, e.g. https://grafana.com/grafana/dashboards/1860-node-exporter-full/ |
 
 ### `dashboards_layout_update`
 
@@ -388,7 +429,7 @@ Update a dashboard. Permission `insights:write`, risk write (idempotent) · REST
 | `project_id` | string | yes | Project id (`prj_...`) |
 | `sidebar` | object \| null |  | pins the dashboard in everyone's sidebar (needs insights:admin; not on a private one); null unpins |
 | `tiles` | object[] |  |  |
-| `variables` | object |  | dashboard-level variables every tile gets: "range" (e.g. "7d"), "date_from"/"date_to" (dates), "interval" (minute..year), "filters" (list), "params" (SQL insight params by name), "param_sources" (per param: {"kind": "krm_monitor" \| "krm_label", "metric"?, "label"?, "multi"?}, where its values come from)  |
+| `variables` | object |  | dashboard-level variables every tile gets: "range" (e.g. "7d"), "date_from"/"date_to" (dates), "interval" (minute..year), "filters" (list), "params" (SQL insight params by name), "param_sources" (per param: {"kind": "krm_monitor" \| "krm_label" \| "prom_label" \| "loki_label" \| "options", "metric"?, "label"?, "query"?, "options"?: [...], "multi"?, "title"?}, where its values come from)  |
 
 ### `dashboards_variable_values`
 
@@ -397,9 +438,10 @@ List the values of a dashboard variable. Permission `analytics:read`, risk read 
 | Argument | Type | Required | Description |
 |---|---|---|---|
 | `env_id` | string | yes | Environment id (`env_...`) |
-| `kind` | "krm_monitor" \| "krm_label" | yes |  |
-| `label` | string |  | krm_label: the label |
+| `kind` | "krm_monitor" \| "krm_label" \| "prom_label" \| "loki_label" | yes |  |
+| `label` | string |  | krm_label, prom_label, loki_label: the label |
 | `metric` | string |  | krm_label: the metric |
+| `query` | string |  | prom_label, loki_label: the series or stream selector whose values are listed (default: all) |
 
 ### `dashboards_variables_update`
 
@@ -410,7 +452,7 @@ Set a dashboard's variables. Permission `insights:write`, risk write (idempotent
 | `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
 | `id` | string | yes | `dsh_` id |
 | `project_id` | string | yes | Project id (`prj_...`) |
-| `variables` | object | yes | dashboard-level variables every tile gets: "range" (e.g. "7d"), "date_from"/"date_to" (dates), "interval" (minute..year), "filters" (list), "params" (SQL insight params by name), "param_sources" (per param: {"kind": "krm_monitor" \| "krm_label", "metric"?, "label"?, "multi"?}, where its values come from)  |
+| `variables` | object | yes | dashboard-level variables every tile gets: "range" (e.g. "7d"), "date_from"/"date_to" (dates), "interval" (minute..year), "filters" (list), "params" (SQL insight params by name), "param_sources" (per param: {"kind": "krm_monitor" \| "krm_label" \| "prom_label" \| "loki_label" \| "options", "metric"?, "label"?, "query"?, "options"?: [...], "multi"?, "title"?}, where its values come from)  |
 
 ### `dashboards_view`
 
@@ -447,7 +489,7 @@ Save a view's layout. Permission `insights:read`, risk write (idempotent) · RES
 | `restore_id` | string |  | the `id` of a layout of this scope that dashboards.view_reset removed: puts it back whole (undo) |
 | `scope` | "personal" \| "project" | yes | personal: the caller's own layout; project: the shared layout everyone sees (insights:admin) |
 | `tiles` | object[] |  |  |
-| `variables` | object |  | dashboard-level variables every tile gets: "range" (e.g. "7d"), "date_from"/"date_to" (dates), "interval" (minute..year), "filters" (list), "params" (SQL insight params by name), "param_sources" (per param: {"kind": "krm_monitor" \| "krm_label", "metric"?, "label"?, "multi"?}, where its values come from)  |
+| `variables` | object |  | dashboard-level variables every tile gets: "range" (e.g. "7d"), "date_from"/"date_to" (dates), "interval" (minute..year), "filters" (list), "params" (SQL insight params by name), "param_sources" (per param: {"kind": "krm_monitor" \| "krm_label" \| "prom_label" \| "loki_label" \| "options", "metric"?, "label"?, "query"?, "options"?: [...], "multi"?, "title"?}, where its values come from)  |
 | `view_key` | string | yes | the view: overview, web, ai, ai_spend, revenue (pages); reliability, releases, feedback, experiments, flags (bands) |
 
 ### `dashboards_views`

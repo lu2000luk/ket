@@ -58615,13 +58615,13 @@
         "readOnlyHint": true,
         "title": "Run an observability dashboard tile"
       },
-      "description": "Run an observability dashboard tile.\n\nAnswers one trace, log, metric or web vitals tile of a dashboard over a time range: trace_stats (rate,\nerrors and p50/p95/p99 latency per bucket, by a breakdown, or a TraceQL metrics query), trace_list (latest\nor slowest traces, or a TraceQL search), log_volume (log counts per bucket by severity, service or source),\nlog_stream (latest log lines), metric (an OTel metric by name with matchers, or PromQL; signal krm: a node\nmetric of KRM monitors), web_vitals (p75 of LCP, INP, CLS, FCP and TTFB with ratings), node_status (KRM\nmonitors with state and last seen) and top_processes (the busiest processes of the nodes). source picks\nKet's own data (local), one federated source or all; aggregates are exact on local data and sampled from\nfederated searches (sampled: true). ${name} in the config is filled from params. Without pii:read names, bodies and attributes are masked.\n\nRisk: read. Permission: analytics:read.\nExample input: {\"config\":{\"breakdown\":\"none\",\"service\":\"${service}\"},\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"from_ms\":1795000000000,\"params\":{\"service\":\"checkout\"},\"step_s\":60,\"to_ms\":1795000120000,\"type\":\"trace_stats\"}",
+      "description": "Run an observability dashboard tile.\n\nAnswers one trace, log, metric or web vitals tile of a dashboard over a time range: trace_stats (rate,\nerrors and p50/p95/p99 latency per bucket, by a breakdown, or a TraceQL metrics query), trace_list (latest\nor slowest traces, or a TraceQL search), log_volume (log counts per bucket by severity, service or source, or\nLogQL), log_stream (latest log lines, or LogQL), metric (an OTel metric by name with matchers, PromQL or\nseveral queries; signal krm: a node metric), web_vitals (p75 of LCP, INP, CLS, FCP and TTFB with ratings), node_status (KRM\nmonitors with state and last seen) and top_processes (the busiest processes of the nodes). source picks\nKet's own data (local), one federated source or all; aggregates are exact on local data and sampled from\nsearches (sampled: true). ${name} is filled from params. Without pii:read names, bodies and attributes are masked.\n\nRisk: read. Permission: analytics:read.\nExample input: {\"config\":{\"breakdown\":\"none\",\"service\":\"${service}\"},\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"from_ms\":1795000000000,\"params\":{\"service\":\"checkout\"},\"step_s\":60,\"to_ms\":1795000120000,\"type\":\"trace_stats\"}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
           "config": {
             "additionalProperties": true,
-            "description": "the tile's config: source (all, local or a source name); trace_stats/trace_list: service, span_name, status, min_duration_ms, max_duration_ms, breakdown (none, service, span_name, source), order (latest, slowest), limit, or traceql; log_volume/log_stream: service, min_severity, contains, breakdown (severity, service, source, none), limit; metric: name, matchers, aggregation, by, or promql, signal (otel, or krm for node metrics); web_vitals: page, device, country; node_status: monitor, state, label; top_processes: monitor, by (cpu, memory), limit",
+            "description": "the tile's config: source (all, local or a source name); trace_stats/trace_list: service, span_name, status, min_duration_ms, max_duration_ms, breakdown (none, service, span_name, source), order (latest, slowest), limit, or traceql; log_volume/log_stream: service, min_severity, contains, breakdown (severity, service, source, none), limit, or logql; metric: name, matchers, aggregation, by, or promql, or queries [{lang (promql, logql, traceql), query, legend}], signal (otel, or krm for node metrics); legend names query series from their labels ({{instance}}); web_vitals: page, device, country; node_status: monitor, state, label; top_processes: monitor, by (cpu, memory), limit",
             "type": "object"
           },
           "env_id": {
@@ -58636,7 +58636,7 @@
           },
           "params": {
             "additionalProperties": true,
-            "description": "dashboard params filling ${name} in the config",
+            "description": "dashboard params filling ${name} (in query text also $name) in the config; query text also takes Grafana's $__interval, $__rate_interval, $__range and $__auto",
             "type": "object"
           },
           "step_s": {
@@ -58686,7 +58686,7 @@
             ]
           },
           "result": {
-            "description": "trace_stats: groups [{key, source, sampled, points [[t_ms, count, errors, p50, p95, p99]]}] and totals, or series (TraceQL); trace_list: traces; log_volume: groups [{key, source, sampled, points [[t_ms, count]]}]; log_stream: logs; metric: series [{labels, points [[t_ms, value]]}]; web_vitals: vitals [{name, p75, count, good, poor, rating}]; node_status: monitors [{id, name, state, last_seen_at, ...}]; top_processes: processes [{monitor, pid, name, cpu, memory}]",
+            "description": "trace_stats: groups [{key, source, sampled, points [[t_ms, count, errors, p50, p95, p99]]}] and totals, or series (TraceQL); trace_list: traces; log_volume: groups [{key, source, sampled, points [[t_ms, count]]}], or series (LogQL); log_stream: logs; metric: series [{labels, legend?, points [[t_ms, value]]}]; web_vitals: vitals [{name, p75, count, good, poor, rating}]; node_status: monitors [{id, name, state, last_seen_at, ...}]; top_processes: processes [{monitor, pid, name, cpu, memory}]",
             "type": [
               "object",
               "null"
@@ -96015,7 +96015,7 @@
           },
           "tile": {
             "additionalProperties": true,
-            "description": "a tile: {\"id\"?, \"type\": \"insight\"|\"text\"|\"stat\"|\"view\"|\"query\"|\"widget\"|\"action\"|\"external\", \"insight_id\"?:\n\"ins_…\" (insight, stat, view), \"text\"?: markdown (text), \"query\"?: an insight query or a SQL insight {\"kind\":\n\"sql\", \"query\": \"SELECT …\"} (query; SQL tiles need sql:read and pii:read to be seen), \"widget\"?: a\ndashboards.widgets key and \"config\"?: {...} (widget; external: {\"connector\": a prometheus, loki or tempo\nconnector, \"op\": \"query_range\"|\"query\"|\"logs\"|\"search\"|\"trace\", \"query\": PromQL/LogQL/TraceQL or a trace id,\n\"step\"?, \"limit\"?}), \"lock\"?: {\"range\"?, \"interval\"?}, \"title\"?, \"w\"?: 1..12 (twelfths of the width), \"h\"?:\n1..8 (rows), \"viz\"?: {...} (external: {\"mode\": \"line\"|\"area\"|\"bar\"|\"stacked\"|\"table\"})}\n",
+            "description": "a tile: {\"id\"?, \"type\": \"insight\"|\"text\"|\"stat\"|\"view\"|\"query\"|\"widget\"|\"action\"|\"external\"|\"unsupported\"|the\nobs.tile types, \"insight_id\"?:\n\"ins_…\" (insight, stat, view), \"text\"?: markdown (text), \"query\"?: an insight query or a SQL insight {\"kind\":\n\"sql\", \"query\": \"SELECT …\"} (query; SQL tiles need sql:read and pii:read to be seen), \"widget\"?: a\ndashboards.widgets key and \"config\"?: {...} (widget; external: {\"connector\": a prometheus, loki or tempo\nconnector, \"op\": \"query_range\"|\"query\"|\"logs\"|\"search\"|\"trace\", \"query\": PromQL/LogQL/TraceQL or a trace id,\n\"step\"?, \"limit\"?}; an obs.tile type: that tile's config), \"lock\"?: {\"range\"?, \"interval\"?}, \"title\"?, \"w\"?: 1..12 (twelfths of the width), \"h\"?:\n1..8 (rows), \"viz\"?: {...} (external, metric and query-language tiles: {\"mode\":\n\"line\"|\"area\"|\"bar\"|\"stacked\"|\"value\"|\"table\", \"unit\"?: a Grafana unit id such as \"bytes\" or \"percentunit\",\n\"decimals\"?, \"min\"?, \"max\"?, \"thresholds\"?: [{\"value\", \"color\"}]})}\n",
             "type": "object"
           }
         },
@@ -96432,7 +96432,7 @@
           "tiles": {
             "items": {
               "additionalProperties": true,
-              "description": "a tile: {\"id\"?, \"type\": \"insight\"|\"text\"|\"stat\"|\"view\"|\"query\"|\"widget\"|\"action\"|\"external\", \"insight_id\"?:\n\"ins_…\" (insight, stat, view), \"text\"?: markdown (text), \"query\"?: an insight query or a SQL insight {\"kind\":\n\"sql\", \"query\": \"SELECT …\"} (query; SQL tiles need sql:read and pii:read to be seen), \"widget\"?: a\ndashboards.widgets key and \"config\"?: {...} (widget; external: {\"connector\": a prometheus, loki or tempo\nconnector, \"op\": \"query_range\"|\"query\"|\"logs\"|\"search\"|\"trace\", \"query\": PromQL/LogQL/TraceQL or a trace id,\n\"step\"?, \"limit\"?}), \"lock\"?: {\"range\"?, \"interval\"?}, \"title\"?, \"w\"?: 1..12 (twelfths of the width), \"h\"?:\n1..8 (rows), \"viz\"?: {...} (external: {\"mode\": \"line\"|\"area\"|\"bar\"|\"stacked\"|\"table\"})}\n",
+              "description": "a tile: {\"id\"?, \"type\": \"insight\"|\"text\"|\"stat\"|\"view\"|\"query\"|\"widget\"|\"action\"|\"external\"|\"unsupported\"|the\nobs.tile types, \"insight_id\"?:\n\"ins_…\" (insight, stat, view), \"text\"?: markdown (text), \"query\"?: an insight query or a SQL insight {\"kind\":\n\"sql\", \"query\": \"SELECT …\"} (query; SQL tiles need sql:read and pii:read to be seen), \"widget\"?: a\ndashboards.widgets key and \"config\"?: {...} (widget; external: {\"connector\": a prometheus, loki or tempo\nconnector, \"op\": \"query_range\"|\"query\"|\"logs\"|\"search\"|\"trace\", \"query\": PromQL/LogQL/TraceQL or a trace id,\n\"step\"?, \"limit\"?}; an obs.tile type: that tile's config), \"lock\"?: {\"range\"?, \"interval\"?}, \"title\"?, \"w\"?: 1..12 (twelfths of the width), \"h\"?:\n1..8 (rows), \"viz\"?: {...} (external, metric and query-language tiles: {\"mode\":\n\"line\"|\"area\"|\"bar\"|\"stacked\"|\"value\"|\"table\", \"unit\"?: a Grafana unit id such as \"bytes\" or \"percentunit\",\n\"decimals\"?, \"min\"?, \"max\"?, \"thresholds\"?: [{\"value\", \"color\"}]})}\n",
               "type": "object"
             },
             "maxItems": 50,
@@ -96440,7 +96440,7 @@
           },
           "variables": {
             "additionalProperties": true,
-            "description": "dashboard-level variables every tile gets: \"range\" (e.g. \"7d\"), \"date_from\"/\"date_to\" (dates), \"interval\"\n(minute..year), \"filters\" (list), \"params\" (SQL insight params by name), \"param_sources\" (per param:\n{\"kind\": \"krm_monitor\" | \"krm_label\", \"metric\"?, \"label\"?, \"multi\"?}, where its values come from)\n",
+            "description": "dashboard-level variables every tile gets: \"range\" (e.g. \"7d\"), \"date_from\"/\"date_to\" (dates), \"interval\"\n(minute..year), \"filters\" (list), \"params\" (SQL insight params by name), \"param_sources\" (per param:\n{\"kind\": \"krm_monitor\" | \"krm_label\" | \"prom_label\" | \"loki_label\" | \"options\", \"metric\"?, \"label\"?, \"query\"?,\n\"options\"?: [...], \"multi\"?, \"title\"?}, where its values come from)\n",
             "type": "object"
           }
         },
@@ -97663,6 +97663,117 @@
     {
       "_meta": {
         "io.ket/core": false,
+        "io.ket/op": "dashboards.export_grafana",
+        "io.ket/permission": "insights:read",
+        "io.ket/risk": "read",
+        "io.ket/toolset": "insights"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Export a dashboard as Grafana JSON"
+      },
+      "description": "Export a dashboard as Grafana JSON.\n\nReturns a dashboard as a Grafana dashboard: metric, log and trace tiles as panels with PromQL, LogQL and TraceQL\nover Ket's Prometheus, Loki and Tempo endpoints, insights as Infinity panels that call insights.frame (or the Ket\nplugin's, `target_plugin`), params as template variables. `datasource: inputs` makes Grafana ask for the data\nsources on import. A dashboard imported from Grafana gets its original panels back where its tiles did not\nchange. `notes` lists what has no Grafana form. dashboards.import_grafana reads the file back.\n\nRisk: read. Permission: insights:read.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"id\":\"dsh_01h455vb4pex5vsknk084sn02q\",\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "datasource": {
+            "default": "inputs",
+            "description": "inputs: Grafana asks for the data sources when it imports the file; provisioned: the uids of grafana_dashboards.provision_datasources",
+            "enum": [
+              "inputs",
+              "provisioned"
+            ],
+            "type": "string"
+          },
+          "env_id": {
+            "description": "Environment id (`env_...`) of the project: the one whose data the queries read",
+            "type": "string"
+          },
+          "id": {
+            "description": "`dsh_` id",
+            "type": "string"
+          },
+          "project_id": {
+            "description": "Project id (`prj_...`)",
+            "type": "string"
+          },
+          "target_plugin": {
+            "default": "infinity",
+            "description": "what insight panels use: the Infinity plugin or Ket's own Grafana plugin",
+            "enum": [
+              "infinity",
+              "ket"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "id",
+          "env_id"
+        ],
+        "type": "object"
+      },
+      "name": "dashboards_export_grafana",
+      "outputSchema": {
+        "properties": {
+          "dashboard": {
+            "description": "the Grafana dashboard JSON",
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "filename": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "notes": {
+            "description": "what a panel does not carry over from its tile",
+            "items": {
+              "properties": {
+                "note": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "tile_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "title": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Export a dashboard as Grafana JSON"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
         "io.ket/op": "dashboards.get",
         "io.ket/permission": "insights:read",
         "io.ket/risk": "read",
@@ -98011,6 +98122,646 @@
         "type": "object"
       },
       "title": "Get a dashboard"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "dashboards.import_grafana",
+        "io.ket/permission": "insights:write",
+        "io.ket/risk": "write",
+        "io.ket/toolset": "insights"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Import a Grafana dashboard"
+      },
+      "description": "Import a Grafana dashboard.\n\nCreates a dashboard from a Grafana dashboard's JSON (`json` or `url`; see dashboards.import_grafana_preview for\nwhat each panel becomes): its panels as tiles whose PromQL, LogQL and TraceQL run on Ket's own data, rows as\nheadings, template variables as params. Panels Ket cannot run stay as unsupported tiles with their query, other\npanel types as notes, and dashboards.export_grafana gives the original panels back. `skip` leaves tiles out: a\ndashboard holds at most 50.\n\nRisk: write. Permission: insights:write.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\",\"skip\":[\"g17\"],\"url\":\"https://grafana.com/grafana/dashboards/1860-node-exporter-full/\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "confirmation_id": {
+            "description": "`prp_` id of an approved proposal: repeats a call that answered confirmation_required",
+            "type": "string"
+          },
+          "datasources": {
+            "additionalProperties": {
+              "enum": [
+                "prometheus",
+                "loki",
+                "tempo",
+                "ket",
+                "skip"
+              ],
+              "type": "string"
+            },
+            "description": "per data source key of the preview: prometheus, loki or tempo (Ket's metrics, logs or traces answer its queries), ket (panels over insights.frame) or skip; default: by the source's type",
+            "type": "object"
+          },
+          "env_id": {
+            "description": "Environment id (`env_...`) of the project: the one whose data the queries read",
+            "type": "string"
+          },
+          "icon": {
+            "additionalProperties": false,
+            "description": "sets the icon; null removes it. emoji: value = one emoji. icon: value = a Lucide icon name (kebab case),\ncolor? = brand, success, warning, destructive, info, chart-1, chart-2, chart-3, chart-4, chart-5, chart-6, chart-7, chart-8, chart-9, chart-10. image: data = a base64 PNG, WebP or SVG (at most 256 KB;\nSVGs are sanitized), or value = an image icon already uploaded.\n",
+            "properties": {
+              "color": {
+                "enum": [
+                  "brand",
+                  "success",
+                  "warning",
+                  "destructive",
+                  "info",
+                  "chart-1",
+                  "chart-2",
+                  "chart-3",
+                  "chart-4",
+                  "chart-5",
+                  "chart-6",
+                  "chart-7",
+                  "chart-8",
+                  "chart-9",
+                  "chart-10"
+                ],
+                "type": "string"
+              },
+              "data": {
+                "maxLength": 360000,
+                "type": "string"
+              },
+              "type": {
+                "enum": [
+                  "emoji",
+                  "icon",
+                  "image"
+                ],
+                "type": "string"
+              },
+              "value": {
+                "maxLength": 128,
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "json": {
+            "additionalProperties": true,
+            "description": "the dashboard's JSON as Grafana exports it (classic model)",
+            "type": "object"
+          },
+          "name": {
+            "description": "the dashboard's name (default: Grafana's title)",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "private": {
+            "description": "true: only the caller (a member) lists and opens it; false: the whole project (15 §5.1)",
+            "type": "boolean"
+          },
+          "project_id": {
+            "description": "Project id (`prj_...`)",
+            "type": "string"
+          },
+          "skip": {
+            "description": "keys of the preview's tiles to leave out",
+            "items": {
+              "maxLength": 64,
+              "type": "string"
+            },
+            "maxItems": 1000,
+            "type": "array"
+          },
+          "url": {
+            "description": "instead of json: where to fetch it, e.g. https://grafana.com/grafana/dashboards/1860-node-exporter-full/",
+            "maxLength": 2000,
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "env_id"
+        ],
+        "type": "object"
+      },
+      "name": "dashboards_import_grafana",
+      "outputSchema": {
+        "properties": {
+          "annotations": {
+            "description": "with include [\"annotations\"]: the visible annotations overlapping the range (≤ 200, oldest first)",
+            "items": {
+              "properties": {
+                "color": {
+                  "description": "chart-1..chart-8",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "created_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "created_by": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "ends_at": {
+                  "description": "null: a moment; now for an open range",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "env_id": {
+                  "description": "null: every env of the project",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "hidden": {
+                  "description": "hidden by a member (annotations.hide)",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "hidden_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "id": {
+                  "description": "`ann_` id",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "kind": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "open": {
+                  "description": "an automatic range still running (a firing incident)",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "project_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "scope": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "scope_id": {
+                  "description": "`dsh_` or `ins_` id",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "source": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "source_ref": {
+                  "description": "the entity an automatic annotation describes",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "starts_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "tags": {
+                  "items": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
+                "text": {
+                  "description": "inline Markdown (bold, italics, links, code)",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "updated_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "url": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "visible": {
+                  "description": "shown on charts: not hidden and its kind on for its env (annotations.settings_get)",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hidden_tiles": {
+            "description": "tiles left out because the caller may not read their data",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "icon": {
+            "description": "the entity's icon or null: {\"type\": \"emoji\", \"value\": \"🚀\"}, {\"type\": \"icon\", \"value\": \"<lucide name>\",\n\"color\"?: theme color} or {\"type\": \"image\", \"value\": \"<sha256>.<ext>\"}, served at /api/v1/icons/<value>\n",
+            "properties": {
+              "color": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "type": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "value": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "`dsh_` id",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "live": {
+            "description": "streams its metric and node tiles (26 §16.2)",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "live_step": {
+            "description": "live tick in seconds (1..60)",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "live_window_s": {
+            "description": "seconds a live board shows (300..21600)",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "private": {
+            "description": "only its owner (the creator) lists and opens it",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "project_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sidebar": {
+            "description": "{pinned, position}: pinned in everyone's sidebar",
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "tiles": {
+            "items": {
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "updated_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "variables": {
+            "type": [
+              "object",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Import a Grafana dashboard"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "dashboards.import_grafana_preview",
+        "io.ket/permission": "insights:write",
+        "io.ket/risk": "read",
+        "io.ket/toolset": "insights"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Preview the import of a Grafana dashboard"
+      },
+      "description": "Preview the import of a Grafana dashboard.\n\nReads a Grafana dashboard's JSON (`json`, or `url`: a grafana.com dashboard page or any address that answers the\nJSON) and returns the tiles dashboards.import_grafana would make, without writing: each with a status (ok,\napproximate, unsupported, text) and notes, the data sources to map, the variables and warnings. Queries keep\ntheir text and run on Ket's own metrics, logs and traces. Repeated panels are made once per current value of\ntheir variable in `env_id`. More tiles than `max_tiles` need some left out (`skip` of the import).\n\nRisk: read. Permission: insights:write.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\",\"url\":\"https://grafana.com/grafana/dashboards/1860-node-exporter-full/\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "datasources": {
+            "additionalProperties": {
+              "enum": [
+                "prometheus",
+                "loki",
+                "tempo",
+                "ket",
+                "skip"
+              ],
+              "type": "string"
+            },
+            "description": "per data source key of the preview: prometheus, loki or tempo (Ket's metrics, logs or traces answer its queries), ket (panels over insights.frame) or skip; default: by the source's type",
+            "type": "object"
+          },
+          "env_id": {
+            "description": "Environment id (`env_...`) of the project: the one whose data the queries read",
+            "type": "string"
+          },
+          "json": {
+            "additionalProperties": true,
+            "description": "the dashboard's JSON as Grafana exports it (classic model)",
+            "type": "object"
+          },
+          "project_id": {
+            "description": "Project id (`prj_...`)",
+            "type": "string"
+          },
+          "url": {
+            "description": "instead of json: where to fetch it, e.g. https://grafana.com/grafana/dashboards/1860-node-exporter-full/",
+            "maxLength": 2000,
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "env_id"
+        ],
+        "type": "object"
+      },
+      "name": "dashboards_import_grafana_preview",
+      "outputSchema": {
+        "properties": {
+          "datasources": {
+            "items": {
+              "properties": {
+                "key": {
+                  "description": "what `datasources` maps",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "mapping": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "panels": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "type": {
+                  "description": "Grafana's plugin id",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "max_tiles": {
+            "description": "how many tiles one dashboard holds",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tiles": {
+            "items": {
+              "properties": {
+                "construct": {
+                  "description": "unsupported: what Ket lacks",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "key": {
+                  "description": "what `skip` of the import names",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "notes": {
+                  "items": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
+                "panel_type": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "section": {
+                  "description": "the row it is in",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "status": {
+                  "description": "approximate: shown, not all of it; unsupported: the query is outside Ket's subset, the tile keeps it; text: kept as a note",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "tile": {
+                  "description": "a tile: {\"id\"?, \"type\": \"insight\"|\"text\"|\"stat\"|\"view\"|\"query\"|\"widget\"|\"action\"|\"external\"|\"unsupported\"|the\nobs.tile types, \"insight_id\"?:\n\"ins_…\" (insight, stat, view), \"text\"?: markdown (text), \"query\"?: an insight query or a SQL insight {\"kind\":\n\"sql\", \"query\": \"SELECT …\"} (query; SQL tiles need sql:read and pii:read to be seen), \"widget\"?: a\ndashboards.widgets key and \"config\"?: {...} (widget; external: {\"connector\": a prometheus, loki or tempo\nconnector, \"op\": \"query_range\"|\"query\"|\"logs\"|\"search\"|\"trace\", \"query\": PromQL/LogQL/TraceQL or a trace id,\n\"step\"?, \"limit\"?}; an obs.tile type: that tile's config), \"lock\"?: {\"range\"?, \"interval\"?}, \"title\"?, \"w\"?: 1..12 (twelfths of the width), \"h\"?:\n1..8 (rows), \"viz\"?: {...} (external, metric and query-language tiles: {\"mode\":\n\"line\"|\"area\"|\"bar\"|\"stacked\"|\"value\"|\"table\", \"unit\"?: a Grafana unit id such as \"bytes\" or \"percentunit\",\n\"decimals\"?, \"min\"?, \"max\"?, \"thresholds\"?: [{\"value\", \"color\"}]})}\n",
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "title": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "variables": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "warnings": {
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Preview the import of a Grafana dashboard"
     },
     {
       "_meta": {
@@ -99769,7 +100520,7 @@
                 },
                 "tiles": {
                   "items": {
-                    "description": "a tile: {\"id\"?, \"type\": \"insight\"|\"text\"|\"stat\"|\"view\"|\"query\"|\"widget\"|\"action\"|\"external\", \"insight_id\"?:\n\"ins_…\" (insight, stat, view), \"text\"?: markdown (text), \"query\"?: an insight query or a SQL insight {\"kind\":\n\"sql\", \"query\": \"SELECT …\"} (query; SQL tiles need sql:read and pii:read to be seen), \"widget\"?: a\ndashboards.widgets key and \"config\"?: {...} (widget; external: {\"connector\": a prometheus, loki or tempo\nconnector, \"op\": \"query_range\"|\"query\"|\"logs\"|\"search\"|\"trace\", \"query\": PromQL/LogQL/TraceQL or a trace id,\n\"step\"?, \"limit\"?}), \"lock\"?: {\"range\"?, \"interval\"?}, \"title\"?, \"w\"?: 1..12 (twelfths of the width), \"h\"?:\n1..8 (rows), \"viz\"?: {...} (external: {\"mode\": \"line\"|\"area\"|\"bar\"|\"stacked\"|\"table\"})}\n",
+                    "description": "a tile: {\"id\"?, \"type\": \"insight\"|\"text\"|\"stat\"|\"view\"|\"query\"|\"widget\"|\"action\"|\"external\"|\"unsupported\"|the\nobs.tile types, \"insight_id\"?:\n\"ins_…\" (insight, stat, view), \"text\"?: markdown (text), \"query\"?: an insight query or a SQL insight {\"kind\":\n\"sql\", \"query\": \"SELECT …\"} (query; SQL tiles need sql:read and pii:read to be seen), \"widget\"?: a\ndashboards.widgets key and \"config\"?: {...} (widget; external: {\"connector\": a prometheus, loki or tempo\nconnector, \"op\": \"query_range\"|\"query\"|\"logs\"|\"search\"|\"trace\", \"query\": PromQL/LogQL/TraceQL or a trace id,\n\"step\"?, \"limit\"?}; an obs.tile type: that tile's config), \"lock\"?: {\"range\"?, \"interval\"?}, \"title\"?, \"w\"?: 1..12 (twelfths of the width), \"h\"?:\n1..8 (rows), \"viz\"?: {...} (external, metric and query-language tiles: {\"mode\":\n\"line\"|\"area\"|\"bar\"|\"stacked\"|\"value\"|\"table\", \"unit\"?: a Grafana unit id such as \"bytes\" or \"percentunit\",\n\"decimals\"?, \"min\"?, \"max\"?, \"thresholds\"?: [{\"value\", \"color\"}]})}\n",
                     "type": [
                       "object",
                       "null"
@@ -99781,7 +100532,7 @@
                   ]
                 },
                 "variables": {
-                  "description": "dashboard-level variables every tile gets: \"range\" (e.g. \"7d\"), \"date_from\"/\"date_to\" (dates), \"interval\"\n(minute..year), \"filters\" (list), \"params\" (SQL insight params by name), \"param_sources\" (per param:\n{\"kind\": \"krm_monitor\" | \"krm_label\", \"metric\"?, \"label\"?, \"multi\"?}, where its values come from)\n",
+                  "description": "dashboard-level variables every tile gets: \"range\" (e.g. \"7d\"), \"date_from\"/\"date_to\" (dates), \"interval\"\n(minute..year), \"filters\" (list), \"params\" (SQL insight params by name), \"param_sources\" (per param:\n{\"kind\": \"krm_monitor\" | \"krm_label\" | \"prom_label\" | \"loki_label\" | \"options\", \"metric\"?, \"label\"?, \"query\"?,\n\"options\"?: [...], \"multi\"?, \"title\"?}, where its values come from)\n",
                   "type": [
                     "object",
                     "null"
@@ -99923,7 +100674,7 @@
           "tiles": {
             "items": {
               "additionalProperties": true,
-              "description": "a tile: {\"id\"?, \"type\": \"insight\"|\"text\"|\"stat\"|\"view\"|\"query\"|\"widget\"|\"action\"|\"external\", \"insight_id\"?:\n\"ins_…\" (insight, stat, view), \"text\"?: markdown (text), \"query\"?: an insight query or a SQL insight {\"kind\":\n\"sql\", \"query\": \"SELECT …\"} (query; SQL tiles need sql:read and pii:read to be seen), \"widget\"?: a\ndashboards.widgets key and \"config\"?: {...} (widget; external: {\"connector\": a prometheus, loki or tempo\nconnector, \"op\": \"query_range\"|\"query\"|\"logs\"|\"search\"|\"trace\", \"query\": PromQL/LogQL/TraceQL or a trace id,\n\"step\"?, \"limit\"?}), \"lock\"?: {\"range\"?, \"interval\"?}, \"title\"?, \"w\"?: 1..12 (twelfths of the width), \"h\"?:\n1..8 (rows), \"viz\"?: {...} (external: {\"mode\": \"line\"|\"area\"|\"bar\"|\"stacked\"|\"table\"})}\n",
+              "description": "a tile: {\"id\"?, \"type\": \"insight\"|\"text\"|\"stat\"|\"view\"|\"query\"|\"widget\"|\"action\"|\"external\"|\"unsupported\"|the\nobs.tile types, \"insight_id\"?:\n\"ins_…\" (insight, stat, view), \"text\"?: markdown (text), \"query\"?: an insight query or a SQL insight {\"kind\":\n\"sql\", \"query\": \"SELECT …\"} (query; SQL tiles need sql:read and pii:read to be seen), \"widget\"?: a\ndashboards.widgets key and \"config\"?: {...} (widget; external: {\"connector\": a prometheus, loki or tempo\nconnector, \"op\": \"query_range\"|\"query\"|\"logs\"|\"search\"|\"trace\", \"query\": PromQL/LogQL/TraceQL or a trace id,\n\"step\"?, \"limit\"?}; an obs.tile type: that tile's config), \"lock\"?: {\"range\"?, \"interval\"?}, \"title\"?, \"w\"?: 1..12 (twelfths of the width), \"h\"?:\n1..8 (rows), \"viz\"?: {...} (external, metric and query-language tiles: {\"mode\":\n\"line\"|\"area\"|\"bar\"|\"stacked\"|\"value\"|\"table\", \"unit\"?: a Grafana unit id such as \"bytes\" or \"percentunit\",\n\"decimals\"?, \"min\"?, \"max\"?, \"thresholds\"?: [{\"value\", \"color\"}]})}\n",
               "type": "object"
             },
             "maxItems": 50,
@@ -99931,7 +100682,7 @@
           },
           "variables": {
             "additionalProperties": true,
-            "description": "dashboard-level variables every tile gets: \"range\" (e.g. \"7d\"), \"date_from\"/\"date_to\" (dates), \"interval\"\n(minute..year), \"filters\" (list), \"params\" (SQL insight params by name), \"param_sources\" (per param:\n{\"kind\": \"krm_monitor\" | \"krm_label\", \"metric\"?, \"label\"?, \"multi\"?}, where its values come from)\n",
+            "description": "dashboard-level variables every tile gets: \"range\" (e.g. \"7d\"), \"date_from\"/\"date_to\" (dates), \"interval\"\n(minute..year), \"filters\" (list), \"params\" (SQL insight params by name), \"param_sources\" (per param:\n{\"kind\": \"krm_monitor\" | \"krm_label\" | \"prom_label\" | \"loki_label\" | \"options\", \"metric\"?, \"label\"?, \"query\"?,\n\"options\"?: [...], \"multi\"?, \"title\"?}, where its values come from)\n",
             "type": "object"
           }
         },
@@ -100251,7 +101002,7 @@
         "readOnlyHint": true,
         "title": "List the values of a dashboard variable"
       },
-      "description": "List the values of a dashboard variable.\n\nThe values a dashboard param with a source can take: krm_monitor lists the environment's KRM monitors (value\nthe krm_ id, label the name, with their state), krm_label the values of one label of a KRM metric from the\nseries catalog (at most 1000, sorted). Node boards use them for their $monitor and $target variables.\n\nRisk: read. Permission: analytics:read.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"kind\":\"krm_monitor\"}",
+      "description": "List the values of a dashboard variable.\n\nThe values a dashboard param with a source can take: krm_monitor lists the environment's KRM monitors (value\nthe krm_ id, label the name, with their state), krm_label the values of one label of a KRM metric from the\nseries catalog, prom_label and loki_label the values of a label of the metrics (PromQL names) or logs of the\nlast 24 hours that `query` selects (at most 1000, sorted). Node boards use them for their $monitor and $target\nvariables, imported Grafana dashboards for label_values().\n\nRisk: read. Permission: analytics:read.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"kind\":\"krm_monitor\"}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -100262,18 +101013,25 @@
           "kind": {
             "enum": [
               "krm_monitor",
-              "krm_label"
+              "krm_label",
+              "prom_label",
+              "loki_label"
             ],
             "type": "string"
           },
           "label": {
-            "description": "krm_label: the label",
+            "description": "krm_label, prom_label, loki_label: the label",
             "maxLength": 256,
             "type": "string"
           },
           "metric": {
             "description": "krm_label: the metric",
             "maxLength": 256,
+            "type": "string"
+          },
+          "query": {
+            "description": "prom_label, loki_label: the series or stream selector whose values are listed (default: all)",
+            "maxLength": 4096,
             "type": "string"
           }
         },
@@ -100356,7 +101114,7 @@
           },
           "variables": {
             "additionalProperties": true,
-            "description": "dashboard-level variables every tile gets: \"range\" (e.g. \"7d\"), \"date_from\"/\"date_to\" (dates), \"interval\"\n(minute..year), \"filters\" (list), \"params\" (SQL insight params by name), \"param_sources\" (per param:\n{\"kind\": \"krm_monitor\" | \"krm_label\", \"metric\"?, \"label\"?, \"multi\"?}, where its values come from)\n",
+            "description": "dashboard-level variables every tile gets: \"range\" (e.g. \"7d\"), \"date_from\"/\"date_to\" (dates), \"interval\"\n(minute..year), \"filters\" (list), \"params\" (SQL insight params by name), \"param_sources\" (per param:\n{\"kind\": \"krm_monitor\" | \"krm_label\" | \"prom_label\" | \"loki_label\" | \"options\", \"metric\"?, \"label\"?, \"query\"?,\n\"options\"?: [...], \"multi\"?, \"title\"?}, where its values come from)\n",
             "type": "object"
           }
         },
@@ -101019,7 +101777,7 @@
           "tiles": {
             "items": {
               "additionalProperties": true,
-              "description": "a tile: {\"id\"?, \"type\": \"insight\"|\"text\"|\"stat\"|\"view\"|\"query\"|\"widget\"|\"action\"|\"external\", \"insight_id\"?:\n\"ins_…\" (insight, stat, view), \"text\"?: markdown (text), \"query\"?: an insight query or a SQL insight {\"kind\":\n\"sql\", \"query\": \"SELECT …\"} (query; SQL tiles need sql:read and pii:read to be seen), \"widget\"?: a\ndashboards.widgets key and \"config\"?: {...} (widget; external: {\"connector\": a prometheus, loki or tempo\nconnector, \"op\": \"query_range\"|\"query\"|\"logs\"|\"search\"|\"trace\", \"query\": PromQL/LogQL/TraceQL or a trace id,\n\"step\"?, \"limit\"?}), \"lock\"?: {\"range\"?, \"interval\"?}, \"title\"?, \"w\"?: 1..12 (twelfths of the width), \"h\"?:\n1..8 (rows), \"viz\"?: {...} (external: {\"mode\": \"line\"|\"area\"|\"bar\"|\"stacked\"|\"table\"})}\n",
+              "description": "a tile: {\"id\"?, \"type\": \"insight\"|\"text\"|\"stat\"|\"view\"|\"query\"|\"widget\"|\"action\"|\"external\"|\"unsupported\"|the\nobs.tile types, \"insight_id\"?:\n\"ins_…\" (insight, stat, view), \"text\"?: markdown (text), \"query\"?: an insight query or a SQL insight {\"kind\":\n\"sql\", \"query\": \"SELECT …\"} (query; SQL tiles need sql:read and pii:read to be seen), \"widget\"?: a\ndashboards.widgets key and \"config\"?: {...} (widget; external: {\"connector\": a prometheus, loki or tempo\nconnector, \"op\": \"query_range\"|\"query\"|\"logs\"|\"search\"|\"trace\", \"query\": PromQL/LogQL/TraceQL or a trace id,\n\"step\"?, \"limit\"?}; an obs.tile type: that tile's config), \"lock\"?: {\"range\"?, \"interval\"?}, \"title\"?, \"w\"?: 1..12 (twelfths of the width), \"h\"?:\n1..8 (rows), \"viz\"?: {...} (external, metric and query-language tiles: {\"mode\":\n\"line\"|\"area\"|\"bar\"|\"stacked\"|\"value\"|\"table\", \"unit\"?: a Grafana unit id such as \"bytes\" or \"percentunit\",\n\"decimals\"?, \"min\"?, \"max\"?, \"thresholds\"?: [{\"value\", \"color\"}]})}\n",
               "type": "object"
             },
             "maxItems": 50,
@@ -101027,7 +101785,7 @@
           },
           "variables": {
             "additionalProperties": true,
-            "description": "dashboard-level variables every tile gets: \"range\" (e.g. \"7d\"), \"date_from\"/\"date_to\" (dates), \"interval\"\n(minute..year), \"filters\" (list), \"params\" (SQL insight params by name), \"param_sources\" (per param:\n{\"kind\": \"krm_monitor\" | \"krm_label\", \"metric\"?, \"label\"?, \"multi\"?}, where its values come from)\n",
+            "description": "dashboard-level variables every tile gets: \"range\" (e.g. \"7d\"), \"date_from\"/\"date_to\" (dates), \"interval\"\n(minute..year), \"filters\" (list), \"params\" (SQL insight params by name), \"param_sources\" (per param:\n{\"kind\": \"krm_monitor\" | \"krm_label\" | \"prom_label\" | \"loki_label\" | \"options\", \"metric\"?, \"label\"?, \"query\"?,\n\"options\"?: [...], \"multi\"?, \"title\"?}, where its values come from)\n",
             "type": "object"
           },
           "view_key": {
@@ -162634,6 +163392,22 @@
             ],
             "type": [
               "string",
+              "null"
+            ]
+          },
+          "grafana_import_max_kb": {
+            "description": "KET_GRAFANA_IMPORT_MAX_KB; null clears back to the default",
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "grafana_import_timeout_ms": {
+            "description": "KET_GRAFANA_IMPORT_TIMEOUT_MS; null clears back to the default",
+            "minimum": 1,
+            "type": [
+              "integer",
               "null"
             ]
           },

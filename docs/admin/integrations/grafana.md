@@ -1,7 +1,7 @@
 <!-- ket: aliases=guides/integrations/grafana.md -->
 # Grafana
 
-Ket works with Grafana three ways:
+Ket works with Grafana five ways:
 
 - **Ket data in Grafana**: Grafana's Infinity data source calls the Op `insights.frame`, so panels and Grafana
   alerting run on saved insights, insight queries and KetQL.
@@ -12,6 +12,8 @@ Ket works with Grafana three ways:
 - **Ket dashboards in Grafana**: the integration creates the Ket Prometheus, Loki and Tempo data sources and
   generated dashboards for nodes, runtimes, requests, logs, the AI gateway, scripts and Ket itself, and keeps
   them in sync.
+- **Dashboards both ways as JSON**: [import](#import-a-grafana-dashboard) a Grafana dashboard into Ket, or
+  [export](#export-a-dashboard-to-grafana-json) a Ket dashboard to Grafana. No integration needed.
 
 Alerts from Ket to Grafana IRM use the [`grafana_irm` kind](README.md#kinds) (or the `irm_url` setting of the
 `grafana` kind). A Ket plugin for Grafana with its own query editor is planned separately; Infinity works today.
@@ -160,3 +162,68 @@ attaches it again. **Delete** removes the dashboard from Grafana and Ket (`keep_
 With `live_push` on, Ket sends the newest point of each `live_metrics` series every second to
 `POST /api/live/push/ket_<env>` (Influx line protocol), and the `node` dashboard gets streaming panels on
 `stream/ket_<env>/<metric>` that update without querying Ket.
+
+## Import a Grafana dashboard
+
+**Dashboards → Import Grafana dashboard** takes the JSON file Grafana exports, pasted JSON, or a URL (a page of
+grafana.com such as `https://grafana.com/grafana/dashboards/1860-node-exporter-full/`, or any address that answers
+the JSON). The preview shows what every panel becomes before anything is written:
+
+| Status | Meaning |
+|---|---|
+| Ready | the tile shows what the panel showed |
+| Partly | the tile works, the line below it says what is missing (a transformation, a second query, a gauge drawn as a number) |
+| Unsupported | the query uses something Ket's query language lacks; the tile keeps the query and says what, and **Edit query** fixes it |
+| As a note | Ket has no chart for the panel type; a text tile says so |
+
+Map each data source to Ket metrics, logs or traces: the queries keep their text and run on the data of your
+environment. Ket picks by the source's type (Prometheus and VictoriaMetrics, Loki, Tempo, Infinity panels that call
+`insights.frame`); anything else starts as "Leave out". A dashboard holds at most 50 tiles, so leave some out of a
+larger one: per tile, per row, or "Keep the first 50".
+
+| Grafana | Ket |
+|---|---|
+| `timeseries`, `graph`, `barchart`, `trend`, `state-timeline` | a metric tile (line, area, bar, stacked) |
+| `stat`, `gauge`, `bargauge` | one number per series, colored by the thresholds |
+| `table` | the series as a table |
+| `logs`, a TraceQL search | a log stream, a trace list |
+| several queries in a panel | one tile with up to 10 queries, PromQL, LogQL and TraceQL mixed |
+| rows | headings; a repeated panel or row is made once per current value of its variable |
+| units, decimals, min, max, thresholds, legend | kept |
+| `label_values()`, `custom`, `interval`, `textbox`, `constant` variables | dashboard params (`$node`, `${node:regex}` and `[[node]]` work in queries and titles) |
+| other variables, annotations, transformations, overrides, value mappings | not applied; kept for the export |
+
+Only the classic dashboard JSON is read, not Grafana's v2 (`elements`) schema: in Grafana's export dialog pick the
+classic model. The Ops do the same: `dashboards.import_grafana_preview`, then `dashboards.import_grafana`.
+
+```bash
+curl -X POST "$KET_URL/api/v1/projects/$PROJECT/dashboards/grafana" \
+  -H "authorization: Bearer $KET_API_KEY" -H "content-type: application/json" \
+  -d '{"env_id": "env_…", "url": "https://grafana.com/grafana/dashboards/1860-node-exporter-full/", "skip": ["g17"]}'
+```
+
+A download may take `KET_GRAFANA_IMPORT_TIMEOUT_MS` and be `KET_GRAFANA_IMPORT_MAX_KB` large. It goes out through
+Ket's egress rules, so a private address needs to be allowed there first.
+
+## Export a dashboard to Grafana JSON
+
+**Export to Grafana JSON** in a dashboard's ⋯ menu (or its row on `/dashboards`) gives a file for Grafana's
+**Dashboards → New → Import** (`GET /api/v1/projects/:project_id/dashboards/:id/grafana?env_id=…`).
+
+- **Data sources**: "Ask on import" makes Grafana ask for a Prometheus, Loki and Tempo data source; "Ket's
+  provisioned" names the ones [Provision data sources](#data-sources) created.
+- **Insights use**: the Infinity plugin, or Ket's own plugin (`target_plugin: ket`).
+
+| Ket tile | Grafana panel |
+|---|---|
+| metric | `timeseries`, `stat` or `table` with the tile's PromQL, or the PromQL of its metric |
+| log volume, log stream | `timeseries` with LogQL, `logs` |
+| trace stats, trace list | `timeseries` with TraceQL metrics, a TraceQL search |
+| web vitals, node status, top processes | `stat` over TraceQL, `state-timeline` and `table` over Prometheus |
+| insights, KetQL and SQL queries | panels over `insights.frame` |
+| external (connector) | the same query; pick the data source on import |
+| text | `text`; widgets and action buttons become a note |
+
+The dialog lists the panels that differ. Every panel carries the tile it came from (`ket`), so an export imported
+back into Ket is the same dashboard. A dashboard imported from Grafana exports its original panels, with the fields
+Ket does not show, for every tile you did not change.
