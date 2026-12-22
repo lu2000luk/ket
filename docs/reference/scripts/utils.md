@@ -52,6 +52,8 @@ interface Utils {
   adSpend: AdSpendUtils;
   /** Chart annotations of the script's project (22 §20); needs capabilities({ annotations: "read" | "write" }). */
   annotations: AnnotationsUtils;
+  /** Legal documents of the script's project (22 §18); needs capabilities({ legal: "read" | "write" }). */
+  legal: LegalUtils;
   /** KRM series, PromQL and monitors of the env (26 §15.2); needs capabilities({ metrics: "read" }). */
   metrics: MetricsApi;
   /** Ket on Railway (27 §18.1); needs capabilities({ railway: "read" }), scale.apply needs railway: "admin". */

@@ -34,6 +34,7 @@ capabilities({
 | `insights` | `"read"` | run saved insights and dashboards |
 | `notify` | a list of integration names, or `"*"` | `utils.notify` through those notification channels |
 | `adSpend`, `annotations` | `"read"`, `"write"` | `utils.adSpend`, `utils.annotations` |
+| `legal` | `"read"`, `"write"` | `utils.legal`: list legal documents and their status; issue one from a template |
 | `metrics` | `"read"` | `utils.metrics` (resource monitor series) |
 | `railway` | `"read"`, `"admin"` | `utils.railway` |
 

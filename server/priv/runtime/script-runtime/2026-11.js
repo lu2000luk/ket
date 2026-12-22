@@ -1058,6 +1058,52 @@ var railwayUtils = {
     apply: (layout, q = {}) => cur().call("railway_scale.apply", { layout, service: q.service, reason: q.reason })
   }
 };
+var legalDocument = (d) => ({
+  id: d.id,
+  number: d.number,
+  type: d.type,
+  title: d.title,
+  status: d.status,
+  partyId: d.party_id ?? null,
+  partyName: d.party_name ?? null,
+  version: d.current_version,
+  effectiveAt: d.effective_at ?? null,
+  expiresAt: d.expires_at ?? null,
+  tags: d.tags ?? []
+});
+var legal = {
+  documents: async (q = {}) => (await cur().call("legal_documents.list", {
+    type: q.type,
+    party_id: q.party,
+    status: q.status,
+    tag: q.tag,
+    limit: q.limit
+  })).documents.map(legalDocument),
+  issue: async (template, o = {}) => {
+    const { document, version } = await cur().call(
+      "legal_documents.create",
+      {
+        template,
+        ...typeof o.party === "string" ? { party_id: o.party } : { party: o.party && snakeKeys(o.party) },
+        vars: o.vars,
+        title: o.title,
+        locale: o.locale,
+        effective_at: o.effectiveAt,
+        expires_at: o.expiresAt,
+        renewal_days: o.renewalDays,
+        tags: o.tags,
+        render: true
+      }
+    );
+    return { ...legalDocument(document), sha256: version.sha256 };
+  },
+  status: async (document) => {
+    const r = await cur().call("legal_documents.get", {
+      id: document
+    });
+    return { ...legalDocument(r.document), sha256: r.version?.sha256 ?? null };
+  }
+};
 var surveys = {
   link: async (survey, o = {}) => (await cur().call("surveys.link", {
     survey_id: survey,
@@ -1121,6 +1167,7 @@ var utils = {
   annotations,
   metrics,
   railway: railwayUtils,
+  legal,
   surveys,
   ext: new Proxy(
     {},

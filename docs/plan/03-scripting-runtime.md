@@ -821,6 +821,7 @@ declare global {
       notify?: ReadonlyArray<string> | "*";               // integrations utils.notify may send through (12 §2.5)
       adSpend?: "read" | "write";                         // utils.adSpend: read = query, write = upsert and the source's state (22 §9.4)
       annotations?: "read" | "write";                     // utils.annotations: read = list, write = create/update/delete (22 §20)
+      legal?: "read" | "write";                           // utils.legal: read = documents, status; write = issue (22 §18)
       metrics?: "read";                                   // utils.metrics: KRM series, PromQL and monitors (26 §15.2)
       railway?: "read" | "admin";                         // utils.railway: read = status, replicas, edge logs, scale preview; admin = scale.apply (27 §18.1; `all` gives read)
       // No net or secrets entries: any host and any project secret are allowed (R-1, §5.5, §11).
@@ -2318,6 +2319,8 @@ declare global {
       adSpend: AdSpendUtils;
       /** Chart annotations of the script's project (22 §20); needs capabilities({ annotations: "read" | "write" }). */
       annotations: AnnotationsUtils;
+      /** Legal documents of the script's project (22 §18); needs capabilities({ legal: "read" | "write" }). */
+      legal: LegalUtils;
       /** KRM series, PromQL and monitors of the env (26 §15.2); needs capabilities({ metrics: "read" }). */
       metrics: MetricsApi;
       /** Ket on Railway (27 §18.1); needs capabilities({ railway: "read" }), scale.apply needs railway: "admin". */
@@ -2459,6 +2462,31 @@ declare global {
       /** Manual and API annotations only; automatic ones are hidden, not edited. Needs annotations: "write". */
       update(id: string, patch: { text?: string; at?: EpochMs; endAt?: EpochMs | null; tags?: ReadonlyArray<string> }): Promise<Annotation>;
       delete(id: string): Promise<void>;
+    }
+
+    // ───────── legal (22 §18) ─────────
+    interface LegalDocument {
+      id: string; number: string; type: string; title: string; status: string;
+      partyId: string | null; partyName: string | null; version: number;
+      effectiveAt: string | null; expiresAt: string | null; tags: ReadonlyArray<string>;
+    }
+    interface LegalParty {
+      legalName: string; address?: string; country?: string; registrationNumber?: string; vatNumber?: string; website?: string;
+      groupType?: string; groupKey?: string;                  // the customer account in Ket it stands for
+      contacts?: ReadonlyArray<{ name?: string; email?: string; phone?: string; role?: string }>;
+      signatory?: { name?: string; title?: string; email?: string };
+    }
+    interface LegalUtils {
+      /** Documents of the project, newest first (one page, at most 200). party is an lgp_ id. Needs legal: "read". */
+      documents(q?: { type?: string; party?: string; status?: string; tag?: string; limit?: number }): Promise<ReadonlyArray<LegalDocument>>;
+      /** Issues and renders a document from a template key or id, e.g. "ket-dpa"; party is an lgp_ id or a new counterparty.
+       *  Dates are YYYY-MM-DD. Nothing is sent: sending and signing stay with members. Needs legal: "write". */
+      issue(template: string, o?: {
+        party?: string | LegalParty; vars?: JsonObject; title?: string; locale?: string;
+        effectiveAt?: string; expiresAt?: string; renewalDays?: number; tags?: ReadonlyArray<string>;
+      }): Promise<LegalDocument & { sha256: string }>;
+      /** One document by id or number, with the SHA-256 of its current PDF (null before the first render). Needs legal: "read". */
+      status(document: string): Promise<LegalDocument & { sha256: string | null }>;
     }
 
     // ───────── scratchpad (§22) ─────────

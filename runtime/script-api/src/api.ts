@@ -974,6 +974,75 @@ const railwayUtils = {
   },
 };
 
+// ───────── utils.legal (22 §18) ─────────
+const legalDocument = (d: Obj) => ({
+  id: d.id,
+  number: d.number,
+  type: d.type,
+  title: d.title,
+  status: d.status,
+  partyId: d.party_id ?? null,
+  partyName: d.party_name ?? null,
+  version: d.current_version,
+  effectiveAt: d.effective_at ?? null,
+  expiresAt: d.expires_at ?? null,
+  tags: d.tags ?? [],
+});
+
+/** Bridge ops legal_documents.list / create / get; dates are YYYY-MM-DD on both sides. */
+const legal = {
+  documents: async (
+    q: { type?: string; party?: string; status?: string; tag?: string; limit?: number } = {},
+  ) =>
+    (
+      await cur().call<{ documents: Obj[] }>("legal_documents.list", {
+        type: q.type,
+        party_id: q.party,
+        status: q.status,
+        tag: q.tag,
+        limit: q.limit,
+      })
+    ).documents.map(legalDocument),
+  issue: async (
+    template: string,
+    o: {
+      party?: string | Obj;
+      vars?: Obj;
+      title?: string;
+      locale?: string;
+      effectiveAt?: string;
+      expiresAt?: string;
+      renewalDays?: number;
+      tags?: readonly string[];
+    } = {},
+  ) => {
+    const { document, version } = await cur().call<{ document: Obj; version: Obj }>(
+      "legal_documents.create",
+      {
+        template,
+        ...(typeof o.party === "string"
+          ? { party_id: o.party }
+          : { party: o.party && snakeKeys(o.party) }),
+        vars: o.vars,
+        title: o.title,
+        locale: o.locale,
+        effective_at: o.effectiveAt,
+        expires_at: o.expiresAt,
+        renewal_days: o.renewalDays,
+        tags: o.tags,
+        render: true,
+      },
+    );
+    return { ...legalDocument(document), sha256: version.sha256 };
+  },
+  status: async (document: string) => {
+    const r = await cur().call<{ document: Obj; version: Obj | null }>("legal_documents.get", {
+      id: document,
+    });
+    return { ...legalDocument(r.document), sha256: r.version?.sha256 ?? null };
+  },
+};
+
 // ───────── utils.surveys (14 §10.4) ─────────
 /** Bridge op surveys.link: a user's own link to a linked survey's platform form. */
 const surveys = {
@@ -1060,6 +1129,7 @@ export const utils = {
   annotations,
   metrics,
   railway: railwayUtils,
+  legal,
   surveys,
   ext: new Proxy(
     {},
