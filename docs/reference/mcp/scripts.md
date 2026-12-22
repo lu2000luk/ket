@@ -805,7 +805,7 @@ Upload and build a script version. Permission `scripts:write`, risk write (core)
 | `api_version` | string |  | script API version (default: the newest) |
 | `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
 | `entry` | string |  | entry file in `files` (default index.ts) |
-| `files` | object |  | path => source text (.ts/.js/.mts/.mjs/.tsx/.jsx/.json, <= 1 MB together, <= 200 files); for an elixir script .ex files with the entry module Hooks |
+| `files` | object |  | path => source text (.ts/.js/.mts/.mjs/.tsx/.jsx/.json, <= 1 MB together, <= 200 files); for an elixir script .ex files with the entry module Hooks; for an external script only ket.external.json: {hooks: [{id, durable?, cron?, timezone?, node?}], external: {integration, path \| url, target?, mode: async \| reply, timeout_ms?, pii?: masked \| full}} |
 | `lock` | object |  | a deps lock to reuse (as `ket dev` writes it, or a version's `deps`); default: the previous version's |
 | `message` | string |  |  |
 | `package_json` | object |  | optional package.json; `dependencies` give the npm ranges (else latest) |
@@ -884,7 +884,7 @@ Create a script. Permission `scripts:write`, risk write (core) · REST: [`script
 | `name` | string | yes |  |
 | `origin` | "dashboard" \| "cli" \| "agent" \| "template" \| "git" |  | default from the caller: agent for agents, cli for API keys, else dashboard |
 | `project_id` | string | yes | Project id (`prj_...`) |
-| `runtime` | "js" \| "elixir" |  | default js |
+| `runtime` | "js" \| "elixir" \| "external" |  | default js; external: the hooks go to a workflow tool (n8n, Node-RED, Activepieces, Windmill, any HTTPS endpoint) named in ket.external.json |
 | `slug` | string | yes | unique in the project: lowercase, digits, - and _ |
 
 ### `scripts_delete`
@@ -956,7 +956,7 @@ List scripts. Permission `scripts:read`, risk read (read-only, idempotent, core)
 | `origin` | "dashboard" \| "cli" \| "agent" \| "template" \| "git" |  | only scripts created this way |
 | `project_id` | string | yes | Project id (`prj_...`) |
 | `q` | string |  | search: case-insensitive substring of the slug, name or description |
-| `runtime` | "js" \| "elixir" |  | only this runtime |
+| `runtime` | "js" \| "elixir" \| "external" |  | only this runtime |
 
 ### `scripts_pause`
 
@@ -1075,7 +1075,8 @@ Test or replay a script. Permission `scripts:write`, risk read (read-only, idemp
 | `mocks` | object |  | mock mode answers: kv {key: value}, connectors {name: rows}, fetch [{url prefix, method?, status?, headers?, body?}], ops {op: data} |
 | `script` | string |  | the deployed handler of this script slug |
 | `source` | string |  | needs the build pipeline (#52) |
-| `version_id` | string |  | an `scv_` deployed in this env |
+| `test_url` | boolean |  | external scripts on n8n: call /webhook-test/<path> (Listen for test event) |
+| `version_id` | string |  | an `scv_` deployed in this env (an external script's: any ready version of the project) |
 | `version_key` | string |  | scv_<id>:<sha12>:<env8> |
 
 ### `scripts_test_cases`

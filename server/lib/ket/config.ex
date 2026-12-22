@@ -66,6 +66,9 @@ defmodule Ket.Config do
     render_fonts_dir: [type: {:or, [:string, nil]}],
     legal_template_max_kb: [type: {:in, 1..4096}, default: 256],
     legal_pdf_max_mb: [type: {:in, 1..100}, default: 25],
+    external_hook_max_bytes: [type: :pos_integer, default: 262_144],
+    external_hook_ctx_ttl_s: [type: :pos_integer, default: 900],
+    external_hook_max_timeout_ms: [type: :pos_integer, default: 30_000],
     scripts_wal_hook_max_bytes: [type: :pos_integer, default: 2 * 1024 * 1024 * 1024],
     scripts_wal_hook_max_lag_s: [type: :pos_integer, default: 3600],
     plugins_enabled: [type: :boolean, default: true],
@@ -244,6 +247,9 @@ defmodule Ket.Config do
     # legal documents (22 §26): one template body, one uploaded PDF
     {:legal_template_max_kb, "KET_LEGAL_TEMPLATE_MAX_KB", :pos_int, false},
     {:legal_pdf_max_mb, "KET_LEGAL_PDF_MAX_MB", :pos_int, false},
+    {:external_hook_max_bytes, "KET_EXTERNAL_HOOK_MAX_BYTES", :pos_int, false},
+    {:external_hook_ctx_ttl_s, "KET_EXTERNAL_HOOK_CTX_TTL_S", :pos_int, false},
+    {:external_hook_max_timeout_ms, "KET_EXTERNAL_HOOK_MAX_TIMEOUT_MS", :pos_int, false},
     # hook WAL consumer budget (03 §10.1): past it, durable event hook invocations spill to Oban
     {:scripts_wal_hook_max_bytes, "KET_SCRIPTS_WAL_HOOK_MAX_BYTES", :pos_int, false},
     {:scripts_wal_hook_max_lag_s, "KET_SCRIPTS_WAL_HOOK_MAX_LAG_S", :pos_int, false},

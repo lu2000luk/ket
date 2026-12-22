@@ -39,7 +39,8 @@ defmodule Ket.Otel.Export.Build do
 
   @doc """
   The spans of a script invocation `row` with its bridge `spans` (`resp["spans"]`); `parent` is the ambient
-  `{trace_hex, span_hex}` or nil. Only `bridge?` adds the bridge children.
+  `{trace_hex, span_hex}` or nil. Only `bridge?` adds the bridge children; the client span `ket.external_hook` of a
+  hook sent to an external tool (12 §5.3) is always there.
   """
   @spec script_spans(map(), [map()], {String.t(), String.t()} | nil, boolean()) :: [map()]
   def script_spans(row, spans, parent, bridge?) do
@@ -81,36 +82,38 @@ defmodule Ket.Otel.Export.Build do
     }
 
     children =
-      if bridge?,
-        do:
-          spans
-          |> Enum.filter(&is_map/1)
-          |> Enum.with_index()
-          |> Enum.map(fn {s, i} -> bridge_span(s, i, row, trace, span_id, start_ns) end),
-        else: []
+      spans
+      |> Enum.filter(&is_map/1)
+      |> Enum.with_index()
+      |> Enum.filter(fn {s, _} -> bridge? or s["kind"] == "external" end)
+      |> Enum.map(fn {s, i} -> child_span(s, i, row, trace, span_id, start_ns) end)
 
     for json <- [main | children],
         do: %{env_id: row.env_id, trace_id: trace, error: error?, json: json}
   end
 
-  defp bridge_span(s, i, row, trace, parent, start_ns) do
+  defp child_span(s, i, row, trace, parent, start_ns) do
     at = start_ns + int(s["start_offset_us"]) * 1000
     failed? = s["status"] not in [nil, "ok"]
+
+    {name, attributes} =
+      if s["kind"] == "external",
+        do:
+          {s["name"],
+           Enum.to_list(s["attributes"]) ++ [{"error.type", if(failed?, do: s["status"])}]},
+        else:
+          {"ket.bridge #{s["op"]}",
+           [{"ket.bridge.op", s["op"]}, {"ket.bridge.status", s["status"]}]}
 
     %{
       "traceId" => hex(trace),
       "spanId" => hex(id8("inv:#{row.inv_id}:#{i}")),
       "parentSpanId" => hex(parent),
-      "name" => "ket.bridge #{s["op"]}",
+      "name" => name,
       "kind" => 3,
       "startTimeUnixNano" => Integer.to_string(at),
       "endTimeUnixNano" => Integer.to_string(at + int(s["dur_us"]) * 1000),
-      "attributes" =>
-        attrs([
-          {"ket.bridge.op", s["op"]},
-          {"ket.bridge.status", s["status"]},
-          {"ket.script", row.script}
-        ]),
+      "attributes" => attrs(attributes ++ [{"ket.script", row.script}]),
       "status" => status(failed?, "")
     }
   end

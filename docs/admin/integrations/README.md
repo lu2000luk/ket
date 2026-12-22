@@ -37,6 +37,11 @@ what it can provide. Ket ships these today:
 | `grafana_irm` | notifications, alert sink | Formatted-webhook URL (credential), optional service-account token; resolves natively |
 | `alertmanager` | notifications, alert sink | Alertmanager URL, optional bearer token, extra labels; resolves natively |
 | `script_job` | notifications | A deployed script and job: the alert runs its `jobs.run:<job>` handler |
+| `n8n` | scripts, notifications | n8n URL, header or Basic auth (credential), signing secret (credential), webhook path for alerts; see [n8n](n8n.md) |
+| `node_red` | scripts, notifications | Node-RED URL, HTTP node root, username/password, signing secret (credentials), path for alerts; see [Node-RED](node-red.md) |
+| `activepieces` | scripts, notifications | Activepieces URL, header auth, signing secret (credentials), Catch Webhook URL for alerts; see [Activepieces](activepieces.md) |
+| `windmill` | scripts, notifications | Windmill URL, workspace ID, token and signing secret (credentials), script path for alerts; see [Windmill](windmill.md) |
+| `workflow` | scripts, notifications | An HTTPS URL, header or Basic auth, signing secret (credentials), URL for alerts; see [HTTP workflow](http-workflow.md) |
 | `s3` | backup target | Bucket, prefix, region, endpoint (empty for AWS), path style, storage class, access key (credential); see [Backups](../../hosting/backups.md#s3-and-s3-compatible-stores-s3) |
 | `r2` | backup target | Account ID, jurisdiction, bucket, prefix, R2 access key (credential); see [Backups](../../hosting/backups.md#cloudflare-r2-r2) |
 | `hf_bucket` | backup target | Namespace, bucket, prefix, HFAK S3 key from a Hugging Face token (credential); see [Backups](../../hosting/backups.md#hugging-face-storage-buckets-hf_bucket) |
@@ -57,7 +62,8 @@ what it can provide. Ket ships these today:
 | `typeform`, `google_forms`, `tally`, `jotform`, `surveymonkey`, `formbricks`, `limesurvey`, `fillout`, `form_webhook` | survey source | Each platform's API key or token (credential); see [Form platforms](../../guides/form-platforms.md) |
 
 Every notification kind answers HTTP 429 by waiting the `Retry-After` it got (Discord: `X-RateLimit-Reset-After`)
-before the next attempt. Ops alert rules ([alerts guide](../alerts.md)), crash alert rules (`{"integration": "<name>"}`
+before the next attempt. "Scripts" means an [external script](../../scripts/external-scripts.md) can send hooks there.
+Ops alert rules ([alerts guide](../alerts.md)), crash alert rules (`{"integration": "<name>"}`
 actions) and scripts (`utils.notify`) send through these installs by name. More kinds (analytics imports,
 forges, form platforms) arrive with their own features; they use the same pages and Ops.
 

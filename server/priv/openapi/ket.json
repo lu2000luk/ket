@@ -6396,6 +6396,24 @@
             "x-struct": null,
             "x-validate": null
           },
+          "external_id": {
+            "description": "the id a script with runtime external (n8n, Windmill, ...) registers, null when none can",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "external_mode": {
+            "description": "external.mode of that script: reply = the workflow's JSON answer is the result",
+            "enum": [
+              "async",
+              "reply"
+            ],
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
           "fail_mode": {
             "enum": [
               "open",
@@ -34307,7 +34325,7 @@
             "x-validate": null
           },
           "invocation": {
-            "description": "one script_invocations row: inv_id, ts, script_id, version_id, deployment_id, hook, hook_class, runtime, trigger_id, user_id, status, error {name, message, frame} | null, wall_us, queue_us, cpu_us, bridge_calls, bridge_us, effects (filtered rows: the count), attempt, cold, node, proc, log_lines, ctx_ref (captured ctx), request_id and cache (hit | miss | bypass for hooks with deps, else null)",
+            "description": "one script_invocations row: inv_id, ts, script_id, version_id, deployment_id, hook, hook_class, runtime, trigger_id, user_id, status, error {name, message, frame} | null, wall_us, queue_us, cpu_us, bridge_calls, bridge_us, effects (filtered rows: the count), attempt, cold, node, proc, log_lines, ctx_ref (captured ctx), request_id, cache (hit | miss | bypass for hooks with deps, else null) and external_ref (runtime external: the workflow tool's id of its run, else null)",
             "properties": {
               "cache": {
                 "description": "hit, miss or bypass",
@@ -34334,6 +34352,13 @@
                 "x-struct": null,
                 "x-validate": null
               },
+              "external_ref": {
+                "description": "the workflow tool's id of its run",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
               "hook": {
                 "type": "string",
                 "x-struct": null,
@@ -34350,6 +34375,17 @@
                 "x-validate": null
               },
               "inv_id": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "runtime": {
+                "description": "external: a workflow tool ran it",
+                "enum": [
+                  "js",
+                  "elixir",
+                  "external"
+                ],
                 "type": "string",
                 "x-struct": null,
                 "x-validate": null
@@ -40250,7 +40286,8 @@
           "runtime": {
             "enum": [
               "js",
-              "elixir"
+              "elixir",
+              "external"
             ],
             "type": "string",
             "x-struct": null,
@@ -51631,7 +51668,7 @@
             "x-validate": null
           },
           "manifest": {
-            "description": "{hooks: [{id, options}], capabilities (the capability map, or {all: true} for capabilities(\"all\")), schedules: [{name, cron, tz}], flag_overrides?: [flag keys the script sets per-user overrides of]}",
+            "description": "{hooks: [{id, options}], capabilities (the capability map, or {all: true} for capabilities(\"all\")), schedules: [{name, cron, tz}], flag_overrides?: [flag keys the script sets per-user overrides of], external?: {integration, path | url, target?, mode, timeout_ms, pii} of an external script}",
             "type": "object",
             "x-struct": null,
             "x-validate": null
@@ -58617,6 +58654,12 @@
           },
           "original": {
             "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "response": {
+            "description": "external scripts: {url, status, headers, body, external_ref, request_bytes} of the tool's answer",
             "type": "object",
             "x-struct": null,
             "x-validate": null
@@ -68284,7 +68327,7 @@
         "properties": {
           "invocations": {
             "items": {
-              "description": "one script_invocations row: inv_id, ts, script_id, version_id, deployment_id, hook, hook_class, runtime, trigger_id, user_id, status, error {name, message, frame} | null, wall_us, queue_us, cpu_us, bridge_calls, bridge_us, effects (filtered rows: the count), attempt, cold, node, proc, log_lines, ctx_ref (captured ctx), request_id and cache (hit | miss | bypass for hooks with deps, else null)",
+              "description": "one script_invocations row: inv_id, ts, script_id, version_id, deployment_id, hook, hook_class, runtime, trigger_id, user_id, status, error {name, message, frame} | null, wall_us, queue_us, cpu_us, bridge_calls, bridge_us, effects (filtered rows: the count), attempt, cold, node, proc, log_lines, ctx_ref (captured ctx), request_id, cache (hit | miss | bypass for hooks with deps, else null) and external_ref (runtime external: the workflow tool's id of its run, else null)",
               "properties": {
                 "cache": {
                   "description": "hit, miss or bypass",
@@ -68311,6 +68354,13 @@
                   "x-struct": null,
                   "x-validate": null
                 },
+                "external_ref": {
+                  "description": "the workflow tool's id of its run",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
                 "hook": {
                   "type": "string",
                   "x-struct": null,
@@ -68327,6 +68377,17 @@
                   "x-validate": null
                 },
                 "inv_id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "runtime": {
+                  "description": "external: a workflow tool ran it",
+                  "enum": [
+                    "js",
+                    "elixir",
+                    "external"
+                  ],
                   "type": "string",
                   "x-struct": null,
                   "x-validate": null
@@ -79599,6 +79660,8 @@
                           "ctx_type": "EventContext",
                           "default_timeout_ms": 50,
                           "effects": [],
+                          "external_id": "events.trigger.background",
+                          "external_mode": "async",
                           "fail_mode": "log",
                           "fanout": "all",
                           "fires": "an ingested event",
@@ -120718,7 +120781,8 @@
               "description": "only this runtime",
               "enum": [
                 "js",
-                "elixir"
+                "elixir",
+                "external"
               ],
               "type": "string",
               "x-struct": null,
@@ -120850,10 +120914,11 @@
                     "x-validate": null
                   },
                   "runtime": {
-                    "description": "default js",
+                    "description": "default js; external: the hooks go to a workflow tool (n8n, Node-RED, Activepieces, Windmill, any HTTPS endpoint) named in ket.external.json",
                     "enum": [
                       "js",
-                      "elixir"
+                      "elixir",
+                      "external"
                     ],
                     "type": "string",
                     "x-struct": null,
@@ -156996,7 +157061,7 @@
     "/api/v1/environments/{env_id}/scripts/test": {
       "post": {
         "callbacks": {},
-        "description": "Runs one invocation of a script version as a dry run on the sandbox pool: writes (kv.set, kv.incr,\nevents.trigger, net.fetch, ...) never happen and come back in would_do ({key, from, to}, {name, props},\n{method, url, body_preview}); reads answer from mocks (bridge: mock, default with a fixture) or real data\n(live_read, default with from). The ctx is a fixture, from.inv_id (the captured ctx of a past invocation:\nexact, compared with what it returned in original/matches) or from.event_id (rebuilt from the stored event and\nthe user as of now). The version is version_key, version_id, the replayed one, or the deployed handler of hook\n(script, canary). Returns status, result, effects, would_do, logs, spans, error and wall_us.\n",
+        "description": "Runs one invocation of a script version as a dry run on the sandbox pool: writes (kv.set, kv.incr,\nevents.trigger, net.fetch, ...) never happen and come back in would_do ({key, from, to}, {name, props},\n{method, url, body_preview}); reads answer from mocks (bridge: mock, default with a fixture) or real data\n(live_read, default with from). The ctx is a fixture, from.inv_id (the captured ctx of a past invocation:\nexact, compared with what it returned in original/matches) or from.event_id (rebuilt from the stored event and\nthe user as of now). The version is version_key, version_id, the replayed one, or the deployed handler of hook\n(script, canary). Returns status, result, effects, would_do, logs, spans, error and wall_us. An external\nscript is really sent to its tool (header ket-test: 1) and response holds the answer; a model needs approval.\n",
         "operationId": "scripts.test",
         "parameters": [
           {
@@ -157095,8 +157160,14 @@
                     "x-struct": null,
                     "x-validate": null
                   },
+                  "test_url": {
+                    "description": "external scripts on n8n: call /webhook-test/<path> (Listen for test event)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "version_id": {
-                    "description": "an `scv_` deployed in this env",
+                    "description": "an `scv_` deployed in this env (an external script's: any ready version of the project)",
                     "maxLength": 64,
                     "type": "string",
                     "x-struct": null,
@@ -170501,6 +170572,53 @@
         "x-ket-permission": "messaging:admin",
         "x-ket-risk": "write",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/script-ctx/{token}": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "`data.ctx_url` of a delivery whose ctx was cut (`ctx_truncated`): the token is the only credential, works once and expires after 15 minutes; 404 after that.",
+        "operationId": "edge.api_v1_script_ctx_token_.get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              }
+            },
+            "description": "Read the whole ctx of an external script delivery"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Read the whole ctx of an external script delivery",
+        "tags": [
+          "edge"
+        ]
       }
     },
     "/api/v1/environments/{env_id}/identity": {
@@ -235693,7 +235811,7 @@
       },
       "post": {
         "callbacks": {},
-        "description": "Uploads a script's source files (entry index.ts, any npm package imported by name: resolved through esm.sh and\npinned in the version's deps) and starts the server-side build: bundle, type-check (advisory unless the project\nrequires it), manifest extraction in a sandbox (hooks, capabilities, schedules). Returns at once with status\nbuilding; poll script_versions.get with wait_ms until ready or failed (diagnostics say why). A rebuild reuses\nthe previous version's pinned imports while they satisfy the ranges; update_deps re-resolves them. An elixir\nscript's version (Elixir hook modules, or a loaded plugin) builds synchronously and returns ready or failed.\n",
+        "description": "Uploads a script's source files (entry index.ts, any npm package imported by name: resolved through esm.sh and\npinned in the version's deps) and starts the server-side build: bundle, type-check (advisory unless the project\nrequires it), manifest extraction in a sandbox (hooks, capabilities, schedules). Returns at once with status\nbuilding; poll script_versions.get with wait_ms until ready or failed (diagnostics say why). A rebuild reuses\nthe previous version's pinned imports while they satisfy the ranges; update_deps re-resolves them. An elixir\nscript's version (Elixir hook modules, or a loaded plugin) builds synchronously and returns ready or failed. An\nexternal script's version is only its ket.external.json, checked at once: a hook an external tool may not\nhandle (external_mode null in scripts.hooks_catalog) is refused with reason hook_not_external.\n",
         "operationId": "script_versions.create",
         "parameters": [
           {
@@ -235745,7 +235863,7 @@
                       "x-struct": null,
                       "x-validate": null
                     },
-                    "description": "path => source text (.ts/.js/.mts/.mjs/.tsx/.jsx/.json, <= 1 MB together, <= 200 files); for an elixir script .ex files with the entry module Hooks",
+                    "description": "path => source text (.ts/.js/.mts/.mjs/.tsx/.jsx/.json, <= 1 MB together, <= 200 files); for an elixir script .ex files with the entry module Hooks; for an external script only ket.external.json: {hooks: [{id, durable?, cron?, timezone?, node?}], external: {integration, path | url, target?, mode: async | reply, timeout_ms?, pii?: masked | full}}",
                     "type": "object",
                     "x-struct": null,
                     "x-validate": null
@@ -235817,6 +235935,49 @@
                       "sourcemap_sha256": null,
                       "status": "building"
                     }
+                  },
+                  "example2": {
+                    "summary": "an external script: ready at once",
+                    "value": {
+                      "api_version": "2026-11",
+                      "build_ms": 0,
+                      "bundle_bytes": null,
+                      "bundle_sha256": null,
+                      "compat_date": "2026-11-01",
+                      "created_at": "2026-11-20T10:00:00.000000Z",
+                      "created_by": "mem_01h455vb4pex5vsknk084sn02q",
+                      "deps": {},
+                      "diagnostics": [],
+                      "git_sha": null,
+                      "id": "scv_01h455vb4pex5vsknk084sn02q",
+                      "manifest": {
+                        "capabilities": {},
+                        "external": {
+                          "integration": "n8n",
+                          "mode": "async",
+                          "path": "orders",
+                          "pii": "masked",
+                          "timeout_ms": 10000
+                        },
+                        "hooks": [
+                          {
+                            "id": "events.trigger.background:order_paid",
+                            "options": {
+                              "durable": true,
+                              "timeoutMs": 10000
+                            }
+                          }
+                        ],
+                        "schedules": []
+                      },
+                      "message": null,
+                      "number": 1,
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "script_id": "scr_01h455vb4pex5vsknk084sn02q",
+                      "source_sha256": "60303ae22b998861bce3b28f33eec1be758a213c86c93c076dbe9f558c11c752",
+                      "sourcemap_sha256": null,
+                      "status": "ready"
+                    }
                   }
                 },
                 "schema": {
@@ -235864,6 +236025,16 @@
               "script_id": "welcome-mail"
             },
             "note": "202: building"
+          },
+          {
+            "input": {
+              "files": {
+                "ket.external.json": "{\"hooks\":[{\"id\":\"events.trigger.background:order_paid\",\"durable\":true}],\"external\":{\"integration\":\"n8n\",\"path\":\"orders\",\"mode\":\"async\"}}"
+              },
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+              "script_id": "orders-to-n8n"
+            },
+            "note": "an external script: ready at once"
           }
         ],
         "x-ket-long-running": true,

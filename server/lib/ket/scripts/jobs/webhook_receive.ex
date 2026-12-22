@@ -32,8 +32,7 @@ defmodule Ket.Scripts.Jobs.WebhookReceive do
   def timeout(_job), do: @timeout_ms
 
   @impl true
-  def backoff(%Oban.Job{attempt: n}),
-    do: min(trunc(:math.pow(2, n) * 5), 3_600) + :rand.uniform(5)
+  defdelegate backoff(job), to: Dispatch
 
   @impl true
   def perform(%Oban.Job{args: a} = job) do

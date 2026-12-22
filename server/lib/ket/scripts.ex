@@ -24,6 +24,9 @@ defmodule Ket.Scripts do
   builds deduped by tree sha, deploys through pushes, the `Ket.Git.Effects` of the ref-update pipeline) and
   `Ket.Scripts.DeployRequests` (pending deploys of protected environments, approved by a second member).
 
+  External script sources (12 §5, roadmap #233): `Ket.Scripts.External` sends the hooks of a script with runtime
+  `external` to n8n, Node-RED, Activepieces, Windmill or any HTTPS workflow.
+
   Scratchpad (03 §22, roadmap #171): `Ket.Scripts.Scratch` (a source run once as its caller, live events, no
   version) and its per-run process `Ket.Scripts.Scratch.Run`.
   """
@@ -35,6 +38,7 @@ defmodule Ket.Scripts do
       Ket.Analytics,
       Ket.Cluster,
       Ket.Cohorts,
+      Ket.Compliance,
       Ket.Computed,
       Ket.ConfigVars,
       Ket.Connectors,
@@ -84,6 +88,7 @@ defmodule Ket.Scripts do
       FlagLint,
       EventHooks,
       EventHooks.StoredCounts,
+      External,
       GitDeploy,
       GitRemotes,
       HookCatalog,
@@ -93,6 +98,7 @@ defmodule Ket.Scripts do
       Jobs.Invoke,
       Jobs.PollRemotes,
       Jobs.PruneCaptures,
+      Jobs.PruneCtxLinks,
       Jobs.Scheduler,
       Jobs.SyncRemote,
       Jobs.WebhookReceive,
@@ -117,7 +123,7 @@ defmodule Ket.Scripts do
     ]
 
   alias Ket.Scripts.{Build, Deployments}
-  alias Ket.Scripts.Jobs.{CanaryMonitor, PollRemotes, PruneCaptures}
+  alias Ket.Scripts.Jobs.{CanaryMonitor, PollRemotes, PruneCaptures, PruneCtxLinks}
 
   @doc "Per-node children: the build task supervisor and registry, the esm.sh client pool, the quarantine hook."
   def child_specs,
@@ -141,7 +147,7 @@ defmodule Ket.Scripts do
   @doc """
   Oban queues and crontab run by `Ket.Jobs` on `jobs` nodes (03 §10.2, §14.3, 01 §7.5): `scripts` (durable
   invocations, retries, webhooks, cron) and `scripts_spill` (durable event hooks the edge's hook WAL consumer spilled
-  over its budget) and `scripts_cron: 1` (the per-minute schedule tick, away from long `default` jobs); crontab: the per-minute cron scheduler, the daily ctx-capture prune and the per-minute canary
+  over its budget) and `scripts_cron: 1` (the per-minute schedule tick, away from long `default` jobs); crontab: the per-minute cron scheduler, the daily ctx-capture prune, the hourly ctx-link prune and the per-minute canary
   monitor sweep (03 §9.5) and the per-minute linked-remote poll (03 §21.6).
   """
   def jobs,
@@ -150,6 +156,7 @@ defmodule Ket.Scripts do
       crontab: [
         Ket.Scripts.Jobs.Scheduler.cron(),
         PruneCaptures.cron(),
+        PruneCtxLinks.cron(),
         CanaryMonitor.cron(),
         PollRemotes.cron()
       ]

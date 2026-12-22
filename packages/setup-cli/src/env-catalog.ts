@@ -575,6 +575,21 @@ export const ENV_GROUPS: { group: string; vars: EnvVar[] }[] = [
         "help": "largest PDF legal_documents.create_from_pdf takes, MiB (1..100)"
       },
       {
+        "name": "KET_EXTERNAL_HOOK_MAX_BYTES",
+        "def": "262144",
+        "help": "external scripts (n8n, Node-RED, Activepieces, Windmill, any workflow; 12 §5): largest request body; a longer ctx is cut and carries a single-use ctx_url"
+      },
+      {
+        "name": "KET_EXTERNAL_HOOK_CTX_TTL_S",
+        "def": "900",
+        "help": "how long that ctx_url works, seconds"
+      },
+      {
+        "name": "KET_EXTERNAL_HOOK_MAX_TIMEOUT_MS",
+        "def": "30000",
+        "help": "the longest timeout_ms an external script may ask for"
+      },
+      {
         "name": "KET_SCRIPTS_WAL_HOOK_MAX_BYTES",
         "def": "2147483648",
         "help": "edge hook WAL consumer budget for durable event hooks: past 2 GiB or 1 h of lag they spill to Oban"

@@ -39,7 +39,7 @@ defmodule Ket.Scripts.Observe.Writer do
 
   @inv_columns ~w(env_id ts inv_id script_id version_id deployment_id hook hook_class runtime trigger_id user_id
     status error_name error_message error_frame wall_us queue_us cpu_us bridge_calls bridge_us effects attempt
-    cold node proc log_lines ctx_ref request_id cache)
+    cold node proc log_lines ctx_ref request_id cache external_ref)
   @inv_types [
     "UUID",
     "DateTime64(3, 'UTC')",
@@ -69,7 +69,8 @@ defmodule Ket.Scripts.Observe.Writer do
     "UInt16",
     "String",
     "String",
-    "LowCardinality(String)"
+    "LowCardinality(String)",
+    "String"
   ]
   @log_columns ~w(env_id ts inv_id script_id version_id seq level message attrs)
   @log_types [
@@ -97,7 +98,7 @@ defmodule Ket.Scripts.Observe.Writer do
     "effect_rejected" => 9
   }
   @levels %{"debug" => 1, "info" => 2, "warn" => 3, "error" => 4}
-  @runtimes %{"js" => 1, "elixir" => 2}
+  @runtimes %{"js" => 1, "elixir" => 2, "external" => 3}
 
   @defaults [
     flush_ms: 1_000,
@@ -399,7 +400,8 @@ defmodule Ket.Scripts.Observe.Writer do
           log_lines: 0,
           ctx_ref: "",
           request_id: "",
-          cache: ""
+          cache: "",
+          external_ref: ""
         })
       end
 
@@ -436,7 +438,8 @@ defmodule Ket.Scripts.Observe.Writer do
       min(r.log_lines, 65_535),
       r.ctx_ref,
       r.request_id |> to_string() |> binary_slice(0, 256),
-      Map.get(r, :cache, "")
+      Map.get(r, :cache, ""),
+      r |> Map.get(:external_ref, "") |> binary_slice(0, 256)
     ]
   end
 
@@ -534,17 +537,18 @@ defmodule Ket.Scripts.Observe.Writer do
   defp elem_reason(_), do: :error
 
   @doc false
-  # PII-tagged property keys of a project, cached for 30 s
+  # PII-tagged property keys of a project, cached for 30 s where the writer runs (elsewhere read each time)
   def pii_keys(project_id) do
     now = System.monotonic_time(:millisecond)
+    cache? = :ets.whereis(@pii) != :undefined
 
-    case :ets.lookup(@pii, project_id) do
+    case cache? && :ets.lookup(@pii, project_id) do
       [{_, keys, exp}] when exp > now ->
         keys
 
       _ ->
         keys = project_id |> Ket.Events.pii_properties() |> Map.keys() |> MapSet.new()
-        :ets.insert(@pii, {project_id, keys, now + @ttl_ms})
+        if cache?, do: :ets.insert(@pii, {project_id, keys, now + @ttl_ms})
         keys
     end
   rescue

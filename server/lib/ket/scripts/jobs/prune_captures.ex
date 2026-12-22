@@ -1,5 +1,7 @@
 defmodule Ket.Scripts.Jobs.PruneCaptures do
-  @moduledoc "Deletes captured script ctx snapshots once they are 7 days old (03 §14.3), daily at 03:23 UTC."
+  @moduledoc """
+  Deletes captured script ctx snapshots once they are 7 days old (03 §14.3), daily at 03:23 UTC.
+  """
   use Oban.Worker, queue: :default, max_attempts: 3, unique: [period: 3_600]
 
   alias Ket.Scripts.Observe

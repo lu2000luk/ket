@@ -25,7 +25,7 @@ import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useOpMutation } from "@/lib/api";
 import { t } from "@/lib/i18n";
-import { bpToPercent } from "@/lib/scripts";
+import { bpToPercent, runtimeLabel } from "@/lib/scripts";
 import { can } from "@/lib/session";
 import { toast } from "@/lib/toast";
 
@@ -83,7 +83,7 @@ function ScriptLayout() {
               {s.slug !== slugOf(s.name ?? "") && (
                 <Mono className="text-muted-foreground">{s.slug}</Mono>
               )}
-              <Badge variant="outline">{s.runtime === "elixir" ? "Elixir" : "JS"}</Badge>
+              <Badge variant="outline">{runtimeLabel(s.runtime)}</Badge>
               {live ? (
                 <span className="flex min-w-0 items-center gap-1.5">
                   <StatusBadge

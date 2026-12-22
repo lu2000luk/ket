@@ -469,6 +469,52 @@ defmodule Ket.Scripts.ObserveTest do
     assert is_binary(t) and t =~ "blob"
   end
 
+  test "an external invocation is one row with runtime external, its external_ref and one request line",
+       c do
+    line = %{
+      "ts" => System.os_time(:millisecond),
+      "lvl" => "error",
+      "msg" => "POST https://n8n.example.com/webhook/orders 500 12 ms",
+      "attrs" => %{"method" => "POST", "status" => 500, "response" => "boom"}
+    }
+
+    resp =
+      {:ok,
+       %{
+         :external => %{status: :error, retry_after: nil},
+         "error" => %{"name" => "status_500", "message" => "boom"},
+         "external_ref" => "exec-4711",
+         "effects" => [],
+         "logs" => [line],
+         "spans" => [%{"kind" => "external", "name" => "ket.external_hook", "dur_us" => 12_000}]
+       }}
+
+    i = inv(c, c.env, %{runtime: :external, status: :error, resp: resp, class: :durable})
+    :ok = Observe.record(i)
+    :ok = Writer.flush()
+
+    assert {:ok, %{invocation: row, logs: logs, spans: []}} =
+             Ops.run(
+               "script_invocations.get",
+               c.owner,
+               %{"env_id" => c.env.id, "inv_id" => i.inv_id},
+               c.o
+             )
+
+    assert %{
+             runtime: "external",
+             external_ref: "exec-4711",
+             status: "error",
+             error: %{name: "status_500", message: "boom"},
+             cpu_us: nil,
+             bridge_calls: 0,
+             log_lines: 1
+           } = row
+
+    assert [%{level: "error", message: "POST https://n8n.example.com" <> _, attrs: attrs}] = logs
+    assert attrs["response"] == "boom"
+  end
+
   test "a failed insert retries on the timer only; captures past the per-minute cap are dropped",
        c do
     stop_supervised!(Writer)

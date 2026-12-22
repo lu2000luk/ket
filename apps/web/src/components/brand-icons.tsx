@@ -1,7 +1,7 @@
 // Brand logos for select options and lists of known products (DESIGN.md "Icons": logos of known products).
 // Paths from simple-icons 16.38.0 (CC0-1.0, https://simpleicons.org), copied so the bundle only carries these
 // few; monochrome (currentColor) by default, `brand` paints the official color where it helps recognition.
-// Brands simple-icons does not carry (AWS S3/Bedrock, Azure, Slack, Microsoft Teams, OpenAI, xAI, Groq, Together, Fireworks, Twilio, Standard Webhooks, Grafana, Cap,
+// Brands simple-icons does not carry (AWS S3/Bedrock, Azure, Slack, Microsoft Teams, OpenAI, xAI, Groq, Together, Fireworks, Twilio, Standard Webhooks, Grafana, Cap, Activepieces, Windmill,
 // Exa, Tavily, Serper, KetQL) use a neutral Lucide icon in `kindIcon`. Labels: components/kind-label.tsx.
 import {
   Activity,
@@ -25,6 +25,7 @@ import {
   MessageSquare,
   MessagesSquare,
   Phone,
+  Puzzle,
   ScrollText,
   Search,
   Send,
@@ -37,6 +38,8 @@ import {
   Users,
   Waypoints,
   Webhook,
+  Wind,
+  Workflow,
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
@@ -187,6 +190,16 @@ const ICONS = {
     hex: "30A2FF",
     path: "m23.6 0-8.721 4.59L9.829 24h7.41zM9.83 24V5.142H.4Z",
   },
+  n8n: {
+    title: "n8n",
+    hex: "FF91AC",
+    path: "M4.8 16.8c.45 0 .6-.15.6-.6V15c0-1.8.6-2.4 2.4-2.4H9c1.8 0 2.4.6 2.4 2.4v1.2c0 .45.15.6.6.6s.6-.15.6-.6V15c0-1.8.6-2.4 2.4-2.4h1.2c1.8 0 2.4.6 2.4 2.4v1.2c0 .45.15.6.6.6s.6-.15.6-.6V15c0-1.8.6-2.4 2.4-2.4h1.2c.45 0 .6-.15.6-.6s-.15-.6-.6-.6h-1.2c-1.8 0-2.4-.6-2.4-2.4V7.8c0-.45-.15-.6-.6-.6s-.6.15-.6.6V9c0 1.8-.6 2.4-2.4 2.4H15c-1.8 0-2.4-.6-2.4-2.4V7.8c0-.45-.15-.6-.6-.6s-.6.15-.6.6V9c0 1.8-.6 2.4-2.4 2.4H7.8c-1.8 0-2.4-.6-2.4-2.4V7.8c0-.45-.15-.6-.6-.6s-.6.15-.6.6V9c0 1.8-.6 2.4-2.4 2.4H.6c-.45 0-.6.15-.6.6s.15.6.6.6h1.2c1.8 0 2.4.6 2.4 2.4v1.2c0 .45.15.6.6.6",
+  },
+  nodered: {
+    title: "Node-RED",
+    hex: "8F0000",
+    path: "M3 0C1.338 0 0 1.338 0 3v6.107h2.858c1.092 0 1.97.868 1.964 1.96v.021c.812-.095 1.312-.352 1.674-.683.416-.382.69-.91 1.016-1.499.325-.59.71-1.244 1.408-1.723.575-.395 1.355-.644 2.384-.686v-.45c0-1.092.88-1.976 1.972-1.976h7.893c1.091 0 1.974.884 1.974 1.976v1.942c0 1.091-.883 2.029-1.974 2.029h-7.893c-1.092 0-1.972-.938-1.972-2.03v-.453c-.853.037-1.408.236-1.798.504-.48.33-.774.802-1.086 1.368-.312.565-.63 1.22-1.222 1.763l-.077.069c3.071.415 4.465 1.555 5.651 2.593 1.39 1.215 2.476 2.275 6.3 2.288v-.46c0-1.092.894-1.946 1.986-1.946H24V3c0-1.662-1.338-3-3-3zm10.276 5.41c-.369 0-.687.268-.687.637v1.942c0 .368.318.636.687.636h7.892a.614.614 0 0 0 .635-.636V6.047a.614.614 0 0 0-.635-.636zM0 10.448v3.267h2.858a.696.696 0 0 0 .678-.69v-1.942c0-.368-.31-.635-.678-.635zm4.821 1.67v.907A1.965 1.965 0 0 1 2.858 15H0v6c0 1.662 1.338 3 3 3h18c1.662 0 3-1.338 3-3v-1.393h-2.942c-1.092 0-1.986-.913-1.986-2.005v-.445c-4.046-.032-5.598-1.333-6.983-2.544-1.437-1.257-2.751-2.431-7.268-2.496zM21.058 15a.644.644 0 0 0-.647.66v1.942c0 .368.278.612.647.612H24V15z",
+  },
 } as const;
 
 export type BrandName = keyof typeof ICONS;
@@ -254,6 +267,8 @@ export function kindIcon(value: string): ReactNode {
     vllm: "vllm",
     lmstudio: "lmstudio",
     "vertex-ai": "googlecloud",
+    n8n: "n8n",
+    node_red: "nodered",
   };
   if (brand[value]) return <BrandIcon name={brand[value]} />;
   const other: Record<string, typeof Cloud> = {
@@ -325,6 +340,11 @@ export function kindIcon(value: string): ReactNode {
     alertmanager: Siren,
     script_job: Code,
     integration: Cable,
+    // script sources (12 §5.4); `external` is the runtime of a script they run
+    activepieces: Puzzle,
+    windmill: Wind,
+    workflow: Workflow,
+    external: Workflow,
   };
   // no verification: a warning tone, it accepts anything
   if (value === "none") return <ShieldOff aria-hidden className="text-warning-foreground" />;

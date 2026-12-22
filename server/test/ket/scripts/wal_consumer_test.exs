@@ -182,6 +182,25 @@ defmodule Ket.Scripts.WalConsumerTest do
              Repo.all(Job)
   end
 
+  test "a failed first attempt waits as long as the tool's Retry-After, at least one step", c do
+    start_log(c.dir)
+    wc = consumer()
+    append!(c.env, [event("signup", "u3")])
+    assert_receive {:ran, pa, %{"script" => "a"}, 1}
+    assert_receive {:ran, pb, %{"script" => "b"}, 1}
+    answer(pa, {:error, {:retry_after, :rejected, 1_800}})
+    answer(pb, {:error, {:retry_after, :error, 0}})
+    assert %{retried: 2} = WalConsumer.check(wc)
+
+    wait =
+      for j <- Repo.all(Job),
+          into: %{},
+          do: {j.args["script"], DateTime.diff(j.scheduled_at, DateTime.utc_now())}
+
+    assert wait["a"] in 1_790..1_800
+    assert wait["b"] in 1..10
+  end
+
   test "a hook sleeping 15 minutes never holds ingest; over budget the backlog spills to scripts_spill",
        c do
     test = self()

@@ -29,7 +29,7 @@ then deploy a ready version per environment with scripts.deploy. A slug in use b
 | `description` | body | string |  |  |
 | `name` | body | string | yes |  |
 | `origin` | body | "dashboard" \| "cli" \| "agent" \| "template" \| "git" |  | default from the caller: agent for agents, cli for API keys, else dashboard |
-| `runtime` | body | "js" \| "elixir" |  | default js |
+| `runtime` | body | "js" \| "elixir" \| "external" |  | default js; external: the hooks go to a workflow tool (n8n, Node-RED, Activepieces, Windmill, any HTTPS endpoint) named in ket.external.json |
 | `slug` | body | string | yes | unique in the project: lowercase, digits, - and _ |
 
 ## Example

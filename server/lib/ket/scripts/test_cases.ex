@@ -19,7 +19,7 @@ defmodule Ket.Scripts.TestCases do
   is skipped, every other status is an error.
   """
   alias Ket.Error
-  alias Ket.Scripts.{Capabilities, HookCatalog, Replay, Store, Version}
+  alias Ket.Scripts.{Capabilities, Dispatch, External, HookCatalog, Replay, Store, Version}
   alias Ket.Scripts.Observe.Read
 
   @max_cases 200
@@ -35,6 +35,7 @@ defmodule Ket.Scripts.TestCases do
   def run(target, input, opts \\ []) do
     with {:ok, version} <- version(target, input),
          {:ok, hook} <- hook(input, version),
+         :ok <- dry(target, hook, input, version),
          {:ok, cases} <- cases(target, hook, input[:cases] || %{}, opts) do
       common =
         input
@@ -59,6 +60,23 @@ defmodule Ket.Scripts.TestCases do
     end
   end
 
+  # 12 §5: an external script has no dry run, every case would call its integration
+  defp dry(target, hook, input, version) do
+    deployed =
+      for h <- Dispatch.handlers(target.env_id, hook),
+          version[:version_id] == nil and input[:script] in [nil, h.script],
+          do: h.stable[:runtime]
+
+    if version[:external] || match?([:external | _], deployed),
+      do:
+        {:error,
+         Error.new(
+           :invalid_input,
+           "an external script has no dry run: test it with scripts.test, one call at a time"
+         )},
+      else: :ok
+  end
+
   defp run_case(target, input, stop, opts) do
     if System.monotonic_time(:millisecond) < stop,
       do: Replay.run(target, input, opts),
@@ -77,7 +95,8 @@ defmodule Ket.Scripts.TestCases do
              version_key: Version.version_key(v, target.env_id),
              capabilities: Capabilities.grants((v.manifest || %{})["capabilities"]),
              hooks: for(%{"id" => h} <- (v.manifest || %{})["hooks"] || [], do: h),
-             deps: v.deps || %{}
+             deps: v.deps || %{},
+             external: External.version?(v)
            }}
 
         s ->

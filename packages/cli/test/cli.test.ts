@@ -7,6 +7,7 @@ import { after, before, beforeEach, describe, test } from "node:test";
 import { Api } from "../src/api.ts";
 import { main, parseArgs } from "../src/cli.ts";
 import { credentialsPath } from "../src/config.ts";
+import { findScripts, localScripts } from "../src/scripts.ts";
 import { fakeKet, problem } from "./fake-server.ts";
 
 const tmp = mkdtempSync(join(tmpdir(), "ket-cli-"));
@@ -241,6 +242,26 @@ describe("against a fake server", () => {
     assert.equal(dep?.path, "/api/v1/environments/env_prod/scripts/welcome/deploy");
     assert.equal(dep?.body.version_id, "scv_welcome");
     assert.match(r.out, /dpl_1 is healthy/);
+  });
+
+  test("a script another tool runs is pushed as its one file, with no code settings", async () => {
+    const dir = project(srv.url, "external");
+    mkdirSync(join(dir, "scripts", "orders"), { recursive: true });
+    const file = '{"hooks":[{"id":"crash.report.background"}],"external":{"integration":"n8n"}}';
+    writeFileSync(join(dir, "scripts", "orders", "ket.external.json"), file);
+    writeFileSync(join(dir, "scripts", "orders", "README.md"), "not sent");
+    const r = await ket(["scripts", "push", "orders"], dir);
+    assert.equal(r.code, 0, r.err);
+    const create = srv.reqs.find((q) => q.method === "POST" && q.body.slug === "orders");
+    assert.equal(create?.body.runtime, "external");
+    const push = srv.reqs.find((q) => q.method === "POST" && q.path.includes("/orders/versions"));
+    assert.deepEqual(push?.body, { files: { "ket.external.json": file } });
+    assert.deepEqual(
+      localScripts(join(dir, "scripts")).map((s) => s.slug),
+      findScripts(join(dir, "scripts"))
+        .map((s) => s.slug)
+        .filter((s) => s !== "orders"),
+    );
   });
 
   test("ket scripts deploy --version latest --canary 5", async () => {

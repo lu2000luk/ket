@@ -9,7 +9,7 @@ defmodule Ket.Scripts.Script do
     field :slug, :string
     field :name, :string
     field :description, :string
-    field :runtime, Ecto.Enum, values: [:js, :elixir], default: :js
+    field :runtime, Ecto.Enum, values: [:js, :elixir, :external], default: :js
     field :origin, Ecto.Enum, values: [:dashboard, :cli, :agent, :template, :git]
     field :created_by, :string
     timestamps()

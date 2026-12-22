@@ -13,7 +13,11 @@ defmodule Ket.Ops.Scripts.List do
       Schemas.project_input(
         "ScriptsListInput",
         Map.merge(Page.search_input("slug, name or description"), %{
-          runtime: %Schema{type: :string, enum: ~w(js elixir), description: "only this runtime"},
+          runtime: %Schema{
+            type: :string,
+            enum: ~w(js elixir external),
+            description: "only this runtime"
+          },
           origin: %Schema{
             type: :string,
             enum: ~w(dashboard cli agent template git),
@@ -169,7 +173,12 @@ defmodule Ket.Ops.Scripts.Create do
           },
           name: %Schema{type: :string, maxLength: 200},
           description: %Schema{type: :string, maxLength: 2000},
-          runtime: %Schema{type: :string, enum: ["js", "elixir"], description: "default js"},
+          runtime: %Schema{
+            type: :string,
+            enum: ["js", "elixir", "external"],
+            description:
+              "default js; external: the hooks go to a workflow tool (n8n, Node-RED, Activepieces, Windmill, any HTTPS endpoint) named in ket.external.json"
+          },
           origin: %Schema{
             type: :string,
             enum: ["dashboard", "cli", "agent", "template", "git"],

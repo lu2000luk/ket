@@ -7,6 +7,7 @@
 |---|---|---|
 | [`edge.api_v1_messaging_callbacks_provider_chn_id_.post`](edge.api_v1_messaging_callbacks_provider_chn_id_.post.md) | `POST /api/v1/messaging/callbacks/{provider}/{chn_id}` | Email provider callback |
 | [`edge.api_v1_objects_token_.get`](edge.api_v1_objects_token_.get.md) | `GET /api/v1/objects/{token}` | Download a stored object (presigned link) |
+| [`edge.api_v1_script_ctx_token_.get`](edge.api_v1_script_ctx_token_.get.md) | `GET /api/v1/script-ctx/{token}` | Read the whole ctx of an external script delivery |
 | [`edge.api_v1_uploads_token_.put`](edge.api_v1_uploads_token_.put.md) | `PUT /api/v1/uploads/{token}` | Upload an object (presigned link) |
 | [`edge.c_v1_compute_key_.get`](edge.c_v1_compute_key_.get.md) | `GET /c/v1/compute/{key}` | Read-through computed value |
 | [`edge.c_v1_fn_script_path_.get`](edge.c_v1_fn_script_path_.get.md) | `GET /c/v1/fn/{script}/{path}` | Script HTTP route |

@@ -39,6 +39,7 @@ defmodule Ket.Scripts.GitDeploy do
     Deployments,
     DeployRequest,
     DeployRequests,
+    External,
     Script,
     Version
   }
@@ -563,7 +564,7 @@ defmodule Ket.Scripts.GitDeploy do
     meta = json(files["script.json"]) || %{}
 
     result =
-      case script(actor, pid, slug, meta) do
+      case script(actor, pid, slug, meta, runtime(files, meta)) do
         {:ok, s} -> build_version(actor, s, version_input(pid, files, meta, tree, commit))
         {:error, m} -> {:error, m}
       end
@@ -589,6 +590,14 @@ defmodule Ket.Scripts.GitDeploy do
     }
   end
 
+  # 12 §5.1: nothing to build, the version is ready (or refused) at once
+  defp build_version(actor, %Script{runtime: :external} = s, input) do
+    case Repo.transact_write(fn -> Store.create_version(s, input, actor.id) end) do
+      {:ok, _} -> :ok
+      {:error, e} -> refused(actor, s, input, e)
+    end
+  end
+
   # the row commits first (builds write in their own transactions), then the build runs here
   defp build_version(actor, s, input) do
     created =
@@ -604,11 +613,15 @@ defmodule Ket.Scripts.GitDeploy do
         {:error, first_error(v)}
 
       {:error, e} ->
-        m = if is_struct(e, Error), do: e.message, else: "invalid version"
-        # no row on failure: the gate then reports the dir as not built
-        _ = Store.failed_version(s, input, m, actor.id)
-        {:error, m}
+        refused(actor, s, input, e)
     end
+  end
+
+  defp refused(actor, s, input, e) do
+    m = if is_struct(e, Error), do: e.message, else: "invalid version"
+    # no row on failure: the gate then reports the dir as not built
+    _ = Store.failed_version(s, input, m, actor.id)
+    {:error, m}
   end
 
   # registered like `Build.start/2`, so `Store.expire/1` tells a running build from an interrupted one
@@ -624,8 +637,20 @@ defmodule Ket.Scripts.GitDeploy do
 
   defp builder, do: Application.get_env(:ket, __MODULE__, [])[:builder] || Build
 
-  defp script(actor, pid, slug, meta) do
+  defp runtime(files, meta) do
+    cond do
+      is_map_key(files, External.file_name()) -> :external
+      meta["runtime"] == "elixir" -> :elixir
+      true -> :js
+    end
+  end
+
+  defp script(actor, pid, slug, meta, runtime) do
     case Store.get_script(pid, slug) do
+      {:ok, %Script{runtime: r}} when r == :external != (runtime == :external) ->
+        {:error,
+         "#{slug} is a script with runtime #{r}: #{External.file_name()} needs a script of its own"}
+
       {:ok, s} ->
         {:ok, s}
 
@@ -634,7 +659,7 @@ defmodule Ket.Scripts.GitDeploy do
           project_id: pid,
           slug: slug,
           name: if(is_binary(meta["name"]), do: String.slice(meta["name"], 0, 200), else: slug),
-          runtime: if(meta["runtime"] == "elixir", do: :elixir, else: :js),
+          runtime: runtime,
           origin: :git,
           created_by: actor.id
         }

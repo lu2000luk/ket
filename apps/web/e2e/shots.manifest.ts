@@ -17,6 +17,7 @@ import { BACKUP_SHOTS } from "./shots.backups";
 import { BROADCAST_SHOTS } from "./shots.broadcasts";
 import { CRASH_SHOTS } from "./shots.crash";
 import { DOCS_SHOTS } from "./shots.docs";
+import { EXTERNAL_SHOTS } from "./shots.external";
 import { GIT_SHOTS } from "./shots.git";
 import { HELPER_SHOTS } from "./shots.helpers";
 import { ICON_SHOTS } from "./shots.icons";
@@ -739,6 +740,7 @@ const PAGE_SHOTS: Shot[] = [
   { area: "gallery", name: "components", route: "/spike/gallery" },
   ...insightShots(ME),
   ...SCRIPT_SHOTS,
+  ...EXTERNAL_SHOTS,
   ...CRASH_SHOTS,
   ...AI_CONFIG_SHOTS,
   ...AI_OBS_SHOTS.map((s) => ({ area: "ai-obs", ...s })),

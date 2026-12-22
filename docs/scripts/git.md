@@ -60,10 +60,12 @@ scripts/
     script.json       {"name": "Welcome", "runtime": "js", "entry": "index.ts"}
   crash-alerts/
     index.ts
+  orders-to-n8n/
+    ket.external.json   an external script's only file
 ```
 
 Each folder under `scripts/` is one script; its name is the slug. A new folder creates the script. `script.json`
-is optional. Other non-source files in a folder are ignored. Removing a folder from an environment branch ends that
+is optional. A folder with `ket.external.json` is an [external script](external-scripts.md). Other non-source files in a folder are ignored. Removing a folder from an environment branch ends that
 script's deployment there.
 
 ## What a push does

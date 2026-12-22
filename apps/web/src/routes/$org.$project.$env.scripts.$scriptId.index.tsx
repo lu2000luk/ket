@@ -25,6 +25,7 @@ import { UnifiedDiff } from "@/components/agent/parts";
 import type { AgentWorkspace, HelperSuggestion } from "@/components/agent/workspace";
 import { DeployDialog } from "@/components/scripts/deploy-dialog";
 import { CodeEditor } from "@/components/scripts/editor-loader";
+import { ExternalForm, useScriptSources } from "@/components/scripts/external-form";
 import { useBase } from "@/components/scripts/parts";
 import { TestPanel } from "@/components/scripts/test-panel";
 import { useScript } from "@/components/scripts/use-script";
@@ -67,11 +68,13 @@ import {
   branchRoutes,
   buildVersion,
   type Diagnostic,
+  EXTERNAL_FILE,
   envBranch,
   hookExample,
   isEnvBranch,
   languageOf,
   type Out,
+  parseExternal,
   parseHookId,
   type ScriptVersion,
   scriptDir,
@@ -344,6 +347,13 @@ function EditorPage() {
   });
   const current =
     active && active in files ? active : (paths.find((p) => /^index\.[jt]s$/.test(p)) ?? paths[0]);
+
+  // a script another tool runs has one file: a form over it, or the file itself (12 §5.1)
+  const external = script.data?.runtime === "external";
+  const [view, setView] = useState<"form" | "json">("form");
+  const form = external && view === "form" && EXTERNAL_FILE in files;
+  const manifest = external ? parseExternal(files[EXTERNAL_FILE] ?? "") : null;
+  const sources = useScriptSources(external);
 
   // the column beside the code: Tests or the agent helper (remembered per viewer)
   const [side, setSideState] = useState<Side>(loadSide);
@@ -675,16 +685,22 @@ function EditorPage() {
         </Alert>
       )}
       <div className="grid min-w-0 grid-cols-1 content-start gap-4 xl:flex-1 xl:grid-cols-[minmax(0,1fr)_24rem]">
-        <div className="grid min-h-[560px] min-w-0 grid-cols-1 overflow-hidden rounded-xl border bg-card lg:h-[min(calc(100dvh-17rem),46rem)] xl:h-[calc(100dvh-17rem)] lg:grid-cols-[13rem_minmax(0,1fr)]">
+        <div
+          className={cn(
+            "grid min-h-[560px] min-w-0 grid-cols-1 overflow-hidden rounded-xl border bg-card lg:h-[min(calc(100dvh-17rem),46rem)] xl:h-[calc(100dvh-17rem)]",
+            !form && "lg:grid-cols-[13rem_minmax(0,1fr)]",
+          )}
+        >
           <section
             aria-label={t("editor.files")}
-            className="flex max-h-56 min-w-0 flex-col border-b bg-muted lg:max-h-none lg:border-e lg:border-b-0"
+            hidden={form}
+            className="flex max-h-56 min-w-0 flex-col border-b bg-muted lg:max-h-none lg:border-e lg:border-b-0 [&[hidden]]:hidden"
           >
             <div className="flex h-9 shrink-0 items-center justify-between border-b ps-3 pe-1.5">
               <h2 className="font-medium text-micro text-muted-foreground uppercase tracking-wide">
                 {t("editor.files")}
               </h2>
-              {writable && (
+              {writable && !external && (
                 <Button
                   size="icon-xs"
                   variant="ghost"
@@ -736,7 +752,7 @@ function EditorPage() {
                           </>
                         )}
                       </button>
-                      {writable && (
+                      {writable && p !== EXTERNAL_FILE && (
                         <Button
                           size="icon-xs"
                           variant="ghost"
@@ -792,18 +808,38 @@ function EditorPage() {
                   {!writable && (
                     <span className="text-muted-foreground">{t("editor.read_only")}</span>
                   )}
-                  <span className="ms-auto hidden items-center gap-1 text-muted-foreground sm:flex">
-                    <Kbd>Ctrl</Kbd>
-                    <Kbd>S</Kbd>
-                    {t("editor.save_hint")}
-                  </span>
+                  {external ? (
+                    <Tabs
+                      className="ms-auto"
+                      value={view}
+                      onValueChange={(v) => setView(v === "json" ? "json" : "form")}
+                    >
+                      <TabsList variant="segmented" size="sm" aria-label={t("ext.view")}>
+                        <TabsTab value="form">{t("ext.view_form")}</TabsTab>
+                        <TabsTab value="json">{t("ext.view_json")}</TabsTab>
+                      </TabsList>
+                    </Tabs>
+                  ) : (
+                    <span className="ms-auto hidden items-center gap-1 text-muted-foreground sm:flex">
+                      <Kbd>Ctrl</Kbd>
+                      <Kbd>S</Kbd>
+                      {t("editor.save_hint")}
+                    </span>
+                  )}
                 </>
               ) : (
                 <span className="text-muted-foreground">{t("editor.code")}</span>
               )}
             </div>
             <div className="min-h-0 flex-1">
-              {current !== undefined ? (
+              {form ? (
+                <ExternalForm
+                  value={files[EXTERNAL_FILE] ?? ""}
+                  onChange={(v) => setEdits((x) => ({ ...x, [EXTERNAL_FILE]: v }))}
+                  readOnly={!writable}
+                  onOpenJson={() => setView("json")}
+                />
+              ) : current !== undefined ? (
                 <CodeEditor
                   root={`${dir}@${branch}`}
                   path={current}
@@ -899,8 +935,8 @@ function EditorPage() {
                   </span>
                 </span>
               ) : (
-                <span className="min-w-0 truncate" title={t("editor.not_built")}>
-                  {t("editor.not_built")}
+                <span className="min-w-0 truncate">
+                  {t(external ? "ext.not_built" : "editor.not_built")}
                 </span>
               )}
               {errors > 0 && (
@@ -952,6 +988,14 @@ function EditorPage() {
                     .join("\n")
                 }
                 bare={helper}
+                external={
+                  external
+                    ? {
+                        hooks: manifest?.hooks.map((h) => h.id).filter(Boolean) ?? [],
+                        n8n: sources.one(manifest?.external.integration)?.kind === "n8n",
+                      }
+                    : undefined
+                }
               />
             </div>
             {helper && (

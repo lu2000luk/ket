@@ -65,6 +65,7 @@ defmodule Ket.Integrations do
       Obs.Wire,
       Run,
       Schema,
+      ScriptSource,
       Jobs.Annotate,
       Jobs.Health,
       Jobs.Pull,
@@ -1144,6 +1145,55 @@ defmodule Ket.Integrations do
   @spec guarded(Ket.Integrations.Kind.install(), (-> term())) :: term()
   def guarded(inst, fun), do: fun |> safe() |> mask_result(inst.credentials)
 
+  @doc "`text` with every credential value of `credentials` replaced (what a vendor's answer may echo)."
+  @spec mask_credentials(String.t(), map()) :: String.t()
+  def mask_credentials(text, credentials) do
+    credentials
+    |> Map.values()
+    |> Enum.filter(&(is_binary(&1) and String.length(&1) >= @min_mask))
+    |> Enum.reduce(text, &String.replace(&2, &1, "***"))
+  end
+
+  @doc """
+  The outcome of a real use of install `id` (an external script delivery, 12 §5.3): `:ok` clears its failure count,
+  `{:error, message}` adds one (3 in a row → `failing` + `integration.failing`, as a health check), and with
+  `fatal: true` (the target answered 410) the install is `failing` at once. A success after `failing` sends
+  `integration.recovered`.
+  """
+  @spec report(String.t(), :ok | {:error, String.t()}, keyword()) :: :ok
+  def report(id, result, opts \\ []) do
+    case Repo.get(Integration, id) do
+      # the usual case: nothing to write
+      %Integration{status: :ok, failures: 0} when result == :ok -> :ok
+      %Integration{deleted_at: nil, enabled: true} = i -> reported(i, result, opts)
+      _ -> :ok
+    end
+  end
+
+  defp reported(i, result, opts) do
+    failures = if result == :ok, do: 0, else: i.failures + 1
+
+    {status, error} =
+      case result do
+        :ok -> {:ok, nil}
+        {:error, m} when failures >= @failing_after -> {:failing, m}
+        {:error, m} -> {if(opts[:fatal], do: :failing, else: i.status), m}
+      end
+
+    {:ok, _} =
+      Repo.transact_write(fn ->
+        {:ok, updated} =
+          i
+          |> Ecto.Changeset.change(status: status, failures: failures, last_error: error)
+          |> Repo.update()
+
+        transition(i.status, status, updated)
+        {:ok, updated}
+      end)
+
+    :ok
+  end
+
   @doc """
   Stores `cursor` on install `i` with `status` and `last_error` (the ad spend token job: `degraded` with the
   reason, `ok` after a new token). `{:ok, install}`.
@@ -1456,15 +1506,7 @@ defmodule Ket.Integrations do
     :exit, _ -> {:error, "the integration timed out"}
   end
 
-  defp mask(msg, creds) do
-    msg = to_string(msg)
-
-    creds
-    |> Map.values()
-    |> Enum.filter(&(is_binary(&1) and String.length(&1) >= @min_mask))
-    |> Enum.reduce(msg, &String.replace(&2, &1, "***"))
-    |> String.slice(0, 500)
-  end
+  defp mask(msg, creds), do: msg |> to_string() |> mask_credentials(creds) |> String.slice(0, 500)
 
   defp stringify(map), do: map |> Jason.encode!() |> Jason.decode!()
 end
