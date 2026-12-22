@@ -291,3 +291,8 @@ docker compose exec ket /opt/ket/bin/ket-entry doctor
 | <a id="ket_cloudflare_dedupe_s"></a>`KET_CLOUDFLARE_DEDUPE_S` | integer ≥ 0, live | `900` | how long a resent Cloudflare request is recognised and not stored twice (0 = off) |
 | <a id="ket_cloudflare_max_destinations"></a>`KET_CLOUDFLARE_MAX_DESTINATIONS` | integer ≥ 1, live | `50` | the most Cloudflare destinations of one environment. |
 | <a id="ket_cloudflare_max_installs"></a>`KET_CLOUDFLARE_MAX_INSTALLS` | integer ≥ 1, live | `10` | the most Cloudflare connections (API tokens) of one organization. |
+| <a id="ket_logpush_max_body_mb"></a>`KET_LOGPUSH_MAX_BODY_MB` | integer ≥ 1, live | `100` | largest Logpush upload Ket takes, decompressed, in MB (1 to 10240) |
+| <a id="ket_logpush_max_lines"></a>`KET_LOGPUSH_MAX_LINES` | integer ≥ 1, live | `500000` | the most lines of one Logpush upload. |
+| <a id="ket_logpush_timeout_s"></a>`KET_LOGPUSH_TIMEOUT_S` | integer ≥ 1, live | `120` | how long one Logpush upload may take, in seconds (10 to 3600) |
+| <a id="ket_logpush_edge_rows_per_s"></a>`KET_LOGPUSH_EDGE_ROWS_PER_S` | integer ≥ 1, live | `500` | edge requests from Logpush without a kept trace stored per second and environment. |
+| <a id="ket_logpush_max_jobs"></a>`KET_LOGPUSH_MAX_JOBS` | integer ≥ 1, live | `50` | the most Logpush jobs of one environment. |

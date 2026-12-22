@@ -312,6 +312,82 @@ Update a Cloudflare destination. Permission `integrations:write`, risk write · 
 | `sample_ratio` | number |  | the share of traces (and of logs outside a trace) Ket keeps, after Cloudflare's own sampling; errors are always kept. 1 keeps everything |
 | `service_map` | object |  | worker (script) name to the service name Ket shows; a worker left out keeps its own `service.name`, else its script name |
 
+### `cloudflare_logpush_adopt`
+
+Adopt a Cloudflare Logpush job. Permission `integrations:write`, risk write · REST: [`cloudflare_logpush.adopt`](../api/integrations/cloudflare_logpush.adopt.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `annotate` | "workers" \| "waf" \| "dns" \| "cache" \| "page_rules" \| "logpush"[] |  | audit logs: the changes that become chart annotations (default workers, waf, dns, cache); empty = none |
+| `cloudflare_job_id` | string | yes | the job's id at Cloudflare |
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `edge_mode` | "errors" \| "all" |  | http_requests without a kept trace: errors stores server errors, blocked requests and worker failures; all stores every request (default errors) |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `integration` | string | yes | the Cloudflare connection (id or name) that reaches the job; needs integrations:admin there |
+| `scope` | "account" \| "zone" | yes | whether the job reads an account or a zone |
+| `scope_id` | string | yes | the account id, or the zone's id or domain |
+
+### `cloudflare_logpush_delete`
+
+Delete a Cloudflare Logpush job. Permission `integrations:delete`, risk destructive (destructive) · REST: [`cloudflare_logpush.delete`](../api/integrations/cloudflare_logpush.delete.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `id` | string | yes | job id (`cfj_...`) |
+| `ket_only` | boolean |  | leave the job at Cloudflare, whose deliveries then fail with 401 (default false); for a connection that is gone |
+
+### `cloudflare_logpush_get`
+
+Get a Cloudflare Logpush job. Permission `integrations:read`, risk read (read-only, idempotent) · REST: [`cloudflare_logpush.get`](../api/integrations/cloudflare_logpush.get.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `id` | string | yes | job id (`cfj_...`) |
+
+### `cloudflare_logpush_guide`
+
+Get the Cloudflare Logpush setup guide. Permission `integrations:read`, risk read (read-only, idempotent) · REST: [`cloudflare_logpush.guide`](../api/integrations/cloudflare_logpush.guide.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `dataset` | string |  | the dataset to set up; needed without id |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `id` | string |  | a job of the environment (`cfj_...`) instead of a dataset |
+| `scope` | "account" \| "zone" |  | account or zone, for a dataset Cloudflare has for both |
+| `scope_id` | string |  | the account or zone id to fill in |
+
+### `cloudflare_logpush_list`
+
+List Cloudflare Logpush jobs. Permission `integrations:read`, risk read (read-only, idempotent) · REST: [`cloudflare_logpush.list`](../api/integrations/cloudflare_logpush.list.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `after` | string |  | `next` of the previous page |
+| `dataset` | string |  | only this dataset |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `integration` | string |  | a Cloudflare connection (id or name): only its jobs, and with them (first page) the unmanaged ones |
+| `limit` | integer |  | page size (default 50) |
+
+### `cloudflare_logpush_update`
+
+Update a Cloudflare Logpush job. Permission `integrations:write`, risk write · REST: [`cloudflare_logpush.update`](../api/integrations/cloudflare_logpush.update.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `annotate` | "workers" \| "waf" \| "dns" \| "cache" \| "page_rules" \| "logpush"[] |  | audit logs: the changes that become chart annotations (default workers, waf, dns, cache); empty = none |
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `edge_mode` | "errors" \| "all" |  | http_requests without a kept trace: errors stores server errors, blocked requests and worker failures; all stores every request (default errors) |
+| `enabled` | boolean |  | false: Cloudflare keeps the job but sends nothing (default true) |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `fields` | string[] |  | the fields Cloudflare sends (default: those Ket reads); cloudflare_logpush.guide lists them and the required ones |
+| `filter` | object \| null |  | Cloudflare's filter, e.g. `{"where": {"key": "EdgeResponseStatus", "operator": "geq", "value": 500}}`, at most 1,000 bytes as JSON; null = everything |
+| `id` | string | yes | job id (`cfj_...`) |
+| `name` | string |  | the job's name at Cloudflare |
+| `sample_rate` | number |  | the share of records Cloudflare sends (default 1) |
+
 ### `forges_branches`
 
 List the branches of a forge repository. Permission `integrations:read`, risk read (read-only, idempotent) · REST: [`forges.branches`](../api/integrations/forges.branches.md).

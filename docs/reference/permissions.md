@@ -275,9 +275,9 @@ Each Op page names its permission. The Roles column names the built-in roles gra
 | <a id="dsr-delete"></a>`dsr:delete` |  | `owner`, `admin`, `project_admin` | 0 |
 | <a id="dsr-deploy"></a>`dsr:deploy` |  | `owner`, `admin`, `project_admin` | 0 |
 | <a id="dsr-admin"></a>`dsr:admin` |  | `owner`, `admin`, `project_admin` | 0 |
-| <a id="integrations-read"></a>`integrations:read` |  | `owner`, `admin`, `viewer`, `project_admin`, `developer`, `analyst` | 17 |
-| <a id="integrations-write"></a>`integrations:write` |  | `owner`, `admin`, `project_admin`, `developer` | 22 |
-| <a id="integrations-delete"></a>`integrations:delete` |  | `owner`, `admin`, `project_admin` | 2 |
+| <a id="integrations-read"></a>`integrations:read` |  | `owner`, `admin`, `viewer`, `project_admin`, `developer`, `analyst` | 20 |
+| <a id="integrations-write"></a>`integrations:write` |  | `owner`, `admin`, `project_admin`, `developer` | 26 |
+| <a id="integrations-delete"></a>`integrations:delete` |  | `owner`, `admin`, `project_admin` | 3 |
 | <a id="integrations-deploy"></a>`integrations:deploy` |  | `owner`, `admin`, `project_admin`, `developer` | 0 |
 | <a id="integrations-admin"></a>`integrations:admin` |  | `owner`, `admin`, `project_admin` | 5 |
 | <a id="backups-read"></a>`backups:read` |  | `owner`, `admin`, `project_admin` | 8 |

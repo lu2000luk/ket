@@ -723,6 +723,31 @@ export const ENV_GROUPS: { group: string; vars: EnvVar[] }[] = [
         "name": "KET_CLOUDFLARE_MAX_INSTALLS",
         "def": "10",
         "help": "the most Cloudflare connections (API tokens) of one organization"
+      },
+      {
+        "name": "KET_LOGPUSH_MAX_BODY_MB",
+        "def": "100",
+        "help": "largest Logpush upload Ket takes, decompressed, in MB (1 to 10240)"
+      },
+      {
+        "name": "KET_LOGPUSH_MAX_LINES",
+        "def": "500000",
+        "help": "the most lines of one Logpush upload"
+      },
+      {
+        "name": "KET_LOGPUSH_TIMEOUT_S",
+        "def": "120",
+        "help": "how long one Logpush upload may take, in seconds (10 to 3600)"
+      },
+      {
+        "name": "KET_LOGPUSH_EDGE_ROWS_PER_S",
+        "def": "500",
+        "help": "edge requests from Logpush without a kept trace stored per second and environment"
+      },
+      {
+        "name": "KET_LOGPUSH_MAX_JOBS",
+        "def": "50",
+        "help": "the most Logpush jobs of one environment"
       }
     ]
   }

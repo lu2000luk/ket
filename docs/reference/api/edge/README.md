@@ -38,6 +38,7 @@
 | [`edge.i_v1_sentry_api_project_store.post`](edge.i_v1_sentry_api_project_store.post.md) | `POST /i/v1/sentry/api/{project}/store` | Sentry store (DSN compat) |
 | [`edge.l_slug_.get`](edge.l_slug_.get.md) | `GET /l/{slug}` | Tracked short link |
 | [`edge.l_v1_c_token_.get`](edge.l_v1_c_token_.get.md) | `GET /l/v1/c/{token}` | Message link click |
+| [`edge.logpush_v1_dataset_.post`](edge.logpush_v1_dataset_.post.md) | `POST /logpush/v1/{dataset}` | Cloudflare Logpush delivery |
 | [`edge.ofrep_v1_evaluate_flags.post`](edge.ofrep_v1_evaluate_flags.post.md) | `POST /ofrep/v1/evaluate/flags` | OFREP bulk evaluation |
 | [`edge.ofrep_v1_evaluate_flags_key_.post`](edge.ofrep_v1_evaluate_flags_key_.post.md) | `POST /ofrep/v1/evaluate/flags/{key}` | OFREP single flag evaluation |
 | [`edge.otlp_v1_logs.post`](edge.otlp_v1_logs.post.md) | `POST /otlp/v1/logs` | OTLP/HTTP logs |

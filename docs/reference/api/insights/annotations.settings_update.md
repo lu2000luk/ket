@@ -91,6 +91,12 @@ Response `200`:
       "enabled": true,
       "envs": null
     },
+    "infra": {
+      "applies_to": null,
+      "default": true,
+      "enabled": true,
+      "envs": null
+    },
     "release": {
       "applies_to": null,
       "default": true,

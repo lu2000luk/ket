@@ -19,7 +19,7 @@ GET /api/v1/projects/{project_id}/annotation-settings
 | MCP tool | [`annotations_settings_get`](../../mcp/insights.md#annotations_settings_get) |
 
 Returns the project's automatic annotation settings: per kind (deploy, release, flag, experiment, incident,
-broadcast, script_deploy, ai_routing) whether it shows and in which envs (default: production-kind envs for
+broadcast, script_deploy, ai_routing, infra) whether it shows and in which envs (default: production-kind envs for
 deploy, flag and script_deploy, every env for the rest; ai_routing is off by default), and how long automatic
 annotations are kept (retention_days, default 730).
 
@@ -79,6 +79,12 @@ Response `200`:
       "envs": null
     },
     "incident": {
+      "applies_to": null,
+      "default": true,
+      "enabled": true,
+      "envs": null
+    },
+    "infra": {
       "applies_to": null,
       "default": true,
       "enabled": true,

@@ -363,6 +363,11 @@ Store instance settings. Permission `instance:admin`, risk write (idempotent) ·
 | `ingest_skew_threshold_ms` | integer \| null |  | KET_INGEST_SKEW_THRESHOLD_MS; null clears back to the default |
 | `ingest_sync_hook_max_ms` | integer \| null |  | KET_INGEST_SYNC_HOOK_MAX_MS; null clears back to the default |
 | `ingest_trusted_proxies` | string[] \| null |  | KET_INGEST_TRUSTED_PROXIES; null clears back to the default |
+| `logpush_edge_rows_per_s` | integer \| null |  | KET_LOGPUSH_EDGE_ROWS_PER_S; null clears back to the default |
+| `logpush_max_body_mb` | integer \| null |  | KET_LOGPUSH_MAX_BODY_MB; null clears back to the default |
+| `logpush_max_jobs` | integer \| null |  | KET_LOGPUSH_MAX_JOBS; null clears back to the default |
+| `logpush_max_lines` | integer \| null |  | KET_LOGPUSH_MAX_LINES; null clears back to the default |
+| `logpush_timeout_s` | integer \| null |  | KET_LOGPUSH_TIMEOUT_S; null clears back to the default |
 | `mcp_profile` | "full" \| "docs-only" \| null |  | KET_MCP_PROFILE; null clears back to the default |
 | `mcp_public_docs` | boolean \| null |  | KET_MCP_PUBLIC_DOCS; null clears back to the default |
 | `org_id` | string |  | Org id (`org_...`); defaults to the token's org |

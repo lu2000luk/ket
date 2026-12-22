@@ -19,14 +19,14 @@ Ops are MCP tools: see the [MCP reference](../mcp/README.md). The machine-readab
 | [connectors](connectors/README.md) | 11 |  |
 | [crashes](crashes/README.md) | 50 |  |
 | [docs](docs/README.md) | 10 |  |
-| [edge](edge/README.md) | 43 | SDK and app endpoints |
+| [edge](edge/README.md) | 44 | SDK and app endpoints |
 | [events](events/README.md) | 43 |  |
 | [experiments](experiments/README.md) | 52 |  |
 | [exports](exports/README.md) | 18 |  |
 | [feedback](feedback/README.md) | 30 |  |
 | [flags](flags/README.md) | 42 |  |
 | [insights](insights/README.md) | 103 |  |
-| [integrations](integrations/README.md) | 60 |  |
+| [integrations](integrations/README.md) | 68 |  |
 | [keys](keys/README.md) | 14 |  |
 | [messaging](messaging/README.md) | 117 |  |
 | [meta](meta/README.md) | 7 |  |

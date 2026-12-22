@@ -30,6 +30,14 @@
 | [`cloudflare_destinations.list`](cloudflare_destinations.list.md) | `GET /api/v1/environments/{env_id}/cloudflare/destinations` | List Cloudflare destinations |
 | [`cloudflare_destinations.rotate_key`](cloudflare_destinations.rotate_key.md) | `POST /api/v1/environments/{env_id}/cloudflare/destinations/{id}/rotate-key` | Rotate the key of a Cloudflare destination |
 | [`cloudflare_destinations.update`](cloudflare_destinations.update.md) | `PATCH /api/v1/environments/{env_id}/cloudflare/destinations/{id}` | Update a Cloudflare destination |
+| [`cloudflare_logpush.adopt`](cloudflare_logpush.adopt.md) | `POST /api/v1/environments/{env_id}/cloudflare/logpush/adopt` | Adopt a Cloudflare Logpush job |
+| [`cloudflare_logpush.create`](cloudflare_logpush.create.md) | `POST /api/v1/environments/{env_id}/cloudflare/logpush` | Create a Cloudflare Logpush job |
+| [`cloudflare_logpush.delete`](cloudflare_logpush.delete.md) | `DELETE /api/v1/environments/{env_id}/cloudflare/logpush/{id}` | Delete a Cloudflare Logpush job |
+| [`cloudflare_logpush.get`](cloudflare_logpush.get.md) | `GET /api/v1/environments/{env_id}/cloudflare/logpush/{id}` | Get a Cloudflare Logpush job |
+| [`cloudflare_logpush.guide`](cloudflare_logpush.guide.md) | `GET /api/v1/environments/{env_id}/cloudflare/logpush/guide` | Get the Cloudflare Logpush setup guide |
+| [`cloudflare_logpush.list`](cloudflare_logpush.list.md) | `GET /api/v1/environments/{env_id}/cloudflare/logpush` | List Cloudflare Logpush jobs |
+| [`cloudflare_logpush.rotate_key`](cloudflare_logpush.rotate_key.md) | `POST /api/v1/environments/{env_id}/cloudflare/logpush/{id}/rotate-key` | Rotate the key of a Cloudflare Logpush job |
+| [`cloudflare_logpush.update`](cloudflare_logpush.update.md) | `PATCH /api/v1/environments/{env_id}/cloudflare/logpush/{id}` | Update a Cloudflare Logpush job |
 | [`forges.branches`](forges.branches.md) | `GET /api/v1/orgs/{org_id}/integrations/{id}/branches` | List the branches of a forge repository |
 | [`forges.repos`](forges.repos.md) | `GET /api/v1/orgs/{org_id}/integrations/{id}/repos` | List the repositories a forge install reaches |
 | [`grafana_dashboards.delete`](grafana_dashboards.delete.md) | `DELETE /api/v1/environments/{env_id}/grafana_dashboards/{id}` | Delete a generated Grafana dashboard |
