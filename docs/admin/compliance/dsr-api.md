@@ -259,6 +259,16 @@ dsr_forms.close.
 Copies the draft of a data request form into a new draft with its own name and slug. Submissions and the published
 version are not copied.
 
+### `dsr_forms.embed_code`
+
+`GET /api/v1/environments/:env_id/dsr_forms/:id/embed_code` · permission `compliance:read`
+
+Copy-paste code for a data request form: script (the widget where the tag is), dialog (opened by your own
+link or button), pinned (the script with its integrity hash: replace it after every Ket update, the browser refuses the
+changed file), react and js (the npm package @ket/ui), iframe and link (the hosted page). All but link need the
+site's origin in protection.allowed_origins (dsr_forms.update, then dsr_forms.publish). The page works without
+JavaScript, so link to it from <noscript> or the privacy policy too.
+
 ### `dsr_forms.get`
 
 `GET /api/v1/environments/:env_id/dsr_forms/:id` · permission `compliance:read`
@@ -278,11 +288,12 @@ dsr_submissions.list. `limit` per page; pass `next` as `after`.
 
 ### `dsr_forms.preview`
 
-`GET /api/v1/environments/:env_id/dsr_forms/:id/preview` · permission `compliance:write`
+`POST /api/v1/environments/:env_id/dsr_forms/:id/preview` · permission `compliance:write`
 
-Shows the draft of a data request form in one locale without publishing it: the definition the page and the widget
-would get, every email a requester can receive rendered with sample values, the texts missing in that locale, and
-what stops the draft from being published. Changes nothing and sends nothing.
+Shows the draft of a data request form in one locale without publishing it: the HTML of one of its pages with sample
+values, the definition the page and the widget would get, every email a requester can receive, the texts missing in
+that locale, and what stops the draft from being published. `draft` tries changes on top of the stored draft.
+Saves nothing and sends nothing.
 
 ### `dsr_forms.publish`
 

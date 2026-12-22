@@ -10,7 +10,7 @@ Data request form.
 GET /p/v1/dsr/{org}/{project}/{form}.json
 ```
 
-The published form in the wanted language (`?lang=`, `Accept-Language`) with an `ETag`: request types, fields, jurisdictions, strings, theme, captcha. The header `ket-form-token` goes back as `form_token`; `ket-form-jurisdiction` is the one to preselect. 404 for an unknown form, 410 for a closed one. Browsers need an origin of `protection.allowed_origins`.
+The published form in the wanted language (`?lang=`, `Accept-Language`) with an `ETag`: request types, fields, jurisdictions, strings, theme, captcha; with `?html=1` also `html`, the form as the widget shows it. The header `ket-form-token` goes back as `form_token`; `ket-form-jurisdiction` is the one to preselect. 404 for an unknown form, 410 for a closed one. Browsers need an origin of `protection.allowed_origins`.
 
 ## Parameters
 

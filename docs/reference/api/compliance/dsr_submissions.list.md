@@ -35,6 +35,7 @@ typed: read that with dsr_submissions.get. `limit` per page; pass `next` as `aft
 | `limit` | query | integer |  | page size (default 50) |
 | `status` | query | "unverified" \| "verified" \| "needs_review" \| "accepted" \| "rejected" \| "expired" \| "spam" |  |  |
 | `type` | query | string |  |  |
+| `undecided` | query | boolean |  | true: only what waits for accept or reject (verified, needs_review) |
 
 ## Example
 
@@ -43,7 +44,7 @@ Input (what waits for a decision):
 ```json
 {
   "env_id": "env_01h455vb4pex5vsknk084sn02q",
-  "status": "needs_review"
+  "undecided": true
 }
 ```
 

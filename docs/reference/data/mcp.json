@@ -43944,22 +43944,23 @@
             "description": "the look of the page and the widget",
             "properties": {
               "accent": {
-                "description": "a CSS color",
-                "maxLength": 64,
+                "description": "`#rrggbb`",
+                "maxLength": 7,
                 "type": "string"
               },
               "background": {
-                "description": "a CSS color",
-                "maxLength": 64,
+                "description": "`#rrggbb`; the other scheme and every other color are derived",
+                "maxLength": 7,
                 "type": "string"
               },
               "contrast": {
+                "description": "default 30",
                 "maximum": 100,
                 "minimum": 0,
                 "type": "integer"
               },
               "font": {
-                "description": "a stack of system fonts",
+                "description": "a CSS font-family list",
                 "maxLength": 200,
                 "type": "string"
               },
@@ -43968,11 +43969,25 @@
                 "maxLength": 512,
                 "type": "string"
               },
+              "logo_data": {
+                "description": "a new logo: base64 PNG, WebP or SVG, at most 256 KB; stored as `logo`",
+                "maxLength": 349625,
+                "type": "string"
+              },
               "radius": {
                 "description": "px",
                 "maximum": 32,
                 "minimum": 0,
                 "type": "integer"
+              },
+              "scheme": {
+                "description": "default auto: the visitor's system",
+                "enum": [
+                  "auto",
+                  "light",
+                  "dark"
+                ],
+                "type": "string"
               }
             },
             "required": [],
@@ -44578,6 +44593,113 @@
     {
       "_meta": {
         "io.ket/core": false,
+        "io.ket/op": "dsr_forms.embed_code",
+        "io.ket/permission": "compliance:read",
+        "io.ket/risk": "read",
+        "io.ket/toolset": "compliance"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Get the code that puts a data request form on a site"
+      },
+      "description": "Get the code that puts a data request form on a site.\n\nCopy-paste code for a data request form: script (the widget where the tag is), dialog (opened by your own\nlink or button), pinned (the script with its integrity hash: replace it after every Ket update, the browser refuses the\nchanged file), react and js (the npm package @ket/ui), iframe and link (the hosted page). All but link need the\nsite's origin in protection.allowed_origins (dsr_forms.update, then dsr_forms.publish). The page works without\nJavaScript, so link to it from <noscript> or the privacy policy too.\n\nRisk: read. Permission: compliance:read.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"id\":\"privacy\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "env_id": {
+            "description": "Environment id (`env_...`)",
+            "type": "string"
+          },
+          "id": {
+            "description": "the form's `dsf_` id or slug",
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "env_id",
+          "id"
+        ],
+        "type": "object"
+      },
+      "name": "dsr_forms_embed_code",
+      "outputSchema": {
+        "properties": {
+          "allowed_origins": {
+            "description": "the sites that may embed the form; without the site here only a link works",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "snippets": {
+            "items": {
+              "properties": {
+                "content": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "kind": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "language": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "title": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "status": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "url": {
+            "description": "the hosted page",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Get the code that puts a data request form on a site"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
         "io.ket/op": "dsr_forms.get",
         "io.ket/permission": "compliance:read",
         "io.ket/risk": "read",
@@ -44999,10 +45121,734 @@
         "readOnlyHint": true,
         "title": "Preview a data request form"
       },
-      "description": "Preview a data request form.\n\nShows the draft of a data request form in one locale without publishing it: the definition the page and the widget\nwould get, every email a requester can receive rendered with sample values, the texts missing in that locale, and\nwhat stops the draft from being published. Changes nothing and sends nothing.\n\nRisk: read. Permission: compliance:write.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"id\":\"privacy\",\"locale\":\"en\"}",
+      "description": "Preview a data request form.\n\nShows the draft of a data request form in one locale without publishing it: the HTML of one of its pages with sample\nvalues, the definition the page and the widget would get, every email a requester can receive, the texts missing in\nthat locale, and what stops the draft from being published. `draft` tries changes on top of the stored draft.\nSaves nothing and sends nothing.\n\nRisk: read. Permission: compliance:write.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"id\":\"privacy\",\"locale\":\"en\"}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
+          "draft": {
+            "additionalProperties": false,
+            "description": "changes shown on top of the stored draft, as dsr_forms.update takes them; not saved",
+            "properties": {
+              "content": {
+                "additionalProperties": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "emails": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "accepted": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "body": {
+                              "maxLength": 50000,
+                              "type": "string"
+                            },
+                            "subject": {
+                              "maxLength": 500,
+                              "type": "string"
+                            }
+                          },
+                          "required": [],
+                          "type": "object"
+                        },
+                        "completed": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "body": {
+                              "maxLength": 50000,
+                              "type": "string"
+                            },
+                            "subject": {
+                              "maxLength": 500,
+                              "type": "string"
+                            }
+                          },
+                          "required": [],
+                          "type": "object"
+                        },
+                        "export_code": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "body": {
+                              "maxLength": 50000,
+                              "type": "string"
+                            },
+                            "subject": {
+                              "maxLength": 500,
+                              "type": "string"
+                            }
+                          },
+                          "required": [],
+                          "type": "object"
+                        },
+                        "export_ready": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "body": {
+                              "maxLength": 50000,
+                              "type": "string"
+                            },
+                            "subject": {
+                              "maxLength": 500,
+                              "type": "string"
+                            }
+                          },
+                          "required": [],
+                          "type": "object"
+                        },
+                        "needs_info": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "body": {
+                              "maxLength": 50000,
+                              "type": "string"
+                            },
+                            "subject": {
+                              "maxLength": 500,
+                              "type": "string"
+                            }
+                          },
+                          "required": [],
+                          "type": "object"
+                        },
+                        "received": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "body": {
+                              "maxLength": 50000,
+                              "type": "string"
+                            },
+                            "subject": {
+                              "maxLength": 500,
+                              "type": "string"
+                            }
+                          },
+                          "required": [],
+                          "type": "object"
+                        },
+                        "rejected": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "body": {
+                              "maxLength": 50000,
+                              "type": "string"
+                            },
+                            "subject": {
+                              "maxLength": 500,
+                              "type": "string"
+                            }
+                          },
+                          "required": [],
+                          "type": "object"
+                        },
+                        "verify": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "body": {
+                              "maxLength": 50000,
+                              "type": "string"
+                            },
+                            "subject": {
+                              "maxLength": 500,
+                              "type": "string"
+                            }
+                          },
+                          "required": [],
+                          "type": "object"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "strings": {
+                      "additionalProperties": {
+                        "maxLength": 50000,
+                        "type": "string"
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "required": [],
+                  "type": "object"
+                },
+                "description": "texts per locale over the built-in English ones: `{locale: {strings: {key: text}, emails: {kind: {subject, body}}}}`. String keys: title, intro_md, legal_md, success_md, closed_md, submit, field.<key>, type.<type>, …; email kinds: accepted, completed, export_code, export_ready, needs_info, received, rejected, verify (Liquid)",
+                "type": "object"
+              },
+              "fields": {
+                "description": "the fields, in order",
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "help": {
+                      "additionalProperties": {
+                        "maxLength": 2000,
+                        "type": "string"
+                      },
+                      "description": "shown under the field, `{locale: text}`",
+                      "type": "object"
+                    },
+                    "key": {
+                      "pattern": "^[a-z][a-z0-9_]{0,39}$",
+                      "type": "string"
+                    },
+                    "kind": {
+                      "description": "email, app_user_id, account_id and phone identify the person (key = kind)",
+                      "enum": [
+                        "email",
+                        "app_user_id",
+                        "account_id",
+                        "phone",
+                        "text",
+                        "textarea",
+                        "select",
+                        "multi_select",
+                        "checkbox",
+                        "date",
+                        "file"
+                      ],
+                      "type": "string"
+                    },
+                    "label": {
+                      "additionalProperties": {
+                        "maxLength": 200,
+                        "type": "string"
+                      },
+                      "description": "the label, `{locale: text}`",
+                      "type": "object"
+                    },
+                    "maps_to": {
+                      "description": "the profile property a rectify request sets to the answer (e.g. $email), or `reference` for the request's reference",
+                      "maxLength": 200,
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "options": {
+                      "description": "select and multi_select",
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "label": {
+                            "additionalProperties": {
+                              "maxLength": 200,
+                              "type": "string"
+                            },
+                            "description": "the label, `{locale: text}`",
+                            "type": "object"
+                          },
+                          "value": {
+                            "maxLength": 200,
+                            "minLength": 1,
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "value"
+                        ],
+                        "type": "object"
+                      },
+                      "maxItems": 200,
+                      "type": "array"
+                    },
+                    "required": {
+                      "type": "boolean"
+                    },
+                    "types": {
+                      "description": "asked only for these request types",
+                      "items": {
+                        "enum": [
+                          "access",
+                          "erase",
+                          "object",
+                          "restrict",
+                          "rectify",
+                          "opt_out_sale",
+                          "limit_sensitive",
+                          "appeal",
+                          "manual"
+                        ],
+                        "type": "string"
+                      },
+                      "maxItems": 20,
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "key",
+                    "kind"
+                  ],
+                  "type": "object"
+                },
+                "maxItems": 50,
+                "type": "array"
+              },
+              "jurisdictions": {
+                "additionalProperties": false,
+                "description": "where requesters live",
+                "properties": {
+                  "deadlines": {
+                    "additionalProperties": {
+                      "additionalProperties": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "business": {
+                            "type": "boolean"
+                          },
+                          "days": {
+                            "maximum": 365,
+                            "minimum": 1,
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "days"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "object"
+                    },
+                    "description": "days instead of the built-in ones: `{type: {jurisdiction: {days: 15, business: true}}}`",
+                    "type": "object"
+                  },
+                  "enabled": {
+                    "description": "the ones offered; default all",
+                    "items": {
+                      "enum": [
+                        "gdpr",
+                        "uk_gdpr",
+                        "ch_fadp",
+                        "ccpa",
+                        "us_state",
+                        "lgpd",
+                        "pipeda",
+                        "other"
+                      ],
+                      "type": "string"
+                    },
+                    "maxItems": 20,
+                    "type": "array"
+                  },
+                  "fixed": {
+                    "description": "for selector fixed",
+                    "enum": [
+                      "gdpr",
+                      "uk_gdpr",
+                      "ch_fadp",
+                      "ccpa",
+                      "us_state",
+                      "lgpd",
+                      "pipeda",
+                      "other"
+                    ],
+                    "type": "string"
+                  },
+                  "notes": {
+                    "additionalProperties": {
+                      "additionalProperties": {
+                        "maxLength": 20000,
+                        "type": "string"
+                      },
+                      "description": "markdown, `{locale: text}`",
+                      "type": "object"
+                    },
+                    "description": "a note per jurisdiction: `{jurisdiction: {locale: markdown}}`",
+                    "type": "object"
+                  },
+                  "selector": {
+                    "description": "geo (default) preselects from the request's location and stays editable",
+                    "enum": [
+                      "ask",
+                      "geo",
+                      "fixed"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [],
+                "type": "object"
+              },
+              "locales": {
+                "description": "the first is the default; default [\"en\"]",
+                "items": {
+                  "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$",
+                  "type": "string"
+                },
+                "maxItems": 50,
+                "type": "array"
+              },
+              "name": {
+                "maxLength": 120,
+                "minLength": 1,
+                "type": "string"
+              },
+              "protection": {
+                "additionalProperties": false,
+                "description": "abuse limits",
+                "properties": {
+                  "allowed_origins": {
+                    "description": "sites that may embed the form, e.g. https://example.com",
+                    "items": {
+                      "maxLength": 300,
+                      "pattern": "^https?://[^/\\s]+$",
+                      "type": "string"
+                    },
+                    "maxItems": 50,
+                    "type": "array"
+                  },
+                  "captcha": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "integration": {
+                        "description": "name of a cap integration",
+                        "maxLength": 120,
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "mode": {
+                        "description": "default suspicious once an integration is named",
+                        "enum": [
+                          "off",
+                          "suspicious",
+                          "always"
+                        ],
+                        "type": "string"
+                      }
+                    },
+                    "required": [],
+                    "type": "object"
+                  },
+                  "max_answer_bytes": {
+                    "description": "default 65536",
+                    "maximum": 1048576,
+                    "minimum": 1024,
+                    "type": "integer"
+                  },
+                  "max_downloads": {
+                    "description": "downloads of one export; default 5",
+                    "maximum": 100,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "max_file_bytes": {
+                    "description": "default 10485760",
+                    "maximum": 104857600,
+                    "minimum": 1024,
+                    "type": "integer"
+                  },
+                  "max_files": {
+                    "description": "default 3",
+                    "maximum": 20,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "min_fill_s": {
+                    "description": "faster submissions are spam; default 3",
+                    "maximum": 60,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "rate": {
+                    "additionalProperties": false,
+                    "description": "submission limits",
+                    "properties": {
+                      "emails_per_address_day": {
+                        "description": "default 10",
+                        "maximum": 1000,
+                        "minimum": 1,
+                        "type": "integer"
+                      },
+                      "emails_per_submission": {
+                        "description": "default 3",
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer"
+                      },
+                      "form_per_hour": {
+                        "description": "default 500; above it dsr.form_flood fires",
+                        "maximum": 1000000,
+                        "minimum": 1,
+                        "type": "integer"
+                      },
+                      "ip_per_day": {
+                        "description": "default 20",
+                        "maximum": 100000,
+                        "minimum": 1,
+                        "type": "integer"
+                      },
+                      "ip_per_hour": {
+                        "description": "default 5",
+                        "maximum": 10000,
+                        "minimum": 1,
+                        "type": "integer"
+                      },
+                      "subject_open": {
+                        "description": "open submissions per person; default 3",
+                        "maximum": 1000,
+                        "minimum": 1,
+                        "type": "integer"
+                      },
+                      "subject_per_30_days": {
+                        "description": "default 10",
+                        "maximum": 10000,
+                        "minimum": 1,
+                        "type": "integer"
+                      }
+                    },
+                    "required": [],
+                    "type": "object"
+                  }
+                },
+                "required": [],
+                "type": "object"
+              },
+              "request_types": {
+                "description": "the requests people can make, in order",
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "auto_create": {
+                      "description": "file the request without a member; default true, false for erase and rectify",
+                      "type": "boolean"
+                    },
+                    "email": {
+                      "description": "the email check of this type instead of verification.email; default off for opt_out_sale",
+                      "enum": [
+                        "link",
+                        "code",
+                        "off"
+                      ],
+                      "type": "string"
+                    },
+                    "enabled": {
+                      "description": "default true, false for appeal and manual",
+                      "type": "boolean"
+                    },
+                    "help": {
+                      "additionalProperties": {
+                        "maxLength": 2000,
+                        "type": "string"
+                      },
+                      "description": "shown under the type, `{locale: text}`",
+                      "type": "object"
+                    },
+                    "jurisdictions": {
+                      "description": "offered only there; default ccpa and us_state for the two opt-outs, else everywhere",
+                      "items": {
+                        "enum": [
+                          "gdpr",
+                          "uk_gdpr",
+                          "ch_fadp",
+                          "ccpa",
+                          "us_state",
+                          "lgpd",
+                          "pipeda",
+                          "other"
+                        ],
+                        "type": "string"
+                      },
+                      "maxItems": 20,
+                      "type": "array"
+                    },
+                    "label": {
+                      "additionalProperties": {
+                        "maxLength": 200,
+                        "type": "string"
+                      },
+                      "description": "replaces the default label, `{locale: text}`",
+                      "type": "object"
+                    },
+                    "type": {
+                      "enum": [
+                        "access",
+                        "erase",
+                        "object",
+                        "restrict",
+                        "rectify",
+                        "opt_out_sale",
+                        "limit_sensitive",
+                        "appeal",
+                        "manual"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "type"
+                  ],
+                  "type": "object"
+                },
+                "maxItems": 20,
+                "type": "array"
+              },
+              "routing": {
+                "additionalProperties": false,
+                "description": "who hears about submissions",
+                "properties": {
+                  "assignee_member_id": {
+                    "maxLength": 64,
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "auto_create": {
+                    "description": "false: a member accepts every submission; default true",
+                    "type": "boolean"
+                  },
+                  "notify": {
+                    "description": "notification integrations told about submissions a member must decide",
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "integration": {
+                          "maxLength": 120,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "on": {
+                          "description": "default needs_review",
+                          "items": {
+                            "enum": [
+                              "verified",
+                              "needs_review"
+                            ],
+                            "type": "string"
+                          },
+                          "maxItems": 2,
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "integration"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 20,
+                    "type": "array"
+                  }
+                },
+                "required": [],
+                "type": "object"
+              },
+              "slug": {
+                "description": "the last part of the public address: lowercase letters, digits and dashes, unique in the project",
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              "theme": {
+                "additionalProperties": false,
+                "description": "the look of the page and the widget",
+                "properties": {
+                  "accent": {
+                    "description": "`#rrggbb`",
+                    "maxLength": 7,
+                    "type": "string"
+                  },
+                  "background": {
+                    "description": "`#rrggbb`; the other scheme and every other color are derived",
+                    "maxLength": 7,
+                    "type": "string"
+                  },
+                  "contrast": {
+                    "description": "default 30",
+                    "maximum": 100,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "font": {
+                    "description": "a CSS font-family list",
+                    "maxLength": 200,
+                    "type": "string"
+                  },
+                  "logo": {
+                    "description": "a content-addressed icon (`/api/v1/icons/…`)",
+                    "maxLength": 512,
+                    "type": "string"
+                  },
+                  "logo_data": {
+                    "description": "a new logo: base64 PNG, WebP or SVG, at most 256 KB; stored as `logo`",
+                    "maxLength": 349625,
+                    "type": "string"
+                  },
+                  "radius": {
+                    "description": "px",
+                    "maximum": 32,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "scheme": {
+                    "description": "default auto: the visitor's system",
+                    "enum": [
+                      "auto",
+                      "light",
+                      "dark"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [],
+                "type": "object"
+              },
+              "verification": {
+                "additionalProperties": false,
+                "description": "how a requester proves who they are",
+                "properties": {
+                  "code_attempts": {
+                    "description": "default 5",
+                    "maximum": 20,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "code_ttl_s": {
+                    "description": "default 900",
+                    "maximum": 86400,
+                    "minimum": 60,
+                    "type": "integer"
+                  },
+                  "email": {
+                    "description": "default link",
+                    "enum": [
+                      "link",
+                      "code",
+                      "off"
+                    ],
+                    "type": "string"
+                  },
+                  "expires_s": {
+                    "description": "an unconfirmed submission expires; default 604800",
+                    "maximum": 2592000,
+                    "minimum": 3600,
+                    "type": "integer"
+                  },
+                  "link_ttl_s": {
+                    "description": "default 86400",
+                    "maximum": 604800,
+                    "minimum": 300,
+                    "type": "integer"
+                  },
+                  "manual": {
+                    "description": "a member looks at every submission; default false",
+                    "type": "boolean"
+                  },
+                  "user_token": {
+                    "description": "accept the app's signed user token; default off",
+                    "enum": [
+                      "off",
+                      "optional",
+                      "required"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [],
+                "type": "object"
+              }
+            },
+            "type": "object"
+          },
           "env_id": {
             "description": "Environment id (`env_...`)",
             "type": "string"
@@ -45015,6 +45861,28 @@
           "locale": {
             "description": "default: the form's first locale",
             "maxLength": 35,
+            "type": "string"
+          },
+          "page": {
+            "description": "the page html shows; default form",
+            "enum": [
+              "form",
+              "sent",
+              "code",
+              "verify",
+              "status",
+              "needs_info",
+              "download",
+              "closed"
+            ],
+            "type": "string"
+          },
+          "scheme": {
+            "description": "default: the form's own, or the viewer's system",
+            "enum": [
+              "light",
+              "dark"
+            ],
             "type": "string"
           }
         },
@@ -45050,6 +45918,27 @@
                     "null"
                   ]
                 },
+                "template": {
+                  "description": "the Liquid it is rendered from: the form's own or the built-in one",
+                  "properties": {
+                    "body": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "subject": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
                 "text": {
                   "type": [
                     "string",
@@ -45064,6 +45953,13 @@
             },
             "type": [
               "array",
+              "null"
+            ]
+          },
+          "html": {
+            "description": "the page as the public would see it, complete in itself (an iframe's srcdoc)",
+            "type": [
+              "string",
               "null"
             ]
           },
@@ -46008,22 +46904,23 @@
             "description": "the look of the page and the widget",
             "properties": {
               "accent": {
-                "description": "a CSS color",
-                "maxLength": 64,
+                "description": "`#rrggbb`",
+                "maxLength": 7,
                 "type": "string"
               },
               "background": {
-                "description": "a CSS color",
-                "maxLength": 64,
+                "description": "`#rrggbb`; the other scheme and every other color are derived",
+                "maxLength": 7,
                 "type": "string"
               },
               "contrast": {
+                "description": "default 30",
                 "maximum": 100,
                 "minimum": 0,
                 "type": "integer"
               },
               "font": {
-                "description": "a stack of system fonts",
+                "description": "a CSS font-family list",
                 "maxLength": 200,
                 "type": "string"
               },
@@ -46032,11 +46929,25 @@
                 "maxLength": 512,
                 "type": "string"
               },
+              "logo_data": {
+                "description": "a new logo: base64 PNG, WebP or SVG, at most 256 KB; stored as `logo`",
+                "maxLength": 349625,
+                "type": "string"
+              },
               "radius": {
                 "description": "px",
                 "maximum": 32,
                 "minimum": 0,
                 "type": "integer"
+              },
+              "scheme": {
+                "description": "default auto: the visitor's system",
+                "enum": [
+                  "auto",
+                  "light",
+                  "dark"
+                ],
+                "type": "string"
               }
             },
             "required": [],
@@ -47181,7 +48092,7 @@
         "readOnlyHint": true,
         "title": "List data request submissions"
       },
-      "description": "List data request submissions.\n\nWhat end users sent through data request forms, newest first, by form, status, type or the request it became:\nunverified (the email address is not confirmed yet), verified and needs_review (wait for dsr_submissions.accept or\nreject; reason says why), accepted (dsr_id is the request), rejected, expired, spam. Holds nothing a requester\ntyped: read that with dsr_submissions.get. `limit` per page; pass `next` as `after`.\n\nRisk: read. Permission: dsr:read.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"status\":\"needs_review\"}",
+      "description": "List data request submissions.\n\nWhat end users sent through data request forms, newest first, by form, status, type or the request it became:\nunverified (the email address is not confirmed yet), verified and needs_review (wait for dsr_submissions.accept or\nreject; reason says why), accepted (dsr_id is the request), rejected, expired, spam. Holds nothing a requester\ntyped: read that with dsr_submissions.get. `limit` per page; pass `next` as `after`.\n\nRisk: read. Permission: dsr:read.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"undecided\":true}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -47232,6 +48143,10 @@
               "manual"
             ],
             "type": "string"
+          },
+          "undecided": {
+            "description": "true: only what waits for accept or reject (verified, needs_review)",
+            "type": "boolean"
           }
         },
         "required": [
