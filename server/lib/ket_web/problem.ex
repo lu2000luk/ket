@@ -1,7 +1,7 @@
 defmodule KetWeb.Problem do
   @moduledoc """
   RFC 9457 `application/problem+json` for a `%Ket.Error{}` (01 §9.2, 08 §3.4): `type` `urn:ket:error:<code>`,
-  `title`, `status`, `code`, `details` and `request_id` (the `req_` id of `KetWeb.RequestId.start/1`, or the
+  `title`, `status`, `code`, `cause` and `fix` (`Ket.Error.explain/1`), `details` and `request_id` (the `req_` id of `KetWeb.RequestId.start/1`, or the
   response's `x-request-id` for a router called directly). The code is the trace's `response.error_code`.
   """
   import Plug.Conn
@@ -22,12 +22,16 @@ defmodule KetWeb.Problem do
   @doc "The problem document of `e` as a map (also one failed item of `POST /api/v1/batch`)."
   @spec body(Ket.Error.t(), String.t() | nil) :: map()
   def body(%Ket.Error{} = e, request_id \\ nil) do
+    %{cause: cause, fix: fix} = Ket.Error.explain(e)
+
     body = %{
       type: "urn:ket:error:#{e.code}",
       title: e.message,
       status: e.status,
       code: e.code,
-      details: Map.delete(e.details, :retry_after)
+      cause: cause,
+      fix: fix,
+      details: Map.drop(e.details, [:retry_after, :fix])
     }
 
     if request_id, do: Map.put(body, :request_id, request_id), else: body

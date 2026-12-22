@@ -16,6 +16,7 @@ import {
   serverUrl,
 } from "./config.ts";
 import { type DevOptions, seedWorld, startDev } from "./dev.ts";
+import { CliError, errorText, networkError } from "./errors.ts";
 import { type Lock, resolveDeps } from "./local/deps.ts";
 import { LocalRuntime } from "./local/runtime.ts";
 import { workerdVersion } from "./local/workerd.ts";
@@ -124,6 +125,7 @@ export const HELP = `ket ${VERSION} — Ket scripts from your terminal (docs/pla
 export async function main(argv: string[], io: Io): Promise<number> {
   const a = parseArgs(argv);
   const [cmd, sub] = a._;
+  let server: string | undefined;
   try {
     if (cmd === "version" || (!cmd && a.flags.version)) {
       io.out(`ket ${VERSION} (workerd ${workerdVersion()})\n`);
@@ -134,6 +136,7 @@ export async function main(argv: string[], io: Io): Promise<number> {
       return 0;
     }
     const p = await loadProject(io.cwd);
+    server = str(a, "url") ?? process.env.KET_URL ?? p.config.url;
     switch (cmd) {
       case "login":
         return await login(p, a, io);
@@ -191,22 +194,23 @@ export async function main(argv: string[], io: Io): Promise<number> {
     io.err(`unknown command: ${cmd}\n${HELP}`);
     return 2;
   } catch (e) {
-    if (e instanceof ApiError) io.err(`error: ${e.code}: ${e.message}\n`);
-    else io.err(`error: ${(e as Error).message}\n`);
+    io.err(errorText(e, server?.replace(/\/+$/, "")));
     return 1;
   }
 }
 
+const usage = (line: string) => new CliError("an argument is missing", `usage: ${line}`);
+
 function api(p: Project, a: Args, io: Io): Api {
   const url = serverUrl(p, str(a, "url"));
   const token = readToken(url);
-  if (!token) throw new Error(`not logged in to ${url}: run ket login (or set KET_TOKEN)`);
+  if (!token) throw new CliError(`not logged in to ${url}`, "run ket login, or set KET_TOKEN to a ket_pat_ or ket_sat_ token");
   return new Api({ url, token, fetch: io.fetch, userAgent: `ket-cli/${VERSION}` });
 }
 
 const project = (p: Project, a: Args) => {
   const id = str(a, "project") ?? p.config.project;
-  if (!id) throw new Error("no project: pass --project or set project in ket.config");
+  if (!id) throw new CliError("no project is chosen", "pass --project <prj_…>, or set project in ket.config.ts (ket init writes one)");
   return id;
 };
 
@@ -219,7 +223,7 @@ async function mcp(p: Project, a: Args, io: Io): Promise<number> {
   if (a.flags["read-only"]) query.read_only = "1";
   if (str(a, "profile")) query.profile = str(a, "profile") as string;
   if (!token && query.profile !== "docs")
-    throw new Error(`not logged in to ${url}: run ket login (or set KET_TOKEN)`);
+    throw new CliError(`not logged in to ${url}`, "run ket login, or set KET_TOKEN to a ket_pat_ or ket_sat_ token");
   await runMcpBridge({
     url,
     token,
@@ -248,14 +252,14 @@ const timeFlag = (a: Args, k: string) => {
   const n = Number(v);
   const t =
     v === "now" ? Date.now() : Number.isFinite(n) ? (n < 1e11 ? n * 1000 : n) : Date.parse(v);
-  if (Number.isNaN(t)) throw new Error(`--${k}: not a time: ${v}`);
+  if (Number.isNaN(t)) throw new CliError(`--${k}: not a time: ${v}`, "use an ISO time (2026-12-24T18:00:00Z), epoch seconds, or now");
   return new Date(t).toISOString();
 };
 
 async function annotate(p: Project, a: Args, argv: string[], io: Io): Promise<number> {
   const text = a._[1];
   if (!text)
-    throw new Error('usage: ket annotate "<text>" [--at <time>] [--env <slug>] [--tag <t>]');
+    throw usage('ket annotate "<text>" [--at <time>] [--env <slug>] [--tag <t>]');
   const env = str(a, "env");
   const tags = repeated(argv, "tag");
   const r = await api(p, a, io).call<Obj>("annotations.create", {
@@ -294,7 +298,7 @@ async function listAnnotations(p: Project, a: Args, argv: string[], io: Io): Pro
 // ───────── sourcemaps / debug-files (06 §2.5.4) ─────────
 const pathArg = (a: Args, io: Io, what: string) => {
   const p = a._[2];
-  if (!p) throw new Error(`pass the ${what}`);
+  if (!p) throw new CliError(`the ${what} is missing`, `pass it as the last argument; ket help shows the command`);
   return resolve(io.cwd, p);
 };
 
@@ -343,7 +347,9 @@ async function login(p: Project, a: Args, io: Io): Promise<number> {
   if (!token) {
     const meta = await f(`${url}/.well-known/oauth-authorization-server`)
       .then((r) => (r.ok ? (r.json() as Promise<Obj>) : ({} as Obj)))
-      .catch(() => ({}) as Obj);
+      .catch((e) => {
+        throw networkError(url, e);
+      });
     if (
       typeof meta.device_authorization_endpoint === "string" &&
       typeof meta.token_endpoint === "string"
@@ -356,7 +362,7 @@ async function login(p: Project, a: Args, io: Io): Promise<number> {
       token = (await (io.prompt ?? stdinPrompt)("token: ")).trim();
     }
   }
-  if (!/^ket_(pat|sat)_/.test(token)) throw new Error("expected a ket_pat_ or ket_sat_ token");
+  if (!/^ket_(pat|sat)_/.test(token)) throw new CliError("this is not a CLI token: public, secret and AI keys do not work here", "create a personal access token under Account > Tokens; it starts with ket_pat_");
   // a cheap authenticated call proves the token before it is stored
   if (p.config.project)
     await new Api({ url, token, fetch: io.fetch }).call("script_runtime.get", {
@@ -408,9 +414,9 @@ async function deviceFlow(
     if (r.access_token) return r.access_token;
     if (r.error === "slow_down") interval += 5000;
     else if (r.error !== "authorization_pending")
-      throw new Error(`login failed: ${r.error ?? "no token"}`);
+      throw new CliError(`login failed: ${r.error ?? "no token"}`, "run ket login again and approve the code, or pass --token");
   }
-  throw new Error("login timed out");
+  throw new CliError("login timed out: nobody approved the code in time", "run ket login again, or pass --token ket_pat_…");
 }
 
 async function stdinPrompt(q: string): Promise<string> {
@@ -444,7 +450,7 @@ test("signup marks the user welcomed", async () => {
 function init(cwd: string, a: Args, io: Io): number {
   const dir = join(cwd, "ket");
   if (existsSync(join(dir, "ket.config.ts")) && !a.flags.force)
-    throw new Error("ket/ket.config.ts exists (use --force)");
+    throw new CliError("ket/ket.config.ts exists already", "keep it, or overwrite it with --force");
   const envs: Record<string, string> = {};
   for (const e of (str(a, "env") ?? "").split(",")) {
     const [slug, id] = e.split("=");
@@ -566,7 +572,7 @@ export async function scriptDeps(
 async function dev(p: Project, a: Args, io: Io): Promise<number> {
   const every = Number(str(a, "types-interval") ?? 30);
   if (!Number.isFinite(every) || every < 0)
-    throw new Error("--types-interval takes seconds (a number >= 0, 0 = off)");
+    throw new CliError("--types-interval is not a number of seconds", "pass 0 (off) or more");
   const remote = a.flags.remote === true;
   const o: DevOptions = {
     port: str(a, "port") ? Number(str(a, "port")) : 8787,
@@ -657,9 +663,7 @@ async function runTests(p: Project, pattern: string | undefined, io: Io): Promis
   try {
     globals = createRequire(join(p.root, "package.json")).resolve("@ket/script-test/globals");
   } catch {
-    throw new Error(
-      "@ket/script-test is not installed in this project (npm i -D @ket/script-test)",
-    );
+    throw new CliError("@ket/script-test is not installed in this project", "npm i -D @ket/script-test");
   }
   let failed = 0;
   for (const f of files) {
@@ -699,7 +703,7 @@ function pick(p: Project, names: string[]): ScriptSource[] {
   if (!names.length) return all;
   return names.map((n) => {
     const s = all.find((x) => x.slug === n);
-    if (!s) throw new Error(`no script ${n} in ${p.scriptsDir}`);
+    if (!s) throw new CliError(`no script ${n} in ${p.scriptsDir}`, `the scripts there: ${all.map((x) => x.slug).join(", ") || "none"}`);
     return s;
   });
 }
@@ -772,7 +776,7 @@ async function push(p: Project, a: Args, io: Io): Promise<number> {
 
 async function deploy(p: Project, a: Args, io: Io): Promise<number> {
   const slug = a._[2];
-  if (!slug) throw new Error("usage: ket scripts deploy <script> --env <slug>");
+  if (!slug) throw usage("ket scripts deploy <script> --env <slug>");
   const c = api(p, a, io);
   const prj = project(p, a);
   const env = envId(p, str(a, "env"));
@@ -781,7 +785,7 @@ async function deploy(p: Project, a: Args, io: Io): Promise<number> {
     // no --version: push the working copy, then deploy what it built
     const s = pick(p, [slug])[0];
     const v = await pushOne(p, a, io, c, s);
-    if (v.status !== "ready") throw new Error(`${slug}: the version did not build (${v.status})`);
+    if (v.status !== "ready") throw new CliError(`${slug}: the version did not build (${v.status})`, "correct the errors above and run it again");
     version = v.id;
   } else if (version === "latest") {
     const l = await c.call<{ versions: VersionOut[] }>("script_versions.list", {
@@ -790,7 +794,7 @@ async function deploy(p: Project, a: Args, io: Io): Promise<number> {
       status: "ready",
       limit: 1,
     });
-    if (!l.versions[0]) throw new Error(`${slug} has no ready version`);
+    if (!l.versions[0]) throw new CliError(`${slug} has no ready version`, `push one first: ket scripts push ${slug}`);
     version = l.versions[0].id;
   }
   const canary = str(a, "canary");
@@ -835,7 +839,7 @@ async function waitHealthy(c: Api, env: string, slug: string, id: string, io: Io
 
 async function rollback(p: Project, a: Args, io: Io): Promise<number> {
   const slug = a._[2];
-  if (!slug) throw new Error("usage: ket scripts rollback <script> --env <slug> [--to <version>]");
+  if (!slug) throw usage("ket scripts rollback <script> --env <slug> [--to <version>]");
   const d = await api(p, a, io).call<{ id: string; version_id: string }>("scripts.rollback", {
     env_id: envId(p, str(a, "env")),
     script_id: slug,
@@ -857,7 +861,7 @@ interface ScratchEvent {
 async function scratch(p: Project, a: Args, io: Io): Promise<number> {
   const file = a._[1];
   if (!file)
-    throw new Error("usage: ket scratch <file> [--env <slug>] [--write] [--context <kind>:<id>]");
+    throw usage("ket scratch <file> [--env <slug>] [--write] [--context <kind>:<id>]");
   const source = readFileSync(join(io.cwd, file), "utf8");
   const lang = /\.(m|c)?jsx?$/.test(file) ? "js" : "ts";
   const c = api(p, a, io);
@@ -898,7 +902,7 @@ async function scratch(p: Project, a: Args, io: Io): Promise<number> {
     try {
       for await (const f of c.sse(`${path}?after=${last}`, ctl.signal)) {
         if (f.event === "error" && !f.data.startsWith('{"id"'))
-          throw new Error(`stream: ${f.data}`);
+          throw new CliError(`stream: ${f.data}`, "run it again");
         const ev = JSON.parse(f.data) as ScratchEvent;
         last = ev.id;
         if (a.flags.json) io.out(`${JSON.stringify(ev)}\n`);
@@ -945,7 +949,7 @@ function printScratch(ev: ScratchEvent, io: Io): void {
 // ───────── logs / replay / dead letters ─────────
 async function logs(p: Project, a: Args, io: Io): Promise<number> {
   const slug = a._[2];
-  if (!slug) throw new Error("usage: ket scripts logs <script> --env <slug>");
+  if (!slug) throw usage("ket scripts logs <script> --env <slug>");
   const c = api(p, a, io);
   const env = envId(p, str(a, "env"));
   const script = await c.call<{ id: string }>("scripts.get", {
@@ -984,7 +988,7 @@ async function logs(p: Project, a: Args, io: Io): Promise<number> {
       `/api/v1/environments/${encodeURIComponent(env)}/events/tail?stream=scripts`,
       ctl.signal,
     )) {
-      if (f.event === "error") throw new Error(`tail: ${f.data}`);
+      if (f.event === "error") throw new CliError(`tail: ${f.data}`, "run it again; without --follow it prints the stored logs");
       if (f.event !== "rows") continue;
       for (const r of (JSON.parse(f.data) as { rows: Obj[] }).rows)
         if (!r.script_id || r.script_id === script.id)
@@ -999,7 +1003,7 @@ async function logs(p: Project, a: Args, io: Io): Promise<number> {
 async function replay(p: Project, a: Args, io: Io): Promise<number> {
   const ref = a._[2];
   if (!ref || !/^(inv|evt)_/.test(ref))
-    throw new Error("usage: ket scripts replay <inv_…|evt_…> --env <slug> [--local]");
+    throw usage("ket scripts replay <inv_…|evt_…> --env <slug> [--local]");
   const c = api(p, a, io);
   const env = envId(p, str(a, "env"));
   if (!a.flags.local) {
@@ -1011,13 +1015,13 @@ async function replay(p: Project, a: Args, io: Io): Promise<number> {
     return r.status === "ok" ? 0 : 1;
   }
   // --local: the captured ctx against the working copy, in local workerd
-  if (!ref.startsWith("inv_")) throw new Error("--local replays a captured invocation (inv_…)");
+  if (!ref.startsWith("inv_")) throw new CliError("--local replays a captured invocation, not an event", "pass an inv_… id (ket scripts logs <script> --status error lists them)");
   const got = await c.call<{
     invocation: { hook: string; script_id: string | null };
     capture: { ctx: Obj; output?: Obj } | null;
   }>("script_invocations.get", { env_id: env, inv_id: ref });
   if (!got.capture)
-    throw new Error(`${ref} has no captured ctx (failures always do; ok invocations are sampled)`);
+    throw new CliError(`${ref} has no captured ctx: failures always do, ok invocations are sampled`, "pass the id of a failed invocation, or replay it on the server without --local");
   const rt = await LocalRuntime.start();
   try {
     seedWorld(rt, p);

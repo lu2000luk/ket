@@ -20,6 +20,7 @@ import {
   pullDocs,
   realChecks,
   realMapCount,
+  stepFix,
 } from "./install.ts";
 import { emptyState, resolveSecrets } from "./manage.ts";
 import { type Answers, names, validAbsPath, validKeyring } from "./model.ts";
@@ -155,7 +156,7 @@ export function keyringValue(json: string): string {
     .map((k) => `${String(k.kid ?? "")}:${String(k.key ?? "")}`)
     .join(",");
   if (validKeyring(value) !== null)
-    throw new SetupError("the backup's keyring could not be read back");
+    throw new SetupError("the backup's keyring could not be read back", 1, "run the restore again, and paste KET_ENCRYPTION_KEYS of the backed-up install when asked");
   return value;
 }
 
@@ -174,12 +175,16 @@ export function keyPlan(h: HeaderFacts, keyring: { value: string; source: string
   // the restore refuses a header MAC it cannot check, so ask before anything is created
   if (h.authKid !== null && !(pasted && kids(keyring.value).includes(h.authKid))) {
     throw new SetupError(
-      `the backup's header is authenticated with the keyring (kid ${h.authKid}): paste the keyring of the backed-up install (KET_ENCRYPTION_KEYS)`,
+      `the backup's header is authenticated with the keyring (kid ${h.authKid})`,
+      1,
+      "paste the keyring of the backed-up install (KET_ENCRYPTION_KEYS)",
     );
   }
   if (h.encrypted && !opens && !h.passphrase) {
     throw new SetupError(
-      `the backup opens only with the keyring (kid ${h.keyringKids.join(", ")}): paste the keyring of the backed-up install (KET_ENCRYPTION_KEYS)`,
+      `the backup opens only with the keyring (kid ${h.keyringKids.join(", ")})`,
+      1,
+      "paste the keyring of the backed-up install (KET_ENCRYPTION_KEYS)",
     );
   }
   const keyringFromBackup = !pasted && h.keyringInside;
@@ -197,8 +202,18 @@ const exitReason: Record<number, string> = {
   2: "the source or an input was refused",
   3: "verification found a mismatch between the backup and the restored data",
   4: "the key failed: wrong passphrase or keyring",
-  5: "the backup's schema is newer than this image: pass --version with the backed-up Ket version or newer",
+  5: "the backup's schema is newer than this image",
 };
+
+function restoreFix(code: number, err: string): string {
+  if (code === 2) return "check the source address and its credentials, then run the restore again";
+  if (code === 3)
+    return "the tables above differ: remove the partial install and restore again, or restore another backup";
+  if (code === 4)
+    return "enter the passphrase of the backup, or paste KET_ENCRYPTION_KEYS of the backed-up install";
+  if (code === 5) return "pass --version with the backed-up Ket version or a newer one";
+  return stepFix(err);
+}
 
 const tail = (s: string, n = 3): string => s.trim().split("\n").slice(-n).join("\n");
 
@@ -259,6 +274,9 @@ async function inspect(
     throw new SetupError(
       `cannot read the backup: ${tail(r.err) || tail(r.out) || `exit ${r.code}`}`,
       r.code === 5 ? 5 : 1,
+      r.code === 5
+        ? "the backup is newer than this version: pass the --version that wrote it, or a later one"
+        : "check the address and the credentials (KET_BACKUP_ACCESS_KEY_ID, KET_BACKUP_SECRET_ACCESS_KEY), and that this host reaches it",
     );
   }
   return headerFacts(parsed);
@@ -316,7 +334,7 @@ async function keyringFile(docker: Docker, a: Answers): Promise<void> {
   const r = await docker(
     secretsShell(a, `umask 077 && : > /s/${KEYRING_OUT} && chown ket /s/${KEYRING_OUT}`),
   );
-  if (r.code !== 0) throw new SetupError(`preparing the keyring file failed: ${tail(r.err)}`);
+  if (r.code !== 0) throw new SetupError(`preparing the keyring file failed: ${tail(r.err)}`, 1, stepFix(r.err));
 }
 
 const dropKeyringFile = (docker: Docker, a: Answers) =>
@@ -325,13 +343,13 @@ const dropKeyringFile = (docker: Docker, a: Answers) =>
 /** Reads the keyring the restore wrote into the secrets volume, writes KET_ENCRYPTION_KEYS, then deletes the file. */
 async function keyringFromBackup(docker: Docker, a: Answers, steps: Step[]): Promise<void> {
   const r = await docker(secretsShell(a, `cat /s/${KEYRING_OUT}`));
-  if (r.code !== 0) throw new SetupError(`the backup's keyring was not written: ${tail(r.err)}`);
+  if (r.code !== 0) throw new SetupError(`the backup's keyring was not written: ${tail(r.err)}`, 1, stepFix(r.err));
   // the file stays until KET_ENCRYPTION_KEYS holds the keyring: a parse or write failure keeps it
   const value = keyringValue(r.out);
   const write = steps.find((s) => s.kind === "docker" && s.secret === "KET_ENCRYPTION_KEYS");
-  if (write?.kind !== "docker") throw new SetupError("no KET_ENCRYPTION_KEYS step");
+  if (write?.kind !== "docker") throw new SetupError("the install plan has no KET_ENCRYPTION_KEYS step", 1, "this is a bug in ket-setup: report it with your bill.toml");
   const w = await docker(write.args, { input: value });
-  if (w.code !== 0) throw new SetupError(`writing KET_ENCRYPTION_KEYS failed: exit ${w.code}`);
+  if (w.code !== 0) throw new SetupError(`writing KET_ENCRYPTION_KEYS failed: exit ${w.code}`, 1, stepFix(w.err));
   a.secrets.KET_ENCRYPTION_KEYS = { value, source: "pasted" };
   await dropKeyringFile(docker, a);
 }
@@ -342,7 +360,7 @@ export async function restore(docker: Docker, ui: Ui, opts: RestoreOpts): Promis
     `ket-setup ${opts.setupVersion} restore${opts.dryRun ? " (dry run: nothing is changed, the backup is not read)" : ""}`,
   );
   const fromArg = opts.from === undefined ? null : parseSource(opts.from, cwd);
-  if (typeof fromArg === "string") throw new SetupError(`source: ${fromArg}`, 2);
+  if (typeof fromArg === "string") throw new SetupError(`source: ${fromArg}`, 2, "pass --from with an s3://, r2://, hf://buckets/… or file:// address, or a file path");
   const src =
     fromArg ??
     (parseSource(
@@ -356,11 +374,11 @@ export async function restore(docker: Docker, ui: Ui, opts: RestoreOpts): Promis
     ) as Source);
   const io = opts.io ?? nodeIo;
   if (src.kind === "file" && !opts.dryRun && !io.exists(src.path)) {
-    throw new SetupError(`${src.path} does not exist`, 2);
+    throw new SetupError(`${src.path} does not exist`, 2, "check the path of the .ketbak file");
   }
   const billed = opts.bill === undefined ? null : fromBill(opts.bill);
   if (billed !== null && opts.name !== undefined && opts.name !== billed.name)
-    throw new SetupError(`--name ${opts.name} differs from the bill's name ${billed.name}`, 2);
+    throw new SetupError(`--name ${opts.name} differs from the bill's name ${billed.name}`, 2, "use the name from the bill, or leave out --name");
   const image = billed?.image ?? opts.image;
 
   let memBytes = 0;
@@ -384,7 +402,7 @@ export async function restore(docker: Docker, ui: Ui, opts: RestoreOpts): Promis
       const ok =
         opts.acceptUnauthenticated ||
         (!opts.yes && (await ui.confirm("Restore an unauthenticated backup?", false)));
-      if (!ok) throw new SetupError("refused: pass --accept-unauthenticated to restore it", 2);
+      if (!ok) throw new SetupError("the backup's header is not authenticated, so nobody can tell whether it was changed", 2, "when you trust its source, pass --accept-unauthenticated");
     }
   }
 
@@ -415,7 +433,7 @@ export async function restore(docker: Docker, ui: Ui, opts: RestoreOpts): Promis
     if (k.warning !== null) {
       ui.warn(k.warning);
       if (!opts.yes && !(await ui.confirm("Restore with a new keyring?", false)))
-        throw new SetupError("Nothing was created.");
+        throw new SetupError("Nothing was created.", 1, "");
     }
     if (k.needPassphrase) {
       const pw = opts.env.KET_BACKUP_PASSPHRASE;
@@ -472,6 +490,7 @@ export async function restore(docker: Docker, ui: Ui, opts: RestoreOpts): Promis
     throw new SetupError(
       `restore failed (exit ${r.code}${exitReason[r.code] ? `: ${exitReason[r.code]}` : ""}): ${tail(r.err) || tail(r.out)}`,
       r.code >= 2 && r.code <= 5 ? r.code : 1,
+      restoreFix(r.code, r.err),
     );
   }
   const c = obj(report?.counts);

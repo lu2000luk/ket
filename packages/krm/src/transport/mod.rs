@@ -442,7 +442,7 @@ impl Shipper {
 
     fn error(&self, msg: String) {
         self.shared.stats.send_errors.fetch_add(1, Ordering::Relaxed);
-        eprintln!("krm: send: {msg}");
+        eprintln!("krm: send: {}", crate::hint::with_fix(&msg));
         self.shared.set_transport(|t| t.last_error = Some(msg));
     }
 

@@ -63,14 +63,14 @@ defmodule Ket.CLI.Secrets do
       0
     else
       :empty ->
-        Prompt.status(:error, "no value on stdin: nothing written", opts)
+        Prompt.status(:error, "no value on stdin: nothing written", Keyword.put(opts, :fix, "pipe the value in: `printf %s \"$VALUE\" | ket secrets put #{name}`"))
         1
 
       {:error, reason} ->
         Prompt.status(
           :error,
           "#{name}: cannot write #{dir} (#{:file.format_error(reason)})",
-          opts
+          Keyword.put(opts, :fix, writable(dir))
         )
 
         1
@@ -122,14 +122,18 @@ defmodule Ket.CLI.Secrets do
         0
 
       {:error, :enoent} ->
-        Prompt.status(:error, "#{name} is not in #{dir}", opts)
+        Prompt.status(:error, "#{name} is not in #{dir}", Keyword.put(opts, :fix, "`ket secrets list` prints the names"))
         1
 
       {:error, reason} ->
-        Prompt.status(:error, "#{name}: #{:file.format_error(reason)}", opts)
+        Prompt.status(:error, "#{name}: #{:file.format_error(reason)}", Keyword.put(opts, :fix, writable(dir)))
         1
     end
   end
+
+  defp writable(dir),
+    do:
+      "make #{dir} (KET_SECRETS_DIR) readable and writable for this user, and check that its volume is mounted"
 
   defp note(env, name) do
     if String.trim(Map.get(env, name, "")) != "", do: "  (overridden by the env var)", else: ""
@@ -149,7 +153,7 @@ defmodule Ket.CLI.Secrets do
         0
 
       {:error, reason} ->
-        Prompt.status(:error, "#{dir}: #{:file.format_error(reason)}", opts)
+        Prompt.status(:error, "#{dir}: #{:file.format_error(reason)}", Keyword.put(opts, :fix, writable(dir)))
         1
     end
   end

@@ -161,7 +161,11 @@ export async function run(
   const billPath =
     args.bill === undefined ? null : isAbsolute(args.bill) ? args.bill : join(cwd, args.bill);
   const readBill = (path: string): string => {
-    if (!io.exists(path)) throw new SetupError(`${path} does not exist`, 2);
+    if (!io.exists(path)) throw new SetupError(
+        `${path} does not exist`,
+        2,
+        "run ket-setup in the folder of your bill.toml, or pass its path with --bill",
+      );
     return io.read(path);
   };
   try {
@@ -205,10 +209,12 @@ export async function run(
     });
   } catch (e) {
     if (e instanceof SetupError) {
-      ui.fail(e.message);
+      ui.fail(e.fix === "" ? e.message : `${e.message}\n  Fix: ${e.fix}`);
       return e.exit;
     }
-    ui.fail(`unexpected error: ${e instanceof Error ? e.message : String(e)}`);
+    ui.fail(
+      `unexpected error: ${e instanceof Error ? e.message : String(e)}\n  Fix: run it again with --dry-run to see each step; ket-setup status shows what exists`,
+    );
     return 1;
   }
 }

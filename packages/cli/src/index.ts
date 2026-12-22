@@ -11,6 +11,7 @@ export {
   saveToken,
   serverUrl,
 } from "./config.ts";
+export { CliError, errorText, networkError } from "./errors.ts";
 export { type DevOptions, type DevSession, seedWorld, startDev } from "./dev.ts";
 export { type BridgeOptions, headerValue, runMcpBridge } from "./mcp.ts";
 export { findScripts, findTests, type ScriptSource, scriptForTest } from "./scripts.ts";

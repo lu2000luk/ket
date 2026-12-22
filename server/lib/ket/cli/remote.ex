@@ -45,6 +45,24 @@ defmodule Ket.CLI.Remote do
       {:error, "rpc to the running node failed: #{inspect(reason)}"}
   end
 
+  @doc "Prints that the running node did not answer, with why and how to fix it; the exit code 1."
+  @spec unreachable(String.t(), keyword) :: 1
+  def unreachable(message, opts) do
+    Ket.CLI.Prompt.status(
+      :error,
+      message,
+      Keyword.merge(opts,
+        why: "this command talks to the running server over Erlang distribution",
+        fix:
+          "start the server, and run the command where it runs: " <>
+            "`docker compose exec ket /opt/ket/bin/ket-entry <command>`. A binary needs the server's user and " <>
+            "KET_DATA_DIR, or the same KET_ERLANG_COOKIE"
+      )
+    )
+
+    1
+  end
+
   @doc "Starts this VM's distribution (hidden) and connects to the running node: `{:ok, node}` or `{:error, message}`."
   @spec connect(map) :: {:ok, node} | {:error, String.t()}
   def connect(env) do

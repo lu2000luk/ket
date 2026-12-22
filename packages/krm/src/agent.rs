@@ -431,7 +431,7 @@ impl Control {
                     break h;
                 }
                 Err(e) => {
-                    eprintln!("krm: hello: {e}");
+                    eprintln!("krm: hello: {}", crate::hint::with_fix(&e.to_string()));
                     tokio::time::sleep(Self::pause(&e, &mut backoff)).await;
                 }
             }
@@ -471,7 +471,7 @@ impl Control {
                 }
                 Ok(None) => backoff = Duration::from_secs(1),
                 Err(e) => {
-                    eprintln!("krm: config poll: {e}");
+                    eprintln!("krm: config poll: {}", crate::hint::with_fix(&e.to_string()));
                     tokio::time::sleep(Self::pause(&e, &mut backoff)).await;
                     self.refresh_token(&mut api);
                 }

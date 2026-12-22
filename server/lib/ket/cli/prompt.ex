@@ -131,6 +131,18 @@ defmodule Ket.CLI.Prompt do
     # opts[:device]: where non-error lines go (`ket migrate --json` keeps stdout for JSON)
     device = if kind == :error, do: :stderr, else: Keyword.get(opts, :device, :stdio)
     IO.puts(device, [paint(mark, color, opts), " ", message])
+    if opts[:why], do: IO.puts(device, [paint("  Why: ", :grey, opts), opts[:why]])
+    if opts[:fix], do: IO.puts(device, [paint("  Fix: ", :grey, opts), opts[:fix]])
+    :ok
+  end
+
+  @doc "A `Ket.Error` as an error line with why it happened, the fix and its setting and command (#616)."
+  @spec error(Ket.Error.t(), opts) :: :ok
+  def error(%Ket.Error{} = e, opts \\ []) do
+    %{cause: cause, fix: fix} = Ket.Error.explain(e)
+    more = [fix[:setting] && "Setting: #{fix.setting}", fix[:command] && "Run: #{fix.command}"]
+    text = Enum.join([fix.text | Enum.filter(more, & &1)], "\n       ")
+    status(:error, e.message, Keyword.merge(opts, why: cause, fix: text))
   end
 
   @doc "`text` wrapped in an ANSI color when `color?/1`."

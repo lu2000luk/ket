@@ -4,6 +4,7 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { Model } from "./local/emulator.ts";
+import { CliError } from "./errors.ts";
 
 export interface KetConfig {
   /** the Ket server, e.g. https://ket.example.com */
@@ -67,10 +68,10 @@ export async function loadProject(from = process.cwd()): Promise<Project> {
 /** The `env_` id of `--env` (slug or id), else the default env. */
 export function envId(p: Project, env?: string): string {
   const e = env ?? p.config.defaultEnv;
-  if (!e) throw new Error("--env <slug> is required (or defaultEnv in ket.config)");
+  if (!e) throw new CliError("no environment is chosen", "pass --env <slug>, or set defaultEnv in ket.config.ts");
   if (e.startsWith("env_")) return e;
   const id = p.config.environments?.[e];
-  if (!id) throw new Error(`environment ${JSON.stringify(e)} is not in ket.config environments`);
+  if (!id) throw new CliError(`environment ${JSON.stringify(e)} is not in ket.config`, `add it to environments, or use one of: ${Object.keys(p.config.environments ?? {}).join(", ") || "(none yet)"}`);
   return id;
 }
 
@@ -123,6 +124,6 @@ export function readToken(url: string): string | undefined {
 
 export function serverUrl(p: Project, flag?: string): string {
   const u = flag ?? process.env.KET_URL ?? p.config.url;
-  if (!u) throw new Error("no server: pass --url, set KET_URL or url in ket.config");
+  if (!u) throw new CliError("no Ket server is set", "pass --url https://ket.example.com, or set KET_URL or url in ket.config.ts");
   return u.replace(/\/+$/, "");
 }

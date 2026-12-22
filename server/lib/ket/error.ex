@@ -7,6 +7,8 @@ defmodule Ket.Error do
 
   require Logger
 
+  alias Ket.Error.Fixes
+
   @enforce_keys [:code, :message]
   defstruct [:code, :message, details: %{}, status: 500]
 
@@ -38,7 +40,7 @@ defmodule Ket.Error do
     # 01 §4.5: the change waits as an approval request for a second member (`details.approval_request`)
     approval_required: 409,
     unavailable: 503,
-    # script-backed edge routes (03 Â§6.2)
+    # script-backed edge routes (03 §6.2)
     compute_failed: 503,
     script_error: 500,
     method_not_allowed: 405,
@@ -114,6 +116,32 @@ defmodule Ket.Error do
     template_invalid: 422,
     # maintenance mode (13 §8.6): `details.retry_after` becomes the `Retry-After` header
     maintenance: 503,
+    # script runs (03 §6): the runtime, its limits and the hook that waits for it
+    script_timeout: 504,
+    script_overloaded: 503,
+    script_rejected: 503,
+    script_unavailable: 503,
+    script_quarantined: 503,
+    script_load_error: 500,
+    script_host_error: 500,
+    script_killed: 500,
+    script_crashed: 500,
+    hook_failed: 503,
+    forbidden_capability: 403,
+    quota_exceeded: 429,
+    upstream_unreachable: 502,
+    # analytics queries (01 §6.2)
+    query_concurrency: 429,
+    query_timeout: 504,
+    query_limit: 422,
+    query_cancelled: 499,
+    query_failed: 502,
+    native_work_exceeded: 422,
+    # a project or environment holds the most of a kind it may (definitions, audience lists)
+    limit_exceeded: 422,
+    # MCP confirmations (07 §4.6)
+    approval_pending: 409,
+    rejected_by_user: 403,
     # the KRM agent API (26 §8.2, §9.3): the agent's protocol range misses the server's; `details` names
     # `min_protocol`/`max_protocol`
     protocol_unsupported: 426
@@ -210,17 +238,68 @@ defmodule Ket.Error do
     template_invalid: "A message template failed its checks (`details.errors`).",
     maintenance: "The instance is in maintenance mode; retry after `Retry-After`.",
     protocol_unsupported: "The KRM agent's protocol range does not overlap the server's.",
+    script_timeout: "The script did not finish before its deadline.",
+    script_overloaded: "The script process has too much work queued.",
+    script_rejected: "Every script process is at its limit of calls in flight.",
+    script_unavailable: "No script process is ready on the node.",
+    script_quarantined: "The script version was stopped after repeated kills.",
+    script_load_error: "The script version could not be loaded.",
+    script_host_error: "The script process answered something unreadable.",
+    script_killed: "The watchdog stopped the script (CPU time or memory).",
+    script_crashed: "The script process exited during the call.",
+    hook_failed: "A hook the action waits for failed, timed out or answered an invalid value.",
+    forbidden_capability: "The script called something its deployment was not granted.",
+    quota_exceeded: "The invocation or the caller's budget reached a limit.",
+    upstream_unreachable: "The address a script called could not be reached.",
+    query_concurrency: "Too many analytics queries run at once.",
+    query_timeout: "The analytics query ran past its time limit.",
+    query_limit: "The analytics query went over its row or memory limit.",
+    query_cancelled: "The analytics query was cancelled.",
+    query_failed: "The analytics database refused the query.",
+    native_work_exceeded: "The analysis is over the work one run may do.",
+    limit_exceeded: "The project or environment holds the most of these it may.",
+    approval_pending: "A model's change still waits for a member's decision.",
+    rejected_by_user: "A member rejected the model's change.",
     internal: "An unexpected server error; the `request_id` finds it in the logs."
   }
 
-  @doc "Every registered code with its HTTP status and meaning, by code (`docs/reference/errors.md`)."
-  @spec reference() :: [%{code: String.t(), status: 400..599, meaning: String.t() | nil}]
-  def reference,
-    do:
-      for(
-        {code, status} <- Enum.sort(codes()),
-        do: %{code: Atom.to_string(code), status: status, meaning: @meaning[code]}
-      )
+  @doc "Every registered code with its HTTP status, meaning, cause and fix, by code (`docs/reference/errors.md`)."
+  @spec reference() :: [map()]
+  def reference do
+    cases = Enum.group_by(Fixes.cases_reference(), & &1.code, &Map.delete(&1, :code))
+
+    for {code, status} <- Enum.sort(codes()) do
+      name = Atom.to_string(code)
+      entry = Fixes.entry(code) || %{cause: nil, fix: nil}
+
+      %{code: name, status: status, meaning: @meaning[code]}
+      |> Map.merge(entry)
+      |> then(&if(cases[name], do: Map.put(&1, :cases, cases[name]), else: &1))
+    end
+  end
+
+  @doc """
+  Why `e` happened and how to fix it: `%{cause: text, fix: %{text, command?, setting?, page?, docs?}}`
+  (`Ket.Error.Fixes`). A call site that knows the exact fix sets `details.fix` (`%{cause: ..., text: ..., ...}`).
+  """
+  @spec explain(t()) :: %{cause: String.t(), fix: Fixes.fix()}
+  def explain(%__MODULE__{} = e), do: Fixes.explain(e.code, e.message, e.details, e.status)
+
+  @doc "`e` for a terminal: the message, why, the fix and its command, one per line."
+  @spec to_text(t()) :: String.t()
+  def to_text(%__MODULE__{} = e) do
+    %{cause: cause, fix: fix} = explain(e)
+
+    [
+      e.message,
+      "Why: " <> cause,
+      "Fix: " <> fix.text,
+      fix[:setting] && "Setting: " <> fix.setting,
+      fix[:command] && "Run: " <> fix.command
+    ]
+    |> Enum.filter(& &1)
+    |> Enum.join("\n  ")
+  end
 
   @doc "The registered codes with their HTTP status (`internal` and unlisted codes are 500)."
   @spec codes() :: %{atom() => 400..599}

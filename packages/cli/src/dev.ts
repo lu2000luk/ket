@@ -15,6 +15,7 @@ import { readEnv } from "./local/env.ts";
 import { event as eventFixture, forHook } from "./local/fixtures.ts";
 import { hooks, type Loaded, LocalRuntime, type Result } from "./local/runtime.ts";
 import { findScripts } from "./scripts.ts";
+import { errorText } from "./errors.ts";
 
 type Obj = Record<string, unknown>;
 
@@ -103,7 +104,7 @@ export async function startDev(p: Project, o: DevOptions, io: Io): Promise<DevSe
         io.out(`${s.slug}: ${l.manifest.hooks.map((h) => h.id).join(", ") || "(no hooks)"}\n`);
         for (const w of l.warnings) io.err(`${s.slug}: warning: ${w}\n`);
       } catch (e) {
-        io.err(`${s.slug}: ${(e as Error).message}\n`);
+        io.err(`${s.slug}: ${(e as Error).message}\n  Fix: correct ${s.entry} and save; it reloads by itself\n`);
       }
     }
     io.out(`built in ${Date.now() - t0} ms\n`);
@@ -291,7 +292,7 @@ async function shadow(rt: LocalRuntime, api: Api, envId: string, signal: AbortSi
       }
     }
   } catch (e) {
-    if (!signal.aborted) io.err(`shadow: ${(e as Error).message}\n`);
+    if (!signal.aborted) io.err(`shadow: ${errorText(e)}`);
   }
 }
 

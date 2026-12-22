@@ -32,7 +32,11 @@ defmodule Ket.CLI.Doctor do
     if flags[:json],
       do:
         IO.puts(
-          JSON.encode!(Enum.map(results, fn {n, s, d} -> %{check: n, status: s, detail: d} end))
+          JSON.encode!(
+            Enum.map(results, fn {n, s, d} ->
+              %{check: n, status: s, detail: d, fix: if(s in [:warn, :error], do: fix(n))}
+            end)
+          )
         ),
       else: print(results, opts)
 
@@ -41,14 +45,55 @@ defmodule Ket.CLI.Doctor do
 
   defp print(results, opts) do
     Enum.each(results, fn {name, status, detail} ->
-      kind = if status == :error, do: :error, else: status
-      Prompt.status(kind, [name, ": ", detail], opts)
+      line_opts = if status in [:warn, :error], do: Keyword.put(opts, :fix, fix(name)), else: opts
+      Prompt.status(status, [name, ": ", detail], line_opts)
     end)
 
     errors = Enum.count(results, &(elem(&1, 1) == :error))
     warns = Enum.count(results, &(elem(&1, 1) == :warn))
     IO.puts("\n#{length(results)} checks, #{errors} errors, #{warns} warnings")
   end
+
+  @doc "How to fix a check that warns or fails, by its name; nil when the detail already says it."
+  @spec fix(String.t()) :: String.t() | nil
+  def fix("config"),
+    do:
+      "correct the variable named here and run the doctor again; docs/hosting/configuration.md lists them"
+
+  def fix("preflight"),
+    do:
+      "make the directory writable for Ket's user (`chown -R 10001 <dir>` for a bind mount) or correct the variable"
+
+  def fix("app DB"),
+    do:
+      "check KET_APP_DB_URL, its password, and that the database runs and is reachable from here (`docker compose ps`)"
+
+  def fix("analytics DB"),
+    do:
+      "set KET_CH_URL (or KET_DORIS_URL), or KET_ANALYTICS_DB=duckdb to run without a database server"
+
+  def fix(name) when name in ["ClickHouse", "Doris"],
+    do:
+      "check its URL, user and password (KET_CH_* or KET_DORIS_*), that it runs (`docker compose ps`), and that it " <>
+        "is a supported version"
+
+  def fix("DuckDB"),
+    do:
+      "check KET_DUCKDB_PATH: a file on a durable, writable volume that no other process has open"
+
+  def fix("clock skew"),
+    do: "turn on time synchronization on both hosts (`timedatectl set-ntp true`)"
+
+  def fix("disk " <> var),
+    do: "free disk space (`docker system df` shows what Docker holds), or move #{var} to a larger volume"
+
+  def fix("schema " <> _),
+    do: "run `ket schema up`, or restart Ket with KET_AUTO_MIGRATE=true"
+
+  def fix("KET_" <> _ = var),
+    do: "unset #{var} to use the program in the image, or point it at an executable file"
+
+  def fix(_), do: nil
 
   @doc "Every check result for `boot` (nil when the config does not parse: `config_error` says why)."
   @spec checks(keyword | nil, String.t() | nil, boolean, keyword) :: [check]

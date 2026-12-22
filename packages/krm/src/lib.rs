@@ -11,6 +11,7 @@ pub mod buffer;
 pub mod collect;
 pub mod config;
 pub mod filter;
+pub mod hint;
 pub mod proto;
 pub mod scheduler;
 pub mod semconv;

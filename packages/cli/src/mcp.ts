@@ -4,6 +4,7 @@
 // or the version `initialize` negotiated), and on 2026-07-28 messages `Mcp-Method` / `Mcp-Name`; a compat
 // `Mcp-Session-Id` from `initialize` is echoed. Only node builtins: it must start fast inside an MCP client.
 import { createInterface } from "node:readline";
+import { ApiError, errorText, networkError } from "./errors.ts";
 
 type Obj = Record<string, unknown>;
 
@@ -71,7 +72,7 @@ export async function runMcpBridge(o: BridgeOptions): Promise<void> {
       res = await doFetch(endpoint, { method: "POST", headers, body: JSON.stringify(msg) });
     } catch (e) {
       if (isRequest)
-        write(JSON.stringify(rpcError(msg.id, -32603, `ket: ${(e as Error).message}`)));
+        write(JSON.stringify(rpcError(msg.id, -32603, oneLine(networkError(o.url, e)))));
       return;
     }
     const sid = res.headers.get("mcp-session-id");
@@ -92,9 +93,9 @@ export async function runMcpBridge(o: BridgeOptions): Promise<void> {
       } catch {}
     }
     if (!answered && isRequest)
-      write(JSON.stringify(rpcError(msg.id, -32603, `ket: HTTP ${res.status} from /mcp`)));
+      write(JSON.stringify(rpcError(msg.id, -32603, oneLine(new ApiError(res.status, `http_${res.status}`, `HTTP ${res.status} from ${o.url}/mcp`)))));
     if (res.status === 401)
-      err("ket mcp: the server refused the token (ket login, or KET_TOKEN)\n");
+      err("ket mcp: the server refused the token: it was revoked or has expired\n  Fix: ket login, or set KET_TOKEN\n");
   };
 
   const rl = createInterface({
@@ -121,6 +122,8 @@ export async function runMcpBridge(o: BridgeOptions): Promise<void> {
   }
   await Promise.all(pending);
 }
+
+const oneLine = (e: ApiError) => errorText(e).trim().replace(/\s*\n\s*/g, ". ");
 
 function rpcError(id: unknown, code: number, message: string) {
   return { jsonrpc: "2.0", id: id ?? null, error: { code, message } };

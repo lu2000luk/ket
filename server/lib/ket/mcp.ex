@@ -392,8 +392,15 @@ defmodule Ket.MCP do
   end
 
   def tool_result({:error, %Error{} = e}) do
+    %{cause: cause, fix: fix} = Error.explain(e)
+
     data =
-      Map.merge(Catalog.json(e.details), %{"code" => to_string(e.code), "message" => e.message})
+      Map.merge(Catalog.json(e.details), %{
+        "code" => to_string(e.code),
+        "message" => e.message,
+        "cause" => cause,
+        "fix" => Catalog.json(fix)
+      })
 
     %{
       "content" => [

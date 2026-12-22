@@ -88,7 +88,7 @@ defmodule Ket.CLI.Migrate do
         if Code.ensure_loaded?(engine) and function_exported?(engine, :run, 2) do
           engine.run(plan, opts)
         else
-          Prompt.status(:error, "ket migrate: the migrate engine is not in this build", opts)
+          Prompt.status(:error, "ket migrate: the migrate engine is not in this build", Keyword.put(opts, :fix, "use the official image or binary of this release"))
           2
         end
 

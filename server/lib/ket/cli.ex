@@ -106,7 +106,12 @@ defmodule Ket.CLI do
   end
 
   defp dispatch([cmd | _], opts) do
-    Prompt.status(:error, "unknown command #{inspect(cmd)}: see `ket help`", opts)
+    Prompt.status(
+      :error,
+      "unknown command #{inspect(cmd)}",
+      Keyword.put(opts, :fix, "run `ket help` for the list of commands")
+    )
+
     2
   end
 
@@ -127,7 +132,18 @@ defmodule Ket.CLI do
   end
 
   defp config_failed(message, opts) do
-    Prompt.status(:error, "invalid configuration: " <> message, opts)
+    Prompt.status(
+      :error,
+      "invalid configuration: " <> message,
+      Keyword.merge(opts,
+        why:
+          "commands read the same variables as the server, from the environment or KET_SECRETS_DIR",
+        fix:
+          "correct the variable named above. With compose, run commands as " <>
+            "`docker compose run --rm --no-deps ket <command>` so they get the server's variables"
+      )
+    )
+
     1
   end
 
@@ -172,7 +188,16 @@ defmodule Ket.CLI do
       )
 
   defp print_pending({store, {:error, reason}}, opts),
-    do: Prompt.status(:error, "#{store}: unreachable (#{inspect(reason)})", opts)
+    do:
+      Prompt.status(
+        :error,
+        "#{store}: unreachable (#{inspect(reason)})",
+        Keyword.put(
+          opts,
+          :fix,
+          "check that the database runs and that its URL and password are right: `ket doctor`"
+        )
+      )
 
   defp repo_if_set(opts) do
     if opts[:boot][:app_db_url] do
@@ -221,7 +246,7 @@ defmodule Ket.CLI do
         0
 
       {:error, e} ->
-        Prompt.status(:error, e.message, opts)
+        Prompt.error(e, opts)
         1
     end
   end
@@ -238,7 +263,14 @@ defmodule Ket.CLI do
             {:ok, pw |> String.replace_suffix("\n", "") |> String.replace_suffix("\r", "")}
 
           {:error, reason} ->
-            fail("#{file}: #{:file.format_error(reason)}", opts)
+            fail(
+              "cannot read #{file} (#{:file.format_error(reason)})",
+              Keyword.put(
+                opts,
+                :fix,
+                "pass a file this user can read, or leave out --password-file to be asked"
+              )
+            )
         end
     end
   end
@@ -246,9 +278,16 @@ defmodule Ket.CLI do
   defp prompt_password(opts) do
     with {:ok, pw} <- Prompt.password("Password (12+ characters)", opts),
          {:ok, again} <- confirm_password(opts) do
-      if again in [pw, :piped], do: {:ok, pw}, else: fail("the passwords differ", opts)
+      if again in [pw, :piped], do: {:ok, pw}, else: fail("the passwords differ", Keyword.put(opts, :fix, "run the command again"))
     else
-      :eof -> fail("no password given", opts)
+      :eof -> fail(
+             "no password given",
+             Keyword.put(
+               opts,
+               :fix,
+               "run it in a terminal (`docker exec -it`), pipe the password in, or pass --password-file"
+             )
+           )
     end
   end
 
@@ -284,7 +323,7 @@ defmodule Ket.CLI do
         0
 
       {:error, message} ->
-        fail("analytics #{sub}: #{message}", opts)
+        Remote.unreachable("analytics #{sub}: #{message}", opts)
     end
   end
 

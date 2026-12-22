@@ -253,6 +253,29 @@ defmodule KetWeb.ApiSpec do
         title: %Schema{type: :string},
         status: %Schema{type: :integer},
         code: %Schema{type: :string},
+        cause: %Schema{type: :string, description: "why it happened"},
+        fix: %Schema{
+          type: :object,
+          description: "how to fix it",
+          properties: %{
+            text: %Schema{type: :string},
+            command: %Schema{type: :string, description: "a command to run on the server"},
+            setting: %Schema{type: :string, description: "the env var or setting to change"},
+            page: %Schema{
+              type: :object,
+              description: "the dashboard page that solves it",
+              properties: %{
+                path: %Schema{
+                  type: :string,
+                  description: "a route, with `$org`, `$project` and `$env` to fill in"
+                },
+                label: %Schema{type: :string}
+              }
+            },
+            docs: %Schema{type: :string, description: "a page below `docs/`"}
+          },
+          required: [:text]
+        },
         request_id: %Schema{
           type: :string,
           description: "the `x-request-id` of the call, for support and logs"

@@ -3,6 +3,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { CliError } from "../errors.ts";
 
 export interface LockEntry {
   version: string;
@@ -234,7 +235,7 @@ export async function resolveDeps(specifiers: string[], o: ResolveOptions): Prom
         .find(Boolean);
       lock[pkg] = { version, range, entries, files, types: pkgTypes ?? t ?? locked?.types ?? null };
     } catch (e) {
-      throw new Error(`cannot resolve ${pkg}@${range}: ${(e as Error).message}`);
+      throw new CliError(`cannot resolve ${pkg}@${range}: ${(e as Error).message}`, "check the name and version of the import and that this machine reaches esm.sh, or install the package in the project");
     }
   }
 

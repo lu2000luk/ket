@@ -240,8 +240,7 @@ defmodule Ket.CLI.Backup do
           failed(e, opts)
 
         {:error, message} ->
-          Prompt.status(:error, message, opts)
-          1
+          Remote.unreachable(message, opts)
       end
     end
   end
@@ -618,9 +617,9 @@ defmodule Ket.CLI.Backup do
     end
   end
 
-  defp failed(%{code: code, message: message}, opts) do
-    Prompt.status(:error, message, opts)
-    exit_code(code)
+  defp failed(%Ket.Error{} = e, opts) do
+    Prompt.error(e, opts)
+    exit_code(e.code)
   end
 
   defp exit_code(code)
@@ -634,7 +633,12 @@ defmodule Ket.CLI.Backup do
   defp exit_code(_), do: 1
 
   defp usage_error(message, opts) do
-    Prompt.status(:error, message, opts)
+    Prompt.status(
+      :error,
+      message,
+      Keyword.put_new(opts, :fix, "`ket help backup` lists the flags")
+    )
+
     2
   end
 
