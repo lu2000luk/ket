@@ -150,37 +150,30 @@ defmodule Ket.Integrations.Obs.OpenObserve do
     sql = "SELECT * FROM #{ident(stream(inst, signal))}#{where(conds)} ORDER BY "
     range = {Common.us(from_ms), Common.us(to_ms)}
 
-    {start, fetch} =
-      if signal == "logs",
-        do: {{range, []}, &log_page(inst, sql <> "_timestamp #{dir}", dir, &1, &2)},
-        else: {0, &span_page(inst, sql <> span_order(dir), range, &1, &2)}
-
-    with {:ok, rows, more?} <- Common.collect(limit, @vendor_page, start, fetch) do
-      {:ok, items(signal, rows), more?}
-    end
+    with {:ok, rows, more?} <- rows(inst, signal, sql, range, limit, dir),
+         do: {:ok, items(signal, rows), more?}
   end
+
+  # no column of a log row is sure to tell rows of one microsecond apart
+  defp rows(inst, "logs", sql, range, limit, dir) do
+    order = if dir == "ASC", do: :asc, else: :desc
+
+    Common.collect_by_time(limit, @vendor_page, range, order, & &1["_timestamp"], fn range,
+                                                                                     size ->
+      search(inst, "logs", sql <> "_timestamp #{dir}", range, 0, size)
+    end)
+  end
+
+  defp rows(inst, signal, sql, range, limit, dir),
+    do:
+      Common.collect(limit, @vendor_page, 0, fn offset, size ->
+        with {:ok, hits} <- search(inst, signal, sql <> span_order(dir), range, offset, size),
+             do: {:ok, hits, Common.next_offset(offset, hits, size)}
+      end)
 
   # the second key keeps equal rows in one order across pages
   defp span_order(:longest), do: "duration DESC, span_id"
   defp span_order(dir), do: "_timestamp #{dir}, span_id"
-
-  defp span_page(inst, sql, range, offset, size) do
-    with {:ok, hits} <- search(inst, "traces", sql, range, offset, size),
-         do: {:ok, hits, Common.next_offset(offset, hits, size)}
-  end
-
-  # no column of a log row is sure to tell rows of one microsecond apart, so an offset could repeat some and skip
-  # others: a page starts again at the last time instead, without the rows of that time already read (`seen`)
-  defp log_page(inst, sql, dir, {{from, to} = range, seen}, size) do
-    ask = size + length(seen)
-
-    with {:ok, hits} <- search(inst, "logs", sql, range, 0, ask) do
-      last = List.last(hits)["_timestamp"]
-      next = if dir == "ASC", do: {last, to}, else: {from, last && last + 1}
-      full? = length(hits) >= ask
-      {:ok, hits -- seen, if(full?, do: {next, Enum.filter(hits, &(&1["_timestamp"] == last))})}
-    end
-  end
 
   defp search(inst, signal, sql, {from, to}, offset, size) do
     query = %{
