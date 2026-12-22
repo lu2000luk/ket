@@ -4,6 +4,8 @@
 // arrives. One observer in the shell covers every skeleton; a first visit has the skeleton's own size.
 const KEY = "ket:heights";
 const MAX = 500;
+/** charts and nested parts get their size a moment after the answer */
+const SETTLE_MS = 300;
 /** what stands for content: a region that says it loads, or a bare `Skeleton` */
 const BUSY = "[aria-busy=true],[data-slot=skeleton]";
 
@@ -55,7 +57,7 @@ const heightOf = (el: Element) => el.getBoundingClientRect().height;
 export function holdHeights(root: HTMLElement): () => void {
   const heights = read();
   const waiting = new Map<HTMLElement, Held>();
-  // answered, but the page still loads: their content may grow until it is done
+  // answered, not measured for good yet
   let answered: Held[] = [];
 
   const start = (el: HTMLElement) => {
@@ -104,6 +106,7 @@ export function holdHeights(root: HTMLElement): () => void {
     return last.getBoundingClientRect().bottom - first.getBoundingClientRect().top - h.extra;
   };
 
+  let settled: ReturnType<typeof setTimeout> | undefined;
   const save = () => {
     let changed = false;
     answered = answered.filter((h) => h.page === location.pathname);
@@ -117,6 +120,8 @@ export function holdHeights(root: HTMLElement): () => void {
         heights.set(k, px);
       }
     }
+    // measured again with the next answer: parts still loading may resize what is above
+    if (waiting.size === 0) answered = [];
     if (!changed) return;
     for (const k of [...heights.keys()].slice(0, Math.max(0, heights.size - MAX)))
       heights.delete(k);
@@ -142,9 +147,9 @@ export function holdHeights(root: HTMLElement): () => void {
       answered.push(h);
       changed = true;
     }
-    if (changed) save();
-    // what was answered while other parts still loaded is measured again until the page is done
-    if (waiting.size === 0) answered = [];
+    if (!changed) return;
+    clearTimeout(settled);
+    settled = setTimeout(save, SETTLE_MS);
   };
 
   for (const el of root.querySelectorAll<HTMLElement>(BUSY)) start(el);
@@ -155,5 +160,8 @@ export function holdHeights(root: HTMLElement): () => void {
     attributes: true,
     attributeFilter: ["aria-busy"],
   });
-  return () => observer.disconnect();
+  return () => {
+    clearTimeout(settled);
+    observer.disconnect();
+  };
 }

@@ -28,7 +28,7 @@ it("a placeholder takes the height its content had on the last visit", async () 
   table.dataset.h = "310";
   first.replaceWith(table);
   layout(root);
-  await tick();
+  await new Promise((r) => setTimeout(r, 350));
   stop();
 
   // the same page, and another user's

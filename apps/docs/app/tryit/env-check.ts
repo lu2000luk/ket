@@ -34,6 +34,13 @@ export function typeError(v: EnvVar, value: string): string | null {
       ? null
       : `one of ${v.values.join(", ")}`;
   }
+  const bounds = /^integer (\d+)–(\d+)$/.exec(v.type);
+  if (bounds) {
+    const [min, max] = [Number(bounds[1]), Number(bounds[2])];
+    return int(value) && Number(value) >= min && Number(value) <= max
+      ? null
+      : `an integer from ${min} to ${max}`;
+  }
   switch (v.type) {
     case "boolean":
       return value === "true" || value === "false" ? null : "true or false";

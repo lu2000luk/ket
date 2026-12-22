@@ -12,6 +12,10 @@ export class SetupError extends Error {
     this.exit = exit;
     this.fix = fix;
   }
+  /** as `ket-setup` prints it after the ✖ */
+  get text(): string {
+    return this.fix === "" ? this.message : `${this.message}\n  Fix: ${this.fix}`;
+  }
 }
 
 export interface Choice {

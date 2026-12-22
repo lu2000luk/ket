@@ -88,7 +88,7 @@ function Budgets() {
         <QueryError error={q.error} retry={() => q.refetch()} className="" />
       ) : q.isPending ? (
         <Delayed>
-          <ListSkeleton rows={3} />
+          <ListSkeleton rows={10} />
         </Delayed>
       ) : list.length === 0 ? (
         <Panel>

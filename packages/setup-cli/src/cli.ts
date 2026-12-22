@@ -219,7 +219,7 @@ export async function run(
     });
   } catch (e) {
     if (e instanceof SetupError) {
-      ui.fail(e.fix === "" ? e.message : `${e.message}\n  Fix: ${e.fix}`);
+      ui.fail(e.text);
       return e.exit;
     }
     ui.fail(

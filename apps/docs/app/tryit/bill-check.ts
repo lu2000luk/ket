@@ -29,7 +29,7 @@ export function checkBill(text: string): BillReport {
     const at = /line (\d+), column (\d+)/.exec(e.message);
     return {
       ok: false,
-      message: e.message,
+      message: e.text,
       exit: e.exit,
       ...(at ? { line: Number(at[1]), column: Number(at[2]) } : {}),
     };
