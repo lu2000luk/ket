@@ -10,7 +10,7 @@ defmodule Ket.Otel.Forward.Pipeline do
 
   Sampling hashes the trace id (SHA-256, the same answer on every node and independent of an SDK's own ratio
   sampler), so a trace is kept or dropped whole and its log records follow it; a record without a trace id is
-  sampled on its own content.
+  sampled on its own content. Events are sampled by their user.
 
   Metric points whose series become the same after the rule removed what told them apart are combined within the
   batch: delta sums and histograms add up, cumulative ones add the newest point of each original series, gauges keep
@@ -46,7 +46,8 @@ defmodule Ket.Otel.Forward.Pipeline do
       else: first(rules, entry, pulled?, items, :signal, opts)
   end
 
-  @doc "Whether the columns are of an item an integration pulled (21 §4.2)."
+  @doc "Whether the columns are of an item an integration pulled (21 §4.2) or a peer pushed."
+  def pulled?(%{pulled: p}), do: p
   def pulled?(c), do: Map.get(c, :source, "otlp") != "otlp"
 
   defp first([], _entry, _pulled?, _items, step, _opts), do: {:unmatched, step}
@@ -66,6 +67,8 @@ defmodule Ket.Otel.Forward.Pipeline do
   defp signal(:otel_span), do: "traces"
   defp signal(:otel_log), do: "logs"
   defp signal(:otel_metric), do: "metrics"
+  defp signal(:event), do: "events"
+  defp signal(:alert), do: "alerts"
 
   defp matches?(%{filter: b}, _item) when is_boolean(b), do: b
 

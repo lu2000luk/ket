@@ -4,12 +4,13 @@ defmodule Ket.Otel.Forward.Rule do
   telemetry. `parse/1` validates a definition (a stored rule, a draft of `forward_rules.preview`), `compile/2` turns
   one into the form `Ket.Otel.Forward.Pipeline` runs.
 
-    * `signals`: `traces`, `logs`, `metrics` (default all)
+    * `signals`: `traces`, `logs`, `metrics` (default all three); a Ket peer also takes `events` (the environment's
+      analytics events) and `alerts` (its incidents, firing and resolved, 21 §9.4)
     * `filter`: KEX over `vars/0`; empty matches everything
-    * `sample_pct` (0..100) by trace id, with `keep_errors` (error spans, log records from ERROR on)
-    * `include_pulled`: also items an integration pulled (21 §4.2), not only received ones
+    * `sample_pct` (0..100) by trace id (events: by user), with `keep_errors` (error spans, log records from ERROR on)
+    * `include_pulled`: also items an integration pulled (21 §4.2) or a peer pushed, not only received ones
     * `pii`: `{"mode": "env_policy" | "raw" | "env_policy_plus", "keys": [{"key": glob, "action": "mask" | "hash" |
-      "drop"}]}` (`keys` with `env_policy_plus`)
+      "drop"}]}` (`keys` with `env_policy_plus`; events and alerts have no raw form)
     * `attributes`: ordered `{"op": "drop" | "keep_only", "keys": [glob]}`, `{"op": "rename", "from", "to"}`, `{"op":
       "set", "key", "value"}`, each with `on`: `attributes` (default: the span's, record's or point's) or `resource`
     * `batch`: `max_items`, `max_bytes`, `max_delay_ms`, `compression` (null: the install's own setting)
@@ -21,7 +22,8 @@ defmodule Ket.Otel.Forward.Rule do
 
   @type t :: %__MODULE__{}
 
-  @signals ~w(traces logs metrics)
+  @telemetry ~w(traces logs metrics)
+  @signals @telemetry ++ ~w(events alerts)
   @modes ~w(env_policy raw env_policy_plus)
   @actions ~w(mask hash drop)
   @targets ~w(attributes resource)
@@ -50,6 +52,7 @@ defmodule Ket.Otel.Forward.Rule do
     "trace_id" => :string,
     "sampled" => :bool,
     "source" => :string,
+    "user" => :string,
     "resource.*" => :dyn,
     "attrs.*" => :dyn,
     "metric.kind" => :string,
@@ -81,6 +84,9 @@ defmodule Ket.Otel.Forward.Rule do
   @doc "The fields a caller sets."
   def fields, do: @definition
 
+  @doc "What a rule may forward."
+  def signals, do: @signals
+
   @doc "The filter's variables (KEX custom schema)."
   def vars, do: @vars
 
@@ -99,6 +105,7 @@ defmodule Ket.Otel.Forward.Rule do
          {:ok, filter} <- filter(d["filter"]),
          {:ok, pct} <- pct(d["sample_pct"], signals),
          {:ok, pii} <- pii(d["pii"]),
+         :ok <- raw_ok(pii, signals),
          {:ok, ops} <- ops(d["attributes"]),
          {:ok, batch} <- batch(d["batch"]) do
       {:ok,
@@ -120,16 +127,16 @@ defmodule Ket.Otel.Forward.Rule do
   defp name(n) when is_binary(n) and byte_size(n) in 1..200, do: {:ok, n}
   defp name(_), do: error("name", "is 1 to 200 bytes")
 
-  defp signals(nil), do: {:ok, @signals}
+  defp signals(nil), do: {:ok, @telemetry}
 
   defp signals([_ | _] = l) do
     case Enum.reject(l, &(&1 in @signals)) do
       [] -> {:ok, Enum.filter(@signals, &(&1 in l))}
-      _ -> error("signals", "holds traces, logs or metrics")
+      _ -> error("signals", "holds #{Enum.join(@signals, ", ")}")
     end
   end
 
-  defp signals(_), do: error("signals", "is a non-empty list of traces, logs, metrics")
+  defp signals(_), do: error("signals", "is a non-empty list of #{Enum.join(@signals, ", ")}")
 
   defp filter(f) when f in [nil, ""], do: {:ok, nil}
 
@@ -144,16 +151,34 @@ defmodule Ket.Otel.Forward.Rule do
   defp pct(nil, _signals), do: {:ok, 100.0}
 
   defp pct(n, signals) when is_number(n) and n >= 0 and n <= 100 do
-    if n < 100 and "metrics" in signals,
+    whole = Enum.filter(signals, &(&1 in ~w(metrics alerts)))
+
+    if n < 100 and whole != [],
       do:
         error(
           "sample_pct",
-          "cannot be under 100 on a rule with metrics: they are not sampled. Give traces and logs their own rule"
+          "cannot be under 100 on a rule with #{Enum.join(whole, " or ")}: they are not sampled. Give the other signals their own rule"
         ),
       else: {:ok, n * 1.0}
   end
 
   defp pct(_, _), do: error("sample_pct", "is a number from 0 to 100")
+
+  # Ket keeps events and incidents only as the policy left them
+  defp raw_ok(%{"mode" => "raw"}, signals) do
+    case Enum.filter(signals, &(&1 in ~w(events alerts))) do
+      [] ->
+        :ok
+
+      l ->
+        error(
+          "pii.mode",
+          "raw is for traces, logs and metrics: #{Enum.join(l, " and ")} leave with the environment's PII policy applied. Give them their own rule with env_policy"
+        )
+    end
+  end
+
+  defp raw_ok(_pii, _signals), do: :ok
 
   defp pii(nil), do: {:ok, %{"mode" => "env_policy"}}
 

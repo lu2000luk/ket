@@ -14,6 +14,7 @@ defmodule KetWeb.Edge.Router do
   alias Ket.Cluster.Drain
   alias Ket.{Error, Ingest}
   alias Ket.Ingest.{Compat, Inflight}
+  alias Ket.Peering.Push
 
   alias KetWeb.Edge.{
     Computed,
@@ -172,7 +173,7 @@ defmodule KetWeb.Edge.Router do
 
     # a draining node (SIGTERM, 08 §6) takes no new batches: the SDK retries on another node
     with :ok <- draining(),
-         {:ok, auth} <- Ingest.early_auth(token, endpoint, client_ip(conn)),
+         {:ok, auth} <- early_auth(conn, token, endpoint),
          {conn, after_ack} <- Inflight.run(fn -> do_ingest(conn, endpoint, token, auth) end) do
       # the answer is out: identity, the live tail and the rest of the fan-out are post-response work (13 §15.4)
       Ket.Trace.phase(:post_response)
@@ -185,6 +186,13 @@ defmodule KetWeb.Edge.Router do
       {:error, %Error{} = e} ->
         close(conn, e)
     end
+  end
+
+  # another Ket instance pushes events with its share key (21 §9.4)
+  defp early_auth(conn, token, endpoint) do
+    if endpoint == :batch and Push.token?(token),
+      do: Push.authenticate(token, "events", client_ip(conn), header(conn, "ket-peer-instance")),
+      else: Ingest.early_auth(token, endpoint, client_ip(conn))
   end
 
   defp draining do

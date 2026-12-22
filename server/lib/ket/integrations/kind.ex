@@ -51,5 +51,23 @@ defmodule Ket.Integrations.Kind do
   @callback sync(install(), map(), keyword()) :: {:ok, map(), map()} | {:error, String.t()}
   @callback query(install(), map(), keyword()) :: {:ok, map()} | {:error, String.t()}
   @callback annotate(install(), map(), keyword()) :: :ok | {:error, String.t()}
-  @optional_callbacks deliver: 3, receive: 3, sync: 3, query: 3, annotate: 3, validate: 2
+  @doc """
+  What this install takes of the forward rules (21 §5.2), for a kind that is neither `otlp` nor an observability
+  kind: `traces`, `logs`, `metrics`, `events`, `alerts`.
+  """
+  @callback forward_signals(%{:id => String.t(), optional(atom()) => term()}) :: [String.t()]
+  @doc """
+  Sends one batch of the forward rules (`Ket.Otel.Forward.Item.request/2`); `credentials["headers"]` holds the hop
+  header. The answers of `Ket.Otel.Export.send_now/4`.
+  """
+  @callback forward(install(), String.t(), map()) ::
+              :ok | :skip | {:retry, non_neg_integer() | nil} | {:error, String.t()}
+  @optional_callbacks deliver: 3,
+                      receive: 3,
+                      sync: 3,
+                      query: 3,
+                      annotate: 3,
+                      validate: 2,
+                      forward_signals: 1,
+                      forward: 3
 end

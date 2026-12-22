@@ -25,7 +25,9 @@ defmodule Ket.Otel.Forward.Worker do
   `otel_forward_dropped` (event = the reason, so an alert rule can watch it) and stores its health in the
   environment's own telemetry, whatever `otel.store` says: metrics `ket.forward.items{destination, outcome}`,
   `ket.forward.dropped{destination, reason}`, `ket.forward.lag{destination}` (seconds) and a log record of service
-  `ket` per problem. Telemetry: `[:ket, :otel, :forward, :sent | :dropped]` (`items`; meta `signal`, `reason`),
+  `ket` per problem. A rule with `events` (a Ket peer, 21 §9.4) also takes the environment's analytics events from
+  the log; those that already were in this environment are left out, as `x-ket-forwarded` does for telemetry.
+  Telemetry: `[:ket, :otel, :forward, :sent | :dropped]` (`items`; meta `signal`, `reason`),
   `[:ket, :otel, :forward, :lag]` (`seconds`, `bytes`; meta `destination`).
   """
   use GenServer
@@ -50,7 +52,7 @@ defmodule Ket.Otel.Forward.Worker do
     max_requests: 4,
     degraded_s: 900
   }
-  @kinds ~w(otel_span otel_log otel_metric)a
+  @kinds ~w(otel_span otel_log otel_metric alert)a
 
   @doc """
   Started by the group with `%{group, key, cursor, arg, opts}`; `arg` is `%{env_id, inst, rules}`
@@ -77,6 +79,7 @@ defmodule Ket.Otel.Forward.Worker do
       tasks: tasks,
       arg: nil,
       rules: [],
+      events?: false,
       route: %{},
       next: m.cursor,
       skip: nil,
@@ -117,6 +120,7 @@ defmodule Ket.Otel.Forward.Worker do
       st
       | arg: arg,
         rules: Enum.map(arg.rules, &Rule.compile/1),
+        events?: Enum.any?(arg.rules, &("events" in &1.signals)),
         route: %{policy: policy, destination: destination}
     }
   end
@@ -239,7 +243,7 @@ defmodule Ket.Otel.Forward.Worker do
 
   defp record({pos, env_id, events}, %{arg: %{env_id: env_id}} = st) do
     Enum.reduce(events, st, fn e, st ->
-      case marked(e) do
+      case marked(e, st) do
         nil -> st
         entry -> item(st, pos, entry)
       end
@@ -248,9 +252,15 @@ defmodule Ket.Otel.Forward.Worker do
 
   defp record(_other_env, st), do: st
 
-  defp marked({:otel_forward, entry}), do: marked(entry)
-  defp marked({kind, %{fwd: %{}}} = entry) when kind in @kinds, do: entry
-  defp marked(_), do: nil
+  defp marked({:otel_forward, entry}, st), do: marked(entry, st)
+  defp marked({kind, %{fwd: %{}}} = entry, _st) when kind in @kinds, do: entry
+
+  defp marked({ev, %{}} = wal, %{events?: true} = st) when is_tuple(ev) do
+    {:event, c} = entry = Item.event(wal)
+    if Forward.loop?(c.fwd.via, st.arg.env_id), do: nil, else: entry
+  end
+
+  defp marked(_, _st), do: nil
 
   # an item that breaks a rule must not stop the ones behind it
   defp item(st, pos, entry) do

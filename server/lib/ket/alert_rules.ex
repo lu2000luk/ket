@@ -43,6 +43,7 @@ defmodule Ket.AlertRules do
       Ket.Ingest,
       Ket.Integrations,
       Ket.Krm,
+      Ket.Otel,
       Ket.Query,
       Ket.Railway,
       Ket.Repo,
@@ -85,6 +86,7 @@ defmodule Ket.AlertRules do
 
   alias Ket.AlertRules.Jobs.{Evaluate, Notify}
   alias Ket.{Error, Repo, Tenancy}
+  alias Ket.Otel.Forward
 
   @reopen_s 300
   @am_repeat_s 120
@@ -757,8 +759,24 @@ defmodule Ket.AlertRules do
   end
 
   # 12 §7.4: a firing incident is a point annotation, a resolved one the region it fired over
+  # peers with an `alerts` forward rule hear of it too (21 §9.4), except of what a peer told us: they would echo
   defp annotate(inc, transition) do
     at = inc.firing_at || inc.started_at
+
+    if inc.source != "ket_peer" do
+      alert = %{
+        "id" => inc.id,
+        "title" => inc.title,
+        "status" => Atom.to_string(transition),
+        "severity" => inc.severity,
+        "summary" => inc.summary,
+        "labels" => inc.labels || %{},
+        "source" => inc.source
+      }
+
+      scope = Map.take(inc, [:org_id, :project_id, :env_id])
+      Repo.after_commit(fn -> Forward.alert(Map.put(scope, :alert, alert)) end)
+    end
 
     {text, until} =
       if transition == :resolved,

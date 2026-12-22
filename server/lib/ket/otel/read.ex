@@ -47,6 +47,7 @@ defmodule Ket.Otel.Read do
   @spec traces(String.t(), map(), keyword()) :: {:ok, map()} | {:error, Error.t()}
   def traces(env_id, filters, opts \\ []) do
     limit = min(filters[:limit] || 50, @max_limit)
+    filters = if opts[:from_spans], do: Map.put(filters, :from_spans, true), else: filters
 
     with {:ok, env} <- env_uuid(env_id),
          {:ok, db} <- database(opts),
@@ -334,9 +335,30 @@ defmodule Ket.Otel.Read do
 
   @doc """
   One row per trace (`trace_id, s, e, root_service, root_name, spans, errors, u`) from its (day, user) rows of
-  `otel_traces`; the days of `{from:Int64}`..`{to:Int64}` bound the read and `extra` (SQL) narrows it.
+  `otel_traces`; the days of `{from:Int64}`..`{to:Int64}` bound the read and `extra` (SQL) narrows it. With
+  `filters[:from_spans]` it reads the spans themselves, for a reader who may see only some of them.
   """
-  def trace_rollup(db, filters, extra \\ nil) do
+  def trace_rollup(db, filters, extra \\ nil)
+
+  def trace_rollup(db, %{from_spans: true} = filters, extra) do
+    mine = if filters[:user_uuid], do: ", countIf(user_id = {user:UUID}) AS mine", else: ""
+    extra = if extra, do: " AND " <> extra, else: ""
+    d = Ket.Analytics.dialect()
+    root = &d.arg_min(&1, "ts", "parent_span_id = ''")
+
+    # an hour around the range: a trace that starts in it may end after it
+    """
+      SELECT trace_id, toUnixTimestamp64Milli(min(ts)) AS s, toUnixTimestamp64Milli(max(end_ts)) AS e,
+             #{root.("service_name")} AS root_service, #{root.("name")} AS root_name,
+             count() AS spans, countIf(status_code = 2) AS errors, toString(max(user_id)) AS u#{mine}
+      FROM #{db}.otel_spans
+      WHERE env_id = {env:UUID} AND ts >= fromUnixTimestamp64Milli({from:Int64} - 3600000, 'UTC')
+        AND ts < fromUnixTimestamp64Milli({to:Int64} + 3600000, 'UTC')#{extra}
+      GROUP BY trace_id\
+    """
+  end
+
+  def trace_rollup(db, filters, extra) do
     mine = if filters[:user_uuid], do: ", countIf(user_id = {user:UUID}) AS mine", else: ""
     extra = if extra, do: " AND " <> extra, else: ""
     d = Ket.Analytics.dialect()
@@ -577,9 +599,11 @@ defmodule Ket.Otel.Read do
   # ---- plumbing ----
 
   @doc false
+  # `creds`: run as another database user (a share's scope, `Ket.Analytics.scope_ensure/2`)
   def run(opts, %{sql: sql, params: params}) do
     query_opts =
       [conn: Keyword.get(opts, :conn, :read)] ++
+        (opts[:creds] || []) ++
         if(opts[:timeout], do: [timeout: opts[:timeout]], else: [])
 
     case Ket.Analytics.query({sql, params}, query_opts) do
