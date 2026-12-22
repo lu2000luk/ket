@@ -3,7 +3,7 @@
 // the Insights / Dashboards tabs, with "New insight" for every kind and a SQL query.
 
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { Copy, Ellipsis, LayoutDashboard, SquareArrowOutUpRight, Trash2 } from "lucide-react";
+import { Copy, LayoutDashboard, SquareArrowOutUpRight, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { AddToDashboardDialog } from "@/components/dashboards/add-to-dashboard";
 import { type Column, DataGrid } from "@/components/data-grid";
@@ -16,7 +16,6 @@ import { Page, PageHeader } from "@/components/page";
 import { EmptyState, NoAccess, QueryError } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
 import { useOpMutation } from "@/lib/api";
 import { useOpPages } from "@/lib/data";
 import { formatAgo, formatDateTime, t } from "@/lib/i18n";
@@ -129,31 +128,6 @@ function InsightsList() {
         </time>
       ),
     },
-    {
-      id: "actions",
-      header: <span className="sr-only">{t("insights.actions")}</span>,
-      label: t("insights.actions"),
-      hideable: false,
-      className: "w-12 text-end",
-      cell: (i) => (
-        <RowMenu
-          insight={i}
-          canWrite={canWrite}
-          onOpen={() => void navigate({ href: insightHref(base, i) })}
-          onDuplicate={() =>
-            duplicate.mutate({
-              project_id: project.id,
-              name: t("insights.copy_of", { name: i.name }),
-              ...(i.description ? { description: i.description } : {}),
-              ...(i.icon ? { icon: i.icon } : {}),
-              query: i.query,
-            })
-          }
-          onAdd={() => setAdding(i)}
-          onDelete={() => setDeleting(i)}
-        />
-      ),
-    },
   ];
 
   return (
@@ -182,6 +156,42 @@ function InsightsList() {
           columns={columns}
           rows={list.isPending ? undefined : rows}
           rowKey={(i) => i.id}
+          rowActions={(i) => [
+            {
+              id: "open",
+              label: i.query.kind === "sql" ? t("insights.open_sql") : t("insights.open"),
+              icon: <SquareArrowOutUpRight aria-hidden />,
+              onSelect: () => void navigate({ href: insightHref(base, i) }),
+            },
+            canWrite && {
+              id: "add",
+              label: t("dash.add_to_ellipsis"),
+              icon: <LayoutDashboard aria-hidden />,
+              onSelect: () => setAdding(i),
+            },
+            canWrite && {
+              id: "duplicate",
+              label: t("insights.duplicate"),
+              icon: <Copy aria-hidden />,
+              onSelect: () =>
+                duplicate.mutate({
+                  project_id: project.id,
+                  name: t("insights.copy_of", { name: i.name }),
+                  ...(i.description ? { description: i.description } : {}),
+                  ...(i.icon ? { icon: i.icon } : {}),
+                  query: i.query,
+                }),
+            },
+            canWrite && {
+              id: "delete",
+              label: t("insights.delete"),
+              icon: <Trash2 aria-hidden />,
+              destructive: true,
+              confirm: "dialog",
+              onSelect: () => setDeleting(i),
+            },
+          ]}
+          rowActionsLabel={(i) => t("insights.actions_for", { name: i.name })}
           loading={list.isPending}
           paging={list}
           onOpen={(i) => void navigate({ href: insightHref(base, i) })}
@@ -258,60 +268,5 @@ function InsightsList() {
         onClose={() => setAdding(null)}
       />
     </Page>
-  );
-}
-
-function RowMenu({
-  insight,
-  canWrite,
-  onOpen,
-  onDuplicate,
-  onAdd,
-  onDelete,
-}: {
-  insight: SavedInsight;
-  canWrite: boolean;
-  onOpen: () => void;
-  onDuplicate: () => void;
-  onAdd: () => void;
-  onDelete: () => void;
-}) {
-  return (
-    <Menu>
-      <MenuTrigger
-        render={
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={t("insights.actions_for", { name: insight.name })}
-          />
-        }
-      >
-        <Ellipsis aria-hidden />
-      </MenuTrigger>
-      <MenuPopup align="end">
-        <MenuItem onClick={onOpen}>
-          <SquareArrowOutUpRight aria-hidden />
-          {insight.query.kind === "sql" ? t("insights.open_sql") : t("insights.open")}
-        </MenuItem>
-        {canWrite && (
-          <>
-            <MenuItem onClick={onAdd}>
-              <LayoutDashboard aria-hidden />
-              {t("dash.add_to_ellipsis")}
-            </MenuItem>
-            <MenuItem onClick={onDuplicate}>
-              <Copy aria-hidden />
-              {t("insights.duplicate")}
-            </MenuItem>
-            <MenuSeparator />
-            <MenuItem variant="destructive" onClick={onDelete}>
-              <Trash2 aria-hidden />
-              {t("insights.delete")}
-            </MenuItem>
-          </>
-        )}
-      </MenuPopup>
-    </Menu>
   );
 }

@@ -11,6 +11,7 @@ import { EmptyState, NoAccess, QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
 import { Ago } from "@/components/time";
 import { Button } from "@/components/ui/button";
+import { CodeBlock } from "@/components/ui/code-block";
 import { Input } from "@/components/ui/input";
 import { JsonInspector, parseJsonish } from "@/components/ui/json-inspector";
 import {
@@ -205,9 +206,11 @@ function Warnings() {
                       maxHeight="60vh"
                     />
                   ) : (
-                    <pre className="max-h-[60vh] overflow-auto whitespace-pre-wrap rounded-lg border bg-muted p-3 font-mono text-mono">
-                      {open.sample}
-                    </pre>
+                    <CodeBlock
+                      label={t("warnings.sample")}
+                      text={open.sample ?? ""}
+                      className="max-h-[60vh] whitespace-pre-wrap"
+                    />
                   );
                 })()}
               </SheetBody>

@@ -1350,7 +1350,8 @@ export const CRASH_SHOTS: Shot[] = [
     route: "/acme/app/production/settings/crash-alerts",
     ops: crashOps,
     play: async (page) => {
-      await page.getByRole("button", { name: "Edit Users hit by ANRs" }).click();
+      await page.getByRole("button", { name: /^More actions Users hit by ANRs/ }).click();
+      await page.getByRole("menuitem", { name: "Edit" }).click();
       await page.getByRole("dialog").waitFor();
       await page.getByRole("group", { name: "Action 3" }).scrollIntoViewIfNeeded();
     },
@@ -1361,7 +1362,8 @@ export const CRASH_SHOTS: Shot[] = [
     route: "/acme/app/production/settings/crash-alerts",
     ops: crashOps,
     play: async (page) => {
-      await page.getByRole("button", { name: "Delivery history of Users hit by ANRs" }).click();
+      await page.getByRole("button", { name: /^More actions Users hit by ANRs/ }).click();
+      await page.getByRole("menuitem", { name: "Delivery history" }).click();
       await page.getByRole("table", { name: "Delivery history" }).waitFor();
     },
   },

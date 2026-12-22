@@ -31,7 +31,6 @@ import {
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { MenuItem } from "@/components/ui/menu";
 import { Textarea } from "@/components/ui/textarea";
 import {
   type Prompt,
@@ -97,14 +96,14 @@ function PromptPage() {
         breadcrumb={[{ label: t("aio.prompts_title"), href: `${base}/prompts` }, { label: p.slug }]}
         title={<span className="font-mono">{p.slug}</span>}
         description={p.description ?? undefined}
-        overflow={
-          canWrite ? (
-            <MenuItem onClick={() => setConvert(true)}>
-              <ArrowLeftRight aria-hidden />
-              {basic ? t("aio.convert_to_managed") : t("aio.convert_to_basic")}
-            </MenuItem>
-          ) : undefined
-        }
+        overflow={[
+          canWrite && {
+            id: "convert",
+            label: basic ? t("aio.convert_to_managed") : t("aio.convert_to_basic"),
+            icon: <ArrowLeftRight aria-hidden />,
+            onSelect: () => setConvert(true),
+          },
+        ]}
         meta={
           <>
             <span>{basic ? t("aio.prompt_basic") : t("aio.prompt_managed")}</span>

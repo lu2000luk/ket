@@ -2,7 +2,17 @@
 // the grant matrix, show a token once, rotate with grace, revoke, edit restrictions, usage, audit and "would it be
 // allowed" checks. Everything goes through the keys.* Ops.
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { Copy, KeyRound, MoreHorizontal, Plus, TriangleAlert } from "lucide-react";
+import {
+  Ban,
+  ChartNoAxesColumn,
+  Copy,
+  History,
+  Info,
+  KeyRound,
+  Plus,
+  RefreshCw,
+  TriangleAlert,
+} from "lucide-react";
 import { type FormEvent, type ReactNode, useId, useState } from "react";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { KpiCard, KpiStrip } from "@/components/kpi";
@@ -35,7 +45,6 @@ import {
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu";
 import { Picker } from "@/components/ui/picker";
 import { Radio, RadioGroup } from "@/components/ui/radio-group";
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
@@ -335,15 +344,6 @@ export function KeysManager({ scope }: { scope: KeysScope }) {
           <span className="text-muted-foreground">{t("keys.never_used")}</span>
         ),
     },
-    {
-      id: "actions",
-      header: <span className="sr-only">{t("security.actions")}</span>,
-      label: t("security.actions"),
-      hideable: false,
-      sticky: true,
-      className: "w-10",
-      cell: (k) => <KeyMenu k={k} scope={scope} open={setDialog} />,
-    },
   ];
 
   return (
@@ -380,6 +380,44 @@ export function KeysManager({ scope }: { scope: KeysScope }) {
           rows={q.data ? keys : undefined}
           loading={q.isPending}
           rowKey={(k) => k.id}
+          rowActions={(k) => [
+            {
+              id: "open",
+              label: t("keys.details"),
+              icon: <Info aria-hidden />,
+              onSelect: () => setDialog({ kind: "detail", key: k }),
+            },
+            {
+              id: "usage",
+              label: t("keys.usage"),
+              icon: <ChartNoAxesColumn aria-hidden />,
+              onSelect: () => setDialog({ kind: "detail", key: k, tab: "usage" }),
+            },
+            {
+              id: "audit",
+              label: t("keys.audit"),
+              icon: <History aria-hidden />,
+              onSelect: () => setDialog({ kind: "detail", key: k, tab: "audit" }),
+            },
+            scope.canWrite &&
+              keyState(k) === "active" &&
+              ["pk", "sk", "sat", "pat"].includes(k.kind) && {
+                id: "rotate",
+                label: t("keys.rotate"),
+                icon: <RefreshCw aria-hidden />,
+                onSelect: () => setDialog({ kind: "rotate", key: k }),
+              },
+            scope.canWrite &&
+              !k.revoked_at && {
+                id: "revoke",
+                label: t("keys.revoke"),
+                icon: <Ban aria-hidden />,
+                destructive: true,
+                confirm: "dialog",
+                onSelect: () => setDialog({ kind: "revoke", key: k }),
+              },
+          ]}
+          rowActionsLabel={(k) => t("keys.actions_for", { name: k.name })}
           onOpen={(k) => setDialog({ kind: "detail", key: k })}
           toolbar={
             <>
@@ -519,42 +557,6 @@ function AccessSummary({ k, org }: { k: ApiKey; org: MeOrg }) {
         {k.ip_allow.length > 0 && ` · ${t("keys.ip_count", { n: k.ip_allow.length })}`}
       </span>
     </span>
-  );
-}
-
-function KeyMenu({ k, scope, open }: { k: ApiKey; scope: KeysScope; open: (d: Dialogs) => void }) {
-  const live = keyState(k) === "active";
-  return (
-    <Menu>
-      <MenuTrigger
-        render={
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={t("keys.actions_for", { name: k.name })}
-          />
-        }
-      >
-        <MoreHorizontal aria-hidden />
-      </MenuTrigger>
-      <MenuPopup align="end">
-        <MenuItem onClick={() => open({ kind: "detail", key: k })}>{t("keys.details")}</MenuItem>
-        <MenuItem onClick={() => open({ kind: "detail", key: k, tab: "usage" })}>
-          {t("keys.usage")}
-        </MenuItem>
-        <MenuItem onClick={() => open({ kind: "detail", key: k, tab: "audit" })}>
-          {t("keys.audit")}
-        </MenuItem>
-        {scope.canWrite && live && ["pk", "sk", "sat", "pat"].includes(k.kind) && (
-          <MenuItem onClick={() => open({ kind: "rotate", key: k })}>{t("keys.rotate")}</MenuItem>
-        )}
-        {scope.canWrite && !k.revoked_at && (
-          <MenuItem variant="destructive" onClick={() => open({ kind: "revoke", key: k })}>
-            {t("keys.revoke")}
-          </MenuItem>
-        )}
-      </MenuPopup>
-    </Menu>
   );
 }
 

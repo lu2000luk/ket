@@ -86,7 +86,7 @@
   --radius-3xl: 12px;
   --radius-4xl: 12px;
 
-  /* motion: hover/press 120, popover/menu/drawer 180, dialog 220; transform/opacity only */
+  /* colors and fades; everything that moves uses a spring utility below */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --default-transition-duration: 120ms;
@@ -229,6 +229,43 @@
     50% {
       opacity: 0;
     }
+  }
+}
+
+/*
+ * Motion (DESIGN.md "Motion"): the springs of packages/ui/styles/tokens.css, each easing with the time it needs to
+ * settle. Pair one with the properties it moves: `transition-[scale,opacity] spring-bouncy`.
+ */
+@utility spring-snappy {
+  --tw-duration: var(--duration-snappy);
+  --tw-ease: var(--spring-snappy);
+  transition-duration: var(--duration-snappy);
+  transition-timing-function: var(--spring-snappy);
+}
+@utility spring-bouncy {
+  --tw-duration: var(--duration-bouncy);
+  --tw-ease: var(--spring-bouncy);
+  transition-duration: var(--duration-bouncy);
+  transition-timing-function: var(--spring-bouncy);
+}
+@utility spring-gentle {
+  --tw-duration: var(--duration-gentle);
+  --tw-ease: var(--spring-gentle);
+  transition-duration: var(--duration-gentle);
+  transition-timing-function: var(--spring-gentle);
+}
+/* a control that gives under the finger: down at once, back on a spring (icon-only controls set `--press`) */
+@utility press {
+  transition-property: background-color, border-color, color, opacity, scale;
+  transition-duration:
+    var(--duration-fast), var(--duration-fast), var(--duration-fast), var(--duration-fast),
+    var(--duration-bouncy);
+  transition-timing-function:
+    var(--ease-out), var(--ease-out), var(--ease-out), var(--ease-out), var(--spring-bouncy);
+  &:active:not(:disabled, [data-disabled]) {
+    scale: var(--press, 0.96);
+    transition-duration: var(--duration-exit);
+    transition-timing-function: var(--ease-out);
   }
 }
 

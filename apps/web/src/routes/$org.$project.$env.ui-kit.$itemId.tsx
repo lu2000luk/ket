@@ -8,6 +8,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import {
   Code2,
+  CopyPlus,
   FilePlus2,
   Hammer,
   Link2,
@@ -38,7 +39,6 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { MenuItem, MenuSeparator } from "@/components/ui/menu";
 import {
   Select,
   SelectItem,
@@ -447,30 +447,35 @@ function Editor({ item, branch, tab }: { item: UiItem; branch: string; tab: Tab 
             )}
           </>
         }
-        overflow={
-          <>
-            {SHOWN.includes(kind) && writable && (
-              <MenuItem onClick={() => setDialog("link")}>
-                <Link2 aria-hidden />
-                {t("uikit.preview_on_site")}
-              </MenuItem>
-            )}
-            <MenuItem onClick={() => setDialog("code")}>
-              <Code2 aria-hidden />
-              {t("uikit.get_code")}
-            </MenuItem>
-            {writable && (
-              <>
-                <MenuItem onClick={() => setDialog("duplicate")}>{t("uikit.duplicate")}</MenuItem>
-                <MenuSeparator />
-                <MenuItem variant="destructive" onClick={() => setDialog("delete")}>
-                  <Trash2 aria-hidden />
-                  {t("uikit.delete")}
-                </MenuItem>
-              </>
-            )}
-          </>
-        }
+        overflow={[
+          SHOWN.includes(kind) &&
+            writable && {
+              id: "preview",
+              label: t("uikit.preview_on_site"),
+              icon: <Link2 aria-hidden />,
+              onSelect: () => setDialog("link"),
+            },
+          {
+            id: "code",
+            label: t("uikit.get_code"),
+            icon: <Code2 aria-hidden />,
+            onSelect: () => setDialog("code"),
+          },
+          writable && {
+            id: "duplicate",
+            label: t("uikit.duplicate"),
+            icon: <CopyPlus aria-hidden />,
+            onSelect: () => setDialog("duplicate"),
+          },
+          writable && {
+            id: "delete",
+            label: t("uikit.delete"),
+            icon: <Trash2 aria-hidden />,
+            destructive: true,
+            confirm: "dialog",
+            onSelect: () => setDialog("delete"),
+          },
+        ]}
       />
       <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)}>
         <TabsList aria-label={t("uikit.views")}>

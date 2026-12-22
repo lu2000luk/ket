@@ -1,12 +1,12 @@
 // Journeys (08 `/messaging/journeys`, 05 §11): the env's triggered journeys with their status and live version;
 // create one (it opens in the builder), pause, resume and archive.
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { Plus, Workflow } from "lucide-react";
+import { Archive, Pause, Play, Plus, Workflow } from "lucide-react";
 import { useState } from "react";
 import { Choice } from "@/components/data/parts";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { Ago } from "@/components/detail";
-import { derivedKey, F, NameKeyFields, RowMenu, useScope } from "@/components/marketing/shared";
+import { derivedKey, F, NameKeyFields, useScope } from "@/components/marketing/shared";
 import { HideWhenEmpty, Page, PageHeader } from "@/components/page";
 import { ConfirmDialog, useSave } from "@/components/settings/kit";
 import { EmptyState, NoAccess, QueryError } from "@/components/states";
@@ -21,7 +21,6 @@ import {
   DialogPopup,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { MenuItem, MenuSeparator } from "@/components/ui/menu";
 import { useOpPages } from "@/lib/data";
 import { type MessageKey, t } from "@/lib/i18n";
 import { emptyGraph, type Journey, TRIGGERS } from "@/lib/journeys";
@@ -116,32 +115,6 @@ function JourneysPage() {
       hideable: true,
       cell: (j) => <Ago iso={j.updated_at} />,
     },
-    {
-      id: "menu",
-      header: <span className="sr-only">{t("mk.actions")}</span>,
-      className: "w-10",
-      cell: (j) =>
-        write &&
-        j.status !== "archived" && (
-          <RowMenu label={t("mk.actions_of", { name: j.name })}>
-            <MenuItem onClick={() => open(j)}>{t("mk.open")}</MenuItem>
-            {j.status === "live" && (
-              <MenuItem onClick={() => pause.mutate({ env_id: env.id, id: j.id })}>
-                {t("mk.pause")}
-              </MenuItem>
-            )}
-            {j.status === "paused" && (
-              <MenuItem onClick={() => resume.mutate({ env_id: env.id, id: j.id })}>
-                {t("journeys.resume")}
-              </MenuItem>
-            )}
-            <MenuSeparator />
-            <MenuItem variant="destructive" onClick={() => setArchiving(j)}>
-              {t("mk.archive")}
-            </MenuItem>
-          </RowMenu>
-        ),
-    },
   ];
 
   return (
@@ -169,6 +142,36 @@ function JourneysPage() {
           columns={columns}
           rows={rows}
           rowKey={(j) => j.id}
+          rowActions={
+            write
+              ? (j) =>
+                  j.status === "archived"
+                    ? []
+                    : [
+                        j.status === "live" && {
+                          id: "pause",
+                          label: t("mk.pause"),
+                          icon: <Pause aria-hidden />,
+                          onSelect: () => pause.mutate({ env_id: env.id, id: j.id }),
+                        },
+                        j.status === "paused" && {
+                          id: "resume",
+                          label: t("journeys.resume"),
+                          icon: <Play aria-hidden />,
+                          onSelect: () => resume.mutate({ env_id: env.id, id: j.id }),
+                        },
+                        {
+                          id: "archive",
+                          label: t("mk.archive"),
+                          icon: <Archive aria-hidden />,
+                          destructive: true,
+                          confirm: "dialog",
+                          onSelect: () => setArchiving(j),
+                        },
+                      ]
+              : undefined
+          }
+          rowActionsLabel={(j) => t("mk.actions_of", { name: j.name })}
           loading={q.isPending}
           onOpen={open}
           paging={q}

@@ -2,7 +2,7 @@
 // kind, reach, health, Replace token) and its settings (edge sync, background API share, RailQL); the API budget;
 // usage and cost (`railway_usage.get`); recommended settings with apply; limits; deploy events, the tracing export
 // and the Sign in with Railway app; what Ket detected at boot and the replica preflight.
-import { AlertTriangle, CircleCheck, CircleX, Info, MoreHorizontal } from "lucide-react";
+import { AlertTriangle, CircleCheck, CircleX, Info, Trash2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { KpiCard } from "@/components/kpi";
@@ -18,10 +18,10 @@ import {
 } from "@/components/settings/kit";
 import { EmptyState } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
+import { ActionMenu } from "@/components/ui/action-menu";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { CopyValue } from "@/components/ui/copy-value";
-import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu";
 import { Progress, ProgressIndicator, ProgressTrack } from "@/components/ui/progress";
 import { useOpQuery } from "@/lib/api";
 import { formatDateTime, formatNumber, type MessageKey, t } from "@/lib/i18n";
@@ -571,18 +571,20 @@ function OAuthApp({ orgId }: { orgId: string }) {
       actions={
         q.data?.configured ? (
           <>
-            <Menu>
-              <MenuTrigger
-                render={<Button size="icon-xs" variant="ghost" aria-label={t("rw.oauth_app")} />}
-              >
-                <MoreHorizontal aria-hidden />
-              </MenuTrigger>
-              <MenuPopup align="end">
-                <MenuItem variant="destructive" onClick={() => setRemoving(true)}>
-                  {t("rw.remove_app")}
-                </MenuItem>
-              </MenuPopup>
-            </Menu>
+            <ActionMenu
+              size="icon-xs"
+              label={t("rw.oauth_app")}
+              actions={[
+                {
+                  id: "delete",
+                  label: t("rw.remove_app"),
+                  icon: <Trash2 aria-hidden />,
+                  destructive: true,
+                  confirm: "dialog",
+                  onSelect: () => setRemoving(true),
+                },
+              ]}
+            />
             <ConfirmDialog
               open={removing}
               onOpenChange={setRemoving}

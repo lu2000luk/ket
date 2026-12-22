@@ -17,9 +17,10 @@ import { ModelCombobox, readRecent, rememberRecent } from "@/components/ai/model
 import { Cost, Mono } from "@/components/ai-obs/parts";
 import { Choice } from "@/components/data/parts";
 import { OptionalField, OptionalFields } from "@/components/optional-field";
-import { OverflowMenu, Page, PageHeader, Panel } from "@/components/page";
+import { Page, PageHeader, Panel } from "@/components/page";
 import { EmptyState, QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
+import { ActionMenu } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -35,7 +36,6 @@ import {
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { MenuItem } from "@/components/ui/menu";
 import { Picker, type PickerOption } from "@/components/ui/picker";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
@@ -892,14 +892,29 @@ function ModelColumn({
             )}
             {r.ok && (
               <span className="ms-auto">
-                <OverflowMenu size="icon-xs" label={t("aio.more_for", { model })}>
-                  <MenuItem onClick={() => setDialog("score")}>{t("aio.score")}</MenuItem>
-                  <MenuItem onClick={() => setDialog("dataset")}>
-                    {t("aio.add_to_dataset")}
-                  </MenuItem>
-                  <MenuItem onClick={() => setDialog("prompt")}>{t("aio.save_as_prompt")}</MenuItem>
-                  <MenuItem onClick={() => setDialog("preset")}>{t("aio.save_as_preset")}</MenuItem>
-                </OverflowMenu>
+                <ActionMenu
+                  size="icon-xs"
+                  variant="outline"
+                  label={t("aio.more_for", { model })}
+                  actions={[
+                    { id: "score", label: t("aio.score"), onSelect: () => setDialog("score") },
+                    {
+                      id: "dataset",
+                      label: t("aio.add_to_dataset"),
+                      onSelect: () => setDialog("dataset"),
+                    },
+                    {
+                      id: "prompt",
+                      label: t("aio.save_as_prompt"),
+                      onSelect: () => setDialog("prompt"),
+                    },
+                    {
+                      id: "preset",
+                      label: t("aio.save_as_preset"),
+                      onSelect: () => setDialog("preset"),
+                    },
+                  ]}
+                />
               </span>
             )}
           </div>

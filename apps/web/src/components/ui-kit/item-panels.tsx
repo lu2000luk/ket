@@ -8,6 +8,7 @@ import { Panel } from "@/components/page";
 import { useScope } from "@/components/scripts/parts";
 import { EmptyState, QueryError } from "@/components/states";
 import { Button } from "@/components/ui/button";
+import { CodeBlock } from "@/components/ui/code-block";
 import { CopyValue } from "@/components/ui/copy-value";
 import {
   Dialog,
@@ -575,9 +576,12 @@ export function GetCodeDialog({
               </Button>
             </div>
           </div>
-          <pre className="max-h-[50vh] overflow-auto rounded-lg border bg-muted/40 p-3 font-mono text-mono">
-            {files[file]}
-          </pre>
+          <CodeBlock
+            label={file}
+            text={files[file] ?? ""}
+            className="max-h-[50vh]"
+            copyButton={false}
+          />
         </DialogPanel>
       </DialogPopup>
     </Dialog>

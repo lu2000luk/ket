@@ -8,11 +8,12 @@
 // with a settings form generated from their settings schema.
 import {
   AlignLeft,
+  ArrowDown,
   ArrowRight,
+  ArrowUp,
   CircleAlert,
   CircleDot,
   Copy,
-  Ellipsis,
   Gauge,
   GitBranch,
   GripVertical,
@@ -33,6 +34,7 @@ import { OptionsEditor } from "@/components/feedback/parts";
 import { SurveyPreview } from "@/components/feedback/survey-run";
 import { OptionalField, OptionalFields } from "@/components/optional-field";
 import { Panel } from "@/components/page";
+import { type ActionList, ActionMenu, ContextMenu } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -279,7 +281,11 @@ export function SurveyEditor({
   const remove = (k: string) => {
     const i = rows.findIndex((r) => r._k === k);
     if (active === k) setActive(rows[i + 1]?._k ?? rows[i - 1]?._k);
+    const gone = rows[i];
     setRows(rows.filter((r) => r._k !== k));
+    toast.undo(t("fb.q_removed", { n: i + 1 }), () =>
+      setRows((rs) => [...rs.slice(0, i), gone, ...rs.slice(i)]),
+    );
   };
 
   function submit(e: FormEvent) {
@@ -537,8 +543,44 @@ function QuestionCard({
   const choice = q.type === "single_choice" || q.type === "multi_choice";
   const scored = scaleOf(q) !== null;
   const overridable = q.type === "rating" || q.type === "csat";
+  const questionActions: ActionList = !writable
+    ? []
+    : [
+        {
+          id: "duplicate",
+          label: t("fb.q_duplicate"),
+          icon: <Copy aria-hidden />,
+          disabled: total >= 20,
+          onSelect: () => onDuplicate(),
+        },
+        {
+          id: "up",
+          label: t("fb.q_move_up"),
+          icon: <ArrowUp aria-hidden />,
+          disabled: n === 1,
+          onSelect: () => onMove(-1),
+        },
+        {
+          id: "down",
+          label: t("fb.q_move_down"),
+          icon: <ArrowDown aria-hidden />,
+          disabled: n === total,
+          onSelect: () => onMove(1),
+        },
+        {
+          id: "remove",
+          label: t("fb.q_remove_short"),
+          icon: <Trash2 aria-hidden />,
+          destructive: true,
+          confirm: "undo",
+          disabled: total <= 1,
+          onSelect: () => onRemove(),
+        },
+      ];
   return (
-    <li
+    <ContextMenu
+      actions={questionActions}
+      render={<li />}
       {...item}
       aria-label={t("fb.question_n", { n })}
       className={cn(
@@ -607,37 +649,7 @@ function QuestionCard({
           <CircleAlert className="size-3.5 shrink-0 text-destructive-foreground" aria-hidden />
         )}
         {writable && (
-          <Menu>
-            <MenuTrigger
-              render={
-                <Button
-                  type="button"
-                  size="icon-sm"
-                  variant="ghost"
-                  aria-label={t("fb.q_more_n", { n })}
-                />
-              }
-            >
-              <Ellipsis aria-hidden />
-            </MenuTrigger>
-            <MenuPopup align="end">
-              <MenuItem disabled={total >= 20} onClick={onDuplicate}>
-                <Copy aria-hidden />
-                {t("fb.q_duplicate")}
-              </MenuItem>
-              <MenuItem disabled={n === 1} onClick={() => onMove(-1)}>
-                {t("fb.q_move_up")}
-              </MenuItem>
-              <MenuItem disabled={n === total} onClick={() => onMove(1)}>
-                {t("fb.q_move_down")}
-              </MenuItem>
-              <MenuSeparator />
-              <MenuItem variant="destructive" disabled={total <= 1} onClick={onRemove}>
-                <Trash2 aria-hidden />
-                {t("fb.q_remove_short")}
-              </MenuItem>
-            </MenuPopup>
-          </Menu>
+          <ActionMenu size="icon-sm" label={t("fb.q_more_n", { n })} actions={questionActions} />
         )}
       </div>
       {open && (
@@ -749,7 +761,7 @@ function QuestionCard({
           )}
         </div>
       )}
-    </li>
+    </ContextMenu>
   );
 }
 

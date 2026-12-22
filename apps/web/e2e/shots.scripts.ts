@@ -822,7 +822,7 @@ export const SCRIPT_SHOTS: Shot[] = [
     route: route("/scripts/welcome-email/invocations"),
     ops: invocationDetailOps,
     play: async (page) => {
-      await page.getByRole("button", { name: /Open invocation inv_01hw400k3m/ }).click();
+      await page.getByRole("button", { name: /^(?!More).*Open invocation inv_01hw400k3m/ }).click();
       await page.getByText("user has no email").waitFor();
     },
   },

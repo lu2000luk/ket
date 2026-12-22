@@ -234,7 +234,7 @@ function Notice() {
 function MarkdownBlock({ label, text }: { label: string; text: string }) {
   return (
     <div className="flex flex-col gap-2">
-      <CodeBlock label={label} text={text} />
+      <CodeBlock label={label} text={text} copyButton={false} />
       <div>
         <Button
           size="sm"

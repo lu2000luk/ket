@@ -89,10 +89,7 @@ export function AgentChangeLine({
             {open ? t("agent.change_hide") : t("agent.change_show")}
             <ChevronDown
               aria-hidden
-              className={cn(
-                "size-3 transition-transform duration-(--duration-fast) ease-out motion-reduce:transition-none",
-                open && "rotate-180",
-              )}
+              className={cn("size-3 transition-[rotate] spring-bouncy", open && "rotate-180")}
             />
           </Button>
         )}

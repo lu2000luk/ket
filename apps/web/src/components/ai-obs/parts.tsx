@@ -2,13 +2,13 @@
 // block with line numbers, a progress meter, the request quick-look drawer and the request summary sections that
 // the drawer and the request page share.
 import { Link } from "@tanstack/react-router";
-import { Check, Copy, ExternalLink } from "lucide-react";
+import { ExternalLink } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { type Range, rangeBounds, useRange } from "@/components/filter-bar";
 import { Panel } from "@/components/page";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
-import { CopyValue } from "@/components/ui/copy-value";
+import { CopyButton, CopyValue } from "@/components/ui/copy-value";
 import { JsonInspector, parseJsonish } from "@/components/ui/json-inspector";
 import {
   Sheet,
@@ -166,7 +166,6 @@ export function CodeBlock({
   label: string;
   maxHeight?: string;
 }) {
-  const [copied, setCopied] = useState(false);
   // request and response bodies are JSON (stored as text or as a value): a tree; other text stays text
   const json = useMemo(() => parseJsonish(value), [value]);
   if (json !== null && typeof json === "object")
@@ -175,24 +174,7 @@ export function CodeBlock({
   const lines = (text ?? "").split("\n");
   return (
     <div className="relative min-w-0 rounded-xl border bg-muted/50">
-      <Button
-        size="icon-xs"
-        variant="ghost"
-        className="absolute end-2 top-2 z-10"
-        aria-label={t("aio.copy", { what: label })}
-        title={t("aio.copy", { what: label })}
-        onClick={() =>
-          void navigator.clipboard
-            ?.writeText(text ?? "")
-            .then(() => {
-              setCopied(true);
-              setTimeout(() => setCopied(false), 1500);
-            })
-            .catch(() => {})
-        }
-      >
-        {copied ? <Check aria-hidden /> : <Copy aria-hidden />}
-      </Button>
+      <CopyButton text={text ?? ""} label={label} className="absolute end-2 top-2 z-10" />
       <section
         aria-label={label}
         className="overflow-auto py-3"

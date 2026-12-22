@@ -2,12 +2,12 @@
 // takeovers, survey placements and custom messages, with their trigger, audience and state; create, publish, pause
 // and archive.
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { PanelTop, Plus } from "lucide-react";
+import { Archive, PanelTop, Pause, Plus, Rocket } from "lucide-react";
 import { useState } from "react";
 import { Choice } from "@/components/data/parts";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { Ago } from "@/components/detail";
-import { F, label, RowMenu, useScope } from "@/components/marketing/shared";
+import { F, label, useScope } from "@/components/marketing/shared";
 import { HideWhenEmpty, Page, PageHeader } from "@/components/page";
 import { ConfirmDialog, useSave } from "@/components/settings/kit";
 import { EmptyState, NoAccess, QueryError } from "@/components/states";
@@ -23,7 +23,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { MenuItem, MenuSeparator } from "@/components/ui/menu";
 import { useOpPages } from "@/lib/data";
 import { t } from "@/lib/i18n";
 import {
@@ -147,32 +146,6 @@ function InAppPage() {
       hideable: true,
       cell: (m) => <Ago iso={m.updated_at} />,
     },
-    {
-      id: "menu",
-      header: <span className="sr-only">{t("mk.actions")}</span>,
-      className: "w-10",
-      cell: (m) =>
-        write &&
-        m.status !== "archived" && (
-          <RowMenu label={t("mk.actions_of", { name: m.key })}>
-            <MenuItem onClick={() => open(m)}>{t("mk.open")}</MenuItem>
-            {send && m.status !== "live" && (
-              <MenuItem onClick={() => publish.mutate({ env_id: env.id, key: m.key })}>
-                {t("mk.publish")}
-              </MenuItem>
-            )}
-            {m.status === "live" && (
-              <MenuItem onClick={() => pause.mutate({ env_id: env.id, key: m.key })}>
-                {t("mk.pause")}
-              </MenuItem>
-            )}
-            <MenuSeparator />
-            <MenuItem variant="destructive" onClick={() => setArchiving(m)}>
-              {t("mk.archive")}
-            </MenuItem>
-          </RowMenu>
-        ),
-    },
   ];
 
   return (
@@ -200,6 +173,37 @@ function InAppPage() {
           columns={columns}
           rows={rows}
           rowKey={(m) => m.id}
+          rowActions={
+            write
+              ? (m) =>
+                  m.status === "archived"
+                    ? []
+                    : [
+                        send &&
+                          m.status !== "live" && {
+                            id: "publish",
+                            label: t("mk.publish"),
+                            icon: <Rocket aria-hidden />,
+                            onSelect: () => publish.mutate({ env_id: env.id, key: m.key }),
+                          },
+                        m.status === "live" && {
+                          id: "pause",
+                          label: t("mk.pause"),
+                          icon: <Pause aria-hidden />,
+                          onSelect: () => pause.mutate({ env_id: env.id, key: m.key }),
+                        },
+                        {
+                          id: "archive",
+                          label: t("mk.archive"),
+                          icon: <Archive aria-hidden />,
+                          destructive: true,
+                          confirm: "dialog",
+                          onSelect: () => setArchiving(m),
+                        },
+                      ]
+              : undefined
+          }
+          rowActionsLabel={(m) => t("mk.actions_of", { name: m.key })}
           loading={q.isPending}
           onOpen={open}
           paging={q}

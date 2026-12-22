@@ -716,7 +716,7 @@ export const insightShots = (me: unknown): Shot[] => [
     name: "dashboard-menu",
     route: `${BASE}/dashboards/dsh_growth`,
     ops: insightsOps,
-    clicks: ["More dashboard actions"],
+    clicks: ["More actions"],
     widths: [1280],
   },
   {
@@ -736,7 +736,7 @@ export const insightShots = (me: unknown): Shot[] => [
       "exports.get_adhoc": { id: "exr_1", status: "succeeded" },
       "exports.download": { url: "https://ket.example.com/api/v1/objects/x" },
     },
-    clicks: ["More dashboard actions"],
+    clicks: ["More actions"],
     widths: [1280],
     play: async (page) => {
       await page.getByRole("menuitem", { name: "Export XLSX" }).click();

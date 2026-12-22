@@ -294,7 +294,7 @@ describe("experiments (08 §2.5 /experiments)", () => {
     const table = await findByRole("table", { name: "Experiments" });
     expect(await within(table).findByText("One-page checkout")).toBeTruthy();
     expect((await within(table).findAllByText("Purchase rate")).length).toBe(2);
-    await user.click(await findByRole("button", { name: /Concluded/ }));
+    await user.click(await findByRole("button", { name: /^Concluded/ }));
     await waitFor(() => expect(router.state.location.search).toEqual({ status: "concluded" }));
     await waitFor(() => expect(within(table).queryByText("One-page checkout")).toBeNull());
   });

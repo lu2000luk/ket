@@ -3,7 +3,7 @@
 // view. The draft saves itself (`journeys.update_draft` with `expected_rev`); publish, pause, resume and archive
 // go through their Ops.
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { FlaskConical } from "lucide-react";
+import { Archive, FlaskConical, History, Pause, Play } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useDebounced } from "@/components/flags/kex-input";
 import type { ChangeKind } from "@/components/journeys/canvas";
@@ -25,7 +25,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { MenuItem, MenuSeparator } from "@/components/ui/menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { useOpMutation, useOpQuery } from "@/lib/api";
@@ -274,29 +273,36 @@ function Builder({
           </>
         }
         overflow={
-          write && (
-            <>
-              {run && (
-                <MenuItem onClick={() => setPanel({ kind: "run" })}>
-                  {t("journeys.last_run")}
-                </MenuItem>
-              )}
-              {j.status === "live" && (
-                <MenuItem onClick={() => pause.mutate({ env_id: env.id, id: j.id })}>
-                  {t("mk.pause")}
-                </MenuItem>
-              )}
-              {j.status === "paused" && (
-                <MenuItem onClick={() => resume.mutate({ env_id: env.id, id: j.id })}>
-                  {t("journeys.resume")}
-                </MenuItem>
-              )}
-              <MenuSeparator />
-              <MenuItem variant="destructive" onClick={() => setArchiving(true)}>
-                {t("mk.archive")}
-              </MenuItem>
-            </>
-          )
+          write
+            ? [
+                !!run && {
+                  id: "run",
+                  label: t("journeys.last_run"),
+                  icon: <History aria-hidden />,
+                  onSelect: () => setPanel({ kind: "run" }),
+                },
+                j.status === "live" && {
+                  id: "pause",
+                  label: t("mk.pause"),
+                  icon: <Pause aria-hidden />,
+                  onSelect: () => pause.mutate({ env_id: env.id, id: j.id }),
+                },
+                j.status === "paused" && {
+                  id: "resume",
+                  label: t("journeys.resume"),
+                  icon: <Play aria-hidden />,
+                  onSelect: () => resume.mutate({ env_id: env.id, id: j.id }),
+                },
+                {
+                  id: "archive",
+                  label: t("mk.archive"),
+                  icon: <Archive aria-hidden />,
+                  destructive: true,
+                  confirm: "dialog",
+                  onSelect: () => setArchiving(true),
+                },
+              ]
+            : undefined
         }
       />
       <div className="relative flex h-[calc(100dvh-11.5rem)] min-h-[28rem] min-w-0 overflow-hidden rounded-lg border">

@@ -482,7 +482,10 @@ describe("branches, tags and compare", () => {
     const envs = await findByRole("region", { name: "Environments" });
     expect(within(envs).getByText("deployed")).toBeTruthy();
     expect(getByRole("region", { name: "Default branch" }).textContent).toContain("main");
-    expect(queryByRole("button", { name: "Actions for release/1" })).toBeNull();
+    await user.click(getByRole("button", { name: "Actions for release/1" }));
+    expect(await findByRole("menuitem", { name: "Copy name" })).toBeTruthy();
+    expect(queryByRole("menuitem", { name: "Delete branch" })).toBeNull();
+    await user.keyboard("{Escape}");
     await user.click(getByRole("button", { name: "Actions for feature/x" }));
     await user.click(await findByRole("menuitem", { name: "Delete branch" }));
     await waitFor(() =>

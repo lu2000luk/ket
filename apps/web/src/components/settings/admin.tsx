@@ -2,7 +2,7 @@
 // analytics backend (11 §13: instance.analytics_info and the write freeze).
 import type { Schemas } from "@ket/api";
 import { useQueryClient } from "@tanstack/react-query";
-import { Ellipsis, Search, Upload } from "lucide-react";
+import { Pencil, Search, TextCursorInput, Trash2, Upload } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { KpiCard, KpiStrip } from "@/components/kpi";
@@ -23,7 +23,6 @@ import {
 import { Disclosure } from "@/components/ui/disclosure";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu";
 import {
   Table,
   TableBody,
@@ -631,34 +630,6 @@ export function PluginFiles({ orgId }: { orgId: string }) {
       cell: (f) => formatNumber(f.size ?? 0),
     },
     { id: "modified", header: t("settings.updated"), cell: (f) => when(f.modified_at) },
-    {
-      id: "actions",
-      header: "",
-      className: "w-10",
-      cell: (f) => (
-        <Menu>
-          <MenuTrigger
-            render={
-              <Button
-                size="icon-sm"
-                variant="ghost"
-                aria-label={t("settings.more_actions")}
-                title={t("settings.more_actions")}
-              />
-            }
-          >
-            <Ellipsis aria-hidden />
-          </MenuTrigger>
-          <MenuPopup align="end">
-            <MenuItem onClick={() => setEditing(f.path ?? null)}>{t("settings.edit")}</MenuItem>
-            <MenuItem onClick={() => setRenaming(f.path ?? null)}>{t("admin.rename")}</MenuItem>
-            <MenuItem variant="destructive" onClick={() => setDeleting(f.path ?? null)}>
-              {t("settings.delete")}
-            </MenuItem>
-          </MenuPopup>
-        </Menu>
-      ),
-    },
   ];
   return (
     <>
@@ -668,6 +639,28 @@ export function PluginFiles({ orgId }: { orgId: string }) {
         rows={q.data?.files ?? []}
         loading={q.isPending}
         rowKey={(f) => f.path ?? ""}
+        rowActions={(f) => [
+          {
+            id: "open",
+            label: t("settings.edit"),
+            icon: <Pencil aria-hidden />,
+            onSelect: () => setEditing(f.path ?? null),
+          },
+          {
+            id: "rename",
+            label: t("admin.rename"),
+            icon: <TextCursorInput aria-hidden />,
+            onSelect: () => setRenaming(f.path ?? null),
+          },
+          {
+            id: "delete",
+            label: t("settings.delete"),
+            icon: <Trash2 aria-hidden />,
+            destructive: true,
+            confirm: "dialog",
+            onSelect: () => setDeleting(f.path ?? null),
+          },
+        ]}
         onOpen={(f) => setEditing(f.path ?? null)}
         controls={false}
         toolbar={

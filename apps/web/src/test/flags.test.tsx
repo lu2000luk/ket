@@ -545,7 +545,8 @@ describe("history, environments, test and usage", () => {
       "flags.restore_revision": () => flag({ version: 4 }),
     });
     const { findByRole, user } = renderRoute("/acme/app/staging/flags/new-ui/history", { api: a });
-    await user.click(await findByRole("button", { name: "Changes in version 2" }));
+    await user.click(await findByRole("button", { name: /^More actions v?2/ }));
+    await user.click(await findByRole("menuitem", { name: /^Changes/ }));
     const diff = await findByRole("table", { name: "Revision changes" });
     expect(within(diff).getByText("enabled")).toBeTruthy();
     expect(callsOf(a, "flags.diff").at(-1)).toEqual({
@@ -553,7 +554,8 @@ describe("history, environments, test and usage", () => {
       key: "new-ui",
       to_version: 2,
     });
-    await user.click(await findByRole("button", { name: "Restore version 2" }));
+    await user.click(await findByRole("button", { name: /^More actions v?2/ }));
+    await user.click(await findByRole("menuitem", { name: /^Restore/ }));
     const dialog = await findByRole("dialog");
     await within(dialog).findByRole("table", { name: "Changed fields" });
     expect(callsOf(a, "flags.dry_run").at(-1)).toMatchObject({ revision: 2 });
@@ -575,12 +577,13 @@ describe("history, environments, test and usage", () => {
       api: a,
     });
     const table = await findByRole("table", { name: "State per environment" });
-    await user.click(await within(table).findByRole("button", { name: "Compare with Production" }));
+    const menu = /^More actions Production/;
+    await user.click(await within(table).findByRole("button", { name: menu }));
+    await user.click(await findByRole("menuitem", { name: /^Compare/ }));
     expect(await findByRole("table", { name: "Staging compared with Production" })).toBeTruthy();
     expect(callsOf(a, "flags.diff").at(-1)).toMatchObject({ other_env_id: "env_production" });
-    await user.click(
-      within(table).getByRole("button", { name: "Copy the targeting of Production to Staging" }),
-    );
+    await user.click(within(table).getByRole("button", { name: menu }));
+    await user.click(await findByRole("menuitem", { name: "Copy here" }));
     const dialog = await findByRole("dialog");
     await user.click(await within(dialog).findByRole("button", { name: "Copy here" }));
     await waitFor(() =>
@@ -647,7 +650,8 @@ describe("history, environments, test and usage", () => {
     const table = await findByRole("table", { name: "Per-user overrides" });
     expect(await within(table).findByText("usr_7")).toBeTruthy();
     expect(within(table).getByText("never")).toBeTruthy();
-    await user.click(within(table).getByRole("button", { name: "Remove the override of usr_7" }));
+    await user.click(within(table).getByRole("button", { name: /^More actions usr_7/ }));
+    await user.click(await findByRole("menuitem", { name: "Remove override" }));
     await waitFor(() =>
       expect(callsOf(a, "flags.clear_user_override")).toEqual([
         { env_id: "env_staging", key: "new-ui", user_id: "usr_7" },
