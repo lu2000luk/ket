@@ -99,6 +99,8 @@ function Configs() {
         <CardPanel>
           {resolved.data ? (
             <Json value={resolved.data.vars ?? {}} />
+          ) : resolved.isError ? (
+            <QueryError error={resolved.error} retry={() => resolved.refetch()} className="" />
           ) : (
             <Skeleton className="h-16" />
           )}
