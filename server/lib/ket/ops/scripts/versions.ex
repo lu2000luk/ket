@@ -19,7 +19,7 @@ defmodule Ket.Ops.ScriptVersions.Create do
             type: :object,
             additionalProperties: %Schema{type: :string},
             description:
-              "path => source text (.ts/.js/.mts/.mjs/.tsx/.jsx/.json, <= 1 MB together, <= 200 files); for an elixir script .ex files with the entry module Hooks"
+              "path => source text (.ts/.js/.mts/.mjs/.tsx/.jsx/.json, <= 1 MB together, <= 200 files); for an elixir script .ex files with the entry module Hooks; for an external script only ket.external.json: {hooks: [{id, durable?, cron?, timezone?, node?}], external: {integration, path | url, target?, mode: async | reply, timeout_ms?, pii?: masked | full}}"
           },
           plugin: %Schema{
             type: :string,
@@ -60,7 +60,9 @@ defmodule Ket.Ops.ScriptVersions.Create do
     requires it), manifest extraction in a sandbox (hooks, capabilities, schedules). Returns at once with status
     building; poll script_versions.get with wait_ms until ready or failed (diagnostics say why). A rebuild reuses
     the previous version's pinned imports while they satisfy the ranges; update_deps re-resolves them. An elixir
-    script's version (Elixir hook modules, or a loaded plugin) builds synchronously and returns ready or failed.
+    script's version (Elixir hook modules, or a loaded plugin) builds synchronously and returns ready or failed. An
+    external script's version is only its ket.external.json, checked at once: a hook an external tool may not
+    handle (external_mode null in scripts.hooks_catalog) is refused with reason hook_not_external.
     """,
     permission: "scripts:write",
     scope: :project,
@@ -93,6 +95,44 @@ defmodule Ket.Ops.ScriptVersions.Create do
             build_ms: nil
         },
         note: "202: building"
+      },
+      %{
+        input: %{
+          project_id: Schemas.ids().prj,
+          script_id: "orders-to-n8n",
+          files: %{
+            "ket.external.json" =>
+              ~s({"hooks":[{"id":"events.trigger.background:order_paid","durable":true}],"external":{"integration":"n8n","path":"orders","mode":"async"}})
+          }
+        },
+        output:
+          Map.merge(Schemas.version_example(), %{
+            number: 1,
+            bundle_sha256: nil,
+            bundle_bytes: nil,
+            sourcemap_sha256: nil,
+            manifest: %{
+              hooks: [
+                %{
+                  id: "events.trigger.background:order_paid",
+                  options: %{durable: true, timeoutMs: 10_000}
+                }
+              ],
+              capabilities: %{},
+              schedules: [],
+              external: %{
+                integration: "n8n",
+                path: "orders",
+                mode: "async",
+                timeout_ms: 10_000,
+                pii: "masked"
+              }
+            },
+            deps: %{},
+            message: nil,
+            build_ms: 0
+          }),
+        note: "an external script: ready at once"
       }
     ]
 

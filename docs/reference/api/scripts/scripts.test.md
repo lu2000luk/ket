@@ -25,7 +25,8 @@ events.trigger, net.fetch, ...) never happen and come back in would_do ({key, fr
 (live_read, default with from). The ctx is a fixture, from.inv_id (the captured ctx of a past invocation:
 exact, compared with what it returned in original/matches) or from.event_id (rebuilt from the stored event and
 the user as of now). The version is version_key, version_id, the replayed one, or the deployed handler of hook
-(script, canary). Returns status, result, effects, would_do, logs, spans, error and wall_us.
+(script, canary). Returns status, result, effects, would_do, logs, spans, error and wall_us. An external
+script is really sent to its tool (header ket-test: 1) and response holds the answer; a model needs approval.
 
 ## Parameters
 
@@ -41,7 +42,8 @@ the user as of now). The version is version_key, version_id, the replayed one, o
 | `mocks` | body | object |  | mock mode answers: kv {key: value}, connectors {name: rows}, fetch [{url prefix, method?, status?, headers?, body?}], ops {op: data} |
 | `script` | body | string |  | the deployed handler of this script slug |
 | `source` | body | string |  | needs the build pipeline (#52) |
-| `version_id` | body | string |  | an `scv_` deployed in this env |
+| `test_url` | body | boolean |  | external scripts on n8n: call /webhook-test/<path> (Listen for test event) |
+| `version_id` | body | string |  | an `scv_` deployed in this env (an external script's: any ready version of the project) |
 | `version_key` | body | string |  | scv_<id>:<sha12>:<env8> |
 
 ## Example

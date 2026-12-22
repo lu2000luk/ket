@@ -68,6 +68,8 @@ Response `200`:
       "ctx_type": "EventContext",
       "default_timeout_ms": 50,
       "effects": [],
+      "external_id": "events.trigger.background",
+      "external_mode": "async",
       "fail_mode": "log",
       "fanout": "all",
       "fires": "an ingested event",

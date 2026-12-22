@@ -194,6 +194,10 @@
       "background": {
         "effects_allowed": []
       },
+      "external": {
+        "sync": null,
+        "background": "async"
+      },
       "ops_allowed": {
         "sync": [
           "ad_spend.audit",
@@ -468,6 +472,10 @@
       "background": {
         "effects_allowed": []
       },
+      "external": {
+        "sync": null,
+        "background": "async"
+      },
       "ops_allowed": {
         "sync": [
           "ad_spend.audit",
@@ -726,6 +734,10 @@
       },
       "background": {
         "effects_allowed": []
+      },
+      "external": {
+        "sync": null,
+        "background": "async"
       },
       "ops_allowed": {
         "sync": [
@@ -996,6 +1008,10 @@
       "background": {
         "effects_allowed": []
       },
+      "external": {
+        "sync": null,
+        "background": "async"
+      },
       "ops_allowed": {
         "sync": [
           "ad_spend.audit",
@@ -1264,6 +1280,10 @@
       },
       "background": {
         "effects_allowed": []
+      },
+      "external": {
+        "sync": null,
+        "background": "async"
       },
       "ops_allowed": {
         "sync": [
@@ -1534,6 +1554,10 @@
       "background": {
         "effects_allowed": []
       },
+      "external": {
+        "sync": "async",
+        "background": "async"
+      },
       "ops_allowed": {
         "sync": [
           "ad_spend.audit",
@@ -1802,6 +1826,10 @@
       },
       "background": {
         "effects_allowed": []
+      },
+      "external": {
+        "sync": null,
+        "background": "async"
       },
       "ops_allowed": {
         "sync": [
@@ -2072,6 +2100,10 @@
       "background": {
         "effects_allowed": []
       },
+      "external": {
+        "sync": "async",
+        "background": "async"
+      },
       "ops_allowed": {
         "sync": [
           "ad_spend.audit",
@@ -2340,6 +2372,10 @@
       },
       "background": {
         "effects_allowed": []
+      },
+      "external": {
+        "sync": "async",
+        "background": "async"
       },
       "ops_allowed": {
         "sync": [
@@ -2621,6 +2657,10 @@
           "crash.ignore"
         ]
       },
+      "external": {
+        "sync": null,
+        "background": "async"
+      },
       "ops_allowed": {
         "sync": [
           "ad_spend.audit",
@@ -2892,6 +2932,10 @@
       "background": {
         "effects_allowed": []
       },
+      "external": {
+        "sync": null,
+        "background": "async"
+      },
       "ops_allowed": {
         "sync": [
           "ad_spend.audit",
@@ -3161,6 +3205,10 @@
           "crash.assign",
           "crash.ignore"
         ]
+      },
+      "external": {
+        "sync": null,
+        "background": "async"
       },
       "ops_allowed": {
         "sync": [
@@ -3442,6 +3490,10 @@
           "crash.ignore"
         ]
       },
+      "external": {
+        "sync": null,
+        "background": "async"
+      },
       "ops_allowed": {
         "sync": [
           "ad_spend.audit",
@@ -3719,6 +3771,10 @@
           "feedback.set_sentiment"
         ]
       },
+      "external": {
+        "sync": null,
+        "background": "async"
+      },
       "ops_allowed": {
         "sync": [
           "ad_spend.audit",
@@ -3987,6 +4043,10 @@
       },
       "background": {
         "effects_allowed": []
+      },
+      "external": {
+        "sync": null,
+        "background": "async"
       },
       "ops_allowed": {
         "sync": [
@@ -4270,6 +4330,10 @@
           "ai.conversation.clear_overrides"
         ]
       },
+      "external": {
+        "sync": null,
+        "background": "async"
+      },
       "ops_allowed": {
         "sync": [
           "ad_spend.audit",
@@ -4542,6 +4606,10 @@
           "ai.conversation.clear_overrides"
         ]
       },
+      "external": {
+        "sync": null,
+        "background": "async"
+      },
       "ops_allowed": {
         "sync": [
           "ad_spend.audit",
@@ -4810,6 +4878,10 @@
           "ai.conversation.set_metadata",
           "ai.conversation.clear_overrides"
         ]
+      },
+      "external": {
+        "sync": null,
+        "background": "async"
       },
       "ops_allowed": {
         "sync": [
@@ -5101,6 +5173,10 @@
           "ai.conversation.clear_overrides"
         ]
       },
+      "external": {
+        "sync": null,
+        "background": "async"
+      },
       "ops_allowed": {
         "sync": [
           "ad_spend.audit",
@@ -5368,6 +5444,10 @@
       "background": {
         "effects_allowed": []
       },
+      "external": {
+        "sync": null,
+        "background": "async"
+      },
       "ops_allowed": {
         "sync": [
           "ad_spend.audit",
@@ -5634,6 +5714,10 @@
       "background": {
         "effects_allowed": []
       },
+      "external": {
+        "sync": null,
+        "background": "async"
+      },
       "ops_allowed": {
         "sync": [
           "ad_spend.audit",
@@ -5891,6 +5975,10 @@
         "effects_allowed": []
       },
       "background": null,
+      "external": {
+        "sync": null,
+        "background": null
+      },
       "ops_allowed": {
         "sync": [
           "ad_spend.audit",
@@ -6029,6 +6117,10 @@
         "effects_allowed": []
       },
       "background": null,
+      "external": {
+        "sync": null,
+        "background": null
+      },
       "ops_allowed": {
         "sync": [
           "ad_spend.audit",
@@ -6167,6 +6259,10 @@
         "effects_allowed": []
       },
       "background": null,
+      "external": {
+        "sync": null,
+        "background": null
+      },
       "ops_allowed": {
         "sync": [
           "ad_spend.audit",
@@ -6305,6 +6401,10 @@
         "effects_allowed": []
       },
       "background": null,
+      "external": {
+        "sync": null,
+        "background": null
+      },
       "ops_allowed": {
         "sync": [
           "ad_spend.audit",
@@ -6456,6 +6556,10 @@
           "ai.conversation.set_metadata",
           "ai.conversation.clear_overrides"
         ]
+      },
+      "external": {
+        "sync": null,
+        "background": "async"
       },
       "ops_allowed": {
         "sync": [
@@ -6715,6 +6819,10 @@
       },
       "background": {
         "effects_allowed": []
+      },
+      "external": {
+        "sync": null,
+        "background": "async"
       },
       "ops_allowed": {
         "sync": [
@@ -6984,6 +7092,10 @@
       },
       "background": {
         "effects_allowed": []
+      },
+      "external": {
+        "sync": null,
+        "background": "async"
       },
       "ops_allowed": {
         "sync": [
@@ -7259,6 +7371,10 @@
       "background": {
         "effects_allowed": []
       },
+      "external": {
+        "sync": null,
+        "background": "async"
+      },
       "ops_allowed": {
         "sync": [
           "ad_spend.audit",
@@ -7533,6 +7649,10 @@
       "background": {
         "effects_allowed": []
       },
+      "external": {
+        "sync": null,
+        "background": "async"
+      },
       "ops_allowed": {
         "sync": [
           "ad_spend.audit",
@@ -7791,6 +7911,10 @@
       },
       "background": {
         "effects_allowed": []
+      },
+      "external": {
+        "sync": "async",
+        "background": "async"
       },
       "ops_allowed": {
         "sync": [
@@ -8060,6 +8184,10 @@
       },
       "background": {
         "effects_allowed": []
+      },
+      "external": {
+        "sync": "async",
+        "background": "async"
       },
       "ops_allowed": {
         "sync": [
@@ -8335,6 +8463,10 @@
       "background": {
         "effects_allowed": []
       },
+      "external": {
+        "sync": null,
+        "background": "async"
+      },
       "ops_allowed": {
         "sync": [
           "ad_spend.audit",
@@ -8594,6 +8726,10 @@
       "background": {
         "effects_allowed": []
       },
+      "external": {
+        "sync": null,
+        "background": "async"
+      },
       "ops_allowed": {
         "sync": [
           "ad_spend.audit",
@@ -8852,6 +8988,10 @@
       },
       "background": {
         "effects_allowed": []
+      },
+      "external": {
+        "sync": "async",
+        "background": "async"
       },
       "ops_allowed": {
         "sync": [
@@ -9125,6 +9265,10 @@
       "background": {
         "effects_allowed": []
       },
+      "external": {
+        "sync": null,
+        "background": "async"
+      },
       "ops_allowed": {
         "sync": [
           "ad_spend.audit",
@@ -9387,6 +9531,10 @@
         ]
       },
       "background": null,
+      "external": {
+        "sync": "reply",
+        "background": null
+      },
       "ops_allowed": {
         "sync": [
           "ad_spend.audit",
@@ -9542,6 +9690,10 @@
         "effects_allowed": []
       },
       "background": null,
+      "external": {
+        "sync": null,
+        "background": null
+      },
       "ops_allowed": {
         "sync": [],
         "background": null
@@ -9581,6 +9733,10 @@
       },
       "background": {
         "effects_allowed": []
+      },
+      "external": {
+        "sync": null,
+        "background": null
       },
       "ops_allowed": {
         "sync": [
@@ -9856,6 +10012,10 @@
       "background": {
         "effects_allowed": []
       },
+      "external": {
+        "sync": null,
+        "background": null
+      },
       "ops_allowed": {
         "sync": [
           "ad_spend.audit",
@@ -10128,6 +10288,10 @@
         "effects_allowed": []
       },
       "background": null,
+      "external": {
+        "sync": null,
+        "background": null
+      },
       "ops_allowed": {
         "sync": [
           "ad_spend.audit",
@@ -10286,6 +10450,10 @@
       },
       "background": {
         "effects_allowed": []
+      },
+      "external": {
+        "sync": null,
+        "background": "async"
       },
       "ops_allowed": {
         "sync": [
@@ -10544,6 +10712,10 @@
         "effects_allowed": []
       },
       "background": null,
+      "external": {
+        "sync": null,
+        "background": null
+      },
       "ops_allowed": {
         "sync": [
           "ad_spend.audit",
@@ -10693,6 +10865,10 @@
         "effects_allowed": []
       },
       "background": null,
+      "external": {
+        "sync": null,
+        "background": null
+      },
       "ops_allowed": {
         "sync": [
           "ad_spend.audit",
@@ -10848,6 +11024,10 @@
       },
       "background": {
         "effects_allowed": []
+      },
+      "external": {
+        "sync": null,
+        "background": "async"
       },
       "ops_allowed": {
         "sync": [
@@ -11134,6 +11314,10 @@
       "background": {
         "effects_allowed": []
       },
+      "external": {
+        "sync": null,
+        "background": "async"
+      },
       "ops_allowed": {
         "sync": [
           "ad_spend.audit",
@@ -11402,6 +11586,10 @@
       },
       "background": {
         "effects_allowed": []
+      },
+      "external": {
+        "sync": null,
+        "background": "async"
       },
       "ops_allowed": {
         "sync": [
@@ -11672,6 +11860,10 @@
       "background": {
         "effects_allowed": []
       },
+      "external": {
+        "sync": null,
+        "background": "async"
+      },
       "ops_allowed": {
         "sync": [
           "ad_spend.audit",
@@ -11940,6 +12132,10 @@
       },
       "background": {
         "effects_allowed": []
+      },
+      "external": {
+        "sync": null,
+        "background": "async"
       },
       "ops_allowed": {
         "sync": [
@@ -12210,6 +12406,10 @@
       "background": {
         "effects_allowed": []
       },
+      "external": {
+        "sync": null,
+        "background": "async"
+      },
       "ops_allowed": {
         "sync": [
           "ad_spend.audit",
@@ -12478,6 +12678,10 @@
       },
       "background": {
         "effects_allowed": []
+      },
+      "external": {
+        "sync": null,
+        "background": "async"
       },
       "ops_allowed": {
         "sync": [

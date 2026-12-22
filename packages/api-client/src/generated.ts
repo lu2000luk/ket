@@ -11380,7 +11380,7 @@ export interface Schemas {
     name?: string;
     origin?: "dashboard" | "cli" | "agent" | "template" | "git";
     project_id?: string;
-    runtime?: "js" | "elixir";
+    runtime?: "js" | "elixir" | "external";
     slug?: string;
     updated_at?: string;
   };
@@ -11490,6 +11490,10 @@ export interface Schemas {
     ctx_type?: string;
     default_timeout_ms?: number;
     effects?: Array<string>;
+    /** the id a script with runtime external (n8n, Windmill, ...) registers, null when none can */
+    external_id?: string | null;
+    /** external.mode of that script: reply = the workflow's JSON answer is the result */
+    external_mode?: "async" | "reply" | null;
     fail_mode?: "open" | "closed" | "log" | "retry";
     /** how several handlers combine */
     fanout?: string;
@@ -11523,16 +11527,18 @@ export interface Schemas {
   ScriptInvocationsGetOutput: {
     /** {ctx, output {status, result, effects, error}, version_key, capabilities, pii_masked} */
     capture?: { [key: string]: unknown } | null;
-    /** one script_invocations row: inv_id, ts, script_id, version_id, deployment_id, hook, hook_class, runtime, trigger_id, user_id, status, error {name, message, frame} | null, wall_us, queue_us, cpu_us, bridge_calls, bridge_us, effects (filtered rows: the count), attempt, cold, node, proc, log_lines, ctx_ref (captured ctx), request_id and cache (hit | miss | bypass for hooks with deps, else null) */
+    /** one script_invocations row: inv_id, ts, script_id, version_id, deployment_id, hook, hook_class, runtime, trigger_id, user_id, status, error {name, message, frame} | null, wall_us, queue_us, cpu_us, bridge_calls, bridge_us, effects (filtered rows: the count), attempt, cold, node, proc, log_lines, ctx_ref (captured ctx), request_id, cache (hit | miss | bypass for hooks with deps, else null) and external_ref (runtime external: the workflow tool's id of its run, else null) */
     invocation: {
       /** hit, miss or bypass */
       cache?: string | null;
       ctx_ref?: string | null;
       deployment_id?: string | null;
       error?: { [key: string]: unknown } | null;
+      external_ref?: string | null;
       hook?: string;
       hook_class?: "sync" | "background" | "durable";
       inv_id?: string;
+      runtime?: "js" | "elixir" | "external";
       script_id?: string | null;
       status?: "ok" | "error" | "timeout" | "rejected" | "shed" | "circuit_open" | "killed" | "filtered" | "effect_rejected";
       ts?: string;
@@ -11555,9 +11561,11 @@ export interface Schemas {
       ctx_ref?: string | null;
       deployment_id?: string | null;
       error?: { [key: string]: unknown } | null;
+      external_ref?: string | null;
       hook?: string;
       hook_class?: "sync" | "background" | "durable";
       inv_id?: string;
+      runtime?: "js" | "elixir" | "external";
       script_id?: string | null;
       status?: "ok" | "error" | "timeout" | "rejected" | "shed" | "circuit_open" | "killed" | "filtered" | "effect_rejected";
       ts?: string;
@@ -11652,7 +11660,7 @@ export interface Schemas {
     hooks?: Array<{ [key: string]: unknown }>;
     /** `scv_` id */
     id?: string;
-    /** {hooks: [{id, options}], capabilities (the capability map, or {all: true} for capabilities("all")), schedules: [{name, cron, tz}], flag_overrides?: [flag keys the script sets per-user overrides of]} */
+    /** {hooks: [{id, options}], capabilities (the capability map, or {all: true} for capabilities("all")), schedules: [{name, cron, tz}], flag_overrides?: [flag keys the script sets per-user overrides of], external?: {integration, path | url, target?, mode, timeout_ms, pii} of an external script} */
     manifest?: { [key: string]: unknown };
     message?: string | null;
     /** 1, 2, 3... per script */
@@ -11829,6 +11837,8 @@ export interface Schemas {
     logs: Array<{ [key: string]: unknown }>;
     matches?: { [key: string]: unknown } | null;
     original?: { [key: string]: unknown } | null;
+    /** external scripts: {url, status, headers, body, external_ref, request_bytes} of the tool's answer */
+    response?: { [key: string]: unknown };
     result?: unknown;
     spans?: Array<{ [key: string]: unknown }>;
     status: string;
@@ -28956,7 +28966,7 @@ export interface Ops {
       api_version?: string;
       /** entry file in `files` (default index.ts) */
       entry?: string;
-      /** path => source text (.ts/.js/.mts/.mjs/.tsx/.jsx/.json, <= 1 MB together, <= 200 files); for an elixir script .ex files with the entry module Hooks */
+      /** path => source text (.ts/.js/.mts/.mjs/.tsx/.jsx/.json, <= 1 MB together, <= 200 files); for an elixir script .ex files with the entry module Hooks; for an external script only ket.external.json: {hooks: [{id, durable?, cron?, timezone?, node?}], external: {integration, path | url, target?, mode: async | reply, timeout_ms?, pii?: masked | full}} */
       files?: { [key: string]: string };
       /** a deps lock to reuse (as `ket dev` writes it, or a version's `deps`); default: the previous version's */
       lock?: { [key: string]: unknown };
@@ -29052,8 +29062,8 @@ export interface Ops {
       origin?: "dashboard" | "cli" | "agent" | "template" | "git";
       /** Project id (`prj_...`) */
       project_id: string;
-      /** default js */
-      runtime?: "js" | "elixir";
+      /** default js; external: the hooks go to a workflow tool (n8n, Node-RED, Activepieces, Windmill, any HTTPS endpoint) named in ket.external.json */
+      runtime?: "js" | "elixir" | "external";
       /** unique in the project: lowercase, digits, - and _ */
       slug: string;
     };
@@ -29166,7 +29176,7 @@ export interface Ops {
       /** search: case-insensitive substring of the slug, name or description */
       q?: string;
       /** only this runtime */
-      runtime?: "js" | "elixir";
+      runtime?: "js" | "elixir" | "external";
     };
     output: Schemas["ScriptsListOutput"]; page: "scripts";
   };
@@ -29318,7 +29328,9 @@ export interface Ops {
       script?: string;
       /** needs the build pipeline (#52) */
       source?: string;
-      /** an `scv_` deployed in this env */
+      /** external scripts on n8n: call /webhook-test/<path> (Listen for test event) */
+      test_url?: boolean;
+      /** an `scv_` deployed in this env (an external script's: any ready version of the project) */
       version_id?: string;
       /** scv_<id>:<sha12>:<env8> */
       version_key?: string;

@@ -185300,7 +185300,7 @@
             ]
           },
           "invocation": {
-            "description": "one script_invocations row: inv_id, ts, script_id, version_id, deployment_id, hook, hook_class, runtime, trigger_id, user_id, status, error {name, message, frame} | null, wall_us, queue_us, cpu_us, bridge_calls, bridge_us, effects (filtered rows: the count), attempt, cold, node, proc, log_lines, ctx_ref (captured ctx), request_id and cache (hit | miss | bypass for hooks with deps, else null)",
+            "description": "one script_invocations row: inv_id, ts, script_id, version_id, deployment_id, hook, hook_class, runtime, trigger_id, user_id, status, error {name, message, frame} | null, wall_us, queue_us, cpu_us, bridge_calls, bridge_us, effects (filtered rows: the count), attempt, cold, node, proc, log_lines, ctx_ref (captured ctx), request_id, cache (hit | miss | bypass for hooks with deps, else null) and external_ref (runtime external: the workflow tool's id of its run, else null)",
             "properties": {
               "cache": {
                 "description": "hit, miss or bypass",
@@ -185327,6 +185327,12 @@
                   "null"
                 ]
               },
+              "external_ref": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
               "hook": {
                 "type": [
                   "string",
@@ -185340,6 +185346,12 @@
                 ]
               },
               "inv_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "runtime": {
                 "type": [
                   "string",
                   "null"
@@ -185560,7 +185572,7 @@
         "properties": {
           "invocations": {
             "items": {
-              "description": "one script_invocations row: inv_id, ts, script_id, version_id, deployment_id, hook, hook_class, runtime, trigger_id, user_id, status, error {name, message, frame} | null, wall_us, queue_us, cpu_us, bridge_calls, bridge_us, effects (filtered rows: the count), attempt, cold, node, proc, log_lines, ctx_ref (captured ctx), request_id and cache (hit | miss | bypass for hooks with deps, else null)",
+              "description": "one script_invocations row: inv_id, ts, script_id, version_id, deployment_id, hook, hook_class, runtime, trigger_id, user_id, status, error {name, message, frame} | null, wall_us, queue_us, cpu_us, bridge_calls, bridge_us, effects (filtered rows: the count), attempt, cold, node, proc, log_lines, ctx_ref (captured ctx), request_id, cache (hit | miss | bypass for hooks with deps, else null) and external_ref (runtime external: the workflow tool's id of its run, else null)",
               "properties": {
                 "cache": {
                   "description": "hit, miss or bypass",
@@ -185587,6 +185599,12 @@
                     "null"
                   ]
                 },
+                "external_ref": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
                 "hook": {
                   "type": [
                     "string",
@@ -185600,6 +185618,12 @@
                   ]
                 },
                 "inv_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "runtime": {
                   "type": [
                     "string",
                     "null"
@@ -186376,7 +186400,7 @@
         "readOnlyHint": false,
         "title": "Upload and build a script version"
       },
-      "description": "Upload and build a script version.\n\nUploads a script's source files (entry index.ts, any npm package imported by name: resolved through esm.sh and\npinned in the version's deps) and starts the server-side build: bundle, type-check (advisory unless the project\nrequires it), manifest extraction in a sandbox (hooks, capabilities, schedules). Returns at once with status\nbuilding; poll script_versions.get with wait_ms until ready or failed (diagnostics say why). A rebuild reuses\nthe previous version's pinned imports while they satisfy the ranges; update_deps re-resolves them. An elixir\nscript's version (Elixir hook modules, or a loaded plugin) builds synchronously and returns ready or failed.\n\nRisk: write. Permission: scripts:write.\nExample input: {\"files\":{\"index.ts\":\"capabilities({ kv: \\\"write\\\" });\\nevents.event(\\\"signup\\\").trigger = async (ctx) => { await ctx.user.kv.set(\\\"welcomed\\\", true); };\\n\"},\"message\":\"send the welcome mail on signup\",\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\",\"script_id\":\"welcome-mail\"}",
+      "description": "Upload and build a script version.\n\nUploads a script's source files (entry index.ts, any npm package imported by name: resolved through esm.sh and\npinned in the version's deps) and starts the server-side build: bundle, type-check (advisory unless the project\nrequires it), manifest extraction in a sandbox (hooks, capabilities, schedules). Returns at once with status\nbuilding; poll script_versions.get with wait_ms until ready or failed (diagnostics say why). A rebuild reuses\nthe previous version's pinned imports while they satisfy the ranges; update_deps re-resolves them. An elixir\nscript's version (Elixir hook modules, or a loaded plugin) builds synchronously and returns ready or failed. An\nexternal script's version is only its ket.external.json, checked at once: a hook an external tool may not\nhandle (external_mode null in scripts.hooks_catalog) is refused with reason hook_not_external.\n\nRisk: write. Permission: scripts:write.\nExample input: {\"files\":{\"index.ts\":\"capabilities({ kv: \\\"write\\\" });\\nevents.event(\\\"signup\\\").trigger = async (ctx) => { await ctx.user.kv.set(\\\"welcomed\\\", true); };\\n\"},\"message\":\"send the welcome mail on signup\",\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\",\"script_id\":\"welcome-mail\"}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -186396,7 +186420,7 @@
             "additionalProperties": {
               "type": "string"
             },
-            "description": "path => source text (.ts/.js/.mts/.mjs/.tsx/.jsx/.json, <= 1 MB together, <= 200 files); for an elixir script .ex files with the entry module Hooks",
+            "description": "path => source text (.ts/.js/.mts/.mjs/.tsx/.jsx/.json, <= 1 MB together, <= 200 files); for an elixir script .ex files with the entry module Hooks; for an external script only ket.external.json: {hooks: [{id, durable?, cron?, timezone?, node?}], external: {integration, path | url, target?, mode: async | reply, timeout_ms?, pii?: masked | full}}",
             "type": "object"
           },
           "lock": {
@@ -186528,7 +186552,7 @@
             ]
           },
           "manifest": {
-            "description": "{hooks: [{id, options}], capabilities (the capability map, or {all: true} for capabilities(\"all\")), schedules: [{name, cron, tz}], flag_overrides?: [flag keys the script sets per-user overrides of]}",
+            "description": "{hooks: [{id, options}], capabilities (the capability map, or {all: true} for capabilities(\"all\")), schedules: [{name, cron, tz}], flag_overrides?: [flag keys the script sets per-user overrides of], external?: {integration, path | url, target?, mode, timeout_ms, pii} of an external script}",
             "type": [
               "object",
               "null"
@@ -186991,7 +187015,7 @@
             ]
           },
           "manifest": {
-            "description": "{hooks: [{id, options}], capabilities (the capability map, or {all: true} for capabilities(\"all\")), schedules: [{name, cron, tz}], flag_overrides?: [flag keys the script sets per-user overrides of]}",
+            "description": "{hooks: [{id, options}], capabilities (the capability map, or {all: true} for capabilities(\"all\")), schedules: [{name, cron, tz}], flag_overrides?: [flag keys the script sets per-user overrides of], external?: {integration, path | url, target?, mode, timeout_ms, pii} of an external script}",
             "type": [
               "object",
               "null"
@@ -187201,7 +187225,7 @@
                   ]
                 },
                 "manifest": {
-                  "description": "{hooks: [{id, options}], capabilities (the capability map, or {all: true} for capabilities(\"all\")), schedules: [{name, cron, tz}], flag_overrides?: [flag keys the script sets per-user overrides of]}",
+                  "description": "{hooks: [{id, options}], capabilities (the capability map, or {all: true} for capabilities(\"all\")), schedules: [{name, cron, tz}], flag_overrides?: [flag keys the script sets per-user overrides of], external?: {integration, path | url, target?, mode, timeout_ms, pii} of an external script}",
                   "type": [
                     "object",
                     "null"
@@ -187701,10 +187725,11 @@
             "type": "string"
           },
           "runtime": {
-            "description": "default js",
+            "description": "default js; external: the hooks go to a workflow tool (n8n, Node-RED, Activepieces, Windmill, any HTTPS endpoint) named in ket.external.json",
             "enum": [
               "js",
-              "elixir"
+              "elixir",
+              "external"
             ],
             "type": "string"
           },
@@ -189046,6 +189071,20 @@
                     "null"
                   ]
                 },
+                "external_id": {
+                  "description": "the id a script with runtime external (n8n, Windmill, ...) registers, null when none can",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "external_mode": {
+                  "description": "external.mode of that script: reply = the workflow's JSON answer is the result",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
                 "fail_mode": {
                   "type": [
                     "string",
@@ -189252,7 +189291,8 @@
             "description": "only this runtime",
             "enum": [
               "js",
-              "elixir"
+              "elixir",
+              "external"
             ],
             "type": "string"
           }
@@ -191429,7 +191469,7 @@
                 ]
               },
               "manifest": {
-                "description": "{hooks: [{id, options}], capabilities (the capability map, or {all: true} for capabilities(\"all\")), schedules: [{name, cron, tz}], flag_overrides?: [flag keys the script sets per-user overrides of]}",
+                "description": "{hooks: [{id, options}], capabilities (the capability map, or {all: true} for capabilities(\"all\")), schedules: [{name, cron, tz}], flag_overrides?: [flag keys the script sets per-user overrides of], external?: {integration, path | url, target?, mode, timeout_ms, pii} of an external script}",
                 "type": [
                   "object",
                   "null"
@@ -191767,7 +191807,7 @@
         "readOnlyHint": true,
         "title": "Test or replay a script"
       },
-      "description": "Test or replay a script.\n\nRuns one invocation of a script version as a dry run on the sandbox pool: writes (kv.set, kv.incr,\nevents.trigger, net.fetch, ...) never happen and come back in would_do ({key, from, to}, {name, props},\n{method, url, body_preview}); reads answer from mocks (bridge: mock, default with a fixture) or real data\n(live_read, default with from). The ctx is a fixture, from.inv_id (the captured ctx of a past invocation:\nexact, compared with what it returned in original/matches) or from.event_id (rebuilt from the stored event and\nthe user as of now). The version is version_key, version_id, the replayed one, or the deployed handler of hook\n(script, canary). Returns status, result, effects, would_do, logs, spans, error and wall_us.\n\nRisk: read. Permission: scripts:write.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"from\":{\"inv_id\":\"inv_01jdc5m2v0ewsr4r3ph1yt8q9k\"}}",
+      "description": "Test or replay a script.\n\nRuns one invocation of a script version as a dry run on the sandbox pool: writes (kv.set, kv.incr,\nevents.trigger, net.fetch, ...) never happen and come back in would_do ({key, from, to}, {name, props},\n{method, url, body_preview}); reads answer from mocks (bridge: mock, default with a fixture) or real data\n(live_read, default with from). The ctx is a fixture, from.inv_id (the captured ctx of a past invocation:\nexact, compared with what it returned in original/matches) or from.event_id (rebuilt from the stored event and\nthe user as of now). The version is version_key, version_id, the replayed one, or the deployed handler of hook\n(script, canary). Returns status, result, effects, would_do, logs, spans, error and wall_us. An external\nscript is really sent to its tool (header ket-test: 1) and response holds the answer; a model needs approval.\n\nRisk: read. Permission: scripts:write.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"from\":{\"inv_id\":\"inv_01jdc5m2v0ewsr4r3ph1yt8q9k\"}}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -191830,8 +191870,12 @@
             "maxLength": 1048576,
             "type": "string"
           },
+          "test_url": {
+            "description": "external scripts on n8n: call /webhook-test/<path> (Listen for test event)",
+            "type": "boolean"
+          },
           "version_id": {
-            "description": "an `scv_` deployed in this env",
+            "description": "an `scv_` deployed in this env (an external script's: any ready version of the project)",
             "maxLength": 64,
             "type": "string"
           },
@@ -191898,6 +191942,13 @@
             ]
           },
           "original": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "response": {
+            "description": "external scripts: {url, status, headers, body, external_ref, request_bytes} of the tool's answer",
             "type": [
               "object",
               "null"

@@ -14,7 +14,8 @@ defmodule Ket.Ops.ScriptObs.Schemas do
         "one script_invocations row: inv_id, ts, script_id, version_id, deployment_id, hook, hook_class, " <>
           "runtime, trigger_id, user_id, status, error {name, message, frame} | null, wall_us, queue_us, cpu_us, " <>
           "bridge_calls, bridge_us, effects (filtered rows: the count), attempt, cold, node, proc, log_lines, " <>
-          "ctx_ref (captured ctx), request_id and cache (hit | miss | bypass for hooks with deps, else null)",
+          "ctx_ref (captured ctx), request_id, cache (hit | miss | bypass for hooks with deps, else null) and " <>
+          "external_ref (runtime external: the workflow tool's id of its run, else null)",
       properties: %{
         inv_id: %Schema{type: :string},
         ts: %Schema{type: :string, format: :"date-time"},
@@ -27,7 +28,9 @@ defmodule Ket.Ops.ScriptObs.Schemas do
         error: %Schema{type: :object, nullable: true},
         wall_us: %Schema{type: :integer},
         ctx_ref: %Schema{type: :string, nullable: true},
-        cache: %Schema{type: :string, nullable: true, description: "hit, miss or bypass"}
+        cache: %Schema{type: :string, nullable: true, description: "hit, miss or bypass"},
+        runtime: %Schema{type: :string, enum: ~w(js elixir external)},
+        external_ref: %Schema{type: :string, nullable: true}
       }
     }
   end
@@ -483,7 +486,8 @@ defmodule Ket.Ops.Scripts.Test do
         version_id: %Schema{
           type: :string,
           maxLength: 64,
-          description: "an `scv_` deployed in this env"
+          description:
+            "an `scv_` deployed in this env (an external script's: any ready version of the project)"
         },
         source: %Schema{
           type: :string,
@@ -523,7 +527,12 @@ defmodule Ket.Ops.Scripts.Test do
             "mock mode answers: kv {key: value}, connectors {name: rows}, fetch [{url prefix, method?, " <>
               "status?, headers?, body?}], ops {op: data}"
         },
-        deadline_ms: %Schema{type: :integer, minimum: 1, maximum: 30_000}
+        deadline_ms: %Schema{type: :integer, minimum: 1, maximum: 30_000},
+        test_url: %Schema{
+          type: :boolean,
+          description:
+            "external scripts on n8n: call /webhook-test/<path> (Listen for test event)"
+        }
       },
       required: [:env_id],
       additionalProperties: false
@@ -549,6 +558,11 @@ defmodule Ket.Ops.Scripts.Test do
         spans: %Schema{type: :array, items: %Schema{type: :object}},
         error: %Schema{type: :object, nullable: true},
         wall_us: %Schema{type: :integer},
+        response: %Schema{
+          type: :object,
+          description:
+            "external scripts: {url, status, headers, body, external_ref, request_bytes} of the tool's answer"
+        },
         original: %Schema{type: :object, nullable: true},
         matches: %Schema{type: :object, nullable: true}
       },
@@ -566,7 +580,8 @@ defmodule Ket.Ops.Scripts.Test do
     (live_read, default with from). The ctx is a fixture, from.inv_id (the captured ctx of a past invocation:
     exact, compared with what it returned in original/matches) or from.event_id (rebuilt from the stored event and
     the user as of now). The version is version_key, version_id, the replayed one, or the deployed handler of hook
-    (script, canary). Returns status, result, effects, would_do, logs, spans, error and wall_us.
+    (script, canary). Returns status, result, effects, would_do, logs, spans, error and wall_us. An external
+    script is really sent to its tool (header ket-test: 1) and response holds the answer; a model needs approval.
     """,
     permission: "scripts:write",
     scope: :environment,
@@ -622,6 +637,11 @@ defmodule Ket.Ops.Scripts.Test do
       |> Map.put(
         :mask_pii,
         Ket.Actor.model?(actor) or not Ket.Authz.can?(actor, "pii:read", target)
+      )
+      # not a dry run (12 §5.3): a model's call waits for a member
+      |> Map.put(
+        :send_external,
+        not Ket.Actor.model?(actor) or match?(%{op: "scripts.test"}, opts[:proposal])
       )
 
     Replay.run(target, params, Keyword.take(opts, [:conn, :database]))

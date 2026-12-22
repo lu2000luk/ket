@@ -24,7 +24,9 @@ pinned in the version's deps) and starts the server-side build: bundle, type-che
 requires it), manifest extraction in a sandbox (hooks, capabilities, schedules). Returns at once with status
 building; poll script_versions.get with wait_ms until ready or failed (diagnostics say why). A rebuild reuses
 the previous version's pinned imports while they satisfy the ranges; update_deps re-resolves them. An elixir
-script's version (Elixir hook modules, or a loaded plugin) builds synchronously and returns ready or failed.
+script's version (Elixir hook modules, or a loaded plugin) builds synchronously and returns ready or failed. An
+external script's version is only its ket.external.json, checked at once: a hook an external tool may not
+handle (external_mode null in scripts.hooks_catalog) is refused with reason hook_not_external.
 
 ## Parameters
 
@@ -34,7 +36,7 @@ script's version (Elixir hook modules, or a loaded plugin) builds synchronously 
 | `script_id` | path | string | yes | `scr_` id or slug of the script |
 | `api_version` | body | string |  | script API version (default: the newest) |
 | `entry` | body | string |  | entry file in `files` (default index.ts) |
-| `files` | body | object |  | path => source text (.ts/.js/.mts/.mjs/.tsx/.jsx/.json, <= 1 MB together, <= 200 files); for an elixir script .ex files with the entry module Hooks |
+| `files` | body | object |  | path => source text (.ts/.js/.mts/.mjs/.tsx/.jsx/.json, <= 1 MB together, <= 200 files); for an elixir script .ex files with the entry module Hooks; for an external script only ket.external.json: {hooks: [{id, durable?, cron?, timezone?, node?}], external: {integration, path \| url, target?, mode: async \| reply, timeout_ms?, pii?: masked \| full}} |
 | `lock` | body | object |  | a deps lock to reuse (as `ket dev` writes it, or a version's `deps`); default: the previous version's |
 | `message` | body | string |  |  |
 | `package_json` | body | object |  | optional package.json; `dependencies` give the npm ranges (else latest) |

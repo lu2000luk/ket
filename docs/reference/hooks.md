@@ -12,56 +12,59 @@ and accept `.background` as an alias. An effect not listed for a hook is rejecte
 On error: `open` = the call site continues with its default, `closed` = the call fails, `log` = logged and the
 call site moves on, `retry` = retried as a job. Timeouts are default / max.
 
-| Hook id | Script API | Call site | Sync timeout | On error | Sync: call site waits before | Returns | Effects (sync) | `.background` | Tier |
-|---|---|---|---|---|---|---|---|---|---|
-| `events.trigger:<key>` | `events.event(name).trigger` | ingest | 5 s / 30 s | log | the user's next sync event or lifecycle hook (per-user order, §6.3) | — | — | effects: — | v1 |
-| `events.transform` | `events.transform` | ingest | 200 ms / 1 s | open | the batch goes to the batcher | `TransformResult \| void` | — | effects: — | v1 |
-| `users.created` | `users.created` | users | 5 s / 30 s | log | the user's next sync event or lifecycle hook (per-user order, §6.3) | — | — | effects: — | v1 |
-| `users.identified` | `users.identified` | users | 5 s / 30 s | log | the user's next sync event or lifecycle hook (per-user order, §6.3) | — | — | effects: — | v1 |
-| `users.merged` | `users.merged` | users | 5 s / 30 s | log | the user's next sync event or lifecycle hook (per-user order, §6.3) | — | — | effects: — | v1 |
-| `users.deleted` | `users.deleted` | compliance | 1 min / 15 min | retry | the DSR is marked complete | — | — | alias (always durable) | v1 |
-| `sessions.ended` | `sessions.ended` | analytics | 5 s / 30 s | log | — | — | — | effects: — | v1 |
-| `cohorts.entered:<key>` | `cohorts.cohort(key).entered` | cohorts | 30 s / 15 min | retry | the recompute job finishes | — | — | alias (always durable) | v1 |
-| `cohorts.left:<key>` | `cohorts.cohort(key).left` | cohorts | 30 s / 15 min | retry | the recompute job finishes | — | — | alias (always durable) | v1 |
-| `crash.report` | `crash.report` | crashes | 5 s / 30 s | log | alert rules run for this occurrence | — | `crash.set_priority`, `crash.add_tags`, `crash.assign`, `crash.ignore`, `crash.skip_alerts` | effects: `crash.set_priority`, `crash.add_tags`, `crash.assign`, `crash.ignore` | v1 |
-| `crash.beforeGroup` | `crash.beforeGroup` | crashes | 20 ms / 100 ms | open | fingerprinting | — | `crash.set_fingerprint` | effects: — | v1 |
-| `crash.issueCreated` | `crash.issueCreated` | crashes | 5 s / 30 s | log | issue alert rules | — | `crash.set_priority`, `crash.add_tags`, `crash.assign`, `crash.ignore`, `crash.skip_alerts` | effects: `crash.set_priority`, `crash.add_tags`, `crash.assign`, `crash.ignore` | v1 |
-| `crash.regressed` | `crash.regressed` | crashes | 5 s / 30 s | log | issue alert rules | — | `crash.set_priority`, `crash.add_tags`, `crash.assign`, `crash.ignore`, `crash.skip_alerts` | effects: `crash.set_priority`, `crash.add_tags`, `crash.assign`, `crash.ignore` | v1 |
-| `feedback.submitted` | `feedback.submitted` | feedback | 5 s / 30 s | log | feedback notifications and triage | — | `feedback.set_category`, `feedback.add_tags`, `feedback.set_sentiment` | effects: `feedback.set_category`, `feedback.add_tags`, `feedback.set_sentiment` | v1 |
-| `feedback.surveyResponse` | `feedback.surveyResponse` | feedback | 5 s / 30 s | log | survey-response notifications | — | — | effects: — | v1 |
-| `ai.conversation.newMessage` | `ai.conversation.newMessage` | ai | 50 ms / 500 ms; 400 ms / 1 s with `ai: ["decide"]` | open | the conversation override is read and the request is routed | — | `ai.conversation.set_model`, `ai.conversation.set_model_reasoning_effort`, `ai.conversation.set_metadata`, `ai.conversation.clear_overrides`, `ai.tag`, `ai.set_log_mode`, `ai.set_abort_behavior` | effects: `ai.conversation.set_model`, `ai.conversation.set_model_reasoning_effort`, `ai.conversation.set_metadata`, `ai.conversation.clear_overrides` | v1 |
-| `ai.conversation.started` | `ai.conversation.started` | ai | 50 ms / 500 ms; 400 ms / 1 s with `ai: ["decide"]` | open | the conversation override is read and the request is routed | — | `ai.conversation.set_model`, `ai.conversation.set_model_reasoning_effort`, `ai.conversation.set_metadata`, `ai.conversation.clear_overrides`, `ai.tag`, `ai.set_log_mode`, `ai.set_abort_behavior` | effects: `ai.conversation.set_model`, `ai.conversation.set_model_reasoning_effort`, `ai.conversation.set_metadata`, `ai.conversation.clear_overrides` | v1 |
-| `ai.conversation.ended` | `ai.conversation.ended` | ai | 5 s / 30 s | log | — | — | `ai.conversation.set_model`, `ai.conversation.set_model_reasoning_effort`, `ai.conversation.set_metadata`, `ai.conversation.clear_overrides` | effects: `ai.conversation.set_model`, `ai.conversation.set_model_reasoning_effort`, `ai.conversation.set_metadata`, `ai.conversation.clear_overrides` | v1 |
-| `ai.onRequest.initialPickModel` | `ai.onRequest.initialPickModel` | ai | 50 ms / 500 ms; 400 ms / 1 s with `ai: ["decide"]` | open | routing | `ModelPick` | `ai.set_params`, `ai.tag`, `ai.set_log_mode`, `ai.set_abort_behavior`, `ai.conversation.set_model`, `ai.conversation.set_model_reasoning_effort`, `ai.conversation.set_metadata`, `ai.conversation.clear_overrides` | effects: `ai.conversation.set_model`, `ai.conversation.set_model_reasoning_effort`, `ai.conversation.set_metadata`, `ai.conversation.clear_overrides` | v1 |
-| `ai.onRequest.beforeSend` | `ai.onRequest.beforeSend` | ai | 30 ms / 500 ms | open (closed opt-in) | the provider call | — | `ai.set_params`, `ai.set_messages`, `ai.add_fallback`, `ai.block`, `ai.tag`, `ai.set_log_mode`, `ai.set_abort_behavior` | effects: — | v1 |
-| `ai.onRequest.onError` | `ai.onRequest.onError` | ai | 50 ms / 500 ms | open | the retry | `ModelPick` | — | effects: — | v1 |
-| `ai.provider.convertRequest:<key>` | `ai.provider(slug).convertRequest` | ai | 50 ms / 500 ms | closed | the upstream call | `AiUpstreamRequest` | — | none (sync only) | v1 |
-| `ai.provider.convertResponse:<key>` | `ai.provider(slug).convertResponse` | ai | 50 ms / 500 ms | closed | the client response and accounting | `AiClientResponse` | — | none (sync only) | v1 |
-| `ai.provider.convertStream:<key>` | `ai.provider(slug).convertStream` | ai | 20 ms / 200 ms | closed | the next client chunk | `AiStreamResult` | — | none (sync only) | v1 |
-| `ai.provider.convertError:<key>` | `ai.provider(slug).convertError` | ai | 20 ms / 100 ms | open | the retry/fallback decision | `AiErrorVerdict` | — | none (sync only) | v1 |
-| `ai.onResponse` | `ai.onResponse` | ai | 50 ms / 500 ms | open | Ket sends the final bytes and emits the request row | — | `ai.tag`, `ai.set_log_mode`, `ai.conversation.set_model`, `ai.conversation.set_model_reasoning_effort`, `ai.conversation.set_metadata`, `ai.conversation.clear_overrides` | effects: `ai.conversation.set_model`, `ai.conversation.set_model_reasoning_effort`, `ai.conversation.set_metadata`, `ai.conversation.clear_overrides` | v1 |
-| `ai.satisfactionEstimated` | `ai.satisfactionEstimated` | ai | 5 s / 30 s | log | — | — | — | effects: — | v1 |
-| `ai.budgetExceeded` | `ai.budgetExceeded` | ai | 5 s / 30 s | log | — | — | — | effects: — | v1 |
-| `ai.eval.score` | `ai.eval.score` | ai | 5 s / 30 s | log | the item's score | `EvalScore \| undefined` | — | effects: — | v1 |
-| `flags.evaluate:<key>` | `flags.flag(key).evaluate` | flags | 20 ms / 50 ms | open | the evaluation result | `string \| undefined` | — | effects: — | v1 |
-| `schedules.cron:<key>` | `schedules.cron(name, expr).run` | schedules | 1 min / 15 min | retry | the job finishes | — | — | alias (always durable) | v1 |
-| `jobs.run:<key>` | `jobs.job(name).run` | jobs | 30 s / 15 min | retry | the job finishes | — | — | alias (always durable) | v1 |
-| `computed.compute:<key>` | `computed.value(key).compute` | computed | 200 ms / 2 s | closed | the response | `CompVal<K>` | — | effects: — | v1 |
-| `http.route:<key>` | `http.route(spec).handle` | computed | 1 s / 10 s | closed | the response | `Response \| JsonValue` | — | effects: — | v1 |
-| `webhooks.receive:<key>` | `webhooks.incoming(name).receive` | pipelines | 30 s / 15 min | retry | the job finishes | — | — | alias (always durable) | v1 |
-| `messaging.beforeSend` | `messaging.beforeSend` | messaging | 50 ms / 200 ms | open | the delivery | — | `messaging.cancel`, `messaging.set_var` | effects: — | v1 |
-| `journeys.node:<key>` | `journeys.node(slug, def).run` | journeys | 5 s / 15 min | closed | the enrollment advances on the returned port | `JourneyNodeResult` | `journeys.set_var` | none (sync only) | v1 |
-| `insights.transform:<key>` | `insights.transform(name).run` | insights | 2 s / 10 s | open | the tile result | `InsightTransformResult` | — | none (sync only) | v1 |
-| `policies.target:<key>` | `policies.policy(key).target` | policies | 30 s / 15 min | retry | the fit uses the target | `PolicyTargetResult \| undefined` | — | alias (always durable) | v1 |
-| `policies.decide:<key>` | `policies.policy(key).decide` | policies | 30 s / 15 min | retry | the batch is written | `Record<string, PolicyAssignment \| null> \| undefined` | — | alias (always durable) | v1 |
-| `dataset.preprocess` | `ai.dataset.preprocess` | ai | 10 s / 1 min | closed | the batch is written to the new dataset | `DatasetEntry[] \| undefined` | — | none (sync only) | v1 |
-| `ai.onRequest.resolveAlias` | `ai.onRequest.resolveAlias` | ai | 20 ms / 200 ms | open | routing | `AliasResolution` | — | effects: — | v1 |
-| `messaging.provider.send:<key>` | `messaging.provider(slug, def).send` | messaging | 10 s / 30 s | closed | the delivery status | `ProviderSendResult` | — | none (sync only) | v1 |
-| `messaging.provider.callback:<key>` | `messaging.provider(slug, def).callback` | messaging | 2 s / 10 s | closed | the HTTP answer to the provider | `ProviderCallbackResult` | — | none (sync only) | v1 |
-| `ui.props:<key>` | `ui.item(path).props` | ui | 200 ms / 1 s | open | the UI shows (fail-open: the static props stand) | `UiPropsResult \| undefined` | — | effects: — | v1 |
-| `krm.statusChanged` | `krm.statusChanged` | krm | 5 s / 30 s | log | — | — | — | effects: — | v1 |
-| `krm.checkChanged` | `krm.checkChanged` | krm | 5 s / 30 s | log | — | — | — | effects: — | v1 |
-| `krm.configApplied` | `krm.configApplied` | krm | 5 s / 30 s | log | — | — | — | effects: — | v1 |
-| `railway.deployChanged` | `railway.deployChanged` | railway | 5 s / 30 s | log | the next deploy event of the install | — | — | effects: — | v1 |
-| `railway.replicasChanged` | `railway.replicasChanged` | railway | 5 s / 30 s | log | — | — | — | effects: — | v1 |
-| `railway.scaleApplied` | `railway.scaleApplied` | railway | 5 s / 30 s | log | — | — | — | effects: — | v1 |
+External: the ids a script with runtime `external` (n8n, Node-RED, Activepieces, Windmill, any HTTP workflow)
+can handle. `reply` = the workflow's JSON answer is the result.
+
+| Hook id | Script API | Call site | Sync timeout | On error | Sync: call site waits before | Returns | Effects (sync) | `.background` | External | Tier |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `events.trigger:<key>` | `events.event(name).trigger` | ingest | 5 s / 30 s | log | the user's next sync event or lifecycle hook (per-user order, §6.3) | — | — | effects: — | `.background` | v1 |
+| `events.transform` | `events.transform` | ingest | 200 ms / 1 s | open | the batch goes to the batcher | `TransformResult \| void` | — | effects: — | `.background` | v1 |
+| `users.created` | `users.created` | users | 5 s / 30 s | log | the user's next sync event or lifecycle hook (per-user order, §6.3) | — | — | effects: — | `.background` | v1 |
+| `users.identified` | `users.identified` | users | 5 s / 30 s | log | the user's next sync event or lifecycle hook (per-user order, §6.3) | — | — | effects: — | `.background` | v1 |
+| `users.merged` | `users.merged` | users | 5 s / 30 s | log | the user's next sync event or lifecycle hook (per-user order, §6.3) | — | — | effects: — | `.background` | v1 |
+| `users.deleted` | `users.deleted` | compliance | 1 min / 15 min | retry | the DSR is marked complete | — | — | alias (always durable) | yes | v1 |
+| `sessions.ended` | `sessions.ended` | analytics | 5 s / 30 s | log | — | — | — | effects: — | `.background` | v1 |
+| `cohorts.entered:<key>` | `cohorts.cohort(key).entered` | cohorts | 30 s / 15 min | retry | the recompute job finishes | — | — | alias (always durable) | yes | v1 |
+| `cohorts.left:<key>` | `cohorts.cohort(key).left` | cohorts | 30 s / 15 min | retry | the recompute job finishes | — | — | alias (always durable) | yes | v1 |
+| `crash.report` | `crash.report` | crashes | 5 s / 30 s | log | alert rules run for this occurrence | — | `crash.set_priority`, `crash.add_tags`, `crash.assign`, `crash.ignore`, `crash.skip_alerts` | effects: `crash.set_priority`, `crash.add_tags`, `crash.assign`, `crash.ignore` | `.background` | v1 |
+| `crash.beforeGroup` | `crash.beforeGroup` | crashes | 20 ms / 100 ms | open | fingerprinting | — | `crash.set_fingerprint` | effects: — | `.background` | v1 |
+| `crash.issueCreated` | `crash.issueCreated` | crashes | 5 s / 30 s | log | issue alert rules | — | `crash.set_priority`, `crash.add_tags`, `crash.assign`, `crash.ignore`, `crash.skip_alerts` | effects: `crash.set_priority`, `crash.add_tags`, `crash.assign`, `crash.ignore` | `.background` | v1 |
+| `crash.regressed` | `crash.regressed` | crashes | 5 s / 30 s | log | issue alert rules | — | `crash.set_priority`, `crash.add_tags`, `crash.assign`, `crash.ignore`, `crash.skip_alerts` | effects: `crash.set_priority`, `crash.add_tags`, `crash.assign`, `crash.ignore` | `.background` | v1 |
+| `feedback.submitted` | `feedback.submitted` | feedback | 5 s / 30 s | log | feedback notifications and triage | — | `feedback.set_category`, `feedback.add_tags`, `feedback.set_sentiment` | effects: `feedback.set_category`, `feedback.add_tags`, `feedback.set_sentiment` | `.background` | v1 |
+| `feedback.surveyResponse` | `feedback.surveyResponse` | feedback | 5 s / 30 s | log | survey-response notifications | — | — | effects: — | `.background` | v1 |
+| `ai.conversation.newMessage` | `ai.conversation.newMessage` | ai | 50 ms / 500 ms; 400 ms / 1 s with `ai: ["decide"]` | open | the conversation override is read and the request is routed | — | `ai.conversation.set_model`, `ai.conversation.set_model_reasoning_effort`, `ai.conversation.set_metadata`, `ai.conversation.clear_overrides`, `ai.tag`, `ai.set_log_mode`, `ai.set_abort_behavior` | effects: `ai.conversation.set_model`, `ai.conversation.set_model_reasoning_effort`, `ai.conversation.set_metadata`, `ai.conversation.clear_overrides` | `.background` | v1 |
+| `ai.conversation.started` | `ai.conversation.started` | ai | 50 ms / 500 ms; 400 ms / 1 s with `ai: ["decide"]` | open | the conversation override is read and the request is routed | — | `ai.conversation.set_model`, `ai.conversation.set_model_reasoning_effort`, `ai.conversation.set_metadata`, `ai.conversation.clear_overrides`, `ai.tag`, `ai.set_log_mode`, `ai.set_abort_behavior` | effects: `ai.conversation.set_model`, `ai.conversation.set_model_reasoning_effort`, `ai.conversation.set_metadata`, `ai.conversation.clear_overrides` | `.background` | v1 |
+| `ai.conversation.ended` | `ai.conversation.ended` | ai | 5 s / 30 s | log | — | — | `ai.conversation.set_model`, `ai.conversation.set_model_reasoning_effort`, `ai.conversation.set_metadata`, `ai.conversation.clear_overrides` | effects: `ai.conversation.set_model`, `ai.conversation.set_model_reasoning_effort`, `ai.conversation.set_metadata`, `ai.conversation.clear_overrides` | `.background` | v1 |
+| `ai.onRequest.initialPickModel` | `ai.onRequest.initialPickModel` | ai | 50 ms / 500 ms; 400 ms / 1 s with `ai: ["decide"]` | open | routing | `ModelPick` | `ai.set_params`, `ai.tag`, `ai.set_log_mode`, `ai.set_abort_behavior`, `ai.conversation.set_model`, `ai.conversation.set_model_reasoning_effort`, `ai.conversation.set_metadata`, `ai.conversation.clear_overrides` | effects: `ai.conversation.set_model`, `ai.conversation.set_model_reasoning_effort`, `ai.conversation.set_metadata`, `ai.conversation.clear_overrides` | `.background` | v1 |
+| `ai.onRequest.beforeSend` | `ai.onRequest.beforeSend` | ai | 30 ms / 500 ms | open (closed opt-in) | the provider call | — | `ai.set_params`, `ai.set_messages`, `ai.add_fallback`, `ai.block`, `ai.tag`, `ai.set_log_mode`, `ai.set_abort_behavior` | effects: — | `.background` | v1 |
+| `ai.onRequest.onError` | `ai.onRequest.onError` | ai | 50 ms / 500 ms | open | the retry | `ModelPick` | — | effects: — | `.background` | v1 |
+| `ai.provider.convertRequest:<key>` | `ai.provider(slug).convertRequest` | ai | 50 ms / 500 ms | closed | the upstream call | `AiUpstreamRequest` | — | none (sync only) | — | v1 |
+| `ai.provider.convertResponse:<key>` | `ai.provider(slug).convertResponse` | ai | 50 ms / 500 ms | closed | the client response and accounting | `AiClientResponse` | — | none (sync only) | — | v1 |
+| `ai.provider.convertStream:<key>` | `ai.provider(slug).convertStream` | ai | 20 ms / 200 ms | closed | the next client chunk | `AiStreamResult` | — | none (sync only) | — | v1 |
+| `ai.provider.convertError:<key>` | `ai.provider(slug).convertError` | ai | 20 ms / 100 ms | open | the retry/fallback decision | `AiErrorVerdict` | — | none (sync only) | — | v1 |
+| `ai.onResponse` | `ai.onResponse` | ai | 50 ms / 500 ms | open | Ket sends the final bytes and emits the request row | — | `ai.tag`, `ai.set_log_mode`, `ai.conversation.set_model`, `ai.conversation.set_model_reasoning_effort`, `ai.conversation.set_metadata`, `ai.conversation.clear_overrides` | effects: `ai.conversation.set_model`, `ai.conversation.set_model_reasoning_effort`, `ai.conversation.set_metadata`, `ai.conversation.clear_overrides` | `.background` | v1 |
+| `ai.satisfactionEstimated` | `ai.satisfactionEstimated` | ai | 5 s / 30 s | log | — | — | — | effects: — | `.background` | v1 |
+| `ai.budgetExceeded` | `ai.budgetExceeded` | ai | 5 s / 30 s | log | — | — | — | effects: — | `.background` | v1 |
+| `ai.eval.score` | `ai.eval.score` | ai | 5 s / 30 s | log | the item's score | `EvalScore \| undefined` | — | effects: — | `.background` | v1 |
+| `flags.evaluate:<key>` | `flags.flag(key).evaluate` | flags | 20 ms / 50 ms | open | the evaluation result | `string \| undefined` | — | effects: — | `.background` | v1 |
+| `schedules.cron:<key>` | `schedules.cron(name, expr).run` | schedules | 1 min / 15 min | retry | the job finishes | — | — | alias (always durable) | yes | v1 |
+| `jobs.run:<key>` | `jobs.job(name).run` | jobs | 30 s / 15 min | retry | the job finishes | — | — | alias (always durable) | yes | v1 |
+| `computed.compute:<key>` | `computed.value(key).compute` | computed | 200 ms / 2 s | closed | the response | `CompVal<K>` | — | effects: — | `.background` | v1 |
+| `http.route:<key>` | `http.route(spec).handle` | computed | 1 s / 10 s | closed | the response | `Response \| JsonValue` | — | effects: — | `.background` | v1 |
+| `webhooks.receive:<key>` | `webhooks.incoming(name).receive` | pipelines | 30 s / 15 min | retry | the job finishes | — | — | alias (always durable) | yes | v1 |
+| `messaging.beforeSend` | `messaging.beforeSend` | messaging | 50 ms / 200 ms | open | the delivery | — | `messaging.cancel`, `messaging.set_var` | effects: — | `.background` | v1 |
+| `journeys.node:<key>` | `journeys.node(slug, def).run` | journeys | 5 s / 15 min | closed | the enrollment advances on the returned port | `JourneyNodeResult` | `journeys.set_var` | none (sync only) | `reply` | v1 |
+| `insights.transform:<key>` | `insights.transform(name).run` | insights | 2 s / 10 s | open | the tile result | `InsightTransformResult` | — | none (sync only) | — | v1 |
+| `policies.target:<key>` | `policies.policy(key).target` | policies | 30 s / 15 min | retry | the fit uses the target | `PolicyTargetResult \| undefined` | — | alias (always durable) | — | v1 |
+| `policies.decide:<key>` | `policies.policy(key).decide` | policies | 30 s / 15 min | retry | the batch is written | `Record<string, PolicyAssignment \| null> \| undefined` | — | alias (always durable) | — | v1 |
+| `dataset.preprocess` | `ai.dataset.preprocess` | ai | 10 s / 1 min | closed | the batch is written to the new dataset | `DatasetEntry[] \| undefined` | — | none (sync only) | — | v1 |
+| `ai.onRequest.resolveAlias` | `ai.onRequest.resolveAlias` | ai | 20 ms / 200 ms | open | routing | `AliasResolution` | — | effects: — | `.background` | v1 |
+| `messaging.provider.send:<key>` | `messaging.provider(slug, def).send` | messaging | 10 s / 30 s | closed | the delivery status | `ProviderSendResult` | — | none (sync only) | — | v1 |
+| `messaging.provider.callback:<key>` | `messaging.provider(slug, def).callback` | messaging | 2 s / 10 s | closed | the HTTP answer to the provider | `ProviderCallbackResult` | — | none (sync only) | — | v1 |
+| `ui.props:<key>` | `ui.item(path).props` | ui | 200 ms / 1 s | open | the UI shows (fail-open: the static props stand) | `UiPropsResult \| undefined` | — | effects: — | `.background` | v1 |
+| `krm.statusChanged` | `krm.statusChanged` | krm | 5 s / 30 s | log | — | — | — | effects: — | `.background` | v1 |
+| `krm.checkChanged` | `krm.checkChanged` | krm | 5 s / 30 s | log | — | — | — | effects: — | `.background` | v1 |
+| `krm.configApplied` | `krm.configApplied` | krm | 5 s / 30 s | log | — | — | — | effects: — | `.background` | v1 |
+| `railway.deployChanged` | `railway.deployChanged` | railway | 5 s / 30 s | log | the next deploy event of the install | — | — | effects: — | `.background` | v1 |
+| `railway.replicasChanged` | `railway.replicasChanged` | railway | 5 s / 30 s | log | — | — | — | effects: — | `.background` | v1 |
+| `railway.scaleApplied` | `railway.scaleApplied` | railway | 5 s / 30 s | log | — | — | — | effects: — | `.background` | v1 |
