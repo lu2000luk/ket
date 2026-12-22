@@ -48,6 +48,7 @@ defmodule KetWeb.OpsRouter do
 
   alias Ket.{Accounts, Error, Idempotency, Ingest, Keys, Ops, Tenancy}
   alias Ket.Insights.Shares
+  alias Ket.Legal.Documents, as: LegalDocuments
 
   alias KetWeb.{
     EventsTail,
@@ -279,15 +280,23 @@ defmodule KetWeb.OpsRouter do
     mode = if op.secret_output, do: :secret, else: :store
 
     # sudo runs after authentication and the body read: commits name their (env) branch in the body
-    serve(conn, rid, fn _ -> 1 end, fn conn, actor, body ->
+    run = fn conn, actor, body ->
       path_params = current(path_params, actor)
 
       case sudo(conn, op, Map.merge(body, path_params)) do
         :ok -> {run_op(conn, actor, body, op, path_params), mode}
         {:error, e} -> {{:error, e}, :release}
       end
-    end)
+    end
+
+    serve(conn, rid, fn _ -> 1 end, run, max_body(name))
   end
+
+  # the PDF arrives as base64 in the JSON body (22 §14.6)
+  defp max_body("legal_documents.create_from_pdf"),
+    do: div(LegalDocuments.max_mb() * 4, 3) * 1024 * 1024 + 2 * 1024 * 1024
+
+  defp max_body(_name), do: @max_body
 
   # a key bound to one environment (an `sk` key, used by the server SDKs) names that environment, or its project,
   # `current` in the path: `/api/v1/projects/current/annotations`
@@ -322,9 +331,9 @@ defmodule KetWeb.OpsRouter do
 
   # authenticate → body → rate limit → idempotency → `fun.(conn, actor, body)`, which answers `{result, mode}`:
   # `{:ok, output}` or `{:error, %Ket.Error{}}`, and `:store | :secret | :release` for an `Idempotency-Key`
-  defp serve(conn, rid, cost, fun) do
+  defp serve(conn, rid, cost, fun, max \\ @max_body) do
     with {:ok, actor} <- authenticate(conn, rid),
-         {:ok, body, raw, conn} <- read_json(conn),
+         {:ok, body, raw, conn} <- read_json(conn, max),
          {:ok, conn} <- limit(conn, actor, cost.(body)) do
       idempotent(conn, actor, raw, fn -> fun.(conn, actor, body) end)
     else
@@ -451,8 +460,6 @@ defmodule KetWeb.OpsRouter do
 
   defp client_ip(conn),
     do: ClientIP.ip(conn)
-
-  defp read_json(conn, max \\ @max_body)
 
   defp read_json(%{method: m} = conn, _max) when m in ["GET", "HEAD", "DELETE"],
     do: {:ok, %{}, "", conn}

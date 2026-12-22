@@ -154,8 +154,17 @@ defmodule KetWeb.Objects do
     {:client_gone, conn} -> conn
   end
 
-  # a sealed object (06 §5.8) is opened chunk by chunk into a chunked response, a plain one is sent as a file
+  # legal PDFs (22 §14.5) are opened with their document version's own key; a sealed object (06 §5.8) is opened chunk
+  # by chunk into a chunked response, a plain one is sent as a file
   defp source(key) do
+    case Ket.Legal.file(key) do
+      {:ok, pdf} -> {:ok, {:stream, [pdf]}}
+      :other -> object(key)
+      error -> error
+    end
+  end
+
+  defp object(key) do
     case Ket.Storage.local_path(key) do
       {:ok, path} -> {:ok, {:file, path}}
       {:error, :sealed} -> with({:ok, s} <- Ket.Storage.stream(key), do: {:ok, {:stream, s}})
@@ -185,6 +194,7 @@ defmodule KetWeb.Objects do
     cond do
       String.ends_with?(name, ".csv") -> "text/csv"
       String.ends_with?(name, ".json") -> "application/json"
+      String.ends_with?(name, ".pdf") -> "application/pdf"
       String.ends_with?(name, ".jsonl") -> "application/x-ndjson"
       true -> "application/octet-stream"
     end
