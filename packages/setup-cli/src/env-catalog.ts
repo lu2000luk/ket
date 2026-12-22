@@ -690,5 +690,40 @@ export const ENV_GROUPS: { group: string; vars: EnvVar[] }[] = [
         "help": "Railway's GraphQL endpoint"
       }
     ]
+  },
+  {
+    "group": "Cloudflare (28 §22)",
+    "vars": [
+      {
+        "name": "KET_CLOUDFLARE_API_URL",
+        "def": "https://api.cloudflare.com/client/v4",
+        "help": "base URL of Cloudflare's REST and GraphQL API"
+      },
+      {
+        "name": "KET_CLOUDFLARE_API_TIMEOUT_MS",
+        "def": "15000",
+        "help": "how long Ket waits for one Cloudflare API call, in ms (1000 to 120000)"
+      },
+      {
+        "name": "KET_CLOUDFLARE_ITEMS_PER_MIN",
+        "def": "200000",
+        "help": "spans or logs per minute one Cloudflare destination may send before Ket answers 429 (each destination can have its own)"
+      },
+      {
+        "name": "KET_CLOUDFLARE_DEDUPE_S",
+        "def": "900",
+        "help": "how long a resent Cloudflare request is recognised and not stored twice (0 = off)"
+      },
+      {
+        "name": "KET_CLOUDFLARE_MAX_DESTINATIONS",
+        "def": "50",
+        "help": "the most Cloudflare destinations of one environment"
+      },
+      {
+        "name": "KET_CLOUDFLARE_MAX_INSTALLS",
+        "def": "10",
+        "help": "the most Cloudflare connections (API tokens) of one organization"
+      }
+    ]
   }
 ];

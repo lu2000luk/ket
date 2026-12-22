@@ -3,7 +3,8 @@ defmodule Ket.Otel.Decode do
   OTLP request decoding and response encoding (12 §6.2). Protobuf goes through the gpb modules that
   `opentelemetry_exporter` 1.11 ships for opentelemetry-proto (`:opentelemetry_exporter_*_service_pb`, maps with
   snake_case atom keys, oneofs as `{field, value}`, enums as atoms); JSON is the OTLP/JSON mapping (lowerCamelCase
-  keys, hex ids, 64-bit integers as strings or numbers, enums as integers). `Ket.Otel.Normalize` reads both shapes.
+  keys, hex ids, 64-bit integers as strings or numbers, enums as integers), read leniently: the proto's snake_case
+  field names and enum names are accepted too (28 §5.1). `Ket.Otel.Normalize` reads both shapes.
   """
 
   @mods %{
@@ -114,6 +115,9 @@ defmodule Ket.Otel.Decode do
   end
 
   def enum(enum, v) when is_binary(v) and byte_size(v) <= 64 do
+    # the names exist as atoms once the gpb module is loaded, which a node that only saw JSON never did
+    {signal, _} = Map.fetch!(@enums, enum)
+    Code.ensure_loaded(module(signal))
     enum(enum, String.to_existing_atom(v))
   rescue
     ArgumentError -> 0

@@ -4,7 +4,7 @@ defmodule Ket.Integrations.Kinds do
   (#232 alert channels, #233 script sources, #238 OTLP export, #239 Grafana, #241 Prometheus/Loki/Tempo data sources,
   #397 Jaeger/Zipkin observability kinds, #242 Cap, #243 imports, R-31 backup targets, R-32 forges and form platforms (`google_forms`, `typeform`, `tally`, `jotform`, `surveymonkey`,
   `formbricks`, `limesurvey`, `fillout`, `form_webhook`),
-  R-41 ad spend: `google_ads`, `meta_ads`, `linkedin_ads`; R-46 `railway`). `config :ket, Ket.Integrations,
+  R-41 ad spend: `google_ads`, `meta_ads`, `linkedin_ads`; R-46 `railway`; R-47 `cloudflare`). `config :ket, Ket.Integrations,
   kinds: %{"key" => Module}` adds kinds (tests).
   """
   alias Ket.Integrations.Kinds.{BackupTargets, Channels, DataSources, Forms, ScriptJob}
@@ -41,6 +41,8 @@ defmodule Ket.Integrations.Kinds do
     "linkedin_ads" => Ket.Integrations.Kinds.AdSpend.LinkedIn,
     # R-46: the module lives in the Ket.Railway context (a bare module reference, not a call)
     "railway" => Ket.Railway.Kind,
+    # R-47 (28 §7): lives in the Ket.Cloudflare context, the same way
+    "cloudflare" => Ket.Cloudflare.Kind,
     # crash imports live in Ket.Crashes (it depends on this context; a module name is not a call)
     "sentry" => Ket.Crashes.Imports.Sentry,
     "glitchtip" => Ket.Crashes.Imports.GlitchTip,

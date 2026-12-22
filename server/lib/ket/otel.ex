@@ -55,6 +55,11 @@ defmodule Ket.Otel do
   @typedoc """
   `signal`, `auth` (`authenticate/3`), `ip`, `content_type`, `encoding` (Content-Encoding), `body` (as read) and
   `origin` (the browser's `Origin`, for a pk's allowed origins).
+
+  An `auth` made by another context may carry hooks: `prepare` (`fun/1` over the decoded message, run in the
+  heap-capped process before it is normalized), `route` (`fun/1` over the normalized result: `{:ok, result}` or an
+  error) and `accepted` (`fun/1` over the result the WAL acknowledged). `Ket.Krm.Otlp` and `Ket.Cloudflare.Otel`
+  use them.
   """
   @type request :: %{
           required(:signal) => signal(),
@@ -107,12 +112,13 @@ defmodule Ket.Otel do
          :ok <- origin(auth, cfg, req[:origin]),
          {:ok, data} <- decompress(req, max_bytes(auth)),
          {:ok, result} <-
-           decode(signal, format, data, ctx(auth, cfg, settings, format), heap(auth)),
+           decode(auth, signal, format, data, ctx(auth, cfg, settings, format)),
          {:ok, result} <- route(auth, result),
          :ok <- rate(auth, req.ip, result.items),
          result = series(auth.env_id, result, settings),
          :ok <- append(auth.env_id, result.entries) do
       warn(auth.env_id, signal, result)
+      accepted(auth, result)
       {:ok, Decode.response(signal, format, result.rejected, message(result)), mime(format)}
     end
   end
@@ -221,15 +227,15 @@ defmodule Ket.Otel do
   defp heap(_auth), do: @max_heap_words
 
   # in a heap-capped process: a request that would need more is refused, the node is not
-  defp decode(signal, format, data, ctx, heap) do
+  defp decode(auth, signal, format, data, ctx) do
     parent = self()
     ref = make_ref()
 
     {pid, mon} =
-      spawn_monitor_capped(heap, fn ->
+      spawn_monitor_capped(heap(auth), fn ->
         result =
           with {:ok, msg} <- Decode.decode(signal, format, data),
-               do: {:ok, Normalize.run(signal, msg, ctx)}
+               do: {:ok, Normalize.run(signal, prepare(auth, msg), ctx)}
 
         send(parent, {ref, result})
       end)
@@ -259,6 +265,12 @@ defmodule Ket.Otel do
   # an auth's own routing of the normalized request (a KRM token: `Ket.Krm.Otlp` into the KRM tables)
   defp route(%{route: fun}, result) when is_function(fun, 1), do: fun.(result)
   defp route(_auth, result), do: {:ok, result}
+
+  defp prepare(%{prepare: fun}, msg) when is_function(fun, 1), do: fun.(msg)
+  defp prepare(_auth, msg), do: msg
+
+  defp accepted(%{accepted: fun}, result) when is_function(fun, 1), do: fun.(result)
+  defp accepted(_auth, _result), do: :ok
 
   defp rate(%{kind: :pk} = auth, ip, items) do
     case RateLimit.check(auth, ip, items) do
