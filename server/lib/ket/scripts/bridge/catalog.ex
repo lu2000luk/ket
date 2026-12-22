@@ -161,7 +161,9 @@ defmodule Ket.Scripts.Bridge.Catalog do
     "railway_scale.apply" =>
       {"railway:admin", {Module.concat(["Ket", "Railway", "Script"]), :scale_apply}},
     # utils.surveys.link (14 §10.4): a user's form link, allowed in every hook class without a capability
-    "surveys.link" => {nil, {:op, "surveys.link", "surveys:read"}}
+    "surveys.link" => {nil, {:op, "surveys.link", "surveys:read"}},
+    # utils.cap.verify (12 §8): a visitor's Cap token, allowed in every hook class without a capability
+    "cap.verify" => {nil, {:op, "cap.verify", "integrations:read"}}
   }
 
   @spec fetch(String.t()) :: {:ok, {String.t() | nil, term()}} | :error

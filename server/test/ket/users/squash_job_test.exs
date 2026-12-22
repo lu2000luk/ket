@@ -107,6 +107,7 @@ defmodule Ket.Users.Jobs.SquashJobTest do
              {"43 2 * * *", Ket.Analytics.Jobs.Backup},
              {"*/5 * * * *", Ket.Integrations.Jobs.Health},
              {"* * * * *", Ket.Integrations.Jobs.Pull},
+             {"* * * * *", Ket.Integrations.Jobs.Heartbeat},
              {"29 4 * * *", Ket.Proxy.Jobs.RefreshRanges},
              {"* * * * *", Ket.AlertRules.Jobs.Evaluate},
              {"*/5 * * * *", Ket.Backups.Jobs.Reap},

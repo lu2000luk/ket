@@ -213,7 +213,11 @@ defmodule Ket.Insights.Widgets do
         "model" => {:enum, Attribution.models()},
         "limit" => @limit
       }
-    }
+    },
+    # numbers other tools keep (12 §8, §10.1): imported_metrics.query
+    %{key: "cap.overview", area: "web", w: 12, h: 2, config: %{}},
+    %{key: "cap.countries", area: "web", w: 6, h: 4, config: %{"limit" => @limit}},
+    %{key: "uptime.monitors", area: "reliability", w: 6, h: 4, config: %{"limit" => @limit}}
   ]
   # web and revenue widgets read insights:read Ops (insights.web, revenue.query)
   @widgets Enum.map(@widgets, &Map.put_new(&1, :permissions, ["insights:read"]))

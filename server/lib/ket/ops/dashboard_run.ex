@@ -506,7 +506,42 @@ defmodule Ket.Ops.Dashboards.Runner do
        }}
     ]
 
+  def widget_calls("cap.overview", _c, w, ctx) do
+    metrics = ~w(cap.challenges cap.solve_rate cap.failed_ratio cap.avg_latency)
+
+    [
+      imported(metrics, w, ctx, %{"interval" => w.interval}),
+      imported(metrics, w, ctx, %{"date_range" => %{"from" => w.prev_from, "to" => w.prev_to}})
+    ]
+  end
+
+  def widget_calls("cap.countries", c, w, ctx),
+    do: [
+      imported(["cap.country"], w, ctx, %{
+        "group_by" => ["country"],
+        "limit" => c["limit"] || 10
+      })
+    ]
+
+  # every monitor: the widget shows the worst first, the Op returns the largest first
+  def widget_calls("uptime.monitors", _c, w, ctx),
+    do: [
+      imported(["uptime.up", "uptime.ping"], w, ctx, %{
+        "group_by" => ["monitor"],
+        "interval" => w.interval,
+        "limit" => 500
+      })
+    ]
+
   def widget_calls(_key, _config, _w, _ctx), do: []
+
+  defp imported(metrics, w, {_, t}, extra),
+    do:
+      {"imported_metrics.query",
+       Map.merge(
+         %{"env_id" => t.env_id, "metrics" => metrics, "date_range" => w.date_range},
+         extra
+       )}
 
   defp kpi_calls("events", w, {_, t}) do
     for {from, to} <- [{w.from, w.to}, {w.prev_from, w.prev_to}],
@@ -1044,7 +1079,7 @@ defmodule Ket.Ops.Dashboards.Run do
 
   def source(actor, key, t) do
     with {:ok, layout} <- Views.resolve(t.project_id, key, ViewShape.member_id(actor)) do
-      c = Views.content(layout)
+      c = ViewShape.content(layout, t)
 
       {:ok,
        %{
@@ -1062,7 +1097,7 @@ defmodule Ket.Ops.Dashboards.Run do
   def warm(actor, project_id, env_id, key, call \\ nil) do
     with {:ok, layout} <- Views.resolve(project_id, key, nil),
          {:ok, target} <- Ket.Ops.resolve(:environment, %{env_id: env_id}) do
-      c = Views.content(layout)
+      c = ViewShape.content(layout, target)
       {_tiles, groups} = Runner.plan(c.tiles, c.variables, target, DateTime.utc_now())
       {:ok, Runner.run(groups, actor: actor, target: target, wait_ms: 0, call: call)}
     end
