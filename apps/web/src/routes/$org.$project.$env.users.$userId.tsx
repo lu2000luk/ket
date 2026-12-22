@@ -16,6 +16,7 @@ import { KvPanel } from "@/components/data/kv-panel";
 import { Choice, Confirm, LoadMore, PropList } from "@/components/data/parts";
 import { UserAvatar } from "@/components/data/user-avatar";
 import { type Column, DataGrid } from "@/components/data-grid";
+import { ErrorFix } from "@/components/error-fix";
 import { FeedbackList } from "@/components/feedback/parts";
 import { useUrlFilter } from "@/components/filter-bar";
 import { EntityIcon, type IconSpec } from "@/components/icons/entity-icon";
@@ -71,7 +72,7 @@ import {
 } from "@/lib/data";
 import { formatDateTime, formatNumber, type MessageKey, t } from "@/lib/i18n";
 import { can } from "@/lib/session";
-import { errorMessage, toast } from "@/lib/toast";
+import { toast } from "@/lib/toast";
 
 export const Route = createFileRoute("/$org/$project/$env/users/$userId")({ component: UserPage });
 
@@ -316,14 +317,14 @@ function PropertiesDialog({
   writeId: Record<string, string>;
   properties: Record<string, unknown>;
 }) {
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const set = useOpMutation<{ accepted: number; rejected: unknown[] }>("users.set_properties", {
     onSuccess: (r) => {
       if (r.accepted === 0) return setError(t("user.properties_rejected"));
       toast.success(t("user.properties_saved"));
       onOpenChange(false);
     },
-    onError: (e) => setError(errorMessage(e)),
+    onError: (e) => setError(e),
   });
 
   function submit(e: FormEvent<HTMLFormElement>) {
@@ -366,11 +367,7 @@ function PropertiesDialog({
               <input type="checkbox" name="unset" className="size-4" />
               {t("user.property_unset")}
             </label>
-            {error && (
-              <p role="alert" className="text-body text-destructive-foreground">
-                {error}
-              </p>
-            )}
+            <ErrorFix error={error} className="text-body" />
           </DialogPanel>
           <DialogFooter>
             <DialogClose render={<Button variant="outline" />}>{t("common.cancel")}</DialogClose>
@@ -762,13 +759,13 @@ function MergeDialog({
   envId: string;
   into: string;
 }) {
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const merge = useOpMutation<{ status: string }>("users.merge", {
     onSuccess: (r) => {
       toast.success(r.status === "exists" ? t("user.merge_exists") : t("user.merged"));
       onOpenChange(false);
     },
-    onError: (e) => setError(errorMessage(e)),
+    onError: (e) => setError(e),
   });
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -795,11 +792,7 @@ function MergeDialog({
                 className="font-mono"
               />
             </Field>
-            {error && (
-              <p role="alert" className="text-body text-destructive-foreground">
-                {error}
-              </p>
-            )}
+            <ErrorFix error={error} className="text-body" />
           </DialogPanel>
           <DialogFooter>
             <DialogClose render={<Button variant="outline" />}>{t("common.cancel")}</DialogClose>

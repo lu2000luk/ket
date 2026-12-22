@@ -1,6 +1,7 @@
 // Scheduled flag changes (05 §5.3): a state patch applied at `run_at` by the scheduler. The list item, the patch in
 // words, and the dialog that schedules one (`flags.schedule_change`, checked with its dry run on submit).
 import { useState } from "react";
+import { ErrorFix } from "@/components/error-fix";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -19,7 +20,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useOpMutation } from "@/lib/api";
 import { describeServe, type Serve } from "@/lib/flags";
 import { formatAgo, formatDateTime, type MessageKey, t } from "@/lib/i18n";
-import { errorMessage, toast } from "@/lib/toast";
+import { toast } from "@/lib/toast";
 import { Choice } from "./choice";
 import { useApprovalSent } from "./use-flag";
 
@@ -210,11 +211,7 @@ export function ScheduleDialog({
               </FieldLabel>
               <Textarea rows={2} value={comment} onChange={(e) => setComment(e.target.value)} />
             </Field>
-            {save.isError && (
-              <p role="alert" className="text-destructive-foreground text-sm">
-                {errorMessage(save.error)}
-              </p>
-            )}
+            {save.isError && <ErrorFix error={save.error} className="text-sm" />}
           </DialogPanel>
           <DialogFooter>
             <DialogClose render={<Button variant="ghost" />}>{t("common.cancel")}</DialogClose>

@@ -3,6 +3,7 @@
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { type Column, DataGrid } from "@/components/data-grid";
+import { ErrorFix } from "@/components/error-fix";
 import { OptionalField, OptionalFields } from "@/components/optional-field";
 import { EmptyState, QueryError } from "@/components/states";
 import { Ago } from "@/components/time";
@@ -24,7 +25,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useOpMutation } from "@/lib/api";
 import { type KvEntry, showValue, useOpPages } from "@/lib/data";
 import { t } from "@/lib/i18n";
-import { errorMessage, toast } from "@/lib/toast";
+import { toast } from "@/lib/toast";
 import { Confirm } from "./parts";
 
 export function KvPanel({
@@ -180,13 +181,13 @@ function KvDialog({
   entry: KvEntry | "new" | null;
   onClose: () => void;
 }) {
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const set = useOpMutation("users.kv_set", {
     onSuccess: () => {
       toast.success(t("kv.saved"));
       onClose();
     },
-    onError: (e) => setError(errorMessage(e)),
+    onError: (e) => setError(e),
   });
   const existing = entry && entry !== "new" ? entry : null;
 
@@ -257,11 +258,7 @@ function KvDialog({
                 </Field>
               </OptionalField>
             </OptionalFields>
-            {error && (
-              <p role="alert" className="text-destructive-foreground text-sm">
-                {error}
-              </p>
-            )}
+            <ErrorFix error={error} className="text-sm" />
           </DialogPanel>
           <DialogFooter>
             <DialogClose render={<Button variant="outline" />}>{t("common.cancel")}</DialogClose>

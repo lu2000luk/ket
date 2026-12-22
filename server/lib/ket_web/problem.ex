@@ -1,8 +1,9 @@
 defmodule KetWeb.Problem do
   @moduledoc """
   RFC 9457 `application/problem+json` for a `%Ket.Error{}` (01 §9.2, 08 §3.4): `type` `urn:ket:error:<code>`,
-  `title`, `status`, `code`, `cause` and `fix` (`Ket.Error.explain/1`), `details` and `request_id` (the `req_` id of `KetWeb.RequestId.start/1`, or the
-  response's `x-request-id` for a router called directly). The code is the trace's `response.error_code`.
+  `title`, `status`, `code`, `cause` and `fix` (`Ket.Error.explain/1`), `details` and `request_id` (the `req_` id of
+  `KetWeb.RequestId.start/1`, or the response's `x-request-id` for a router called directly). The code is the trace's
+  `response.error_code`.
   """
   import Plug.Conn
 
@@ -36,6 +37,11 @@ defmodule KetWeb.Problem do
 
     if request_id, do: Map.put(body, :request_id, request_id), else: body
   end
+
+  @doc "The data of an SSE `error` event: code, message, cause and fix."
+  @spec event(Ket.Error.t()) :: map()
+  def event(%Ket.Error{} = e),
+    do: Map.merge(%{code: e.code, message: e.message}, Ket.Error.explain(e))
 
   defp retry_after(conn, nil), do: conn
   defp retry_after(conn, secs), do: put_resp_header(conn, "retry-after", to_string(secs))

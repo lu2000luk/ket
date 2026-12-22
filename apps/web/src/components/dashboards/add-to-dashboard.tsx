@@ -5,6 +5,7 @@
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 import { type FormEvent, useState } from "react";
+import { ErrorFix } from "@/components/error-fix";
 import { EntityIcon } from "@/components/icons/entity-icon";
 import { ChoiceField } from "@/components/insights/fields";
 import { Button } from "@/components/ui/button";
@@ -24,7 +25,7 @@ import { useOpMutation, useOpQuery } from "@/lib/api";
 import type { Dashboard, TileType } from "@/lib/dashboards";
 import { t } from "@/lib/i18n";
 import type { SavedInsight } from "@/lib/insights/types";
-import { errorMessage, toast } from "@/lib/toast";
+import { toast } from "@/lib/toast";
 
 /** A saved insight, or (no `id`) a query to save as one when it is added. */
 export type DashboardCandidate = Pick<SavedInsight, "name" | "query"> & { id?: string };
@@ -164,11 +165,7 @@ export function AddToDashboardDialog({
                 ))}
               </SegmentedControl>
             </div>
-            {error && (
-              <p role="alert" className="text-destructive-foreground text-sm">
-                {errorMessage(error)}
-              </p>
-            )}
+            {error && <ErrorFix error={error} className="text-sm" />}
           </DialogPanel>
           <DialogFooter>
             <DialogClose render={<Button variant="outline" />}>{t("common.cancel")}</DialogClose>

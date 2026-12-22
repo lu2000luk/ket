@@ -2,6 +2,7 @@
 import { type ErrorComponentProps, Link, useRouter } from "@tanstack/react-router";
 import { CircleAlert, Copy, Inbox, Lock, SearchX } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
+import { FixSteps } from "@/components/error-fix";
 import { useFirstRunEmpty } from "@/components/page";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -15,8 +16,8 @@ import {
 } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError } from "@/lib/api";
+import { explainError, isChunkError } from "@/lib/errors";
 import { t } from "@/lib/i18n";
-import { errorMessage } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
 /** True once `active` has lasted `ms` (DESIGN.md "States": nothing under ~200 ms, then a skeleton). */
@@ -183,13 +184,17 @@ function State({
   );
 }
 
-export function NoAccess({ description }: { description?: string }) {
+/** No access: the permission that is missing and who can give it, from the 403 when there is one. */
+export function NoAccess({ description, error }: { description?: string; error?: ApiError }) {
+  const fix = error?.fix ? explainError(error) : null;
   return (
     <State
       icon={<Lock aria-hidden />}
       title={t("state.no_access")}
-      description={description ?? t("state.no_access_body")}
-    />
+      description={description ?? (fix ? undefined : t("state.no_access_body"))}
+    >
+      {fix && <FixSteps explained={fix} className="items-center text-center text-sm" />}
+    </State>
   );
 }
 
@@ -251,18 +256,24 @@ export function EmptyState({
   );
 }
 
-/** Inline error for a failed query: 403 → no access, else the message with a retry. */
+/** Inline error for a failed query: 403 → no access, else what happened, why and the fix, with a retry. */
 export function QueryError({
   error,
   retry,
+  crash = false,
   className = "m-6",
 }: {
   error: unknown;
   retry?: () => void;
+  /** a route boundary: an error of no known kind is a bug of the page */
+  crash?: boolean;
   /** the page-level margin; a widget passes "" so the error sits where the widget would */
   className?: string;
 }) {
-  if (error instanceof ApiError && error.status === 403) return <NoAccess />;
+  if (error instanceof ApiError && error.status === 403) return <NoAccess error={error} />;
+  const e = explainError(error, crash);
+  const known = e.cause !== null && !crash;
+  const chunk = isChunkError(error);
   const details =
     error instanceof ApiError
       ? JSON.stringify(
@@ -275,18 +286,27 @@ export function QueryError({
           null,
           2,
         )
-      : errorMessage(error);
+      : [e.message, error instanceof Error ? error.stack : null].filter(Boolean).join("\n");
   return (
     <Alert variant="error" className={cn("w-auto", className)}>
       <CircleAlert aria-hidden />
-      <AlertTitle>{t("error.title")}</AlertTitle>
+      <AlertTitle className="break-words first-letter:uppercase">
+        {known || chunk ? e.message : t("error.title")}
+      </AlertTitle>
       <AlertDescription>
-        <p className="break-words">{errorMessage(error)}</p>
-        <div className="mt-2 flex flex-wrap gap-2">
-          {retry && (
-            <Button size="sm" variant="outline" onClick={retry}>
-              {t("state.retry")}
+        {!known && !chunk && <p className="break-words">{e.message}</p>}
+        <FixSteps explained={e} offline={error instanceof ApiError && error.unreachable} />
+        <div className="flex flex-wrap gap-2 text-foreground">
+          {chunk || crash ? (
+            <Button size="sm" variant="outline" onClick={() => window.location.reload()}>
+              {t("error.reload")}
             </Button>
+          ) : (
+            retry && (
+              <Button size="sm" variant="outline" onClick={retry}>
+                {t("state.retry")}
+              </Button>
+            )
           )}
           <Button
             size="sm"
@@ -308,6 +328,7 @@ export function RouteError({ error, reset }: ErrorComponentProps) {
   return (
     <QueryError
       error={error}
+      crash={!(error instanceof ApiError)}
       retry={() => {
         reset();
         router.invalidate();

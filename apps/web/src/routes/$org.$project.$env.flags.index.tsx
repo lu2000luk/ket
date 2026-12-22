@@ -8,6 +8,7 @@ import { Archive, Plus, X } from "lucide-react";
 import { useState } from "react";
 import { ViewBand } from "@/components/dashboards/view-page";
 import { type Column, DataGrid } from "@/components/data-grid";
+import { ErrorFix } from "@/components/error-fix";
 import { FilterBar, type FilterDef, useUrlFilter } from "@/components/filter-bar";
 import { Choice } from "@/components/flags/choice";
 import { CreateFlagDialog } from "@/components/flags/create-flag-dialog";
@@ -38,7 +39,7 @@ import { useOpPages } from "@/lib/data";
 import { type EnvFlag, VALUE_TYPES } from "@/lib/flags";
 import { formatAgo, formatDateTime, formatNumber, type MessageKey, t } from "@/lib/i18n";
 import { can } from "@/lib/session";
-import { errorMessage, toast } from "@/lib/toast";
+import { toast } from "@/lib/toast";
 import { useDebounced } from "@/lib/use-debounced";
 
 type View = "all" | "config" | "rollouts" | "scheduled" | "stale";
@@ -723,11 +724,7 @@ function StaleReport() {
             <AlertDialogTitle>{t("flags.archive_title", { key: archive ?? "" })}</AlertDialogTitle>
             <AlertDialogDescription>{t("flags.archive_help")}</AlertDialogDescription>
           </AlertDialogHeader>
-          {archiveOp.isError && (
-            <p role="alert" className="px-6 text-destructive-foreground text-sm">
-              {errorMessage(archiveOp.error)}
-            </p>
-          )}
+          {archiveOp.isError && <ErrorFix error={archiveOp.error} className="px-6 text-sm" />}
           <AlertDialogFooter>
             <AlertDialogClose render={<Button variant="outline" />}>
               {t("common.cancel")}

@@ -95,7 +95,7 @@ defmodule KetWeb.ScratchStream do
         end
 
       {:error, e} ->
-        err = Jason.encode!(%{code: e.code, message: e.message})
+        err = Jason.encode!(KetWeb.Problem.event(e))
 
         case chunk(conn, ["event: error\ndata: ", err, "\n\n"]) do
           {:ok, conn} -> conn

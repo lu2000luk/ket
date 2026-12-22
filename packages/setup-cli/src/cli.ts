@@ -161,7 +161,8 @@ export async function run(
   const billPath =
     args.bill === undefined ? null : isAbsolute(args.bill) ? args.bill : join(cwd, args.bill);
   const readBill = (path: string): string => {
-    if (!io.exists(path)) throw new SetupError(
+    if (!io.exists(path))
+      throw new SetupError(
         `${path} does not exist`,
         2,
         "run ket-setup in the folder of your bill.toml, or pass its path with --bill",

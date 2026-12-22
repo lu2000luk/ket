@@ -6,6 +6,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { CircleAlert, Monitor, Plus, Send, Smartphone, X } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { Choice } from "@/components/data/parts";
+import { ErrorFix } from "@/components/error-fix";
 import { SuggestField } from "@/components/insights/fields";
 import { useVocab } from "@/components/insights/vocab";
 import { AudienceBuilder, ReachTable } from "@/components/marketing/broadcast-audience";
@@ -138,9 +139,7 @@ export function Composer({
             readOnly={!write}
           />
           <ReachTable estimate={estimate} pending={est.isFetching} />
-          {est.isError && (
-            <p className="text-meta text-destructive-foreground">{est.error.message}</p>
-          )}
+          {est.isError && <ErrorFix error={est.error} />}
         </Step>
         <Step n={2} title={t("bc.step_content")}>
           <ContentStep

@@ -3,6 +3,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { kindIcon } from "@/components/brand-icons";
+import { ErrorFix } from "@/components/error-fix";
 import { OptionalField, OptionalFields } from "@/components/optional-field";
 import { useScope } from "@/components/scripts/parts";
 import { Button } from "@/components/ui/button";
@@ -24,7 +25,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useOpMutation } from "@/lib/api";
 import { defaultVariants, FLAG_KEY, parseIds, VALUE_TYPES, type ValueType } from "@/lib/flags";
 import { type MessageKey, t } from "@/lib/i18n";
-import { errorMessage, toast } from "@/lib/toast";
+import { toast } from "@/lib/toast";
 import { Choice } from "./choice";
 
 const slug = (name: string) =>
@@ -172,11 +173,7 @@ export function CreateFlagDialog({
                 </Label>
               </OptionalField>
             </OptionalFields>
-            {create.isError && (
-              <p role="alert" className="text-destructive-foreground text-sm">
-                {errorMessage(create.error)}
-              </p>
-            )}
+            {create.isError && <ErrorFix error={create.error} className="text-sm" />}
           </DialogPanel>
           <DialogFooter>
             <DialogClose render={<Button variant="outline" />}>{t("common.cancel")}</DialogClose>

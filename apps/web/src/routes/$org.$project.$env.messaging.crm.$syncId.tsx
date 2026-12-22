@@ -7,6 +7,7 @@ import { useState } from "react";
 import { Choice } from "@/components/data/parts";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { Ago, Mono } from "@/components/detail";
+import { ErrorFix } from "@/components/error-fix";
 import {
   DestinationLabel,
   resultLine,
@@ -323,7 +324,7 @@ function Preview({ id }: { id: string }) {
       {q.isPending ? (
         <Skeleton className="h-24 w-full" />
       ) : q.isError ? (
-        <p className="text-body text-destructive-foreground">{q.error.message}</p>
+        <ErrorFix error={q.error} className="text-body" />
       ) : (
         <>
           <dl className="grid grid-cols-3 gap-3">

@@ -195,7 +195,7 @@ defmodule KetWeb.EventsTail do
             send_or_stop(conn, st, ": ping\n\n", false)
 
           {:error, e} ->
-            err = Jason.encode!(%{code: e.code, message: e.message})
+            err = Jason.encode!(KetWeb.Problem.event(e))
             send_or_stop(conn, st, ["event: error\ndata: ", err, "\n\n"], true)
         end
 

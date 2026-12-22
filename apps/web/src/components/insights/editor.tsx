@@ -34,6 +34,7 @@ import { AgentChangeLine } from "@/components/agent/change-line";
 import { fmtCompact, fmtDuration, fmtRatio } from "@/components/charts/format";
 import { AddToDashboardDialog } from "@/components/dashboards/add-to-dashboard";
 import { Choice } from "@/components/data/parts";
+import { ErrorFix } from "@/components/error-fix";
 import { ExportMenu } from "@/components/exports/export-menu";
 import { EntityIconButton } from "@/components/icons/icon-picker";
 import { Page, PageHeader, Panel } from "@/components/page";
@@ -58,7 +59,7 @@ import {
 import type { CorrelationRow, InsightKind, InsightQuery, SavedInsight } from "@/lib/insights/types";
 import { insightQueryKey, useInsightQuery } from "@/lib/insights/use-insight-query";
 import { can, type MeEnv, type MeOrg, type MeProject } from "@/lib/session";
-import { errorMessage, toast } from "@/lib/toast";
+import { toast } from "@/lib/toast";
 import { CacheInfo, CacheMenu } from "./cache";
 import { CohortDialog, ConfirmDialog, SaveDialog } from "./dialogs";
 import { kindIcon, kindLabel } from "./kinds";
@@ -545,12 +546,8 @@ export function InsightEditor({
   );
 }
 
-/** A failed run: validation errors listed (`details.errors`), 403 as no access, else the message with a retry. */
+/** A failed run: 403 as no access, else what went wrong with a retry. */
 function QueryProblem({ error, retry }: { error: unknown; retry: () => void }) {
-  const errors =
-    error instanceof ApiError && Array.isArray(error.details.errors)
-      ? (error.details.errors as { path?: string; message?: string }[])
-      : [];
   return (
     <Alert variant="error">
       <CircleAlert aria-hidden />
@@ -560,18 +557,7 @@ function QueryProblem({ error, retry }: { error: unknown; retry: () => void }) {
           : t("insights.failed")}
       </AlertTitle>
       <AlertDescription>
-        <p>{errorMessage(error)}</p>
-        {errors.length > 0 && (
-          <ul className="list-disc ps-4 font-mono text-xs">
-            {errors.map((e, i) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: server errors have no id
-              <li key={i}>
-                {e.path ? `${e.path}: ` : ""}
-                {e.message}
-              </li>
-            ))}
-          </ul>
-        )}
+        <ErrorFix error={error} className="text-sm" />
         <Button size="sm" variant="outline" className="mt-2" onClick={retry}>
           {t("state.retry")}
         </Button>

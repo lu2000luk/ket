@@ -50,6 +50,7 @@ import {
   AddToDashboardDialog,
   type DashboardCandidate,
 } from "@/components/dashboards/add-to-dashboard";
+import { ErrorFix, FixSteps } from "@/components/error-fix";
 import { ExportMenu } from "@/components/exports/export-menu";
 import { EntityIconButton } from "@/components/icons/icon-picker";
 import { FilterList } from "@/components/insights/filters";
@@ -107,6 +108,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
 import { shortcutText } from "@/lib/actions";
 import { ApiError, useApi, useOpMutation, useOpQuery } from "@/lib/api";
+import { explainError } from "@/lib/errors";
 import { type ExportTarget, withoutEnv } from "@/lib/exports";
 import { formatAgo, formatDateTime, formatNumber, type MessageKey, t } from "@/lib/i18n";
 import { editorContext, schemaLines, useInsertTarget } from "@/lib/insert-target";
@@ -1157,7 +1159,9 @@ function SqlWorkspace() {
         <Alert variant="error">
           <CircleAlert aria-hidden />
           <AlertTitle>{t("sql.open_failed")}</AlertTitle>
-          <AlertDescription>{errorMessage(insightQ.error)}</AlertDescription>
+          <AlertDescription>
+            <ErrorFix error={insightQ.error} className="text-sm" />
+          </AlertDescription>
         </Alert>
       )}
       {loaded && search.insight === loaded.id && !isSqlInsight(loaded) && (
@@ -1541,11 +1545,7 @@ function SqlWorkspace() {
                       })}
                     </span>
                   )}
-                  {aux.error != null && (
-                    <p role="alert" className="text-destructive-foreground">
-                      {errorMessage(aux.error)}
-                    </p>
-                  )}
+                  {aux.error != null && <ErrorFix error={aux.error} />}
                 </div>
               )}
             </Panel>
@@ -1682,8 +1682,10 @@ function RunError({
       <AlertTitle>{t("sql.failed")}</AlertTitle>
       <AlertDescription>
         <p className="whitespace-pre-wrap font-mono text-mono">{errorMessage(error)}</p>
-        {error instanceof ApiError && error.code === "invalid_input" && (
+        {error instanceof ApiError && error.code === "invalid_input" ? (
           <p className="text-sm">{t("sql.raw_hint", { dialect: rawLabel })}</p>
+        ) : (
+          <FixSteps explained={explainError(error)} />
         )}
         {onFix && (
           <Button variant="outline" size="xs" className="self-start" onClick={onFix}>

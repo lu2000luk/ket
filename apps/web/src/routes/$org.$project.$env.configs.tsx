@@ -4,6 +4,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
+import { ErrorFix } from "@/components/error-fix";
 import { KindLabel, kindOptions } from "@/components/kind-label";
 import { OptionalField, OptionalFields } from "@/components/optional-field";
 import { ChoiceField, Json, Page, PageHeader } from "@/components/scripts/parts";
@@ -35,7 +36,7 @@ import { useOpAll } from "@/lib/data";
 import { t } from "@/lib/i18n";
 import { type Out, parseValue, type VarType } from "@/lib/scripts";
 import { can } from "@/lib/session";
-import { errorMessage, toast } from "@/lib/toast";
+import { toast } from "@/lib/toast";
 
 export const Route = createFileRoute("/$org/$project/$env/configs")({ component: Configs });
 
@@ -196,7 +197,7 @@ function VarDialog({ v, onClose }: { v: ConfigVar | null; onClose: () => void })
   const [type, setType] = useState<VarType>((v?.type as VarType) ?? "string");
   const [def, setDef] = useState(show(v?.default));
   const [description, setDescription] = useState(v?.description ?? "");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
 
   async function submit(e: FormEvent) {
@@ -227,7 +228,7 @@ function VarDialog({ v, onClose }: { v: ConfigVar | null; onClose: () => void })
       await invalidateOp(qc, "config_vars.list");
       onClose();
     } catch (err) {
-      setError(errorMessage(err));
+      setError(err);
     } finally {
       setBusy(false);
     }
@@ -240,7 +241,7 @@ function VarDialog({ v, onClose }: { v: ConfigVar | null; onClose: () => void })
       await invalidateOp(qc, "config_vars.list");
       onClose();
     } catch (err) {
-      setError(errorMessage(err));
+      setError(err);
     }
   }
 
@@ -284,11 +285,7 @@ function VarDialog({ v, onClose }: { v: ConfigVar | null; onClose: () => void })
                 </Field>
               </OptionalField>
             </OptionalFields>
-            {error && (
-              <p role="alert" className="text-destructive-foreground text-sm">
-                {error}
-              </p>
-            )}
+            <ErrorFix error={error} className="text-sm" />
           </DialogPanel>
           <DialogFooter>
             {v && (

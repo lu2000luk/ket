@@ -238,16 +238,13 @@ export function createMcp(engine: Engine, deps: McpDeps) {
 
   async function confirmed(t: MockTool, args: Obj, id: string): Promise<CallResult> {
     const p = proposals.get(id);
-    const err = (code: string, title: string, details: Obj = {}): CallResult => ({
-      ok: false,
-      error: {
-        type: `urn:ket:error:${code}`,
-        title,
-        status: index.errors[code]?.status ?? 409,
-        code,
-        details,
-      },
-    });
+    const err = (code: string, title: string, details: Obj = {}): CallResult => {
+      const { status = 409, cause, fix } = index.errors[code] ?? {};
+      return {
+        ok: false,
+        error: { type: `urn:ket:error:${code}`, title, status, code, cause, fix, details },
+      };
+    };
     if (!p || p.tool !== t.name)
       return err("not_found", `no proposal ${JSON.stringify(id)} for this tool`);
     if (p.status === "pending")
@@ -354,7 +351,12 @@ export function toolResult(r: CallResult): Obj {
     };
   }
   const e = r.error;
-  const data = { ...e.details, code: e.code, message: e.title };
+  const data = {
+    ...e.details,
+    code: e.code,
+    message: e.title,
+    ...(e.cause && e.fix ? { cause: e.cause, fix: e.fix } : {}),
+  };
   return {
     content: [{ type: "text", text: `${e.code}: ${e.title}\n${canonical(data)}` }],
     structuredContent: data,

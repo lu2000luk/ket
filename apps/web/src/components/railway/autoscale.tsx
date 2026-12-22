@@ -5,6 +5,7 @@ import { FlaskConical, Pencil, Plus, Trash2, X } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { Choice } from "@/components/data/parts";
 import { type Column, DataGrid, Truncate, TwoLine } from "@/components/data-grid";
+import { ErrorFix } from "@/components/error-fix";
 import { Ago, Section } from "@/components/settings/kit";
 import { StatusBadge, type Tone } from "@/components/status-badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -628,7 +629,9 @@ function DryRun({ orgId, rule }: { orgId: string; rule: Rule }) {
       <DialogPanel className="flex flex-col gap-4">
         {q.isError ? (
           <Alert variant="error">
-            <AlertDescription>{q.error.message}</AlertDescription>
+            <AlertDescription>
+              <ErrorFix error={q.error} className="text-sm" />
+            </AlertDescription>
           </Alert>
         ) : (
           <>

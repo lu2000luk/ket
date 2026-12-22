@@ -8,6 +8,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { History, Play, Rocket, Search, SquareTerminal } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { type Column, DataGrid } from "@/components/data-grid";
+import { ErrorFix } from "@/components/error-fix";
 import {
   FilterBar,
   type FilterDef,
@@ -695,11 +696,7 @@ function InvocationDetail({
                 <Json value={capture.output.result} />
               </Section>
             )}
-            {replay.isError && (
-              <p role="alert" className="text-body text-destructive-foreground">
-                {replay.error.message}
-              </p>
-            )}
+            {replay.isError && <ErrorFix error={replay.error} className="text-body" />}
             {replay.data && (
               <Section title={t("invocations.replay_result")}>
                 <TestResult result={replay.data} />

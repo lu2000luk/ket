@@ -3,6 +3,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
+import { ErrorFix } from "@/components/error-fix";
 import { OptionalField, OptionalFields } from "@/components/optional-field";
 import { Page, PageHeader, When } from "@/components/scripts/parts";
 import { QueryError } from "@/components/states";
@@ -34,7 +35,7 @@ import { invalidateOp, useApi, useOpMutation, useOpQuery } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import type { Out } from "@/lib/scripts";
 import { can } from "@/lib/session";
-import { errorMessage, toast } from "@/lib/toast";
+import { toast } from "@/lib/toast";
 
 export const Route = createFileRoute("/$org/$project/$env/secrets")({ component: Secrets });
 
@@ -182,7 +183,7 @@ function SecretDialog({ secret, onClose }: { secret: Secret | null; onClose: () 
   const [description, setDescription] = useState("");
   const [value, setValue] = useState("");
   const [revoke, setRevoke] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
 
   async function submit(e: FormEvent) {
@@ -209,7 +210,7 @@ function SecretDialog({ secret, onClose }: { secret: Secret | null; onClose: () 
       await invalidateOp(qc, "secrets.list");
       onClose();
     } catch (err) {
-      setError(errorMessage(err));
+      setError(err);
     } finally {
       setBusy(false);
     }
@@ -268,11 +269,7 @@ function SecretDialog({ secret, onClose }: { secret: Secret | null; onClose: () 
                 {t("secrets.revoke_previous")}
               </div>
             )}
-            {error && (
-              <p role="alert" className="text-destructive-foreground text-sm">
-                {error}
-              </p>
-            )}
+            <ErrorFix error={error} className="text-sm" />
           </DialogPanel>
           <DialogFooter>
             <DialogClose render={<Button variant="outline" />}>{t("common.cancel")}</DialogClose>

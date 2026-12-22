@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { NotFound, PageSkeleton, RouteError } from "@/components/states";
 import { type Api, ApiProvider, createApi } from "@/lib/api";
 import { makeQueryClient } from "@/lib/query-client";
+import { createReachability } from "@/lib/reachability";
 import { requestReauth } from "@/lib/reauth";
 import { signedOut } from "@/lib/session";
 import type { RouterContext } from "./routes/__root";
@@ -40,11 +41,12 @@ export function createAppRouter(
         if (pathname !== "/login") void router.navigate({ to: "/login", search: { next: href } });
       },
       onReauthRequired: requestReauth,
+      onUnreachable: (e) => reachability.down(e),
     });
   const router = createRouter({
     routeTree,
     history: opts.history,
-    context: { queryClient, api },
+    context: { queryClient, api } as RouterContext,
     scrollRestoration: true,
     defaultPreload: "intent",
     // data lives in the query cache; the router only orchestrates (08 §2.6)
@@ -57,6 +59,8 @@ export function createAppRouter(
     defaultNotFoundComponent: NotFound,
     InnerWrap: Providers,
   });
+  const reachability = createReachability({ api, queryClient, router });
+  router.options.context.reachability = reachability;
   return router;
 }
 

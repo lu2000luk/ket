@@ -7,6 +7,7 @@ import { after, before, beforeEach, describe, test } from "node:test";
 import { Api } from "../src/api.ts";
 import { main, parseArgs } from "../src/cli.ts";
 import { credentialsPath } from "../src/config.ts";
+import { ApiError, CliError, errorText, networkError } from "../src/errors.ts";
 import { fakeKet, problem } from "./fake-server.ts";
 
 const tmp = mkdtempSync(join(tmpdir(), "ket-cli-"));
@@ -45,6 +46,32 @@ function project(url: string, name: string) {
   writeFileSync(join(dir, "scripts", "multi", "index.test.ts"), "// not uploaded\n");
   return dir;
 }
+
+test("a failure prints what happened, why and the fix", async () => {
+  const refused = Object.assign(new TypeError("fetch failed"), {
+    cause: { code: "ECONNREFUSED", message: "connect ECONNREFUSED 127.0.0.1:8080" },
+  });
+  const text = errorText(networkError("http://127.0.0.1:8080", refused));
+  assert.match(text, /the Ket server at http:\/\/127\.0\.0\.1:8080 cannot be reached/);
+  assert.match(text, /Why: nothing listens at this address/);
+  assert.match(text, /Fix: .*docker compose/);
+  assert.match(errorText(new CliError("no script", "name one")), /Fix: name one/);
+
+  const api = new ApiError(403, "forbidden", "no", { request_id: "req_1" }, "why", {
+    text: "ask",
+    page: { path: "/admin/health", label: "Health" },
+  });
+  const lines = errorText(api, "https://k");
+  for (const s of ["Why: why", "Fix: ask", "Open: https://k/admin/health", "Request: req_1"])
+    assert.ok(lines.includes(s), lines);
+
+  const dir = join(tmp, "broken");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, "ket.config.json"), "{");
+  const r = await ket(["scripts", "deploy", "x"], dir);
+  assert.equal(r.code, 1);
+  assert.match(r.err, /ket\.config\.json cannot be loaded[\s\S]*Fix: correct the JSON/);
+});
 
 test("argv parsing", () => {
   assert.deepEqual(parseArgs(["scripts", "deploy", "a", "--env", "dev", "--wait", "--canary=5"]), {

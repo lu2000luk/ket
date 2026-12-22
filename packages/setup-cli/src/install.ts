@@ -88,7 +88,8 @@ export async function checkDocker(docker: Docker): Promise<DockerInfo> {
   const parsed = parseJson(v.out);
   const client = str(field(field(parsed, "Client"), "Version"));
   const server = str(field(field(parsed, "Server"), "Version"));
-  if (client === "") throw new SetupError(
+  if (client === "")
+    throw new SetupError(
       `docker version failed: ${v.err.trim() || "no output"}`,
       1,
       "run docker version yourself; when it fails too, reinstall Docker: https://docs.docker.com/get-docker/",
@@ -144,14 +145,16 @@ export async function checkImage(docker: Docker, ui: Ui, image: string): Promise
   const login = await docker(["login", "ghcr.io", "-u", user, "--password-stdin"], {
     input: `${token.trim()}\n`,
   });
-  if (login.code !== 0) throw new SetupError(
+  if (login.code !== 0)
+    throw new SetupError(
       `docker login ghcr.io failed: ${login.err.trim()}`,
       1,
       "create a token with the read:packages scope at https://github.com/settings/tokens and run ket-setup again",
     );
   ui.ok("Logged in to ghcr.io");
   r = await probe();
-  if (r.code !== 0) throw new SetupError(
+  if (r.code !== 0)
+    throw new SetupError(
       `still cannot read ${image}: ${r.err.trim()}`,
       1,
       "the account needs read access to the package: ask its owner, or pass another repository with --image",
@@ -171,7 +174,8 @@ export async function pull(docker: Docker, ui: Ui, image: string): Promise<void>
         update(`Pulling ${image} (${doneCount}/${layers.size} layers)`);
       },
     });
-    if (r.code !== 0) throw new SetupError(
+    if (r.code !== 0)
+      throw new SetupError(
         `docker pull ${image} failed: ${r.err.trim()}`,
         1,
         "check the network and the free disk space (docker system df), then run ket-setup again: finished layers are kept",
@@ -435,7 +439,11 @@ export function printPlan(ui: Ui, steps: Step[]): void {
 /** Accept every default; a prompt without one is an error (install --yes). */
 export function defaultsUi(ui: Ui): Ui {
   const none = (m: string): never => {
-    throw new SetupError(`--yes: "${m}" has no default`, 2, "run it without --yes, or set the value in bill.toml and pass --bill");
+    throw new SetupError(
+      `--yes: "${m}" has no default`,
+      2,
+      "run it without --yes, or set the value in bill.toml and pass --bill",
+    );
   };
   return {
     ...ui,
@@ -522,7 +530,8 @@ export async function install(docker: Docker, ui: Ui, opts: InstallOpts): Promis
           input: `${admin.password}\n`,
         },
       );
-      if (r.code !== 0) throw new SetupError(
+      if (r.code !== 0)
+        throw new SetupError(
           `ket admin create failed: ${(r.out + r.err).trim()}`,
           1,
           `Ket itself runs. Create the account again: docker exec -it ${n.ket} /opt/ket/bin/ket-entry admin create you@example.com`,

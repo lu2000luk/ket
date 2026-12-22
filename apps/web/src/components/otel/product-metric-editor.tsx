@@ -6,6 +6,7 @@
 import { Plus, X } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { Choice } from "@/components/data/parts";
+import { ErrorFix } from "@/components/error-fix";
 import { OptionalField, OptionalFields } from "@/components/optional-field";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
@@ -26,7 +27,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { useOpMutation, useOpQuery } from "@/lib/api";
 import { formatNumber, type MessageKey, t } from "@/lib/i18n";
 import type { SavedInsight } from "@/lib/insights/types";
-import { errorMessage } from "@/lib/toast";
 
 export type Kind = "counter" | "gauge" | "histogram";
 
@@ -559,19 +559,11 @@ function MetricForm({
               {t("pm.preview")}
             </Button>
           </div>
-          {preview.error && (
-            <p role="alert" className="text-destructive-foreground text-sm">
-              {errorMessage(preview.error)}
-            </p>
-          )}
+          {preview.error && <ErrorFix error={preview.error} className="text-sm" />}
           {preview.data && <PreviewResult p={preview.data} kind={measure?.kind} />}
         </div>
 
-        {error != null && (
-          <p role="alert" className="text-destructive-foreground text-sm">
-            {errorMessage(error)}
-          </p>
-        )}
+        {error != null && <ErrorFix error={error} className="text-sm" />}
       </SheetBody>
       <SheetFooter>
         <SheetClose render={<Button variant="outline" />}>{t("common.cancel")}</SheetClose>

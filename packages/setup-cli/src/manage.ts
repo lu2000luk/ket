@@ -57,7 +57,12 @@ export async function gather(
     "--format",
     `{{.Names}}\t{{.Label "${SPEC_LABEL}"}}\t{{.Image}}\t{{.State}}\t{{.Status}}`,
   ]);
-  if (ps.code !== 0) throw new SetupError(`docker ps failed: ${ps.err.trim()}`, 1, "start Docker and check that docker ps works for this user");
+  if (ps.code !== 0)
+    throw new SetupError(
+      `docker ps failed: ${ps.err.trim()}`,
+      1,
+      "start Docker and check that docker ps works for this user",
+    );
   const containers = new Map<string, Container>();
   for (const l of rows(ps.out)) {
     const [n = "", spec = "", img = "", state = "", status = ""] = l.split("\t");
@@ -100,7 +105,12 @@ export async function gather(
       "-1",
       "/s",
     ]);
-    if (r.code !== 0) throw new SetupError(`cannot list the volume ${sv}: ${r.err.trim()}`, 1, `check it with docker volume inspect ${sv}`);
+    if (r.code !== 0)
+      throw new SetupError(
+        `cannot list the volume ${sv}: ${r.err.trim()}`,
+        1,
+        `check it with docker volume inspect ${sv}`,
+      );
     for (const f of rows(r.out)) secretFiles.add(f);
   }
   return { networks, volumes, containers, foreign, secretFiles };
@@ -290,7 +300,11 @@ export interface BillOpts extends InstallOpts {
 export async function billInstall(docker: Docker, ui: Ui, opts: BillOpts): Promise<number> {
   const a = fromBill(opts.bill);
   if (opts.name !== undefined && opts.name !== a.name) {
-    throw new SetupError(`--name ${opts.name} differs from the bill's name ${a.name}`, 2, "use the name from the bill, or leave out --name");
+    throw new SetupError(
+      `--name ${opts.name} differs from the bill's name ${a.name}`,
+      2,
+      "use the name from the bill, or leave out --name",
+    );
   }
   const n = names(a.name);
   ui.say(billHeader(a, opts.setupVersion, opts.dryRun));

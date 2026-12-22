@@ -4,6 +4,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import { ImageUp } from "lucide-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
+import { ErrorFix } from "@/components/error-fix";
 import { useRepo } from "@/components/git/shared";
 import { useScope } from "@/components/scripts/parts";
 import { Button } from "@/components/ui/button";
@@ -27,7 +28,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { useOpMutation, useOpQuery } from "@/lib/api";
 import { t } from "@/lib/i18n";
-import { errorMessage, toast } from "@/lib/toast";
+import { toast } from "@/lib/toast";
 import { KIND_LABEL, KINDS, type Kind, SHOWN, type UiItem } from "@/lib/ui-kit";
 import { Segmented } from "./parts";
 
@@ -98,7 +99,7 @@ export function CreateDialog({
   const [runtime, setRuntime] = useState<"preact" | "react">("preact");
   const [format, setFormat] = useState<"tsx" | "html">("tsx");
   const [branch, setBranch] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const [prompt, setPrompt] = useState("");
   const [shot, setShot] = useState<{ name: string; url: string } | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -168,7 +169,7 @@ export function CreateDialog({
           search: { branch: res.branch ?? branch.trim() },
         });
     } catch (err) {
-      setError(errorMessage(err));
+      setError(err);
     }
   }
 
@@ -327,11 +328,7 @@ export function CreateDialog({
               />
               <FieldDescription>{t("uikit.branch_hint")}</FieldDescription>
             </Field>
-            {error && (
-              <p role="alert" className="text-destructive-foreground text-sm">
-                {error}
-              </p>
-            )}
+            <ErrorFix error={error} className="text-sm" />
           </DialogPanel>
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>

@@ -9,6 +9,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { AlertTriangle, FileUp, Info, Trash2, Upload, X } from "lucide-react";
 import { type DragEvent, type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { ErrorFix } from "@/components/error-fix";
 import { Panel } from "@/components/page";
 import { CodeEditor, DiffEditor } from "@/components/scripts/editor-loader";
 import { EnvLink, useBase, useScope } from "@/components/scripts/parts";
@@ -300,7 +301,7 @@ export function UploadView({ refName, dir }: { refName: string; dir: string }) {
   const { base, info, ready } = useOpenedHead(refName);
   const [files, setFiles] = useState<Picked[]>([]);
   const [over, setOver] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const [committing, setCommitting] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   useBeforeUnload(files.length > 0 && !committing);
@@ -378,11 +379,7 @@ export function UploadView({ refName, dir }: { refName: string; dir: string }) {
           e.target.value = "";
         }}
       />
-      {error && (
-        <p role="alert" className="text-body text-destructive-foreground">
-          {error}
-        </p>
-      )}
+      <ErrorFix error={error} className="text-body" />
       {files.length > 0 && (
         <Panel className="overflow-hidden">
           <ul aria-label={t("repo.files_to_upload")} className="divide-y">
@@ -525,7 +522,7 @@ export function CommitDialog({
   const [confirmProd, setConfirmProd] = useState(false);
   const [propose, setPropose] = useState(true);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const [conflict, setConflict] = useState<Conflict | null>(null);
   const direct = target === "direct";
 
@@ -575,7 +572,7 @@ export function CommitDialog({
     } catch (e) {
       const c = conflictOf(e);
       if (c) setConflict(c);
-      else setError(errorMessage(e));
+      else setError(e);
     } finally {
       setBusy(false);
     }
@@ -696,11 +693,7 @@ export function CommitDialog({
                 }}
               />
             )}
-            {error && (
-              <p role="alert" className="text-body text-destructive-foreground">
-                {error}
-              </p>
-            )}
+            <ErrorFix error={error} className="text-body" />
           </DialogPanel>
           <DialogFooter>
             <DialogClose render={<Button variant="outline" disabled={busy} />}>

@@ -569,7 +569,7 @@ test("upgrade without --version never moves to a tag older than the bill's", asy
   const io = memIo({ [BILL]: setBillTag(FIXTURE, "9.0.0") });
   const r = await cli(["upgrade", "--yes"], w, io);
   assert.equal(r.code, 2);
-  assert.match(r.out, /tag 9\.0\.0 is newer than this ket-setup .*--version/);
+  assert.match(r.out, /tag 9\.0\.0 is newer than this ket-setup .*\n {2}Fix: .*--version/);
   assert.equal(r.calls.length, 0);
   assert.equal(compareTags("0.10.0", "0.9.1"), 1);
   assert.equal(compareTags("v1.0", "1.0.0"), 0);

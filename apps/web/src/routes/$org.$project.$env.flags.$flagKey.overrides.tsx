@@ -5,6 +5,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { Plus, X } from "lucide-react";
 import { useState } from "react";
 import { type Column, DataGrid } from "@/components/data-grid";
+import { ErrorFix } from "@/components/error-fix";
 import { Choice } from "@/components/flags/choice";
 import { useFlag } from "@/components/flags/use-flag";
 import { HideWhenEmpty, Section } from "@/components/page";
@@ -37,7 +38,7 @@ import { useApi, useOpMutation } from "@/lib/api";
 import type { EnvFlag } from "@/lib/flags";
 import { formatAgo, formatDateTime, type MessageKey, t } from "@/lib/i18n";
 import { can } from "@/lib/session";
-import { errorMessage, toast } from "@/lib/toast";
+import { toast } from "@/lib/toast";
 
 export const Route = createFileRoute("/$org/$project/$env/flags/$flagKey/overrides")({
   component: Overrides,
@@ -237,11 +238,7 @@ function Overrides() {
               {t("flags.overrides_clear_body", { env: env.name })}
             </AlertDialogDescription>
           </AlertDialogHeader>
-          {clearAllOp.isError && (
-            <p role="alert" className="px-6 text-destructive-foreground text-sm">
-              {errorMessage(clearAllOp.error)}
-            </p>
-          )}
+          {clearAllOp.isError && <ErrorFix error={clearAllOp.error} className="px-6 text-sm" />}
           <AlertDialogFooter>
             <AlertDialogClose render={<Button variant="outline" />}>
               {t("common.cancel")}
@@ -334,11 +331,7 @@ function AddOverride({
               />
               <FieldDescription>{t("flags.override_days_help")}</FieldDescription>
             </Field>
-            {set.isError && (
-              <p role="alert" className="text-destructive-foreground text-sm">
-                {errorMessage(set.error)}
-              </p>
-            )}
+            {set.isError && <ErrorFix error={set.error} className="text-sm" />}
           </DialogPanel>
           <DialogFooter>
             <DialogClose render={<Button variant="ghost" />}>{t("common.cancel")}</DialogClose>

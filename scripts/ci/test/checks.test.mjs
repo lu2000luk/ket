@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { checkDialect } from "../analytics-dialect.mjs";
 import { checkRowPolicy, checkViews } from "../ch-row-policy.mjs";
+import { checkErrors } from "../error-fixes.mjs";
 import { checkHooks } from "../hooks-dts.mjs";
 import { checkRegistry } from "../plan-registry.mjs";
 import { checkTypes } from "../plan-types.mjs";
@@ -21,6 +22,20 @@ test("plan-types fails on a broken ts block, with its doc:line", () => {
 test("plan-registry fails on unregistered prefix, env var and permission", () => {
   const errs = checkRegistry(fx("bad-registry")).join("\n");
   for (const s of ["`zzz_`", "KET_NOT_REGISTERED", "`bogus`"]) assert.ok(errs.includes(s), errs);
+});
+
+test("error-fixes fails on a code without cause and fix, a dead page, doc or setting, and an unregistered code", async () => {
+  const errs = (await checkErrors(fx("bad-errors"))).join("\n");
+  for (const s of [
+    "no_fix: no cause",
+    "no_fix: no fix",
+    "bad_links: the dashboard has no page /nope",
+    "bad_links: KET_NOPE is not a registered variable",
+    "bad_links: docs/hosting/a.md has no heading #gone",
+    "server/lib/a.ex:2: :unregistered",
+  ])
+    assert.ok(errs.includes(s), `${s}\n${errs}`);
+  assert.ok(!errs.includes("fine"), errs);
 });
 
 test("ch-row-policy fails on missing headers", () => {

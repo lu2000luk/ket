@@ -6,6 +6,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { type FormEvent, useId, useState } from "react";
 import { AgentChangeLine } from "@/components/agent/change-line";
 import { CreateWithAgent } from "@/components/agent/create-with-agent";
+import { ErrorFix } from "@/components/error-fix";
 import { KindLabel } from "@/components/kind-label";
 import { OptionalField, OptionalFields } from "@/components/optional-field";
 import {
@@ -31,7 +32,7 @@ import { t } from "@/lib/i18n";
 import { editorContext, useInsertTarget } from "@/lib/insert-target";
 import type { Out } from "@/lib/scripts";
 import { can } from "@/lib/session";
-import { errorMessage, toast } from "@/lib/toast";
+import { toast } from "@/lib/toast";
 
 export const Route = createFileRoute("/$org/$project/$env/connectors/$connectorId")({
   component: ConnectorPage,
@@ -185,7 +186,7 @@ function ConfigForm({ connector }: { connector: Connector }) {
   const [privateNet, setPrivateNet] = useState(cfg?.private_network ?? true);
   const [enabled, setEnabled] = useState(cfg?.status !== "disabled");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const num = (s: string) => (s.trim() === "" ? undefined : Number(s));
 
   async function submit(e: FormEvent) {
@@ -215,7 +216,7 @@ function ConfigForm({ connector }: { connector: Connector }) {
       await invalidateOp(qc, "connectors.get");
       toast.success(t("connectors.saved"));
     } catch (err) {
-      setError(errorMessage(err));
+      setError(err);
     } finally {
       setBusy(false);
     }
@@ -226,7 +227,7 @@ function ConfigForm({ connector }: { connector: Connector }) {
       await api.op("connectors.unconfigure", { env_id: env.id, id: connector.id });
       await invalidateOp(qc, "connectors.get");
     } catch (err) {
-      setError(errorMessage(err));
+      setError(err);
     }
   }
 
@@ -356,11 +357,7 @@ function ConfigForm({ connector }: { connector: Connector }) {
               </Field>
             </OptionalField>
           </OptionalFields>
-          {error && (
-            <p role="alert" className="col-span-2 text-destructive-foreground text-sm">
-              {error}
-            </p>
-          )}
+          <ErrorFix error={error} className="col-span-2 text-sm" />
           <div className="col-span-2 flex gap-2">
             <Button type="submit" loading={busy}>
               {t("common.save")}
@@ -503,11 +500,7 @@ function Console({ connector }: { connector: Connector }) {
             {t("connectors.run")}
           </Button>
         </div>
-        {run.isError && (
-          <p role="alert" className="text-destructive-foreground text-sm">
-            {run.error.message}
-          </p>
-        )}
+        {run.isError && <ErrorFix error={run.error} className="text-sm" />}
         {run.data && <Json value={run.data.result} />}
       </CardPanel>
     </Card>

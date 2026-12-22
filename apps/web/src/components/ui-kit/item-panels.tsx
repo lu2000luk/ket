@@ -2,6 +2,7 @@
 // restore into the editor), Variants side by side, "Preview on my site" links and Get code.
 import { Download, Link2, Plus, RotateCcw, X } from "lucide-react";
 import { type FormEvent, useMemo, useState } from "react";
+import { ErrorFix } from "@/components/error-fix";
 import { DiffFiles } from "@/components/git/history";
 import { Ago, AuthorAvatar, subject } from "@/components/git/shared";
 import { Panel } from "@/components/page";
@@ -31,7 +32,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useApi, useOpMutation, useOpQuery } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { shortSha } from "@/lib/scripts";
-import { errorMessage, toast } from "@/lib/toast";
+import { toast } from "@/lib/toast";
 import {
   changes,
   deepMerge,
@@ -373,7 +374,7 @@ export function PreviewLinkDialog({
   const [variant, setVariant] = useState(BASE);
   const [ttl, setTtl] = useState("60");
   const [made, setMade] = useState<UiPreviewLink | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const create = useOpMutation<UiPreviewLink>("ui_kit.preview_link");
   const revoke = useOpMutation<UiPreviewLink>("ui_kit.revoke_preview_link");
   const links = useOpQuery<{ links?: UiPreviewLink[] }>(
@@ -396,7 +397,7 @@ export function PreviewLinkDialog({
         }),
       );
     } catch (err) {
-      setError(errorMessage(err));
+      setError(err);
     }
   }
 
@@ -491,11 +492,7 @@ export function PreviewLinkDialog({
                 ))}
               </ul>
             )}
-            {error && (
-              <p role="alert" className="text-destructive-foreground text-sm">
-                {error}
-              </p>
-            )}
+            <ErrorFix error={error} className="text-sm" />
           </DialogPanel>
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>

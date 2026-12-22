@@ -174,7 +174,8 @@ export function toBill(a: Answers, setupVersion: string, date: string): string {
  * BILL_KEYS (bill-keys.ts), whose defaults and value lists apply unless a call passes its own. */
 function reader(root: TomlTable, table: string, required: boolean) {
   const raw = table === "" ? root : root[table];
-  if (raw === undefined && required) throw new SetupError(
+  if (raw === undefined && required)
+    throw new SetupError(
       `bill.toml: [${table}] is missing`,
       2,
       `add a [${table}] table; ${BILL_DOCS}`,
@@ -410,7 +411,11 @@ export function fromBill(text: string): Answers {
 
   for (const t of Object.keys(root)) {
     if (!["schema", "name", ...tables].includes(t))
-      throw new SetupError(`bill.toml: unknown key ${t}`, 2, `remove ${t} or fix its spelling; ${BILL_DOCS}`);
+      throw new SetupError(
+        `bill.toml: unknown key ${t}`,
+        2,
+        `remove ${t} or fix its spelling; ${BILL_DOCS}`,
+      );
   }
 
   return {

@@ -3,6 +3,7 @@
 // that rule into a split or add a splitting rule before it; without one it adds a rule for everyone left.
 // Saves with `flags.update` (a protected env stores it as an approval request).
 import { useState } from "react";
+import { ErrorFix } from "@/components/error-fix";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -25,7 +26,7 @@ import {
   withServe,
 } from "@/lib/flags";
 import { t } from "@/lib/i18n";
-import { errorMessage, toast } from "@/lib/toast";
+import { toast } from "@/lib/toast";
 import { KexInput } from "./kex-input";
 import { nextRuleId } from "./rule-editor";
 import { ServeEditor, serveValid } from "./serve-editor";
@@ -154,11 +155,7 @@ export function SplitRuleDialog({
                 onChange={(v) => setRule((r) => withServe(r, v))}
               />
             </div>
-            {save.isError && (
-              <p role="alert" className="text-destructive-foreground text-meta">
-                {errorMessage(save.error)}
-              </p>
-            )}
+            {save.isError && <ErrorFix error={save.error} />}
           </DialogPanel>
           <DialogFooter>
             <DialogClose render={<Button variant="outline" />}>{t("common.cancel")}</DialogClose>

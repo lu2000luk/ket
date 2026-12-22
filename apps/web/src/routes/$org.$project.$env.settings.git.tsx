@@ -6,6 +6,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
 import { AgentChangeLine } from "@/components/agent/change-line";
+import { ErrorFix } from "@/components/error-fix";
 import { KindLabel, kindOptions } from "@/components/kind-label";
 import { OptionalField, OptionalFields } from "@/components/optional-field";
 import {
@@ -47,7 +48,7 @@ import { invalidateOp, useApi, useOpMutation, useOpQuery } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { gitKindFromUrl, isEnvBranch, type Out, shortSha } from "@/lib/scripts";
 import { can } from "@/lib/session";
-import { errorMessage, toast } from "@/lib/toast";
+import { toast } from "@/lib/toast";
 
 export const Route = createFileRoute("/$org/$project/$env/settings/git")({
   component: GitSettings,
@@ -205,7 +206,7 @@ function PromoteDialog({
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<Out<"git_branches.promote"> | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   async function submit(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
@@ -220,7 +221,7 @@ function PromoteDialog({
         }),
       );
     } catch (err) {
-      setError(errorMessage(err));
+      setError(err);
     } finally {
       setBusy(false);
     }
@@ -260,11 +261,7 @@ function PromoteDialog({
                 </Field>
               </OptionalField>
             </OptionalFields>
-            {error && (
-              <p role="alert" className="text-destructive-foreground text-sm">
-                {error}
-              </p>
-            )}
+            <ErrorFix error={error} className="text-sm" />
             {result && (
               <div className="text-sm" role="status">
                 <StatusBadge status={result.status} /> {result.reason}
@@ -629,7 +626,7 @@ function RemoteDialog({
   const [token, setToken] = useState("");
   const [prefix, setPrefix] = useState(remote?.path_prefix ?? "");
   const [poll, setPoll] = useState(String(remote?.poll_seconds ?? 300));
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
 
   async function submit(e: FormEvent) {
@@ -660,7 +657,7 @@ function RemoteDialog({
       await invalidateOp(qc, "git_remotes.list");
       onClose(r);
     } catch (err) {
-      setError(errorMessage(err));
+      setError(err);
     } finally {
       setBusy(false);
     }
@@ -760,11 +757,7 @@ function RemoteDialog({
                 </Field>
               </OptionalField>
             </OptionalFields>
-            {error && (
-              <p role="alert" className="col-span-2 text-destructive-foreground text-sm">
-                {error}
-              </p>
-            )}
+            <ErrorFix error={error} className="col-span-2 text-sm" />
           </DialogPanel>
           <DialogFooter>
             <DialogClose render={<Button variant="outline" />}>{t("common.cancel")}</DialogClose>

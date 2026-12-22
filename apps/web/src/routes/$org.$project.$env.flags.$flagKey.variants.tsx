@@ -4,6 +4,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Plus, Trash2 } from "lucide-react";
 import { useRef, useState } from "react";
+import { ErrorFix } from "@/components/error-fix";
 import { useFlag } from "@/components/flags/use-flag";
 import { JsonInput, ValueInput } from "@/components/flags/value-input";
 import { Section } from "@/components/page";
@@ -25,7 +26,7 @@ import { useOpMutation } from "@/lib/api";
 import { type EnvFlag, NAME, parseIds, type Variant, validValue } from "@/lib/flags";
 import { t } from "@/lib/i18n";
 import { can } from "@/lib/session";
-import { errorMessage, toast } from "@/lib/toast";
+import { toast } from "@/lib/toast";
 
 export const Route = createFileRoute("/$org/$project/$env/flags/$flagKey/variants")({
   component: Variants,
@@ -229,11 +230,7 @@ function VariantsForm({ flag: f }: { flag: EnvFlag }) {
               {t("common.save")}
             </Button>
           </div>
-          {save.isError && (
-            <p role="alert" className="px-4 pb-4 text-destructive-foreground text-sm">
-              {errorMessage(save.error)}
-            </p>
-          )}
+          {save.isError && <ErrorFix error={save.error} className="px-4 pb-4 text-sm" />}
         </div>
       </Section>
       <AlertDialog open={confirm} onOpenChange={setConfirm}>

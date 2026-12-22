@@ -1,6 +1,7 @@
 // Dialogs of the insight pages: save (name, description), save users as a cohort (`cohorts.create_from_insight`)
 // and a confirm for destructive actions (delete, clear the cache).
 import { type FormEvent, useEffect, useState } from "react";
+import { ErrorFix } from "@/components/error-fix";
 import { OptionalField, OptionalFields } from "@/components/optional-field";
 import {
   AlertDialog,
@@ -25,7 +26,6 @@ import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { t } from "@/lib/i18n";
-import { errorMessage } from "@/lib/toast";
 import { ChoiceField } from "./fields";
 import type { CohortChoice } from "./result-view";
 
@@ -44,7 +44,7 @@ export function SaveDialog({
   onClose: () => void;
   onSave: (v: { name: string; description: string }) => Promise<unknown>;
 }) {
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
 
   async function submit(e: FormEvent<HTMLFormElement>) {
@@ -58,7 +58,7 @@ export function SaveDialog({
         description: String(f.get("description") ?? ""),
       });
     } catch (err) {
-      setError(errorMessage(err));
+      setError(err);
     } finally {
       setBusy(false);
     }
@@ -89,11 +89,7 @@ export function SaveDialog({
                 </Field>
               </OptionalField>
             </OptionalFields>
-            {error && (
-              <p role="alert" className="text-destructive-foreground text-sm">
-                {error}
-              </p>
-            )}
+            <ErrorFix error={error} className="text-sm" />
           </DialogPanel>
           <DialogFooter>
             <Button variant="outline" onClick={onClose}>
@@ -119,7 +115,7 @@ export function CohortDialog({
   onCreate: (v: { name: string; select: Record<string, unknown> }) => Promise<unknown>;
 }) {
   const [pick, setPick] = useState("0");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
   const list = choices ?? [];
   const chosen = list[Number(pick)] ?? list[0];
@@ -139,7 +135,7 @@ export function CohortDialog({
         select: chosen.select,
       });
     } catch (err) {
-      setError(errorMessage(err));
+      setError(err);
     } finally {
       setBusy(false);
     }
@@ -183,11 +179,7 @@ export function CohortDialog({
                 autoFocus
               />
             </Field>
-            {error && (
-              <p role="alert" className="text-destructive-foreground text-sm">
-                {error}
-              </p>
-            )}
+            <ErrorFix error={error} className="text-sm" />
           </DialogPanel>
           <DialogFooter>
             <Button variant="outline" onClick={onClose}>

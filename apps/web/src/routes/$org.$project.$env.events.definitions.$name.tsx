@@ -7,6 +7,7 @@ import { ArrowUpRight } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { EventTable } from "@/components/data/event-table";
 import { SendPermissions } from "@/components/data/send-permissions";
+import { ErrorFix } from "@/components/error-fix";
 import { EntityIconButton } from "@/components/icons/icon-picker";
 import { OptionalField, OptionalFields } from "@/components/optional-field";
 import { DetailLayout, Facts, Page, PageHeader, Section, SidePanel } from "@/components/page";
@@ -30,7 +31,7 @@ import { useOpMutation, useOpQuery } from "@/lib/api";
 import type { EventDefinition, EventRow } from "@/lib/data";
 import { formatDateTime, formatNumber, t } from "@/lib/i18n";
 import { can } from "@/lib/session";
-import { errorMessage, toast } from "@/lib/toast";
+import { toast } from "@/lib/toast";
 
 export const Route = createFileRoute("/$org/$project/$env/events/definitions/$name")({
   component: Definition,
@@ -180,10 +181,10 @@ function DefinitionForm({
 }) {
   const [verified, setVerified] = useState(!!def.verified);
   const [hidden, setHidden] = useState(!!def.hidden);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const save = useOpMutation("events.update_definition", {
     onSuccess: () => toast.success(t("def.saved")),
-    onError: (e) => setError(errorMessage(e)),
+    onError: (e) => setError(e),
   });
 
   function submit(e: FormEvent<HTMLFormElement>) {
@@ -246,11 +247,7 @@ function DefinitionForm({
             </OptionalField>
           </OptionalFields>
         </fieldset>
-        {error && (
-          <p role="alert" className="text-body text-destructive-foreground">
-            {error}
-          </p>
-        )}
+        <ErrorFix error={error} className="text-body" />
         {canWrite && (
           <div>
             <Button type="submit" size="sm" loading={save.isPending}>

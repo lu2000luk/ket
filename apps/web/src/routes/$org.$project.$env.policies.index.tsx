@@ -7,6 +7,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { Plus, Route as RouteIcon } from "lucide-react";
 import { useState } from "react";
 import { type Column, DataGrid } from "@/components/data-grid";
+import { ErrorFix } from "@/components/error-fix";
 import { FilterBar, useUrlFilter } from "@/components/filter-bar";
 import { Choice } from "@/components/flags/choice";
 import { EntityIcon } from "@/components/icons/entity-icon";
@@ -33,7 +34,7 @@ import {
   sharesLabel,
 } from "@/lib/policies";
 import { can } from "@/lib/session";
-import { errorMessage, toast } from "@/lib/toast";
+import { toast } from "@/lib/toast";
 import { useDebounced } from "@/lib/use-debounced";
 
 export const Route = createFileRoute("/$org/$project/$env/policies/")({
@@ -371,11 +372,7 @@ function NewPolicy({
               />
               <FieldDescription>{t("pol.delta_source_help")}</FieldDescription>
             </Field>
-            {create.isError && (
-              <p role="alert" className="text-destructive-foreground text-sm">
-                {errorMessage(create.error)}
-              </p>
-            )}
+            {create.isError && <ErrorFix error={create.error} className="text-sm" />}
           </div>
           <div className="flex items-center justify-end gap-2 border-t p-4">
             <Button type="button" variant="ghost" onClick={onClose}>

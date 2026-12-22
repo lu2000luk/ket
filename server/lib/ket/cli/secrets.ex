@@ -63,7 +63,16 @@ defmodule Ket.CLI.Secrets do
       0
     else
       :empty ->
-        Prompt.status(:error, "no value on stdin: nothing written", Keyword.put(opts, :fix, "pipe the value in: `printf %s \"$VALUE\" | ket secrets put #{name}`"))
+        Prompt.status(
+          :error,
+          "no value on stdin: nothing written",
+          Keyword.put(
+            opts,
+            :fix,
+            "pipe the value in: `printf %s \"$VALUE\" | ket secrets put #{name}`"
+          )
+        )
+
         1
 
       {:error, reason} ->
@@ -122,11 +131,21 @@ defmodule Ket.CLI.Secrets do
         0
 
       {:error, :enoent} ->
-        Prompt.status(:error, "#{name} is not in #{dir}", Keyword.put(opts, :fix, "`ket secrets list` prints the names"))
+        Prompt.status(
+          :error,
+          "#{name} is not in #{dir}",
+          Keyword.put(opts, :fix, "`ket secrets list` prints the names")
+        )
+
         1
 
       {:error, reason} ->
-        Prompt.status(:error, "#{name}: #{:file.format_error(reason)}", Keyword.put(opts, :fix, writable(dir)))
+        Prompt.status(
+          :error,
+          "#{name}: #{:file.format_error(reason)}",
+          Keyword.put(opts, :fix, writable(dir))
+        )
+
         1
     end
   end
@@ -153,7 +172,12 @@ defmodule Ket.CLI.Secrets do
         0
 
       {:error, reason} ->
-        Prompt.status(:error, "#{dir}: #{:file.format_error(reason)}", Keyword.put(opts, :fix, writable(dir)))
+        Prompt.status(
+          :error,
+          "#{dir}: #{:file.format_error(reason)}",
+          Keyword.put(opts, :fix, writable(dir))
+        )
+
         1
     end
   end

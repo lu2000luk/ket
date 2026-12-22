@@ -25,5 +25,8 @@ export function asset(name: string): string {
   if (inRepo && existsSync(inRepo)) return inRepo;
   const shipped = `${pkg}assets/${name}`;
   if (existsSync(shipped)) return shipped;
-  throw new CliError(`@ket/cli: asset ${name} is missing`, "reinstall @ket/cli; in the Ket repository run pnpm --filter @ket/cli build");
+  throw new CliError(
+    `@ket/cli: asset ${name} is missing`,
+    "reinstall @ket/cli; in the Ket repository run pnpm --filter @ket/cli build",
+  );
 }

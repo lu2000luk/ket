@@ -35,6 +35,16 @@ jobs:
           install_args: node
       - run: node scripts/ci/plan-registry.mjs
 
+  # #616: every error code has a cause and a fix whose page, docs and setting exist
+  error-fixes:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: jdx/mise-action@v5.2.10
+        with:
+          install_args: node
+      - run: node scripts/ci/error-fixes.mjs
+
   ch-row-policy:
     runs-on: ubuntu-24.04
     steps:

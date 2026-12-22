@@ -14,6 +14,7 @@ import { NotFound, RouteError } from "@/components/states";
 import { ToastProvider } from "@/components/ui/toast";
 import { TIP_DELAY, TooltipProvider } from "@/components/ui/tooltip";
 import type { Api } from "@/lib/api";
+import type { Reachability } from "@/lib/reachability";
 import { onTabMessage, signedOut } from "@/lib/session";
 import { apply, watchSystemTheme } from "@/lib/theme";
 import appCss from "../styles.css?url";
@@ -21,6 +22,8 @@ import appCss from "../styles.css?url";
 export interface RouterContext {
   queryClient: QueryClient;
   api: Api;
+  /** the lasting "Ket cannot be reached" toast and its recovery */
+  reachability?: Reachability;
 }
 
 export const Route = createRootRouteWithContext<RouterContext>()({
@@ -61,6 +64,7 @@ function RootComponent() {
   useEffect(() => {
     apply();
     const unwatch = watchSystemTheme();
+    const unreach = (router.options.context as RouterContext).reachability?.watch();
     // 08 §2.8 multi-tab: a sign-out elsewhere signs this tab out too
     const unlisten = onTabMessage((msg) => {
       if (msg.type === "logout") {
@@ -70,6 +74,7 @@ function RootComponent() {
     });
     return () => {
       unwatch();
+      unreach?.();
       unlisten();
     };
   }, [api, queryClient, router]);

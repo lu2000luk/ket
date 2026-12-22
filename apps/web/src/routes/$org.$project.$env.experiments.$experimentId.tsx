@@ -41,7 +41,7 @@ import { daysBetween, type Experiment, type Readout } from "@/lib/experiments";
 import type { EnvFlag } from "@/lib/flags";
 import { formatAgo, formatDateTime, t } from "@/lib/i18n";
 import { can } from "@/lib/session";
-import { errorMessage, toast } from "@/lib/toast";
+import { toast } from "@/lib/toast";
 
 export const Route = createFileRoute("/$org/$project/$env/experiments/$experimentId")({
   loader: ({ context, params }) =>
@@ -333,11 +333,7 @@ function Conclude({ experiment: e, onClose }: { experiment: Experiment; onClose:
             </FieldLabel>
             <Textarea rows={2} value={comment} onChange={(ev) => setComment(ev.target.value)} />
           </Field>
-          {conclude.isError && (
-            <p role="alert" className="text-destructive-foreground text-sm">
-              {errorMessage(conclude.error)}
-            </p>
-          )}
+          {conclude.isError && <ErrorFix error={conclude.error} className="text-sm" />}
         </DialogPanel>
         <DialogFooter>
           <DialogClose render={<Button variant="ghost" />}>{t("common.cancel")}</DialogClose>

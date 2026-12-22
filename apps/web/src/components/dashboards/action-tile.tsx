@@ -21,6 +21,7 @@ import {
   Zap,
 } from "lucide-react";
 import { type FormEvent, useState } from "react";
+import { ErrorFix } from "@/components/error-fix";
 import { ChoiceField } from "@/components/insights/fields";
 import { EnvLink } from "@/components/scripts/parts";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -59,7 +60,6 @@ import {
   type TileAction,
 } from "@/lib/dashboards";
 import { type MessageKey, t } from "@/lib/i18n";
-import { errorMessage } from "@/lib/toast";
 
 export const ACTION_ICONS: Record<string, LucideIcon> = {
   play: Play,
@@ -216,11 +216,7 @@ export function ActionTileBody({
           {formError}
         </p>
       )}
-      {run.error && (
-        <p role="alert" className="text-destructive-foreground text-sm">
-          {errorMessage(run.error)}
-        </p>
-      )}
+      {run.error && <ErrorFix error={run.error} className="text-sm" />}
       {r && (
         <div role="status" className="flex flex-col gap-2">
           {r.status === "ok" ? (
@@ -511,11 +507,7 @@ function ActionForm({
             {t("action.add_param")}
           </Button>
         </fieldset>
-        {!!error && (
-          <p role="alert" className="text-destructive-foreground text-sm">
-            {errorMessage(error)}
-          </p>
-        )}
+        {!!error && <ErrorFix error={error} className="text-sm" />}
       </DialogPanel>
       <DialogFooter>
         <DialogClose render={<Button variant="outline" />}>{t("common.cancel")}</DialogClose>

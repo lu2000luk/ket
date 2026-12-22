@@ -9,6 +9,7 @@ import { kindIcon } from "@/components/brand-icons";
 import { TimeSeries } from "@/components/charts/time-series";
 import { Choice, Confirm } from "@/components/data/parts";
 import { type Column, DataGrid, TwoLine } from "@/components/data-grid";
+import { ErrorFix } from "@/components/error-fix";
 import { FilterBar, useUrlFilter, useUrlSearch } from "@/components/filter-bar";
 import { OptionalField, OptionalFields } from "@/components/optional-field";
 import { HideWhenEmpty, PageHeader } from "@/components/page";
@@ -58,7 +59,7 @@ import {
   WINDOWS,
   windowLabel,
 } from "@/lib/ops-alerts";
-import { errorMessage, toast } from "@/lib/toast";
+import { toast } from "@/lib/toast";
 import { useDebounced } from "@/lib/use-debounced";
 import { cn } from "@/lib/utils";
 
@@ -877,11 +878,7 @@ function RuleForm({
           <Switch checked={d.enabled} onCheckedChange={(v) => set("enabled", v)} />
           {t("oa.enabled")}
         </Label>
-        {save.error != null && (
-          <p role="alert" className="text-destructive-foreground text-sm">
-            {errorMessage(save.error)}
-          </p>
-        )}
+        {save.error != null && <ErrorFix error={save.error} className="text-sm" />}
       </SheetBody>
       <SheetFooter>
         <SheetClose render={<Button variant="outline" />}>{t("common.cancel")}</SheetClose>
@@ -1067,11 +1064,7 @@ function RulePreview({
           {t("oa.preview")}
         </Button>
       </div>
-      {error != null && (
-        <p role="alert" className="text-destructive-foreground text-sm">
-          {errorMessage(error)}
-        </p>
-      )}
+      {error != null && <ErrorFix error={error} className="text-sm" />}
       {out &&
         (keys.length === 0 ? (
           <p className="text-muted-foreground text-sm">{t("oa.preview_none")}</p>
@@ -1452,11 +1445,7 @@ function SettingsForm({
           {qh && <QuietHoursEditor value={qh} onChange={setQh} removable={false} />}
         </section>
       </fieldset>
-      {save.error != null && (
-        <p role="alert" className="text-destructive-foreground text-sm">
-          {errorMessage(save.error)}
-        </p>
-      )}
+      {save.error != null && <ErrorFix error={save.error} className="text-sm" />}
       {writable && (
         <div>
           <Button type="submit" loading={save.isPending}>

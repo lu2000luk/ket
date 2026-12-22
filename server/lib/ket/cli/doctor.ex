@@ -85,7 +85,8 @@ defmodule Ket.CLI.Doctor do
     do: "turn on time synchronization on both hosts (`timedatectl set-ntp true`)"
 
   def fix("disk " <> var),
-    do: "free disk space (`docker system df` shows what Docker holds), or move #{var} to a larger volume"
+    do:
+      "free disk space (`docker system df` shows what Docker holds), or move #{var} to a larger volume"
 
   def fix("schema " <> _),
     do: "run `ket schema up`, or restart Ket with KET_AUTO_MIGRATE=true"

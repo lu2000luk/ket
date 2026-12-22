@@ -1,6 +1,7 @@
 // "Run an Op": any registry Op by name with a JSON input, scope ids prefilled from the current org/project/env
 // (R-3: everything the dashboard can do is an Op). The server authorizes, audits and validates the input.
 import { useEffect, useState } from "react";
+import { ErrorFix } from "@/components/error-fix";
 import {
   Autocomplete,
   AutocompleteEmpty,
@@ -136,11 +137,7 @@ export function OpRunner({
             />
             {parseError && <p className="text-destructive-foreground text-sm">{parseError}</p>}
           </Field>
-          {run.isError && (
-            <p role="alert" className="text-destructive-foreground text-sm">
-              {errorMessage(run.error)}
-            </p>
-          )}
+          {run.isError && <ErrorFix error={run.error} className="text-sm" />}
           {run.isSuccess && (
             <Field>
               <FieldLabel>{t("op.result")}</FieldLabel>

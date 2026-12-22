@@ -26,7 +26,11 @@ export class Api {
   /** The request of Op `name` with `input`: method, URL and body. */
   request(name: string, input: Obj): { method: string; url: string; body?: string } {
     const route = routes[name];
-    if (!route) throw new CliError(`the CLI has no route for Op ${name}`, "update the CLI: npm i -g @ket/cli@latest");
+    if (!route)
+      throw new CliError(
+        `the CLI has no route for Op ${name}`,
+        "update the CLI: npm i -g @ket/cli@latest",
+      );
     const [method, template] = route;
     const rest: Obj = { ...input };
     const path = template.replace(/:([a-z_]+)/g, (_m, k: string) => {

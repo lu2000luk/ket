@@ -17,6 +17,7 @@ import {
   install,
   preflight,
   redacted,
+  stepFix,
 } from "../src/install.ts";
 import {
   type AnalyticsKind,
@@ -454,12 +455,14 @@ test("docker checks: versions, socket permissions, a stopped daemon", async () =
     code: 1,
     err: "permission denied while trying to connect to the Docker daemon socket",
   }));
-  await assert.rejects(checkDocker(perm.docker), /docker group/);
+  await assert.rejects(checkDocker(perm.docker), (e: unknown) => {
+    return e instanceof SetupError && /docker group/.test(e.fix);
+  });
   const down = fakeDocker(() => ({
     code: 1,
     out: JSON.stringify({ Client: { Version: "29.1.0" }, Server: null }),
   }));
-  await assert.rejects(checkDocker(down.docker), /not reachable/);
+  await assert.rejects(checkDocker(down.docker), /does not answer/);
   const missing = fakeDocker(() => ({ code: 127 }));
   await assert.rejects(checkDocker(missing.docker), /not installed/);
 });
@@ -751,4 +754,13 @@ test("tui: a hidden line typed key by key on a TTY stdin under a piped stdout ke
   assert.equal(await t.line(), "next");
   assert.equal(out, "");
   stdin.destroy();
+});
+
+test("a failed Docker step names its own fix", () => {
+  assert.match(
+    stepFix("Bind for 0.0.0.0:80 failed: port is already allocated"),
+    /another program uses the port/,
+  );
+  assert.match(stepFix("write /x: no space left on device"), /free disk space/);
+  assert.match(stepFix("anything else"), /run ket-setup again/);
 });

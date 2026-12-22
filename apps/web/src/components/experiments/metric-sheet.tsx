@@ -1,6 +1,7 @@
 // The metric editor sheet (05 §8.2), shared by the metrics page and the experiment wizard (which creates a metric
 // in place and selects it): conversion, mean and quantile from fields, ratio and funnel as their JSON definition.
 import { useState } from "react";
+import { ErrorFix } from "@/components/error-fix";
 import { Choice } from "@/components/flags/choice";
 import { JsonInput } from "@/components/flags/value-input";
 import {
@@ -20,7 +21,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useOpMutation } from "@/lib/api";
 import { keyFromName, type Metric } from "@/lib/experiments";
 import { type MessageKey, t } from "@/lib/i18n";
-import { errorMessage, toast } from "@/lib/toast";
+import { toast } from "@/lib/toast";
 
 const KINDS = ["conversion", "mean", "quantile", "ratio", "funnel"] as const;
 type Kind = (typeof KINDS)[number];
@@ -267,11 +268,7 @@ export function MetricSheet({
                 onChange={(e) => setDescription(e.target.value)}
               />
             </Field>
-            {save.isError && (
-              <p role="alert" className="text-destructive-foreground text-sm">
-                {errorMessage(save.error)}
-              </p>
-            )}
+            {save.isError && <ErrorFix error={save.error} className="text-sm" />}
           </div>
           <div className="flex items-center gap-2 border-t p-4">
             {m && (
@@ -303,11 +300,7 @@ export function MetricSheet({
                 </AlertDialogTitle>
                 <AlertDialogDescription>{t("exp.metric_delete_body")}</AlertDialogDescription>
               </AlertDialogHeader>
-              {del.isError && (
-                <p role="alert" className="px-6 text-destructive-foreground text-sm">
-                  {errorMessage(del.error)}
-                </p>
-              )}
+              {del.isError && <ErrorFix error={del.error} className="px-6 text-sm" />}
               <AlertDialogFooter>
                 <AlertDialogClose render={<Button variant="outline" />}>
                   {t("common.cancel")}

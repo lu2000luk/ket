@@ -6,6 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { Check, CircleAlert, Minus, ShieldAlert } from "lucide-react";
 import { useMemo, useState } from "react";
+import { ErrorFix } from "@/components/error-fix";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -43,7 +44,6 @@ import {
   grantedScopes,
   safeRedirect,
 } from "@/lib/mcp";
-import { errorMessage } from "@/lib/toast";
 
 export const Route = createFileRoute("/oauth/consent")({
   validateSearch: (s: Record<string, unknown>): { request?: string } =>
@@ -76,9 +76,8 @@ function ConsentPage() {
               <CircleAlert aria-hidden />
               <AlertTitle>{t("consent.page_title")}</AlertTitle>
               <AlertDescription>
-                {q.isError
-                  ? `${t("consent.expired")} (${errorMessage(q.error)})`
-                  : t("consent.expired")}
+                {t("consent.expired")}
+                {q.isError && <ErrorFix error={q.error} className="text-sm" />}
               </AlertDescription>
             </Alert>
           </CardPanel>
@@ -168,7 +167,9 @@ function ConsentForm({ data, request }: { data: Consent; request: string }) {
         {error != null && (
           <Alert variant="error">
             <CircleAlert aria-hidden />
-            <AlertDescription>{errorMessage(error)}</AlertDescription>
+            <AlertDescription>
+              <ErrorFix error={error} className="text-sm" />
+            </AlertDescription>
           </Alert>
         )}
         {data.orgs.length === 0 ? (

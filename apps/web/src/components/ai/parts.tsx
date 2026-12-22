@@ -4,6 +4,7 @@ import { useRouteContext } from "@tanstack/react-router";
 import { ArrowDown, ArrowUp, Plus, X } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { ModelCombobox } from "@/components/ai/model-combobox";
+import { ErrorFix } from "@/components/error-fix";
 import { Choice } from "@/components/flags/choice";
 import type { PageTab } from "@/components/page";
 import {
@@ -83,10 +84,10 @@ export function SaveError({ error }: { error: unknown }) {
   if (!error) return null;
   const pos = error instanceof ApiError ? kexPosition(error.details) : null;
   return (
-    <p role="alert" className="text-destructive-foreground text-sm">
-      {pos && <span className="me-1 font-mono">{pos}</span>}
-      {errorMessage(error)}
-    </p>
+    <span className="flex gap-1.5 text-sm">
+      {pos && <span className="shrink-0 font-mono text-destructive-foreground">{pos}</span>}
+      <ErrorFix error={error} className="text-sm" />
+    </span>
   );
 }
 

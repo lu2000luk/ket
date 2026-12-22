@@ -5,6 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { Copy, ExternalLink, Link2, Share2 } from "lucide-react";
 import { Fragment, useState } from "react";
+import { ErrorFix } from "@/components/error-fix";
 import { Page, PageHeader, Section } from "@/components/page";
 import { RunStatus } from "@/components/reports/bits";
 import { ReportExportMenu } from "@/components/reports/export-menu";
@@ -127,7 +128,9 @@ function RunPage() {
       {r.status === "failed" && r.error?.message && (
         <Alert variant="error">
           <AlertTitle>{t("reports.run_failed")}</AlertTitle>
-          <AlertDescription>{r.error.message}</AlertDescription>
+          <AlertDescription>
+            <ErrorFix error={r.error} className="text-sm" />
+          </AlertDescription>
         </Alert>
       )}
       {r.narrative && <NarrativePanel narrative={r.narrative} status={r.narrative_status} />}

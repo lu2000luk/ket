@@ -5,6 +5,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
+import { ErrorFix } from "@/components/error-fix";
 import { useUrlFilter } from "@/components/filter-bar";
 import { NodeTypes } from "@/components/journeys/node-types";
 import { OptionalField, OptionalFields } from "@/components/optional-field";
@@ -517,11 +518,7 @@ function TestElixirHook({
             <Input value={hook} onChange={(e) => setHook(e.target.value)} required />
           </Field>
           <JsonField label={t("elixir.ctx")} value={ctx} onChange={setCtx} error={err} />
-          {run.isError && (
-            <p role="alert" className="text-destructive-foreground text-sm">
-              {run.error.message}
-            </p>
-          )}
+          {run.isError && <ErrorFix error={run.error} className="text-sm" />}
           {run.data && (
             <div className="flex flex-col gap-2 text-sm">
               <p className="flex items-center gap-2">

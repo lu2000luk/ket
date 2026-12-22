@@ -204,13 +204,21 @@ const usage = (line: string) => new CliError("an argument is missing", `usage: $
 function api(p: Project, a: Args, io: Io): Api {
   const url = serverUrl(p, str(a, "url"));
   const token = readToken(url);
-  if (!token) throw new CliError(`not logged in to ${url}`, "run ket login, or set KET_TOKEN to a ket_pat_ or ket_sat_ token");
+  if (!token)
+    throw new CliError(
+      `not logged in to ${url}`,
+      "run ket login, or set KET_TOKEN to a ket_pat_ or ket_sat_ token",
+    );
   return new Api({ url, token, fetch: io.fetch, userAgent: `ket-cli/${VERSION}` });
 }
 
 const project = (p: Project, a: Args) => {
   const id = str(a, "project") ?? p.config.project;
-  if (!id) throw new CliError("no project is chosen", "pass --project <prj_…>, or set project in ket.config.ts (ket init writes one)");
+  if (!id)
+    throw new CliError(
+      "no project is chosen",
+      "pass --project <prj_…>, or set project in ket.config.ts (ket init writes one)",
+    );
   return id;
 };
 
@@ -223,7 +231,10 @@ async function mcp(p: Project, a: Args, io: Io): Promise<number> {
   if (a.flags["read-only"]) query.read_only = "1";
   if (str(a, "profile")) query.profile = str(a, "profile") as string;
   if (!token && query.profile !== "docs")
-    throw new CliError(`not logged in to ${url}`, "run ket login, or set KET_TOKEN to a ket_pat_ or ket_sat_ token");
+    throw new CliError(
+      `not logged in to ${url}`,
+      "run ket login, or set KET_TOKEN to a ket_pat_ or ket_sat_ token",
+    );
   await runMcpBridge({
     url,
     token,
@@ -252,14 +263,17 @@ const timeFlag = (a: Args, k: string) => {
   const n = Number(v);
   const t =
     v === "now" ? Date.now() : Number.isFinite(n) ? (n < 1e11 ? n * 1000 : n) : Date.parse(v);
-  if (Number.isNaN(t)) throw new CliError(`--${k}: not a time: ${v}`, "use an ISO time (2026-12-24T18:00:00Z), epoch seconds, or now");
+  if (Number.isNaN(t))
+    throw new CliError(
+      `--${k}: not a time: ${v}`,
+      "use an ISO time (2026-12-24T18:00:00Z), epoch seconds, or now",
+    );
   return new Date(t).toISOString();
 };
 
 async function annotate(p: Project, a: Args, argv: string[], io: Io): Promise<number> {
   const text = a._[1];
-  if (!text)
-    throw usage('ket annotate "<text>" [--at <time>] [--env <slug>] [--tag <t>]');
+  if (!text) throw usage('ket annotate "<text>" [--at <time>] [--env <slug>] [--tag <t>]');
   const env = str(a, "env");
   const tags = repeated(argv, "tag");
   const r = await api(p, a, io).call<Obj>("annotations.create", {
@@ -298,7 +312,11 @@ async function listAnnotations(p: Project, a: Args, argv: string[], io: Io): Pro
 // ───────── sourcemaps / debug-files (06 §2.5.4) ─────────
 const pathArg = (a: Args, io: Io, what: string) => {
   const p = a._[2];
-  if (!p) throw new CliError(`the ${what} is missing`, `pass it as the last argument; ket help shows the command`);
+  if (!p)
+    throw new CliError(
+      `the ${what} is missing`,
+      `pass it as the last argument; ket help shows the command`,
+    );
   return resolve(io.cwd, p);
 };
 
@@ -362,7 +380,11 @@ async function login(p: Project, a: Args, io: Io): Promise<number> {
       token = (await (io.prompt ?? stdinPrompt)("token: ")).trim();
     }
   }
-  if (!/^ket_(pat|sat)_/.test(token)) throw new CliError("this is not a CLI token: public, secret and AI keys do not work here", "create a personal access token under Account > Tokens; it starts with ket_pat_");
+  if (!/^ket_(pat|sat)_/.test(token))
+    throw new CliError(
+      "this is not a CLI token: public, secret and AI keys do not work here",
+      "use a personal access token (Account > Tokens) or a service account token: ket_pat_ or ket_sat_",
+    );
   // a cheap authenticated call proves the token before it is stored
   if (p.config.project)
     await new Api({ url, token, fetch: io.fetch }).call("script_runtime.get", {
@@ -414,9 +436,15 @@ async function deviceFlow(
     if (r.access_token) return r.access_token;
     if (r.error === "slow_down") interval += 5000;
     else if (r.error !== "authorization_pending")
-      throw new CliError(`login failed: ${r.error ?? "no token"}`, "run ket login again and approve the code, or pass --token");
+      throw new CliError(
+        `login failed: ${r.error ?? "no token"}`,
+        "run ket login again and approve the code, or pass --token",
+      );
   }
-  throw new CliError("login timed out: nobody approved the code in time", "run ket login again, or pass --token ket_pat_…");
+  throw new CliError(
+    "login timed out: nobody approved the code in time",
+    "run ket login again, or pass --token ket_pat_…",
+  );
 }
 
 async function stdinPrompt(q: string): Promise<string> {
@@ -663,7 +691,10 @@ async function runTests(p: Project, pattern: string | undefined, io: Io): Promis
   try {
     globals = createRequire(join(p.root, "package.json")).resolve("@ket/script-test/globals");
   } catch {
-    throw new CliError("@ket/script-test is not installed in this project", "npm i -D @ket/script-test");
+    throw new CliError(
+      "@ket/script-test is not installed in this project",
+      "npm i -D @ket/script-test",
+    );
   }
   let failed = 0;
   for (const f of files) {
@@ -703,7 +734,11 @@ function pick(p: Project, names: string[]): ScriptSource[] {
   if (!names.length) return all;
   return names.map((n) => {
     const s = all.find((x) => x.slug === n);
-    if (!s) throw new CliError(`no script ${n} in ${p.scriptsDir}`, `the scripts there: ${all.map((x) => x.slug).join(", ") || "none"}`);
+    if (!s)
+      throw new CliError(
+        `no script ${n} in ${p.scriptsDir}`,
+        `the scripts there: ${all.map((x) => x.slug).join(", ") || "none"}`,
+      );
     return s;
   });
 }
@@ -785,7 +820,11 @@ async function deploy(p: Project, a: Args, io: Io): Promise<number> {
     // no --version: push the working copy, then deploy what it built
     const s = pick(p, [slug])[0];
     const v = await pushOne(p, a, io, c, s);
-    if (v.status !== "ready") throw new CliError(`${slug}: the version did not build (${v.status})`, "correct the errors above and run it again");
+    if (v.status !== "ready")
+      throw new CliError(
+        `${slug}: the version did not build (${v.status})`,
+        "correct the errors above and run it again",
+      );
     version = v.id;
   } else if (version === "latest") {
     const l = await c.call<{ versions: VersionOut[] }>("script_versions.list", {
@@ -794,7 +833,11 @@ async function deploy(p: Project, a: Args, io: Io): Promise<number> {
       status: "ready",
       limit: 1,
     });
-    if (!l.versions[0]) throw new CliError(`${slug} has no ready version`, `push one first: ket scripts push ${slug}`);
+    if (!l.versions[0])
+      throw new CliError(
+        `${slug} has no ready version`,
+        `push one first: ket scripts push ${slug}`,
+      );
     version = l.versions[0].id;
   }
   const canary = str(a, "canary");
@@ -860,8 +903,7 @@ interface ScratchEvent {
 
 async function scratch(p: Project, a: Args, io: Io): Promise<number> {
   const file = a._[1];
-  if (!file)
-    throw usage("ket scratch <file> [--env <slug>] [--write] [--context <kind>:<id>]");
+  if (!file) throw usage("ket scratch <file> [--env <slug>] [--write] [--context <kind>:<id>]");
   const source = readFileSync(join(io.cwd, file), "utf8");
   const lang = /\.(m|c)?jsx?$/.test(file) ? "js" : "ts";
   const c = api(p, a, io);
@@ -988,7 +1030,11 @@ async function logs(p: Project, a: Args, io: Io): Promise<number> {
       `/api/v1/environments/${encodeURIComponent(env)}/events/tail?stream=scripts`,
       ctl.signal,
     )) {
-      if (f.event === "error") throw new CliError(`tail: ${f.data}`, "run it again; without --follow it prints the stored logs");
+      if (f.event === "error")
+        throw new CliError(
+          `tail: ${f.data}`,
+          "run it again; without --follow it prints the stored logs",
+        );
       if (f.event !== "rows") continue;
       for (const r of (JSON.parse(f.data) as { rows: Obj[] }).rows)
         if (!r.script_id || r.script_id === script.id)
@@ -1015,13 +1061,20 @@ async function replay(p: Project, a: Args, io: Io): Promise<number> {
     return r.status === "ok" ? 0 : 1;
   }
   // --local: the captured ctx against the working copy, in local workerd
-  if (!ref.startsWith("inv_")) throw new CliError("--local replays a captured invocation, not an event", "pass an inv_… id (ket scripts logs <script> --status error lists them)");
+  if (!ref.startsWith("inv_"))
+    throw new CliError(
+      "--local replays a captured invocation, not an event",
+      "pass an inv_… id (ket scripts logs <script> --status error lists them)",
+    );
   const got = await c.call<{
     invocation: { hook: string; script_id: string | null };
     capture: { ctx: Obj; output?: Obj } | null;
   }>("script_invocations.get", { env_id: env, inv_id: ref });
   if (!got.capture)
-    throw new CliError(`${ref} has no captured ctx: failures always do, ok invocations are sampled`, "pass the id of a failed invocation, or replay it on the server without --local");
+    throw new CliError(
+      `${ref} has no captured ctx: failures always do, ok invocations are sampled`,
+      "pass the id of a failed invocation, or replay it on the server without --local",
+    );
   const rt = await LocalRuntime.start();
   try {
     seedWorld(rt, p);

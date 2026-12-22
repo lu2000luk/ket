@@ -17,6 +17,7 @@ import {
   useAiBase,
   useProviders,
 } from "@/components/ai/parts";
+import { ErrorFix } from "@/components/error-fix";
 import { Choice } from "@/components/flags/choice";
 import { Page, PageHeader, Panel, Section } from "@/components/page";
 import { NotFound, PageSkeleton, QueryError } from "@/components/states";
@@ -493,9 +494,7 @@ function MappingEditor({ alias: a }: { alias: Alias }) {
       {canWrite && (
         <div className="sticky bottom-0 z-10 -mx-4 flex items-center justify-end gap-3 border-t bg-background/95 px-4 py-3 backdrop-blur lg:-mx-6 lg:px-6">
           {save.error && !(save.error instanceof ApiError && save.error.details.line) ? (
-            <p role="alert" className="me-auto text-destructive-foreground text-sm">
-              {save.error.message}
-            </p>
+            <ErrorFix error={save.error} className="me-auto text-sm" />
           ) : (
             <span className="me-auto text-meta text-muted-foreground">
               {dirty ? t("ai.unsaved") : m ? t("ai.saved_mapping") : t("ai.unmapped_hint")}

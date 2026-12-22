@@ -107,6 +107,6 @@ export function useOpMutation<T = unknown, I extends OpInput = OpInput>(
 
 /** Retry GETs twice on 5xx/network errors, never on 4xx (08 §2.6). */
 export function retryQuery(count: number, err: unknown) {
-  if (err instanceof ApiError && err.status < 500) return false;
+  if (err instanceof ApiError && err.status < 500 && !err.unreachable) return false;
   return count < 2;
 }

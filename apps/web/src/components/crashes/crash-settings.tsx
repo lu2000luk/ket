@@ -3,6 +3,7 @@
 // dry-run regrouping preview before saving).
 import { type FormEvent, useState } from "react";
 import { Choice } from "@/components/data/parts";
+import { ErrorFix } from "@/components/error-fix";
 import { Section } from "@/components/settings/kit";
 import { QueryError } from "@/components/states";
 import { Button } from "@/components/ui/button";
@@ -15,7 +16,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useOpMutation, useOpQuery } from "@/lib/api";
 import { type CrashSettings, type Json, LEVELS, type ReportFilter } from "@/lib/crashes";
 import { formatNumber, t } from "@/lib/i18n";
-import { errorMessage, toast } from "@/lib/toast";
+import { toast } from "@/lib/toast";
 
 const DEFAULT_FILTER: ReportFilter = {
   min_level: null,
@@ -261,11 +262,7 @@ function GroupingForm({
           })}
         </p>
       )}
-      {save.isError && (
-        <p role="alert" className="text-destructive-foreground text-sm">
-          {errorMessage(save.error)}
-        </p>
-      )}
+      {save.isError && <ErrorFix error={save.error} className="text-sm" />}
       {editable && (
         <div className="flex gap-2">
           <Button
@@ -320,11 +317,7 @@ function OwnershipForm({
         />
         <FieldDescription>{parsed.error ?? t("crash_settings.ownership_help")}</FieldDescription>
       </Field>
-      {save.isError && (
-        <p role="alert" className="text-destructive-foreground text-sm">
-          {errorMessage(save.error)}
-        </p>
-      )}
+      {save.isError && <ErrorFix error={save.error} className="text-sm" />}
       {editable && (
         <div>
           <Button type="submit" disabled={!!parsed.error} loading={save.isPending}>

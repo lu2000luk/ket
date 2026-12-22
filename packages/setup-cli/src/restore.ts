@@ -156,7 +156,11 @@ export function keyringValue(json: string): string {
     .map((k) => `${String(k.kid ?? "")}:${String(k.key ?? "")}`)
     .join(",");
   if (validKeyring(value) !== null)
-    throw new SetupError("the backup's keyring could not be read back", 1, "run the restore again, and paste KET_ENCRYPTION_KEYS of the backed-up install when asked");
+    throw new SetupError(
+      "the backup's keyring could not be read back",
+      1,
+      "run the restore again, and paste KET_ENCRYPTION_KEYS of the backed-up install when asked",
+    );
   return value;
 }
 
@@ -334,7 +338,8 @@ async function keyringFile(docker: Docker, a: Answers): Promise<void> {
   const r = await docker(
     secretsShell(a, `umask 077 && : > /s/${KEYRING_OUT} && chown ket /s/${KEYRING_OUT}`),
   );
-  if (r.code !== 0) throw new SetupError(`preparing the keyring file failed: ${tail(r.err)}`, 1, stepFix(r.err));
+  if (r.code !== 0)
+    throw new SetupError(`preparing the keyring file failed: ${tail(r.err)}`, 1, stepFix(r.err));
 }
 
 const dropKeyringFile = (docker: Docker, a: Answers) =>
@@ -343,13 +348,20 @@ const dropKeyringFile = (docker: Docker, a: Answers) =>
 /** Reads the keyring the restore wrote into the secrets volume, writes KET_ENCRYPTION_KEYS, then deletes the file. */
 async function keyringFromBackup(docker: Docker, a: Answers, steps: Step[]): Promise<void> {
   const r = await docker(secretsShell(a, `cat /s/${KEYRING_OUT}`));
-  if (r.code !== 0) throw new SetupError(`the backup's keyring was not written: ${tail(r.err)}`, 1, stepFix(r.err));
+  if (r.code !== 0)
+    throw new SetupError(`the backup's keyring was not written: ${tail(r.err)}`, 1, stepFix(r.err));
   // the file stays until KET_ENCRYPTION_KEYS holds the keyring: a parse or write failure keeps it
   const value = keyringValue(r.out);
   const write = steps.find((s) => s.kind === "docker" && s.secret === "KET_ENCRYPTION_KEYS");
-  if (write?.kind !== "docker") throw new SetupError("the install plan has no KET_ENCRYPTION_KEYS step", 1, "this is a bug in ket-setup: report it with your bill.toml");
+  if (write?.kind !== "docker")
+    throw new SetupError(
+      "the install plan has no KET_ENCRYPTION_KEYS step",
+      1,
+      "this is a bug in ket-setup: report it with your bill.toml",
+    );
   const w = await docker(write.args, { input: value });
-  if (w.code !== 0) throw new SetupError(`writing KET_ENCRYPTION_KEYS failed: exit ${w.code}`, 1, stepFix(w.err));
+  if (w.code !== 0)
+    throw new SetupError(`writing KET_ENCRYPTION_KEYS failed: exit ${w.code}`, 1, stepFix(w.err));
   a.secrets.KET_ENCRYPTION_KEYS = { value, source: "pasted" };
   await dropKeyringFile(docker, a);
 }
@@ -360,7 +372,12 @@ export async function restore(docker: Docker, ui: Ui, opts: RestoreOpts): Promis
     `ket-setup ${opts.setupVersion} restore${opts.dryRun ? " (dry run: nothing is changed, the backup is not read)" : ""}`,
   );
   const fromArg = opts.from === undefined ? null : parseSource(opts.from, cwd);
-  if (typeof fromArg === "string") throw new SetupError(`source: ${fromArg}`, 2, "pass --from with an s3://, r2://, hf://buckets/… or file:// address, or a file path");
+  if (typeof fromArg === "string")
+    throw new SetupError(
+      `source: ${fromArg}`,
+      2,
+      "pass --from with an s3://, r2://, hf://buckets/… or file:// address, or a file path",
+    );
   const src =
     fromArg ??
     (parseSource(
@@ -378,7 +395,11 @@ export async function restore(docker: Docker, ui: Ui, opts: RestoreOpts): Promis
   }
   const billed = opts.bill === undefined ? null : fromBill(opts.bill);
   if (billed !== null && opts.name !== undefined && opts.name !== billed.name)
-    throw new SetupError(`--name ${opts.name} differs from the bill's name ${billed.name}`, 2, "use the name from the bill, or leave out --name");
+    throw new SetupError(
+      `--name ${opts.name} differs from the bill's name ${billed.name}`,
+      2,
+      "use the name from the bill, or leave out --name",
+    );
   const image = billed?.image ?? opts.image;
 
   let memBytes = 0;
@@ -402,7 +423,12 @@ export async function restore(docker: Docker, ui: Ui, opts: RestoreOpts): Promis
       const ok =
         opts.acceptUnauthenticated ||
         (!opts.yes && (await ui.confirm("Restore an unauthenticated backup?", false)));
-      if (!ok) throw new SetupError("the backup's header is not authenticated, so nobody can tell whether it was changed", 2, "when you trust its source, pass --accept-unauthenticated");
+      if (!ok)
+        throw new SetupError(
+          "the backup's header is not authenticated, so nobody can tell whether it was changed",
+          2,
+          "when you trust its source, pass --accept-unauthenticated",
+        );
     }
   }
 

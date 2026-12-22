@@ -278,16 +278,19 @@ defmodule Ket.CLI do
   defp prompt_password(opts) do
     with {:ok, pw} <- Prompt.password("Password (12+ characters)", opts),
          {:ok, again} <- confirm_password(opts) do
-      if again in [pw, :piped], do: {:ok, pw}, else: fail("the passwords differ", Keyword.put(opts, :fix, "run the command again"))
+      if again in [pw, :piped],
+        do: {:ok, pw},
+        else: fail("the passwords differ", Keyword.put(opts, :fix, "run the command again"))
     else
-      :eof -> fail(
-             "no password given",
-             Keyword.put(
-               opts,
-               :fix,
-               "run it in a terminal (`docker exec -it`), pipe the password in, or pass --password-file"
-             )
-           )
+      :eof ->
+        fail(
+          "no password given",
+          Keyword.put(
+            opts,
+            :fix,
+            "run it in a terminal (`docker exec -it`), pipe the password in, or pass --password-file"
+          )
+        )
     end
   end
 

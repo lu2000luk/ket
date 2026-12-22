@@ -1,6 +1,7 @@
 // Save the editor's query as a SQL insight (02 §10.9); with a view name it is also a saved SQL view that KetQL
 // queries of the project can read by name (KetQL only).
 import { useEffect, useState } from "react";
+import { ErrorFix } from "@/components/error-fix";
 import { OptionalField, OptionalFields } from "@/components/optional-field";
 import { Button } from "@/components/ui/button";
 import {
@@ -18,7 +19,6 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { t } from "@/lib/i18n";
 import type { Dialect, Insight } from "@/lib/sql";
-import { errorMessage } from "@/lib/toast";
 
 export interface SaveValues {
   name: string;
@@ -124,11 +124,7 @@ export function SaveDialog({
                 </OptionalField>
               )}
             </OptionalFields>
-            {error != null && (
-              <p role="alert" className="text-destructive-foreground text-sm">
-                {errorMessage(error)}
-              </p>
-            )}
+            {error != null && <ErrorFix error={error} className="text-sm" />}
           </DialogPanel>
           <DialogFooter>
             <DialogClose render={<Button variant="outline" />}>{t("common.cancel")}</DialogClose>

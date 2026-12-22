@@ -139,7 +139,12 @@ test("keys: the header and the install's keyring decide the passphrase and the k
     contents: { keyring: false },
     encryption: { recipients: [{ type: "keyring", kid: "k2" }] },
   });
-  assert.throws(() => keyPlan(keyringOnly, gen), /paste the keyring/);
+  assert.throws(
+    () => keyPlan(keyringOnly, gen),
+    (e: unknown) => {
+      return e instanceof SetupError && /paste the keyring/.test(e.fix);
+    },
+  );
   assert.deepEqual(keyPlan(keyringOnly, old), {
     needPassphrase: false,
     keyringFromBackup: false,

@@ -93,9 +93,25 @@ export async function runMcpBridge(o: BridgeOptions): Promise<void> {
       } catch {}
     }
     if (!answered && isRequest)
-      write(JSON.stringify(rpcError(msg.id, -32603, oneLine(new ApiError(res.status, `http_${res.status}`, `HTTP ${res.status} from ${o.url}/mcp`)))));
+      write(
+        JSON.stringify(
+          rpcError(
+            msg.id,
+            -32603,
+            oneLine(
+              new ApiError(
+                res.status,
+                `http_${res.status}`,
+                `HTTP ${res.status} from ${o.url}/mcp`,
+              ),
+            ),
+          ),
+        ),
+      );
     if (res.status === 401)
-      err("ket mcp: the server refused the token: it was revoked or has expired\n  Fix: ket login, or set KET_TOKEN\n");
+      err(
+        "ket mcp: the server refused the token: it was revoked or has expired\n  Fix: ket login, or set KET_TOKEN\n",
+      );
   };
 
   const rl = createInterface({
@@ -123,7 +139,10 @@ export async function runMcpBridge(o: BridgeOptions): Promise<void> {
   await Promise.all(pending);
 }
 
-const oneLine = (e: ApiError) => errorText(e).trim().replace(/\s*\n\s*/g, ". ");
+const oneLine = (e: ApiError) =>
+  errorText(e)
+    .trim()
+    .replace(/\s*\n\s*/g, ". ");
 
 function rpcError(id: unknown, code: number, message: string) {
   return { jsonrpc: "2.0", id: id ?? null, error: { code, message } };
