@@ -130,7 +130,7 @@ No crate for journald (static musl cannot link `libsystemd`): KRM reads `journal
 - **CI.** Job `krm` (`gh workflow run ci.yml -f jobs=krm`) runs `cargo test` on Linux, macOS and Windows. On Linux it also runs fmt, `clippy -D warnings` and the two `cargo-zigbuild` musl builds, which it checks are statically linked.
 - **Left to later rows.** These sit behind the catalog, `Collectors` and `Sink` seams and are not built here:
   - processes, watches, containers, GPUs, battery, systemd, Windows services and TCP (#547);
-  - runtimes (#548);
+  - runtimes (#548, built: §6);
   - exec, scrape, checks, logs and `otlp_local` (#549);
   - service install, `dist/` and `krm.yml` (#550);
   - transport, buffer, `krm buffer` and the config long poll (#546).
@@ -264,6 +264,23 @@ Effective configuration of a monitor, lowest to highest:
 
 - Endpoints on other hosts are allowed (an endpoint target names a URL); defaults assume localhost. Secrets for endpoints (Basic, bearer, the BEAM cookie) are vault references resolved into the pushed config only for that monitor and never logged.
 - **Linking to traces.** Runtime series carry `service.name` when the target sets it (or it is read from the process environment `OTEL_SERVICE_NAME` when readable), so the Nodes page links a runtime to its traces and logs in `/traces` and `/logs` (21) and the SDK tracing settings (21 §6).
+
+**As built (#548, language runtimes; Milestone H).** `packages/krm/src/runtime/` and `src/config/runtimes.rs`; collector `runtimes` in the catalog. The answers to every **[verify]** above are the table in the docs of `src/runtime/mod.rs`.
+- **Names.** Every target sends `krm.runtime.{up,cpu.utilization,memory.usage,memory.heap,thread.count,open_file_descriptor.count,uptime,process.count}`, so one table row and one alert fit all runtimes; `krm.runtime.up` is per target. Its own metrics keep the semconv or Ket names of §6.1.
+- **Matching** is §4.4's, by container id only (not name): the agent reads cgroups, not the Docker API. `systemd_unit` and `container` work on Linux.
+- **JVM.** The perf-data file is read, not memory-mapped. Layout and names are the same on JDK 17, 21 and 25; ZGC has collectors 0 and 2; safepoint time is in nanoseconds.
+- **Node.js.** The inspector gives event loop utilization, not a delay: that needs a histogram kept in the process (`options.event_loop_delay`). `NODE_OPTIONS=--inspect` is not seen by detection. `SIGUSR1` goes only to a process whose program is `node`.
+- **PHP-FPM.** `full` is not requested: it lists the URL of each running request.
+- **rbspy** prints one stack, so it cannot count threads; the OS does.
+- **`dotnet-counters`** (fallback) prints rates since its start, so it gives gauges only.
+- **BEAM.** `erl_dist` as a hidden node; one type builds every request, so nothing outside the allowlist can be sent. `erlang:statistics(reductions)` resets the node's since-last-call value. `scheduler_wall_time` stays on until the node restarts, because `rex` owns the flag.
+- **Secrets.** `auth`, `headers` and `options.cookie` hold `vault:<secret name>`; the server refuses a plain value (`Ket.Krm.Config.Runtimes`) and resolves the references, also in `transport.otlp.headers`, only in the answer to an agent whose token has the `config` scope (`Ket.Krm.Config.resolve_secrets/2`). The config id an agent gets then ends in `~<MAC of the values>`, so a rotated secret differs from the one it runs and wakes its long poll. Stored versions, views and diffs keep the references. Endpoints use the system trust store: no CA per target.
+- **Audit.** `krm_config.update`, `krm_config.rollback` and the profile Ops record `runtime_opt_ins` (BEAM attach and its scheduler flag, py-spy, rbspy, inspector signal) when a change turns one on or off; env defaults are recorded whole.
+- **Nodes page.** Add watch appends a target to the node's `runtimes`; `krm_metrics.runtimes` rows are keyed by runtime, target and pid. Boards and Grafana dashboards sum memory pools.
+- **Server patterns.** The server took every pattern starting with `/` for a regex; as in the agent, only `/…/` is one now, so paths work.
+- **Seam.** `runtime/procs.rs` lists processes itself; #547 brings `Host::processes`, which can replace that part after both are merged.
+- **Tests.** `packages/krm/tests/runtimes.rs` on recordings: hsperfdata of JDK 17, 21 and 25, nettrace of .NET 8 and 10, expvar, pprof, prom-client, `prometheus_client`, PHP-FPM JSON and a FastCGI fake; an `erl` node whose `rex` logs every call (`KRM_ERL` names `erl`, skipped without one). JVM, Node.js, Go, Python and .NET were also read live on Windows with `krm test`.
+- **Sources.** [Diagnostics IPC](https://github.com/dotnet/diagnostics/blob/main/documentation/design-docs/ipc-protocol.md), [nettrace](https://github.com/microsoft/perfview/blob/main/src/TraceEvent/EventPipe/EventPipeFormat.md), [FPM status](https://github.com/php/php-src/blob/master/sapi/fpm/fpm/fpm_status.c), [prometheus_exporter](https://github.com/discourse/prometheus_exporter), [PromEx](https://github.com/akoutmos/prom_ex), [erl_dist](https://crates.io/crates/erl_dist).
 
 ## 7. Custom collection (configured in the dashboard)
 
