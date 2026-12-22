@@ -35,7 +35,7 @@ HTTP status. MCP tools answer the same error as a result with `isError: true` an
 | `status` | the HTTP status, also the response's status |
 | `title` | a short human message; it may change between versions |
 | `cause` | why it happened, for a person |
-| `fix` | how to fix it: `text`, and when they help `command` (a command for the server), `setting` (an env var), `page` (a dashboard page as `{path, label}`) and `docs` (a page of these docs) |
+| `fix` | how to fix it: `text`, and when they help `command` (a command for the server), `setting` (an env var), `page` (a dashboard page as `{path, label}`) and `docs` (a page of these docs). The edge routes send `command`, `setting` and `page` only to a secret key: anyone can read a publishable one |
 | `details` | facts for this code: `errors` for `invalid_input`, `permission` for `forbidden`, `approval_request` for `approval_required` |
 | `request_id` | the request's `req_` id, also in the `ket-request-id` header, Ket's logs and the audit log |
 
@@ -46,7 +46,7 @@ HTTP status. MCP tools answer the same error as a result with `isError: true` an
 | App API `/api/v1` and the edge routes (`/i`, `/f`, `/c`) | the problem body above, with `retry-after` when waiting helps |
 | MCP tools | a tool result with `isError: true` and `structuredContent` `{code, message, cause, fix, ...details}` |
 | Scripts | a thrown `KetError` with `code` and `details` |
-| AI proxy `/ai/v1` | the error envelope of the API format you called (OpenAI, Anthropic or Gemini), with the Ket code in it |
+| AI proxy `/ai/v1` | the error envelope of the API format you called (OpenAI, Anthropic or Gemini), with the Ket code in it. Ket's own errors add `Why:` and `Fix:` lines to the message; a provider's message is passed on unchanged |
 | `POST /api/v1/batch` | per call: `{"ok": false, "error": <problem body>}` |
 
 ## Handling errors

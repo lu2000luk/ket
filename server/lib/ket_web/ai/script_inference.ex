@@ -15,6 +15,7 @@ defmodule KetWeb.AI.ScriptInference do
   durable hook); it is the proxy's `ket-timeout-ms`, so the upstream call is cancelled at it and its usage recorded.
   Errors map to the 03 §7 `KetError` codes.
   """
+  alias Ket.AI.Formats
   alias Ket.Error
   alias KetWeb.AI.Proxy
 
@@ -208,9 +209,14 @@ defmodule KetWeb.AI.ScriptInference do
     {code, msg} =
       case Jason.decode(body) do
         # Ket's own errors name the request; a provider's error passed through does not
-        {:ok, %{"error" => %{"ket_request_id" => _} = e}} -> {ket_code(e["code"]), e["message"]}
-        {:ok, %{"error" => %{} = e}} -> {nil, e["message"]}
-        _ -> {nil, nil}
+        {:ok, %{"error" => %{"ket_request_id" => _, "message" => m} = e}} ->
+          {ket_code(e["code"]), Formats.bare_message(m)}
+
+        {:ok, %{"error" => %{} = e}} ->
+          {nil, e["message"]}
+
+        _ ->
+          {nil, nil}
       end
 
     {:error, error(code, status, msg || "the model answered #{status}", headers)}

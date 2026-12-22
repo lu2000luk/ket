@@ -533,7 +533,7 @@ defmodule Ket.AI.Router do
          Error.new(
            RoutingRules.deny_atom(code),
            a["message"] || "denied by routing rule #{name}",
-           %{rule_id: id}
+           %{rule_id: id, own_message: is_binary(a["message"])}
          )}
 
       %{action: a, id: id} ->
@@ -782,7 +782,7 @@ defmodule Ket.AI.Router do
          Error.new(
            RoutingRules.deny_atom(code),
            act["message"] || "denied by routing rule #{name}",
-           %{rule_id: id}
+           %{rule_id: id, own_message: is_binary(act["message"])}
          )}
 
       %{action: %{"route" => route}} when is_binary(route) and route != "" ->

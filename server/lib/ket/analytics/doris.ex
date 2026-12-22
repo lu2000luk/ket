@@ -557,12 +557,12 @@ defmodule Ket.Analytics.Doris do
   defp plain(nil), do: nil
   defp plain(v), do: v
 
-  # the SQL editor's env user: a connection of its own for the statement (the pools log in as Ket)
   defp read_limits,
     do:
       ", query_timeout = #{Ket.Config.setting(:query_timeout_s)}, " <>
         "exec_mem_limit = #{Ket.Config.setting(:query_memory_max_bytes)}"
 
+  # the SQL editor's env user: a connection of its own for the statement (the pools log in as Ket)
   defp on_conn(c, opts, fun) do
     if opts[:username] do
       user_opts =

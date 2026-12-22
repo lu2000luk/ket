@@ -1,6 +1,7 @@
 defmodule Ket.ErrorFixesTest do
   use ExUnit.Case, async: true
 
+  alias Ket.AI.Formats
   alias Ket.Error
   alias Ket.Error.Fixes
 
@@ -67,5 +68,59 @@ defmodule Ket.ErrorFixesTest do
 
     assert %{code: :rate_limited, message: "slow down", cause: _, fix: _} =
              KetWeb.Problem.event(e)
+  end
+
+  test "an edge route tells only a secret key's caller the operator's command, setting and page" do
+    e = Error.new(:unavailable, "x", %{fix: operator_fix()})
+
+    for key <- [nil, "ket_pk_x"],
+        path <- ["/i/v1/batch", "/f/v1/evaluate", "/c/v1/values/a", "/l/v1/c/t"] do
+      assert %{"cause" => "c", "fix" => fix} = problem(path, key, e)
+      assert fix == %{"text" => "t", "docs" => "a.md"}
+    end
+
+    for {path, key} <- [{"/f/v1/evaluate", "ket_sk_x"}, {"/api/v1/ops", nil}],
+        do: assert(%{"fix" => %{"command" => "ls", "setting" => "KET_X"}} = problem(path, key, e))
+  end
+
+  test "the AI gateway's error shapes carry why and the fix in their message" do
+    e = Error.new(:rate_limited, "key limit of 5 rpm reached", %{retry_after: 30})
+
+    for format <- [:oa_chat, :an_msg, :gm_gen] do
+      body = format |> Formats.error(e, "air_1") |> IO.iodata_to_binary() |> JSON.decode!()
+      message = body["error"]["message"]
+      assert message =~ ~r/\Akey limit of 5 rpm reached\nWhy: .+\nFix: Wait 30 seconds/
+      assert Formats.bare_message(message) == "key limit of 5 rpm reached"
+    end
+
+    assert Formats.message(Error.new(:unavailable, "x", %{fix: operator_fix()})) ==
+             "x\nWhy: c\nFix: t Setting: KET_X."
+  end
+
+  test "a provider's message and an admin's own one stay as they are" do
+    assert Formats.message(%{Error.new(:upstream_error, "bad param") | status: 400}) ==
+             "bad param"
+
+    own = Error.new(:rate_limited, "upgrade for more", %{own_message: true})
+    assert Formats.message(own) == "upgrade for more"
+  end
+
+  defp operator_fix,
+    do: %{
+      cause: "c",
+      text: "t",
+      command: "ls",
+      setting: "KET_X",
+      page: %{path: "/a", label: "A"},
+      docs: "a.md"
+    }
+
+  defp problem(path, key, e) do
+    conn = Plug.Test.conn(:get, path)
+
+    conn =
+      if key, do: Plug.Conn.put_req_header(conn, "authorization", "Bearer " <> key), else: conn
+
+    conn |> KetWeb.Problem.send(e) |> Map.fetch!(:resp_body) |> JSON.decode!()
   end
 end

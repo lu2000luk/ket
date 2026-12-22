@@ -273,7 +273,8 @@ defmodule Ket.AI.Adapter.Custom do
   @doc false
   def verdict(p, status, v, {d_action, d_code, d_ms}) do
     code = Map.get(@verdict_codes, v["code"], d_code)
-    e = Error.new(code, verdict_message(p, status, v["message"]), %{upstream_status: status})
+    details = %{upstream_status: status, own_message: v["message"] not in [nil, ""]}
+    e = Error.new(code, verdict_message(p, status, v["message"]), details)
 
     {Map.get(@actions, v["action"], d_action), %{e | status: client_status(code, status, e)},
      retry_ms(v["retryAfterMs"], d_ms)}
@@ -514,7 +515,7 @@ defmodule Ket.AI.Adapter.Custom do
     msg =
       if is_binary(e["message"]) and e["message"] != "", do: String.slice(e["message"], 0, 500)
 
-    {:ok, Error.new(code, msg || "the provider failed mid-stream")}
+    {:ok, Error.new(code, msg || "the provider failed mid-stream", %{own_message: msg != nil})}
   end
 
   defp stream_error(_), do: {:error, "error must be an object {code?, message?}"}

@@ -582,6 +582,27 @@ defmodule Ket.AI.Formats do
 
   defp bad_input(msg), do: {:error, Error.new(:invalid_input, msg)}
 
+  @why "\nWhy: "
+
+  @doc """
+  The text of `e` for a gateway client: the message, why and the fix (`Ket.Error.explain/1`), since the provider
+  shapes have no field for them. The words of a provider or of an admin's own rule or script
+  (`details.own_message`) stay as they are.
+  """
+  @spec message(Error.t()) :: String.t()
+  def message(%Error{details: %{own_message: true}} = e), do: e.message
+  def message(%Error{code: :upstream_error, status: s} = e) when s in 400..499, do: e.message
+
+  def message(%Error{} = e) do
+    %{cause: cause, fix: fix} = Error.explain(e)
+    setting = if fix[:setting], do: " Setting: #{fix.setting}.", else: ""
+    e.message <> @why <> cause <> "\nFix: " <> fix.text <> setting
+  end
+
+  @doc "`message/1` without what it added."
+  @spec bare_message(String.t()) :: String.t()
+  def bare_message(m), do: m |> String.split(@why, parts: 2) |> hd()
+
   @doc "The error body of `format` for `e` (`request_id` the `air_` id)."
   @spec error(format(), Error.t(), String.t()) :: iodata()
   def error(format, %Error{} = e, request_id)
@@ -598,7 +619,7 @@ defmodule Ket.AI.Formats do
            ] do
     :json.encode(%{
       "error" => %{
-        "message" => e.message,
+        "message" => message(e),
         "type" => oa_type(e.status),
         "code" => Atom.to_string(e.code),
         "param" => :null,
@@ -610,7 +631,7 @@ defmodule Ket.AI.Formats do
   def error(:an_msg, %Error{} = e, request_id) do
     :json.encode(%{
       "type" => "error",
-      "error" => %{"type" => an_type(e.status), "message" => e.message},
+      "error" => %{"type" => an_type(e.status), "message" => message(e)},
       "ket" => %{"code" => Atom.to_string(e.code), "request_id" => request_id}
     })
   end
@@ -620,7 +641,7 @@ defmodule Ket.AI.Formats do
       "error" => %{
         "code" => e.status,
         "status" => gm_status(e.status),
-        "message" => e.message,
+        "message" => message(e),
         "details" => [
           %{
             "@type" => "ket.dev/ErrorInfo",
@@ -642,7 +663,7 @@ defmodule Ket.AI.Formats do
       :json.encode(%{
         "type" => "error",
         "code" => Atom.to_string(e.code),
-        "message" => e.message,
+        "message" => message(e),
         "param" => :null,
         "ket_request_id" => rid
       })

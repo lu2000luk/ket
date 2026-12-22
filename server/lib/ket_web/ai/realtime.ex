@@ -44,6 +44,7 @@ defmodule KetWeb.AI.Realtime do
   require Logger
 
   alias Ket.AI.{Adapter, Attempt, Capture, Cost, LogLevel, Observe, Realtime, Snapshot, Spend}
+  alias Ket.AI.Formats
   alias Ket.AI.Realtime.Upstream
   alias Ket.Error
   alias KetWeb.AI
@@ -479,7 +480,7 @@ defmodule KetWeb.AI.Realtime do
                "error" => %{
                  "type" => if(e.status >= 500, do: "server_error", else: "invalid_request_error"),
                  "code" => Atom.to_string(code || e.code),
-                 "message" => e.message,
+                 "message" => Formats.message(e),
                  "param" => nil,
                  "event_id" => nil
                }
