@@ -122,7 +122,14 @@ defmodule Ket.Webhooks do
                       integration.recovered backup.succeeded backup.failed backup.verify_failed
                       restore.started restore.finished restore.failed ad_spend.token_refresh_failed
                       release.created annotation.created annotation.updated annotation.deleted
-                      release.imported)
+                      release.imported forge_pr.opened git_source.failing git_source.recovered
+                      git_source.write_failed)
+
+  @git_source_example %{
+    project_id: "prj_01h455vb4pex5vsknk084sn02q",
+    integration_id: "int_01h455vb4pex5vsknk084sn02q",
+    repository: "acme/app"
+  }
 
   @member_example %{
     member_id: "mem_01h455vb4pex5vsknk084sn02q",
@@ -322,6 +329,43 @@ defmodule Ket.Webhooks do
           verify_status: "failed",
           error: "verification (deep): rawHash does not match the payload"
       }
+    },
+    "forge_pr.opened" => %{
+      description:
+        "A change made in Ket to a project whose primary repository is on a forge (14 §7.4) became a pull or merge " <>
+          "request there, because `target_branch` is protected or moved: `url`, `number`, both branches.",
+      example:
+        Map.merge(@git_source_example, %{
+          pull_request_id: "fpr_01h455vb4pex5vsknk084sn02q",
+          number: 42,
+          url: "https://github.com/acme/app/pull/42",
+          source_branch: "ket/ada/3b18e512db",
+          target_branch: "main"
+        })
+    },
+    "git_source.failing" => %{
+      description:
+        "Following a project's primary forge repository failed `alert_after` times in a row (14 §7.2); `error` is the last " <>
+          "failure. What is deployed stays as it is.",
+      example:
+        Map.merge(@git_source_example, %{failures: 3, error: "acme/app: refused the credentials"})
+    },
+    "git_source.recovered" => %{
+      description: "A failing forge git source synced cleanly again.",
+      example: Map.merge(@git_source_example, %{failures: 0, error: nil})
+    },
+    "git_source.write_failed" => %{
+      description:
+        "A change that is live in Ket already (a rollback, a canary's end, a deleted script) could not be committed " <>
+          "to the primary forge repository and is given up: commit it there by hand, or the next push to `branch` " <>
+          "undoes it.",
+      example:
+        Map.merge(@git_source_example, %{
+          write_id: "gfw_01h455vb4pex5vsknk084sn02q",
+          branch: "env/production",
+          message: "rollback scripts/welcome-mail (stable)",
+          error: "env/production is protected on acme/app: GH006"
+        })
     },
     "integration.failing" => %{
       description:

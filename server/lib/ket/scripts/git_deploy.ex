@@ -316,8 +316,11 @@ defmodule Ket.Scripts.GitDeploy do
   @doc """
   After a change of `env_id`'s live set outside git (by member/actor id `by`): commits the directories that changed
   since `refs/ket/deployed/<env>` onto `env/<env>` (author `by`, `message`), then moves the deployed ref to the
-  live set. Opts: `via` (ref log, default `:api`, `:system` for `"system"`), `deploy_request_id`. Runs in the
-  caller's transaction.
+  live set. Opts: `via` (ref log, default `:api`, `:system` for `"system"`), `deploy_request_id`, `commit` (the env
+  branch moves to this commit, which its forge already accepted). Runs in the caller's transaction.
+
+  In a repository whose primary is on a forge (14 §7.3) the env branch cannot move without the forge: the live set
+  changes at once and `config :ket, :forge_writer` (`Ket.GitSource`) commits the directories there afterwards.
   """
   def record(by, env_id, message, opts \\ []) do
     env = Tenancy.get_environment(env_id)
@@ -334,11 +337,19 @@ defmodule Ket.Scripts.GitDeploy do
         _ -> :deployed
       end
 
-    sync(repo, env, by, via, message, dpr_id, rest)
+    sync(repo, env, %{
+      by: by,
+      via: via,
+      message: message,
+      dpr_id: dpr_id,
+      rest: rest,
+      commit: opts[:commit]
+    })
   end
 
   # `rest`: the commit whose non-script top-level entries the live set keeps (`:head`: a push that passed the gates)
-  defp sync(repo, env, by, via, message, dpr_id, rest) do
+  defp sync(repo, env, o) do
+    %{by: by, via: via, dpr_id: dpr_id, rest: rest} = o
     pid = env.project_id
     live = live_dirs(env.id)
     head = GitStore.ref(repo, env_ref(env.slug))
@@ -346,20 +357,21 @@ defmodule Ket.Scripts.GitDeploy do
     hd = dirs(pid, head.sha)
     dd = dirs(pid, deployed.sha)
 
-    target =
+    # the directories whose live version is not on the env branch
+    behind =
       (Map.keys(dd) ++ Map.keys(live))
       |> Enum.uniq()
-      |> Enum.reject(&(Map.get(dd, &1) == Map.get(live, &1)))
-      |> Enum.reduce(hd, &put_dir(&2, &1, Map.get(live, &1)))
+      |> Enum.reject(
+        &(Map.get(dd, &1) == Map.get(live, &1) or Map.get(hd, &1) == Map.get(live, &1))
+      )
+      |> Map.new(&{&1, Map.get(live, &1)})
 
     head_sha =
-      if target == hd do
-        head.sha
-      else
-        {:ok, root} = root_tree(pid, head.sha)
-        c = write_commit(pid, put_scripts(pid, root, target), [head.sha], by, message)
-        move!(repo, head, c, by, via, dpr_id)
-        c
+      cond do
+        o.commit -> forward!(repo, head, o)
+        behind == %{} -> head.sha
+        repo.forge_url -> defer(env, head, behind, o)
+        true -> commit_dirs(repo, head, behind, o)
       end
 
     live_sha = live_commit(env, live, head_sha, deployed.sha, rest, by)
@@ -372,6 +384,44 @@ defmodule Ket.Scripts.GitDeploy do
     # everything on the env branch is live: nothing is left for a pending request of it
     if live_sha == head_sha, do: DeployRequests.supersede(env.id, "env/" <> env.slug, nil, by)
     :ok
+  end
+
+  defp commit_dirs(repo, head, dirs, o) do
+    c = dirs_commit(repo.project_id, head.sha, dirs, o.by, o.message)
+    move!(repo, head, c, o.by, o.via, o.dpr_id)
+    c
+  end
+
+  # the forge already has `commit`: the branch moves to it, unless its follower brought it further meanwhile
+  defp forward!(repo, head, o) do
+    if head.sha == o.commit or
+         Walk.ancestor?(&GitStore.bodies(repo.project_id, &1), o.commit, head.sha) do
+      head.sha
+    else
+      move!(repo, head, o.commit, o.by, o.via, o.dpr_id)
+      o.commit
+    end
+  end
+
+  defp defer(env, head, dirs, o) do
+    :ok = Application.fetch_env!(:ket, :forge_writer).defer(env, dirs, o.by, o.message)
+    head.sha
+  end
+
+  @doc """
+  Writes the commit on `base` whose `scripts/<slug>/` are `base`'s with `dirs` (`%{slug => tree_sha | nil}`, nil
+  removes one) put in, authored by `by`; `base` itself when that changes nothing.
+  """
+  @spec dirs_commit(String.t(), Object.sha(), map(), String.t(), String.t()) :: Object.sha()
+  def dirs_commit(pid, base, dirs, by, message) do
+    old = dirs(pid, base)
+    target = Enum.reduce(dirs, old, fn {slug, tree}, acc -> put_dir(acc, slug, tree) end)
+
+    if target == old do
+      base
+    else
+      write_commit(pid, put_scripts(pid, root_or_nil(pid, base), target), [base], by, message)
+    end
   end
 
   # the commit of the live set: `live` scripts plus the other top-level entries of `rest`'s commit
@@ -418,7 +468,8 @@ defmodule Ket.Scripts.GitDeploy do
   @doc """
   A deploy to protected `env` outside git (dashboard, API): commits `change` (one `DeployRequest` change map) onto
   `env/<env>` and writes the pending deploy request, whose changes are the whole diff of that commit against the
-  live set (so it never drops what an earlier pending request carried). Opts: `source`, `message`.
+  live set (so it never drops what an earlier pending request carried). Opts: `source`, `message`, `commit` (the
+  commit of the change, already on the forge).
   """
   def propose(actor, env, change, cap_diff, opts) do
     pid = env.project_id
@@ -426,26 +477,17 @@ defmodule Ket.Scripts.GitDeploy do
     head = GitStore.ref(repo, env_ref(env.slug))
     hd = dirs(pid, head.sha)
     v = Repo.get!(Version, change["version"])
-    target = Map.put(hd, change["slug"], tree_sha(v))
+    o = %{by: actor.id, via: :dashboard, dpr_id: nil, message: request_message(change)}
+    put = %{change["slug"] => tree_sha(v)}
 
     sha =
-      if target == hd do
-        head.sha
-      else
-        {:ok, root} = root_tree(pid, head.sha)
-
-        c =
-          write_commit(
-            pid,
-            put_scripts(pid, root, target),
-            [head.sha],
-            actor.id,
-            "deploy request: " <> describe([change])
-          )
-
-        move!(repo, head, c, actor.id, :dashboard, nil)
-        c
+      cond do
+        opts[:commit] -> forward!(repo, head, Map.put(o, :commit, opts[:commit]))
+        Map.get(hd, change["slug"]) == tree_sha(v) -> head.sha
+        true -> commit_dirs(repo, head, put, o)
       end
+
+    target = dirs(pid, sha)
 
     case env_changes(pid, env, target, %{}) do
       {:ok, changes, diff} ->
@@ -465,6 +507,9 @@ defmodule Ket.Scripts.GitDeploy do
         {:error, Error.new(:conflict, reason)}
     end
   end
+
+  @doc "The commit message of a deploy that waits for approval."
+  def request_message(change), do: "deploy request: " <> describe([change])
 
   # --- builds ------------------------------------------------------------------------------------------------
 
@@ -663,8 +708,10 @@ defmodule Ket.Scripts.GitDeploy do
     changed = for {slug, t} <- dirs(pid, u.new), Map.get(old, slug) != t, do: {slug, t}
 
     # envs whose branch flags route this branch get its changed dirs as branch deployments at commit (03 §21.7)
-    with :ok <- gate(pid, changed),
-         :ok <- tree_checks(pid, nil, u.new),
+    # a branch of a forge-primary repository is where the forge has it (14 §7.2): a directory without a ready version
+    # keeps its previous branch deployment
+    with :ok <- if(ctx[:forge] == :follow, do: :ok, else: gate(pid, changed)),
+         :ok <- if(ctx[:forge] == :follow, do: :ok, else: tree_checks(pid, nil, u.new)),
          do: {:ok, %{free: String.replace_prefix(u.name, "refs/heads/", "")}}
   end
 
@@ -888,7 +935,7 @@ defmodule Ket.Scripts.GitDeploy do
 
   # nothing to deploy and no gate: the env branch and the deployed commit move together
   def commit(ctx, _u, _before, %{env: env, changes: [], gated: false}) do
-    sync(ctx.repo, env, ctx.actor.id, ctx.via, "", nil, :head)
+    pushed(ctx, env)
     {:ok, %{messages: []}}
   end
 
@@ -920,13 +967,25 @@ defmodule Ket.Scripts.GitDeploy do
 
     case apply_changes(ctx.actor, t, changes, message: message) do
       {:ok, ds} ->
-        sync(ctx.repo, env, ctx.actor.id, ctx.via, "", nil, :head)
+        pushed(ctx, env)
         lines = for c <- changes, do: "#{verb(c)} scripts/#{c["slug"]} in #{env.slug}#{track(c)}"
         {:ok, %{deployment_ids: Enum.map(ds, & &1.id), messages: lines}}
 
       {:error, %Error{message: m}} ->
         {:error, "deploy failed: #{m}"}
     end
+  end
+
+  # an env branch moved and what it changed is live
+  defp pushed(ctx, env) do
+    sync(ctx.repo, env, %{
+      by: ctx.actor.id,
+      via: ctx.via,
+      message: "",
+      dpr_id: nil,
+      rest: :head,
+      commit: nil
+    })
   end
 
   defp verb(%{"op" => "end"}), do: "ended"

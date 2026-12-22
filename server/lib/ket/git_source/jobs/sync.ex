@@ -1,0 +1,67 @@
+defmodule Ket.GitSource.Jobs.Sync do
+  @moduledoc """
+  One sync of a forge-primary project (`Ket.GitSource.Follow.sync/2`, 14 §7.2), queue `git_source`: unique per project
+  while it waits, so a burst of pushes is one sync; one that starts while another runs snoozes until it is done.
+  Failures are on the source and the poll retries, so the job itself does not.
+  """
+  use Oban.Worker,
+    queue: :git_source,
+    max_attempts: 1,
+    unique: [keys: [:project_id], period: :infinity, states: [:available, :scheduled, :retryable]]
+
+  alias Ket.GitSource.Follow
+
+  @doc "Queues a sync of `project_id`; `trigger` is `webhook`, `poll`, `manual` or `updated`."
+  @spec enqueue(String.t(), String.t()) :: {:ok, Oban.Job.t()} | {:error, term()}
+  def enqueue(project_id, trigger),
+    do: %{project_id: project_id, trigger: trigger} |> new() |> Oban.insert()
+
+  @impl true
+  def timeout(_job), do: :timer.minutes(15)
+
+  @impl Oban.Worker
+  def perform(%Oban.Job{args: %{"project_id" => id} = args}) do
+    case Follow.sync(id, args["trigger"] || "poll") do
+      {:ok, %{status: "busy"}} -> {:snooze, 10}
+      {:ok, _} -> :ok
+    end
+  end
+end
+
+defmodule Ket.GitSource.Jobs.Poll do
+  @moduledoc """
+  Every minute: a `Ket.GitSource.Jobs.Sync` for every forge-primary project whose `poll_seconds` have passed since its
+  last sync, so missed or missing webhooks converge (14 §4.4). Queue `git_source`.
+  """
+  use Oban.Worker, queue: :git_source, max_attempts: 1, unique: [period: 50]
+
+  alias Ket.GitSource
+  alias Ket.GitSource.Jobs.Sync
+
+  @doc "The crontab entry: every minute."
+  def cron, do: {"* * * * *", __MODULE__}
+
+  @impl Oban.Worker
+  def perform(_job) do
+    for s <- GitSource.due(DateTime.utc_now()), do: {:ok, _} = Sync.enqueue(s.project_id, "poll")
+    :ok
+  end
+end
+
+defmodule Ket.GitSource.Jobs.WriteBack do
+  @moduledoc """
+  The commit of a change that took effect in Ket first (14 §7.3): a rollback, a canary's end, an approved request, a
+  deleted or renamed script. `Ket.GitSource.write_back/2` for `%{"write" => gfw id}`, queue `git_source`: retried for
+  about a day while the forge is unreachable, given up at once when it refuses.
+  """
+  use Oban.Worker, queue: :git_source, max_attempts: 16
+
+  alias Ket.GitSource
+
+  @impl true
+  def timeout(_job), do: :timer.minutes(10)
+
+  @impl Oban.Worker
+  def perform(%Oban.Job{args: %{"write" => id}, attempt: n, max_attempts: max}),
+    do: GitSource.write_back(id, n >= max)
+end

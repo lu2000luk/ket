@@ -1,0 +1,618 @@
+defmodule Ket.GitSource.Follow do
+  @moduledoc """
+  Following the forge (14 §7.2): `sync/2` brings a forge-primary project's copy to where the forge's branches and
+  tags are; `follow/3` is the same for the refs a write needs, from inside it.
+
+  1. `ls-refs` lists branches, tags and the default branch; each branch maps through the branch map (first match,
+     one forge branch per local one). Refs whose commit is here already are skipped, and so is a branch with a Ket
+     write on its way (`Ket.GitSource.Write`, `pending` for less than `write_timeout_s`): that write records itself.
+  2. Without a path prefix one `fetch` brings the whole missing history (`have` lines name what is here) and commits
+     and tags are stored as they are, so the shas are the forge's. With one, each tip's subtree becomes a Ket commit
+     (`Ket.Git.Mirror`, as linked remotes do) and tags are left out.
+  3. The script directories of the new commits are built, then each branch moves in its own transaction through
+     `Ket.Git.Apply` (`forge: :follow`, effects `Ket.Scripts.GitDeploy`): a mapped env branch deploys exactly like a
+     push to it, with the `auto_deploy` of its map entry. The actor is the member whose Ket write made the commit,
+     else the one who set the source up; both need `scripts:write` at that moment. Audit: `git_source.sync` as
+     `system` on their behalf.
+  4. A free branch or tag gone from the forge is deleted while it is still where the forge last had it; env branches,
+     the default branch and refs that only stopped mapping are forgotten.
+
+  A branch that failed (say its build) is tried again when it moves, on a manual sync, or by the poll after ten
+  minutes. The `alert_after`th failed sync in a row sends `git_source.failing`, the next clean one `git_source.recovered`; a
+  failure never touches what is deployed.
+  """
+  import Ecto.Query, only: [from: 2]
+
+  require Logger
+
+  alias Ket.{Actor, Error, Forges, Git, GitSource, Repo, Tenancy}
+  alias Ket.Git.{Apply, Client, Mirror, Object, ReceivePack}
+  alias Ket.Git.Store, as: GitStore
+  alias Ket.GitSource.{BranchMap, Source, SourceRef, Write}
+  alias Ket.Scripts.{GitDeploy, GitRemotes}
+
+  @retry_failed_s 600
+  @tag_chunk 500
+  @index_timeout_ms 300_000
+
+  @typedoc "A source with what talking to its forge takes."
+  @type ctx :: %{
+          source: Source.t(),
+          project: map(),
+          inst: map(),
+          mod: module(),
+          auth: Client.auth(),
+          trigger: String.t()
+        }
+
+  @doc "The forge connection of `source`: its integration resolved and git credentials minted."
+  @spec connect(Source.t(), String.t()) :: {:ok, ctx()} | {:error, Error.t()}
+  def connect(%Source{} = s, trigger \\ "write") do
+    with %{} = project <- Tenancy.get_project(s.project_id) || missing("the project is gone"),
+         {:ok, inst, mod} <- Forges.install(s.integration_id),
+         {:ok, auth} <- Forges.call(inst, fn -> mod.git_auth(inst) end) do
+      {:ok, %{source: s, project: project, inst: inst, mod: mod, auth: auth, trigger: trigger}}
+    end
+  end
+
+  defp missing(message), do: {:error, Error.new(:not_found, message)}
+
+  @doc "The forge's refs (`Ket.Git.Client.remote_refs/3`), its failure explained."
+  @spec refs(ctx()) :: {:ok, map()} | {:error, Error.t()}
+  def refs(c) do
+    case Client.remote_refs(c.source.clone_url, c.auth, timeout: c.source.write_timeout_s * 1000) do
+      {:ok, refs} -> {:ok, refs}
+      {:error, msg} -> {:error, Error.new(:connector_error, explain(c.source, msg))}
+    end
+  end
+
+  @doc "A git client failure with what to do about it."
+  @spec explain(Source.t(), String.t()) :: String.t()
+  def explain(s, msg) do
+    fix =
+      cond do
+        msg =~ "refused the credentials" ->
+          "give the integration's token (or GitHub App) read and write access to the repository's contents"
+
+        msg =~ "not found" ->
+          "check the repository name, and that the integration's credentials can see it"
+
+        msg =~ "MiB limit" ->
+          "raise max_fetch_mib, or set path_prefix to the folder that holds scripts/"
+
+        true ->
+          "Ket tries again by itself; git_source.sync tries now"
+      end
+
+    "#{s.repository}: #{msg}. #{String.capitalize(String.first(fix)) <> String.slice(fix, 1..-1//1)}."
+  end
+
+  # -- sync ---------------------------------------------------------------------------------------------------------
+
+  @doc """
+  Follows every mapped ref of `project_id`'s forge now. `{:ok, %{status, error, refs}}` with `status` `ok`, `error`
+  (recorded on the source), `busy` (another sync or write holds the project) or `off` (not forge-primary).
+  """
+  @spec sync(String.t(), String.t()) :: {:ok, map()}
+  def sync(project_id, trigger) do
+    case locked(project_id, 0, fn -> run(GitSource.active(project_id), trigger) end) do
+      :aborted -> {:ok, %{status: "busy", error: nil, refs: []}}
+      res -> {:ok, res}
+    end
+  end
+
+  @doc "Runs `fun` while no other sync of the project runs in the cluster; `:aborted` after `retries` waits."
+  @spec locked(String.t(), non_neg_integer(), (-> result)) :: result | :aborted
+        when result: term()
+  def locked(project_id, retries, fun),
+    do: :global.trans({{__MODULE__, project_id}, self()}, fun, [node() | Node.list()], retries)
+
+  defp run(nil, _trigger), do: %{status: "off", error: nil, refs: []}
+
+  defp run(s, trigger) do
+    with {:ok, c} <- connect(s, trigger),
+         {:ok, remote} <- refs(c),
+         c = %{c | source: %{s | default_branch: remote.default || s.default_branch}},
+         {:ok, results} <- follow(c, remote, nil) do
+      finish(c.source, results, first_error(results), trigger)
+    else
+      {:error, %Error{message: msg}} -> finish(s, [], msg, trigger)
+    end
+  end
+
+  defp first_error(results) do
+    Enum.find_value(results, fn
+      %{status: "ng", name: n, reason: why} -> "#{Path.relative_to(n, "refs/heads")}: #{why}"
+      _ -> nil
+    end)
+  end
+
+  @doc """
+  Brings the forge refs named in `only` (all of them when nil, deletions included) here; `remote` is `refs/1`'s
+  answer. The caller holds the project's lock (`locked/3`). One result per ref that changed, was skipped or failed.
+  """
+  @spec follow(ctx(), map(), [String.t()] | nil) :: {:ok, [map()]} | {:error, Error.t()}
+  def follow(c, remote, only) do
+    s = c.source
+    repo = GitDeploy.repo(s.project_id)
+
+    c =
+      Map.merge(c, %{
+        repo: repo,
+        known:
+          Map.new(Repo.all(from r in SourceRef, where: r.source_id == ^s.id), &{&1.name, &1}),
+        locals: Map.new(GitStore.refs(repo), &{&1.name, &1}),
+        busy: if(only, do: MapSet.new(), else: busy(s))
+      })
+
+    with {:ok, actor} <- creator(c),
+         :ok <- not_emptied(c, remote) do
+      c = Map.put(c, :actor, actor)
+      {changed, settled} = c |> items(remote, only) |> Enum.map(&state(c, &1)) |> split()
+      gone = if only, do: [], else: gone(c, remote)
+
+      {:ok, settled ++ bring(c, changed) ++ Enum.map(gone, &drop(c, &1))}
+    end
+  end
+
+  defp creator(c) do
+    case GitRemotes.creator(c.source.created_by, c.project) do
+      {:ok, actor} ->
+        {:ok, actor}
+
+      {:error, _} ->
+        {:error,
+         Error.new(
+           :forbidden,
+           "whoever set up this git source can no longer write scripts here: save it again (git_source.update) as a " <>
+             "member with scripts:write"
+         )}
+    end
+  end
+
+  # an answer without branches after there were some reads like a broken forge, not like a wish to delete everything
+  defp not_emptied(c, remote) do
+    if remote.heads == %{} and Enum.any?(c.known, fn {n, _} -> head?(n) end),
+      do:
+        {:error,
+         Error.new(
+           :connector_error,
+           "#{c.source.repository} lists no branches any more: Ket keeps its copy as it is. Push a branch, or point " <>
+             "the git source at another repository"
+         )},
+      else: :ok
+  end
+
+  defp head?(name), do: String.starts_with?(name, "refs/heads/")
+
+  # forge refs with a Ket write on its way
+  defp busy(s) do
+    since = DateTime.add(DateTime.utc_now(), -s.write_timeout_s)
+
+    from(w in Write,
+      where: w.source_id == ^s.id and w.status == :pending and w.updated_at > ^since,
+      select: w.name
+    )
+    |> Repo.all()
+    |> MapSet.new()
+  end
+
+  # -- what changed ---------------------------------------------------------------------------------------------------
+
+  defp items(c, remote, only) do
+    map = GitSource.branch_map(c.source, c.repo)
+
+    heads =
+      for {name, sha} <- remote.heads,
+          String.valid?(name),
+          {local, i, entry} <- [BranchMap.local(map, name)] do
+        {{i, name},
+         %{name: "refs/heads/" <> name, local: "refs/heads/" <> local, sha: sha, entry: entry}}
+      end
+      |> Enum.sort()
+      |> Enum.map(&elem(&1, 1))
+      # two forge branches on one local branch: the earlier entry, then the first by name, wins
+      |> Enum.uniq_by(& &1.local)
+
+    tags =
+      if c.source.path_prefix == "",
+        do:
+          for(
+            {name, sha} <- remote.tags,
+            String.valid?(name),
+            do: %{name: "refs/tags/" <> name, local: "refs/tags/" <> name, sha: sha, entry: %{}}
+          ),
+        else: []
+
+    items = if only, do: Enum.filter(heads, &(&1.name in only)), else: heads ++ tags
+    Enum.map(items, &Map.merge(&1, %{commit: nil, status: nil, reason: nil}))
+  end
+
+  defp state(c, m) do
+    known = c.known[m.name]
+    hex = Object.hex(m.sha)
+    here = c.locals[m.local]
+
+    cond do
+      MapSet.member?(c.busy, m.name) ->
+        %{m | status: "waiting", reason: "a write from Ket to this branch is on its way"}
+
+      why = unusable(c, m.local) ->
+        %{m | status: "skipped", reason: why}
+
+      here != nil and up_to_date?(c, m, known, hex, here) ->
+        m = %{m | status: "unchanged", commit: here.sha}
+        if known == nil or known.error, do: remember(c, m)
+        m
+
+      failed_lately?(c, known, hex) ->
+        %{m | status: "ng", reason: known.error}
+
+      true ->
+        m
+    end
+  end
+
+  defp split(items), do: Enum.split_with(items, &is_nil(&1.status))
+
+  defp up_to_date?(%{source: %{path_prefix: ""}}, m, _known, _hex, here), do: here.sha == m.sha
+
+  defp up_to_date?(_c, _m, known, hex, here),
+    do:
+      known != nil and known.error == nil and known.sha == hex and
+        known.commit == Object.hex(here.sha)
+
+  defp failed_lately?(%{trigger: "poll"}, %SourceRef{error: e, sha: hex, synced_at: at}, hex)
+       when is_binary(e),
+       do: DateTime.diff(DateTime.utc_now(), at) < @retry_failed_s
+
+  defp failed_lately?(_c, _known, _hex), do: false
+
+  defp unusable(c, "refs/heads/env/" <> slug = local) do
+    if not Map.has_key?(c.locals, local), do: "the project has no environment #{slug}"
+  end
+
+  defp unusable(_c, local) do
+    if not Git.valid_ref_name?(local),
+      do: "#{local} is not a name Ket can store (at most 100 bytes)"
+  end
+
+  # -- import -------------------------------------------------------------------------------------------------------
+
+  defp bring(_c, []), do: []
+
+  # tmp is a random private temp dir
+  # sobelow_skip ["Traversal.FileModule"]
+  defp bring(c, items) do
+    tmp = Path.join(System.tmp_dir!(), "ket-source-#{System.unique_integer([:positive])}")
+    File.mkdir_p!(tmp)
+
+    try do
+      case fetch(c, items, tmp) do
+        {:ok, items} ->
+          commits = for %{commit: sha, name: n} <- items, sha != nil, head?(n), do: sha
+          _built = GitDeploy.prebuild(c.actor, c.project, commits)
+          move_all(c, items)
+
+        {:error, msg} ->
+          Enum.map(items, &%{&1 | status: "ng", reason: explain(c.source, msg)})
+      end
+    after
+      File.rm_rf(tmp)
+    end
+  end
+
+  defp fetch(%{source: %{path_prefix: ""}} = c, items, tmp) do
+    haves = for {_, %{sha: hex}} <- c.known, {:ok, sha} <- [Object.from_hex(hex || "")], do: sha
+    haves = haves ++ for {n, r} <- c.locals, not String.starts_with?(n, "refs/ket/"), do: r.sha
+
+    with {:ok, missing} <- pull(c, Enum.map(items, &{&1.name, &1.sha}), haves, tmp) do
+      {:ok,
+       for m <- items do
+         if m.name in missing,
+           do: %{m | status: "ng", reason: "the forge sent an incomplete history of it"},
+           else: %{m | commit: m.sha}
+       end}
+    end
+  end
+
+  defp fetch(c, items, tmp) do
+    s = c.source
+
+    with {:ok, objects} <-
+           Client.fetch(s.clone_url, c.auth, Enum.map(items, & &1.sha), tmp_dir: tmp) do
+      {:ok, Enum.map(items, &subtree(c, &1, objects))}
+    end
+  end
+
+  defp subtree(c, m, objects) do
+    here = c.locals[m.local]
+
+    opts = %{
+      prefix: c.source.path_prefix,
+      parent: here && here.sha,
+      url: c.source.web_url || c.source.clone_url
+    }
+
+    case Mirror.import(c.project.id, objects, m.sha, opts) do
+      {:ok, commit} -> %{m | commit: commit}
+      :unchanged -> %{m | commit: here.sha}
+      {:error, msg} -> %{m | status: "ng", reason: msg}
+    end
+  end
+
+  @doc """
+  Fetches the history of forge commits `tips` (`[{ref name, sha}]`) that is not stored yet, given `haves`, and stores
+  it as it is: `{:ok, names of refs whose history is incomplete}`.
+  """
+  @spec pull(ctx(), [{String.t(), Object.sha()}], [Object.sha()], String.t() | nil) ::
+          {:ok, [String.t()]} | {:error, String.t()}
+  def pull(c, tips, haves, tmp \\ nil) do
+    pid = c.project.id
+    stored = GitStore.existing(pid, Enum.map(tips, &elem(&1, 1)))
+    wanted = Enum.reject(tips, fn {_, sha} -> MapSet.member?(stored, sha) end)
+    max = c.source.max_fetch_mib * 1024 * 1024
+
+    if wanted == [] do
+      {:ok, []}
+    else
+      with {:ok, pack} <-
+             Client.fetch_pack(
+               c.source.clone_url,
+               c.auth,
+               Enum.map(wanted, &elem(&1, 1)),
+               Enum.filter(haves, &MapSet.member?(GitStore.existing(pid, haves), &1)),
+               max_pack: max
+             ),
+           {:ok, %{missing: missing}} <-
+             ReceivePack.ingest(
+               pid,
+               %{
+                 commands: for({n, sha} <- wanted, do: %{old: nil, new: sha, name: n}),
+                 pack: pack
+               },
+               tmp_dir: tmp,
+               max_objects: 5_000_000,
+               max_inflated_bytes: max * 10,
+               deadline: System.monotonic_time(:millisecond) + @index_timeout_ms
+             ) do
+        {:ok, missing}
+      end
+    end
+  end
+
+  # branches one by one (each may deploy); tags have no effects, so they share transactions
+  defp move_all(c, items) do
+    {tags, heads} = Enum.split_with(items, &(not head?(&1.name)))
+
+    Enum.map(heads, &hd(move(c, [&1]))) ++
+      (tags |> Enum.chunk_every(@tag_chunk) |> Enum.flat_map(&move(c, &1)))
+  end
+
+  defp move(c, items) do
+    {ready, failed} = Enum.split_with(items, &(&1.commit != nil))
+    for m <- failed, do: remember(c, m)
+    failed ++ if(ready == [], do: [], else: moved(c, ready))
+  end
+
+  defp moved(c, ready) do
+    updates = for m <- ready, do: %{name: m.local, old: :any, new: m.commit}
+    actor = writer(c, hd(ready))
+
+    tx =
+      Repo.transact_write(fn ->
+        with {:ok, results} <-
+               Apply.ref_update(actor, c.project, updates,
+                 via: :remote,
+                 effects: GitDeploy,
+                 forge: :follow,
+                 options: options(c, hd(ready))
+               ) do
+          {:ok,
+           for {m, res} <- Enum.zip(ready, results) do
+             m = Map.merge(m, Map.take(res, [:status, :reason, :messages, :deploy_request_id]))
+             remember(c, m)
+             if m.status == "ok" and head?(m.name), do: audit(c, actor, m, res)
+             m
+           end}
+        end
+      end)
+
+    case tx do
+      {:ok, done} ->
+        done
+
+      {:error, %Error{message: msg}} ->
+        for m <- ready do
+          m = %{m | status: "ng", reason: msg}
+          remember(c, m)
+          m
+        end
+    end
+  end
+
+  # the member whose write made this commit, when Ket pushed it but could not record it (14 §7.3)
+  # shortcut: other pushers act as whoever set the source up, until forge users map to members (#269)
+  defp writer(c, m) do
+    q =
+      from w in Write,
+        where: w.source_id == ^c.source.id and w.forge_sha == ^Object.hex(m.sha),
+        order_by: [desc: w.inserted_at],
+        limit: 1
+
+    with %Write{actor_id: id} = w <- Repo.one(q),
+         {:ok, actor} <- GitRemotes.creator(id, c.project) do
+      if w.status == :pending, do: Repo.update!(Ecto.Changeset.change(w, status: :done))
+      actor
+    else
+      _ -> c.actor
+    end
+  end
+
+  defp options(c, m) do
+    mode = m.entry["auto_deploy"] || "stable"
+
+    %{
+      message: "sync #{c.source.repository}@#{binary_part(Object.hex(m.sha), 0, 12)}",
+      auto_deploy: mode,
+      canary: if(mode == "canary", do: m.entry["canary_percent"] || 10)
+    }
+  end
+
+  @doc "Records what forge ref `m.name` is here (`sha`, `commit`), or `m.reason` when bringing it here failed."
+  @spec remember(ctx() | %{source: Source.t()}, map()) :: :ok
+  def remember(c, m) do
+    row = %{
+      source_id: c.source.id,
+      name: m.name,
+      local: m.local,
+      sha: m.sha && Object.hex(m.sha),
+      commit: m.commit && Object.hex(m.commit),
+      error: if(m.status == "ng", do: String.replace_invalid(m.reason || "failed")),
+      synced_at: DateTime.utc_now()
+    }
+
+    # a failure keeps the commit that is still here
+    fields = if row.error && row.commit == nil, do: [:commit], else: []
+
+    Repo.insert_all(SourceRef, [row],
+      on_conflict: {:replace, [:local, :sha, :commit, :error, :synced_at] -- fields},
+      conflict_target: [:source_id, :name]
+    )
+
+    :ok
+  end
+
+  # -- refs gone from the forge ---------------------------------------------------------------------------------------
+
+  defp gone(c, remote) do
+    map = GitSource.branch_map(c.source, c.repo)
+
+    for {name, known} <- c.known,
+        not MapSet.member?(c.busy, name),
+        verdict = gone?(c, name, known, remote, map),
+        do: {verdict, known}
+  end
+
+  defp gone?(c, "refs/heads/" <> b, known, remote, map) do
+    cond do
+      Map.has_key?(remote.heads, b) ->
+        if not maps_to?(map, b, known.local), do: :forget
+
+      Git.env_slug(known.local) || known.local == "refs/heads/" <> c.repo.default_branch ->
+        :forget
+
+      true ->
+        still_there(c, known)
+    end
+  end
+
+  defp gone?(c, "refs/tags/" <> t, known, remote, _map),
+    do: if(not Map.has_key?(remote.tags, t), do: still_there(c, known))
+
+  defp maps_to?(map, b, ref) do
+    case BranchMap.local(map, b) do
+      {local, _, _} -> "refs/heads/" <> local == ref
+      nil -> false
+    end
+  end
+
+  defp still_there(c, known) do
+    here = c.locals[known.local]
+    if here && Object.hex(here.sha) == known.commit, do: :delete, else: :forget
+  end
+
+  defp drop(c, {verdict, known}) do
+    {:ok, sha} = Object.from_hex(known.sha || Object.hex(Object.zero()))
+    m = %{name: known.name, local: known.local, sha: sha, commit: nil, entry: %{}}
+
+    res =
+      if verdict == :delete,
+        do:
+          Repo.transact_write(fn ->
+            Apply.ref_update(c.actor, c.project, [%{name: known.local, old: :any, new: nil}],
+              via: :remote,
+              effects: GitDeploy,
+              forge: :follow
+            )
+          end),
+        else: {:ok, [%{status: "forgotten", reason: nil}]}
+
+    case res do
+      {:ok, [%{status: "ng", reason: why}]} ->
+        Map.merge(m, %{status: "ng", reason: why})
+
+      {:error, %Error{message: why}} ->
+        Map.merge(m, %{status: "ng", reason: why})
+
+      {:ok, [%{status: status}]} ->
+        Repo.delete_all(
+          from r in SourceRef, where: r.source_id == ^c.source.id and r.name == ^known.name
+        )
+
+        Map.merge(m, %{status: if(status == "ok", do: "deleted", else: status), reason: nil})
+    end
+  end
+
+  # -- records ------------------------------------------------------------------------------------------------------
+
+  defp audit(c, actor, m, res) do
+    {:ok, _} =
+      Ket.Audit.record(%{
+        org_id: c.project.org_id,
+        project_id: c.project.id,
+        actor_kind: "system",
+        actor_id: "system",
+        on_behalf_of: actor.id,
+        op: "git_source.sync",
+        resource_type: "git_sources",
+        resource_id: c.source.id,
+        changes: %{
+          ref: [res.old, res.new],
+          forge_sha: [nil, Object.hex(m.sha)],
+          deploy_request_id: [nil, res.deploy_request_id]
+        }
+      })
+  end
+
+  defp finish(s, results, error, trigger) do
+    error = error && error |> String.replace_invalid() |> String.slice(0, 2000)
+    before = s.failures
+    failures = if error, do: before + 1, else: 0
+
+    # `s` was read when the sync began: a settings change made meanwhile stays
+    {n, _} =
+      Repo.update_all(from(x in Source, where: x.id == ^s.id),
+        set: [
+          status: if(error, do: :error, else: :ok),
+          last_error: error,
+          failures: failures,
+          last_trigger: trigger,
+          last_sync_at: DateTime.utc_now(),
+          default_branch: s.default_branch
+        ]
+      )
+
+    if n == 1, do: alert(s, before, failures, error)
+    GitSource.prune(s)
+    %{status: if(error, do: "error", else: "ok"), error: error, refs: results}
+  end
+
+  defp alert(s, before, failures, error) do
+    type =
+      cond do
+        before < s.alert_after and failures >= s.alert_after -> "git_source.failing"
+        before >= s.alert_after and failures == 0 -> "git_source.recovered"
+        true -> nil
+      end
+
+    if type do
+      if error, do: Logger.warning("git source #{s.id} failing (#{failures} syncs): #{error}")
+
+      GitSource.notify(s, type, %Actor{kind: :system, id: "system"}, %{
+        failures: failures,
+        error: error
+      })
+    end
+  end
+end

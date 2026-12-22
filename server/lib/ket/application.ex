@@ -33,6 +33,7 @@ defmodule Ket.Application do
       Ket.Flags,
       Ket.Forges,
       Ket.Git,
+      Ket.GitSource,
       Ket.Grafana,
       Ket.Growth,
       Ket.Idempotency,
@@ -322,6 +323,7 @@ defmodule Ket.Application do
       Ket.Grafana.jobs(),
       Ket.Feedback.jobs(),
       Ket.Forges.jobs(),
+      Ket.GitSource.jobs(),
       Ket.Docs.jobs()
     ]
 

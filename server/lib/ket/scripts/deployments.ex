@@ -69,6 +69,7 @@ defmodule Ket.Scripts.Deployments do
   on `env/<env>` (03 §21.4). In an environment that requires approval for `scripts:deploy` (01 §4.5) nothing goes
   live: the commit is written and a pending deploy request is returned instead (`{:ok, %DeployRequest{}}`).
   """
+  # `input.commit`: the env branch commit of this deploy, already on the project's forge (14 §7.3)
   def deploy(%Actor{} = actor, t, input) do
     if GitDeploy.protected?(env(t)),
       do: request(actor, t, input, input[:track] || :stable),
@@ -77,13 +78,55 @@ defmodule Ket.Scripts.Deployments do
 
   defp deploy_recorded(actor, t, input) do
     with {:ok, d} <- deploy_now(actor, t, input) do
-      GitDeploy.record(actor.id, t.env_id, message(d, input[:reason]))
+      s = Repo.get!(Script, d.script_id)
+      v = Repo.get!(Version, d.script_version_id)
+
+      GitDeploy.record(actor.id, t.env_id, message(s, v, d.track, input[:reason]),
+        commit: input[:commit]
+      )
+
       {:ok, d}
+    end
+  end
+
+  @doc """
+  What `deploy/3` (or, with `to_version_id`, a rollback to an explicit version) would commit to `env/<env>`, after
+  every check it makes: `{:ok, %{slug, tree, message}}`. For a write that has to reach the project's forge before it
+  takes effect here (14 §7.3).
+  """
+  @spec preview(Actor.t(), map(), map()) ::
+          {:ok, %{slug: String.t(), tree: binary(), message: String.t()}} | {:error, Error.t()}
+  def preview(%Actor{} = actor, t, input) do
+    track = input[:track] || :stable
+
+    checked =
+      if GitDeploy.protected?(env(t)),
+        do: request_plan(t, input, track),
+        else: deploy_plan(actor, t, input, track)
+
+    with {:ok, %{script: s, version: v} = p} <- checked do
+      message =
+        case p do
+          %{change: c} -> GitDeploy.request_message(c)
+          _ -> message(s, v, track, input[:reason])
+        end
+
+      {:ok, %{slug: s.slug, tree: GitDeploy.tree_sha(v), message: message}}
     end
   end
 
   # the deploy request of a dashboard/API deploy to a protected env: same checks as a deploy, then the request
   defp request(actor, t, input, track) do
+    with {:ok, p} <- request_plan(t, input, track) do
+      GitDeploy.propose(actor, env(t), p.change, p.cap_diff,
+        source: :dashboard,
+        message: input[:reason],
+        commit: input[:commit]
+      )
+    end
+  end
+
+  defp request_plan(t, input, track) do
     with {:ok, s} <- Store.get_script(t.project_id, input[:script_id]),
          {:ok, v} <- ready_version(s, input[:version_id] || input[:to_version_id]),
          :ok <- plugin_track(v, track),
@@ -104,11 +147,7 @@ defmodule Ket.Scripts.Deployments do
 
       diff = Capabilities.escalation(stable && stable.granted_caps, v.manifest["capabilities"])
       cap_diff = if diff == [], do: %{}, else: %{s.slug => diff}
-
-      GitDeploy.propose(actor, env(t), change, cap_diff,
-        source: :dashboard,
-        message: input[:reason]
-      )
+      {:ok, %{script: s, version: v, change: change, cap_diff: cap_diff}}
     end
   end
 
@@ -122,10 +161,8 @@ defmodule Ket.Scripts.Deployments do
     end
   end
 
-  defp message(d, reason) do
-    v = Repo.get!(Version, d.script_version_id)
-    s = Repo.get!(Script, d.script_id)
-    head = "deploy scripts/#{s.slug} v#{v.number} (#{d.track})"
+  defp message(s, v, track, reason) do
+    head = "deploy scripts/#{s.slug} v#{v.number} (#{track})"
     if reason, do: head <> "\n\n" <> reason, else: head
   end
 
@@ -137,8 +174,24 @@ defmodule Ket.Scripts.Deployments do
     track = input[:track] || :stable
     branch = input[:branch] || ""
 
+    with {:ok, %{script: s, version: v} = p} <- deploy_plan(actor, t, input, track) do
+      put(actor, t, s, v, %{
+        track: track,
+        rollout_bp: input[:rollout_bp] || if(track == :canary, do: 1_000, else: 10_000),
+        auto_rollback: p.auto,
+        reason: input[:reason],
+        approved_by: input[:approved_by] || p.approved_by,
+        created_by: input[:created_by],
+        branch: branch,
+        replaces: live(t.env_id, s.id, track, branch),
+        replaced_status: :superseded
+      })
+    end
+  end
+
+  defp deploy_plan(actor, t, input, track) do
     with {:ok, s} <- Store.get_script(t.project_id, input.script_id),
-         {:ok, v} <- ready_version(s, input.version_id),
+         {:ok, v} <- ready_version(s, input[:version_id] || input[:to_version_id]),
          :ok <- plugin_track(v, track),
          :ok <- deploy_checks(t, s, v),
          stable = live(t.env_id, s.id, :stable),
@@ -146,17 +199,7 @@ defmodule Ket.Scripts.Deployments do
          {:ok, approved_by} <-
            gate(actor, t, stable && stable.granted_caps, v.manifest["capabilities"]),
          {:ok, auto} <- auto_rollback(input[:auto_rollback]) do
-      put(actor, t, s, v, %{
-        track: track,
-        rollout_bp: input[:rollout_bp] || if(track == :canary, do: 1_000, else: 10_000),
-        auto_rollback: auto,
-        reason: input[:reason],
-        approved_by: input[:approved_by] || approved_by,
-        created_by: input[:created_by],
-        branch: branch,
-        replaces: live(t.env_id, s.id, track, branch),
-        replaced_status: :superseded
-      })
+      {:ok, %{script: s, version: v, approved_by: approved_by, auto: auto}}
     end
   end
 
