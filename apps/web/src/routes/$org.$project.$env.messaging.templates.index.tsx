@@ -1,19 +1,12 @@
 // Templates (08 `/messaging/templates`, 05 §11.5, R-28): the project's message templates (stored ones edited here,
 // repo ones read from the env's branch) with filters by channel, category and source, create and archive.
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { FolderGit2, Mail, Plus } from "lucide-react";
+import { Archive, FolderGit2, Mail, Plus } from "lucide-react";
 import { useState } from "react";
 import { Choice } from "@/components/data/parts";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { Ago, Mono } from "@/components/detail";
-import {
-  derivedKey,
-  F,
-  label,
-  NameKeyFields,
-  RowMenu,
-  useScope,
-} from "@/components/marketing/shared";
+import { derivedKey, F, label, NameKeyFields, useScope } from "@/components/marketing/shared";
 import { HideWhenEmpty, Page, PageHeader } from "@/components/page";
 import { ConfirmDialog, useSave } from "@/components/settings/kit";
 import { EmptyState, NoAccess, QueryError } from "@/components/states";
@@ -28,7 +21,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { MenuItem, MenuSeparator } from "@/components/ui/menu";
 import { useOpPages } from "@/lib/data";
 import { t } from "@/lib/i18n";
 import {
@@ -125,21 +117,6 @@ function TemplatesPage() {
       hideable: true,
       cell: (tp) => <Ago iso={tp.updated_at} />,
     },
-    {
-      id: "menu",
-      header: <span className="sr-only">{t("mk.actions")}</span>,
-      className: "w-10",
-      cell: (tp) =>
-        write && (
-          <RowMenu label={t("mk.actions_of", { name: tp.name })}>
-            <MenuItem onClick={() => open(tp)}>{t("mk.open")}</MenuItem>
-            <MenuSeparator />
-            <MenuItem variant="destructive" onClick={() => setArchiving(tp)}>
-              {t("mk.archive")}
-            </MenuItem>
-          </RowMenu>
-        ),
-    },
   ];
 
   const filter = (
@@ -186,6 +163,21 @@ function TemplatesPage() {
           columns={columns}
           rows={rows}
           rowKey={(tp) => tp.id}
+          rowActions={
+            write
+              ? (tp) => [
+                  {
+                    id: "archive",
+                    label: t("mk.archive"),
+                    icon: <Archive aria-hidden />,
+                    destructive: true,
+                    confirm: "dialog",
+                    onSelect: () => setArchiving(tp),
+                  },
+                ]
+              : undefined
+          }
+          rowActionsLabel={(tp) => t("mk.actions_of", { name: tp.name })}
           loading={q.isPending}
           onOpen={open}
           paging={q}

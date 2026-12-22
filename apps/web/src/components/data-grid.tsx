@@ -7,12 +7,16 @@
 // only the rows in view (`@tanstack/react-virtual`, measured row heights, spacer rows), loading rows sit at the end,
 // and a status line says "Showing N of M" (the Op's `total`), "N loaded, more available" or "End of list". Classic
 // pages (Previous / Next, `pageSize` rows) are a per-grid choice saved with the other choices.
+// Row menu (DESIGN.md "Context menus"): right click, long press or the Menu key on a row, and its trailing "…", show
+// one list: Open, the page's `rowActions`, then the row's link and ID.
 import { useVirtualizer } from "@tanstack/react-virtual";
 import {
+  ArrowRight,
   BookOpen,
   ChevronLeft,
   ChevronRight,
   Columns3,
+  Ellipsis,
   GalleryVerticalEnd,
   Rows3,
   Rows4,
@@ -22,15 +26,28 @@ import {
   type KeyboardEvent,
   type ReactNode,
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
 } from "react";
 import { useDelayed } from "@/components/states";
+import {
+  ActionItems,
+  type ActionList,
+  type At,
+  actionGroups,
+  ContextMenu,
+  copyAction,
+  linkActions,
+  type MenuAction,
+  useActionRunner,
+} from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
 import {
   Menu,
   MenuCheckboxItem,
+  MenuCreateHandle,
   MenuGroup,
   MenuGroupLabel,
   MenuPopup,
@@ -158,6 +175,14 @@ export function nextRow(key: string, current: number, count: number): number | n
   }
 }
 
+/** A Ket ID ("dsh_01J…"), as opposed to a row key made of a name or an index. */
+const KET_ID = /^[a-z]{2,8}_[0-9A-Za-z]{6,}$/;
+
+// cells scrolled under a pinned one fade out instead of being cut
+const PINNED =
+  "sticky before:pointer-events-none before:absolute before:inset-y-0 before:-start-3 before:w-3 before:bg-inherit before:mask-l-from-0% rtl:before:mask-l-from-100% rtl:before:mask-r-from-0%";
+const MENU_CELL = cn(PINNED, "end-0 w-10 min-w-10 max-w-10 px-1 text-end last:pe-2");
+
 export function DataGrid<T>({
   id,
   label,
@@ -165,6 +190,9 @@ export function DataGrid<T>({
   rows,
   rowKey,
   onOpen,
+  rowActions,
+  rowActionsLabel,
+  rowId,
   loading,
   empty,
   toolbar,
@@ -186,6 +214,12 @@ export function DataGrid<T>({
   rowKey: (row: T) => string;
   /** row click / Enter: open the row (drawer or detail page) */
   onOpen?: (row: T) => void;
+  /** the page's own actions on a row, most used first; the grid adds Open, the row's link and its ID around them */
+  rowActions?: (row: T) => ActionList;
+  /** the accessible name of a row's "…" (default: "More actions" and the first cell) */
+  rowActionsLabel?: (row: T) => string;
+  /** the ID to copy from the row's menu (default: `rowKey` when it is a Ket ID) */
+  rowId?: (row: T) => string | undefined;
   loading?: boolean;
   /** shown in place of rows when there are none (an EmptyState) */
   empty?: ReactNode;
@@ -324,6 +358,50 @@ export function DataGrid<T>({
     requestAnimationFrame(() => el()?.focus());
   };
 
+  const uid = useId();
+  const idOf = rowId ?? ((row: T) => (KET_ID.test(rowKey(row)) ? rowKey(row) : undefined));
+  const hasMenu = !!rowActions || !!onOpen || (list.length > 0 && !!idOf(list[0]));
+  const cols = shown.length + (hasMenu ? 1 : 0);
+  const [run, confirm] = useActionRunner();
+  const [menus] = useState(() => MenuCreateHandle<string>());
+  // the row whose menu is open keeps its hover fill under it
+  const [menuRow, setMenuRow] = useState<string | null>(null);
+  /** A row's whole menu. `from` is what was clicked: a link in it wins over the row's own. */
+  const actionsOf = (row: T, from?: Element | null): ActionList => {
+    // a page's own "open" (often "Edit") is what Enter and a click on the row do
+    const own = (rowActions?.(row) ?? []).map((a) =>
+      onOpen && a && typeof a === "object" && "id" in a && a.id === "open"
+        ? { shortcut: "↵", ...a }
+        : a,
+    );
+    const ids = new Set(own.map((a) => (a && typeof a === "object" && "id" in a ? a.id : null)));
+    const el = body.current?.querySelector(`tr[data-index="${list.indexOf(row)}"]`);
+    const href = (from?.closest("a[href]") ?? el?.querySelector("a[href]"))?.getAttribute("href");
+    const [newTab, copyLink] = href ? linkActions(href) : [];
+    const rid = idOf(row);
+    const open: MenuAction | false = !!onOpen && {
+      id: "open",
+      label: t("menu.open"),
+      icon: <ArrowRight aria-hidden />,
+      shortcut: "↵",
+      onSelect: () => onOpen(row),
+    };
+    const builtIn = (...items: (MenuAction | false | undefined)[]) =>
+      items.filter((a) => a && !ids.has(a.id));
+    return [
+      ...builtIn(open, newTab),
+      "separator",
+      ...own,
+      "separator",
+      ...builtIn(copyLink, !!rid && copyAction("copy-id", t("menu.copy_id"), rid)),
+    ];
+  };
+  const actionsAt = ({ target }: At): ActionList => {
+    const i = target.closest("tr[data-row]")?.getAttribute("data-index");
+    const row = i == null ? undefined : list[Number(i)];
+    return row === undefined ? [] : actionsOf(row, target);
+  };
+
   const onKey = (e: KeyboardEvent<HTMLTableSectionElement>) => {
     // keys typed into a link, button or input inside a row are theirs
     if (!(e.target instanceof HTMLTableRowElement)) return;
@@ -355,12 +433,13 @@ export function DataGrid<T>({
             />
           </td>
         ))}
+        {hasMenu && <td className={MENU_CELL} />}
       </tr>
     ));
   const spacer = (h: number, key: string) =>
     h > 0 && (
       <tr key={key} aria-hidden data-slot="grid-spacer" style={{ height: h }}>
-        <td colSpan={shown.length} className="p-0" />
+        <td colSpan={cols} className="p-0" />
       </tr>
     );
 
@@ -478,7 +557,7 @@ export function DataGrid<T>({
                     "sticky top-0 z-10 h-8 whitespace-nowrap border-b bg-muted px-3 font-medium text-meta text-muted-foreground first:ps-4 last:pe-4",
                     c.numeric ? "text-end" : "text-start",
                     c === shown[0] && "min-w-48",
-                    c.sticky && "end-0 z-20",
+                    c.sticky && (hasMenu ? "end-10 z-20" : "end-0 z-20"),
                     c.className,
                   )}
                 >
@@ -486,15 +565,25 @@ export function DataGrid<T>({
                   {c.unit && <span className="ms-1 font-normal opacity-80">({c.unit})</span>}
                 </th>
               ))}
+              {hasMenu && <td className={cn("top-0 z-20 h-8 border-b bg-muted p-0", MENU_CELL)} />}
             </tr>
           </thead>
-          <tbody ref={body} onKeyDown={onKey}>
+          <ContextMenu
+            actions={hasMenu ? actionsAt : []}
+            onOpenChange={(a) => {
+              const tr = a?.target.closest<HTMLTableRowElement>("tr[data-row]");
+              // focus comes back to the row when the menu closes, not to the top of the page
+              if (tr && !tr.contains(document.activeElement)) tr.focus({ preventScroll: true });
+              setMenuRow(tr?.dataset.key ?? null);
+            }}
+            render={<tbody ref={body} onKeyDown={onKey} />}
+          >
             {rows === undefined && loading ? (
               skeleton && loadingRows(6)
             ) : rows === undefined ? null : list.length === 0 && !(pageShort && more) ? (
               // rows undefined without loading is a caller bug (a failed query): no "empty" claim
               <tr>
-                <td colSpan={shown.length} className="p-0">
+                <td colSpan={cols} className="p-0">
                   {empty ?? (
                     <p className="px-3 py-8 text-center text-muted-foreground">{t("grid.empty")}</p>
                   )}
@@ -505,13 +594,14 @@ export function DataGrid<T>({
                 {spacer(padTop, "pad-top")}
                 {indexes.map((i) => {
                   const row = list[i] as T;
+                  const own = rowActions ? actionGroups(rowActions(row)).length > 0 : false;
                   return (
                     <Fragment key={rowKey(row)}>
                       {group && (i === 0 || group(list[i - 1] as T) !== group(row)) && (
                         <tr data-slot="grid-group" className="border-b">
                           <th
                             scope="colgroup"
-                            colSpan={shown.length}
+                            colSpan={cols}
                             className="h-8 bg-muted/50 px-3 text-start font-medium text-meta text-muted-foreground first:ps-4"
                           >
                             {group(row)}
@@ -521,8 +611,10 @@ export function DataGrid<T>({
                       <tr
                         data-row
                         data-index={i}
+                        data-key={rowKey(row)}
                         aria-rowindex={paging || windowed ? start + i + 2 : undefined}
                         data-focused={i === focus || undefined}
+                        data-menu={menuRow === rowKey(row) || undefined}
                         ref={items ? v.measureElement : undefined}
                         tabIndex={i === tabStop ? 0 : -1}
                         onFocus={() => setFocus(i)}
@@ -540,7 +632,7 @@ export function DataGrid<T>({
                         }}
                         className={cn(
                           // instant hover (no transition); the focus ring is inset
-                          "border-b outline-none last:border-0 hover:bg-muted focus-visible:bg-muted focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2",
+                          "group/row border-b outline-none last:border-0 hover:bg-muted focus-visible:bg-muted data-menu:bg-muted focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2",
                           onOpen && "cursor-pointer",
                         )}
                       >
@@ -549,6 +641,7 @@ export function DataGrid<T>({
                           return (
                             <td
                               key={c.id}
+                              id={j === 0 && hasMenu ? `${uid}-${i}` : undefined}
                               title={title}
                               data-numeric={c.numeric || undefined}
                               className={cn(
@@ -560,8 +653,11 @@ export function DataGrid<T>({
                                     ? // the name column takes the free width and truncates inside it
                                       "w-full min-w-48 max-w-0 truncate font-medium"
                                     : "max-w-80 truncate",
-                                c.sticky &&
-                                  "sticky end-0 bg-card [tr:hover>&]:bg-muted [tr:focus-visible>&]:bg-muted",
+                                c.sticky && [
+                                  PINNED,
+                                  "bg-card [tr:hover>&]:bg-muted [tr:focus-visible>&]:bg-muted",
+                                  hasMenu ? "end-10" : "end-0",
+                                ],
                                 c.className,
                               )}
                             >
@@ -569,6 +665,42 @@ export function DataGrid<T>({
                             </td>
                           );
                         })}
+                        {hasMenu && (
+                          <td
+                            className={cn(
+                              // a hidden "…" hides no text under it either
+                              own ? "bg-card" : "has-focus-visible:bg-card pointer-coarse:bg-card",
+                              "group-hover/row:bg-muted group-focus-visible/row:bg-muted group-data-menu/row:bg-muted",
+                              MENU_CELL,
+                            )}
+                          >
+                            {(own || !!onOpen || !!idOf(row)) && (
+                              <MenuTrigger
+                                handle={menus}
+                                payload={rowKey(row)}
+                                id={`${uid}-${i}-menu`}
+                                aria-label={rowActionsLabel?.(row) ?? t("page.more_actions")}
+                                aria-labelledby={
+                                  rowActionsLabel ? undefined : `${uid}-${i}-menu ${uid}-${i}`
+                                }
+                                render={
+                                  <Button
+                                    size="icon-xs"
+                                    variant="ghost"
+                                    tooltip={false}
+                                    className={cn(
+                                      // rows without actions of their own keep theirs quiet
+                                      !own &&
+                                        "opacity-0 focus-visible:opacity-100 group-hover/row:opacity-100 data-popup-open:opacity-100 pointer-coarse:opacity-100",
+                                    )}
+                                  />
+                                }
+                              >
+                                <Ellipsis aria-hidden />
+                              </MenuTrigger>
+                            )}
+                          </td>
+                        )}
                       </tr>
                     </Fragment>
                   );
@@ -582,10 +714,22 @@ export function DataGrid<T>({
                   loadingRows(Math.min(6, start + pageSize - all.length))}
               </>
             )}
-          </tbody>
+          </ContextMenu>
         </table>
         {mode === "scroll" && more && <div ref={sentinel} aria-hidden className="h-px" />}
       </div>
+      {/* one menu for every row's "…": the trigger's payload says whose */}
+      <Menu handle={menus}>
+        {({ payload }) => {
+          const row = list.find((r) => rowKey(r) === payload);
+          return (
+            <MenuPopup align="end">
+              {row !== undefined && <ActionItems actions={actionsOf(row)} run={run} />}
+            </MenuPopup>
+          );
+        }}
+      </Menu>
+      {confirm}
       {mode === "scroll" && (status || more) && (
         <div
           data-slot="grid-status"

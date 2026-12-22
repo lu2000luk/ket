@@ -30,7 +30,6 @@ export const backupsEn = {
   "bk.never": "Never",
   "bk.none": "None",
   "bk.optional": "(optional)",
-  "bk.row_actions": "Actions",
   "bk.plan_actions": "Actions for {name}",
   "bk.run_now": "Run now",
   "bk.edit": "Edit",

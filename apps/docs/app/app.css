@@ -109,13 +109,13 @@ html[data-f-feedback="off"] [data-feature="feedback"] {
   display: none;
 }
 
-/* the mobile navigation sheet slides from its edge (DESIGN.md: drawers 180ms) */
+/* the mobile navigation sheet slides from its edge on the shared gentle spring (DESIGN.md "Motion") */
 dialog.sheet {
   translate: -100% 0;
   transition:
-    translate 180ms var(--ease-out),
-    display 180ms allow-discrete,
-    overlay 180ms allow-discrete;
+    translate var(--duration-gentle) var(--spring-gentle),
+    display var(--duration-gentle) allow-discrete,
+    overlay var(--duration-gentle) allow-discrete;
 }
 dialog.sheet[open] {
   translate: 0 0;
@@ -126,7 +126,7 @@ dialog.sheet[open] {
   }
 }
 
-/* the search dialog grows from the top (DESIGN.md popupMotion: scale .96 + fade, 140ms in, 100ms out) */
+/* the search dialog grows from the top on the snappy spring and leaves in 100ms */
 dialog.search-dialog {
   opacity: 0;
   scale: 0.96;
@@ -140,23 +140,24 @@ dialog.search-dialog {
 dialog.search-dialog[open] {
   opacity: 1;
   scale: 1;
-  transition-duration: 140ms;
+  transition-duration: var(--duration-snappy);
+  transition-timing-function: var(--spring-snappy);
 }
 @starting-style {
   dialog.search-dialog[open] {
     opacity: 0;
-    scale: 0.96;
+    scale: 0.9;
   }
 }
-/* menus grow from their trigger (DESIGN.md popupMotion: scale .96 + fade, 140ms) */
+/* menus grow from their trigger on the bouncy spring */
 .menu-pop {
   transform-origin: 100% 0;
-  animation: menu-in 140ms var(--ease-out);
+  animation: menu-in var(--duration-bouncy) var(--spring-bouncy);
 }
 @keyframes menu-in {
   from {
     opacity: 0;
-    scale: 0.96;
+    scale: 0.9;
   }
 }
 @media (prefers-reduced-motion: reduce) {

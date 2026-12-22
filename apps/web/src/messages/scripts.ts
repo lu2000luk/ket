@@ -582,7 +582,6 @@ export const scripts = {
   "scripts.handlers": "Handlers",
   "scripts.live_count": "{n} live in {env}",
   "scripts.live_env": "Live in {env}",
-  "scripts.more": "More actions",
   "scripts.canary_version_id": "Canary version ID",
   "scripts.copy_id": "Copy ID",
   "scripts.live_version_id": "Live version ID",

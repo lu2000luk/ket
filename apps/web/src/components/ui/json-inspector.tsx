@@ -3,8 +3,7 @@
 // theme tokens, children rendered only when opened (and in ranges of 100 for long collections), copy value or path
 // (C / P on a row, or the context menu) and the tree keyboard pattern (arrows, Home/End, Enter). Rows are flat
 // siblings with `aria-level`, so the focus ring covers one line.
-import { ContextMenu } from "@base-ui/react/context-menu";
-import { Check, ChevronRight, Copy, LucideProvider } from "lucide-react";
+import { Braces, Check, ChevronRight, Copy, Route } from "lucide-react";
 import {
   createContext,
   type KeyboardEvent,
@@ -13,13 +12,12 @@ import {
   useMemo,
   useState,
 } from "react";
+import { ContextMenu, copyAction } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
-import { writeClipboard } from "@/components/ui/copy-value";
-import { MenuItem, MenuShortcut } from "@/components/ui/menu";
-import { shortcutText } from "@/lib/actions";
+import { CopyButton, writeClipboard } from "@/components/ui/copy-value";
 import { t } from "@/lib/i18n";
 import { toast } from "@/lib/toast";
-import { cn, popupMotion } from "@/lib/utils";
+import { cn, popIn } from "@/lib/utils";
 
 /** children per range row: a longer object or array opens as ranges (`[0 … 99]`), nested by 100s */
 const CHUNK = 100;
@@ -390,87 +388,56 @@ export function JsonInspector({
     () => ({ depth: expandDepth, rows: new WeakMap(), current: { el: null } }),
     [expandDepth],
   );
-  // state, not a ref: the menu items are built in this render and must see the row just right-clicked
-  const [target, setTarget] = useState<Target | null>(null);
-  const [copied, setCopied] = useState(false);
 
   const tree = (
-    <ContextMenu.Root>
-      <ContextMenu.Trigger
-        render={
-          <div
-            role="tree"
-            aria-label={label}
-            className={cn(
-              "min-w-0 font-mono text-mono",
-              framed
-                ? "max-h-96 overflow-auto rounded-lg border bg-muted/50 py-2 pe-10 ps-1"
-                : "inline-flex max-w-full flex-col align-top",
-              className,
-            )}
-            style={framed && maxHeight ? { maxHeight } : undefined}
-          />
-        }
-        onContextMenu={(e) => {
-          const row = (e.target as HTMLElement).closest<HTMLElement>('[role="treeitem"]');
-          setTarget(row ? (ctx.rows.get(row) ?? null) : { value, path: [] });
-          row?.focus();
-        }}
-      >
-        <TreeCtx.Provider value={ctx}>
-          <Row value={value} path={[]} level={1} />
-        </TreeCtx.Provider>
-      </ContextMenu.Trigger>
-      <ContextMenu.Portal>
-        <ContextMenu.Positioner className="z-50">
-          <ContextMenu.Popup
-            className={cn(
-              popupMotion,
-              "min-w-45 rounded-xl border border-popover-border bg-popover p-1 outline-none",
-            )}
-          >
-            <LucideProvider strokeWidth={1.5} nonScalingStroke>
-              <MenuItem
-                disabled={!target}
-                onClick={() => target && copy(copyText(target.value))}
-              >
-                {t("json.copy_value")}
-                <MenuShortcut>{shortcutText("json:copy")}</MenuShortcut>
-              </MenuItem>
-              <MenuItem
-                disabled={!target?.path?.length}
-                onClick={() => target?.path && copy(jsonPath(target.path))}
-              >
-                {t("json.copy_path")}
-                <MenuShortcut>{shortcutText("json:path")}</MenuShortcut>
-              </MenuItem>
-            </LucideProvider>
-          </ContextMenu.Popup>
-        </ContextMenu.Positioner>
-      </ContextMenu.Portal>
-    </ContextMenu.Root>
+    <ContextMenu
+      actions={({ target }) => {
+        const row = target.closest<HTMLElement>('[role="treeitem"]');
+        const on = row ? ctx.rows.get(row) : { value, path: [] };
+        if (!on) return [];
+        return [
+          {
+            ...copyAction("copy-value", t("json.copy_value"), copyText(on.value)),
+            shortcut: "json:copy",
+          },
+          !!on.path?.length && {
+            ...copyAction("copy-path", t("json.copy_path"), jsonPath(on.path)),
+            icon: <Route aria-hidden />,
+            shortcut: "json:path",
+          },
+          "separator",
+          !!on.path?.length && {
+            ...copyAction("copy-all", t("json.copy_all", { what: label }), copyText(value)),
+            icon: <Braces aria-hidden />,
+          },
+        ];
+      }}
+      onOpenChange={(at) => at?.target.closest<HTMLElement>('[role="treeitem"]')?.focus()}
+      render={
+        <div
+          role="tree"
+          aria-label={label}
+          className={cn(
+            "min-w-0 font-mono text-mono",
+            framed
+              ? "max-h-96 overflow-auto rounded-lg border bg-muted/50 py-2 pe-10 ps-1"
+              : "inline-flex max-w-full flex-col align-top",
+            className,
+          )}
+          style={framed && maxHeight ? { maxHeight } : undefined}
+        />
+      }
+    >
+      <TreeCtx.Provider value={ctx}>
+        <Row value={value} path={[]} level={1} />
+      </TreeCtx.Provider>
+    </ContextMenu>
   );
   if (!framed) return tree;
   return (
     <div className="relative min-w-0">
       {tree}
-      <Button
-        size="icon-xs"
-        variant="ghost"
-        className="absolute end-2 top-2"
-        aria-label={t("json.copy_all", { what: label })}
-        onClick={() =>
-          void writeClipboard(copyText(value)).then(
-            () => {
-              setCopied(true);
-              setTimeout(() => setCopied(false), 1500);
-            },
-            () => toast.error(new Error(t("json.copy_failed"))),
-          )
-        }
-      >
-        {copied ? <Check aria-hidden /> : <Copy aria-hidden />}
-      </Button>
+      <CopyButton text={copyText(value)} label={label} className="absolute end-2 top-2" />
     </div>
   );
 }

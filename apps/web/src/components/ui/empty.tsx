@@ -1,6 +1,6 @@
 import { cva, type VariantProps } from "class-variance-authority";
 import type React from "react";
-import { cn } from "@/lib/utils";
+import { cn, popIn } from "@/lib/utils";
 
 // DESIGN.md "States": a page-level empty state has a 20px icon in a 40px tile and a 14/600 title (20 stays the page
 // title's size); inside a widget (`widget:` = in a panel, card or table cell) it keeps the widget's normal height:
@@ -60,7 +60,7 @@ export function EmptyMedia({
   VariantProps<typeof emptyMediaVariants>): React.ReactElement {
   return (
     <div
-      className={cn(emptyMediaVariants({ variant }), "mb-3 widget:mb-2", className)}
+      className={cn(emptyMediaVariants({ variant }), popIn, "mb-3 widget:mb-2", className)}
       data-slot="empty-media"
       data-variant={variant}
       {...props}

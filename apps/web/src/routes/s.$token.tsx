@@ -361,7 +361,7 @@ function SharedTileView({
 
   if (tile.type === "stat")
     return (
-      <Panel className={cn("flex flex-col overflow-hidden", span(tile))} style={style}>
+      <Panel className={cn("flex flex-col overflow-hidden", span(tile))} style={style} data-stat>
         {tile.available ? (
           <RunTile tile={tile} input={input} timeZone={timeZone} height={bodyPx} label={title} />
         ) : (

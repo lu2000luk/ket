@@ -4,7 +4,7 @@
 
 import type { Schemas } from "@ket/api";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Plus, Webhook } from "lucide-react";
+import { Info, Plus, RotateCcw, Webhook } from "lucide-react";
 import { useEffect, useState } from "react";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { useUrlFilter } from "@/components/filter-bar";
@@ -545,14 +545,6 @@ function Deliveries({ input, canWrite }: { input: OpInput; canWrite: boolean }) 
       className: "w-48",
       cell: (x) => (
         <span className="flex justify-end gap-1">
-          <Button
-            size="sm"
-            variant="ghost"
-            aria-label={t("webhooks.details_label", { id: x.id ?? "" })}
-            onClick={() => setOpen(x)}
-          >
-            {t("webhooks.details")}
-          </Button>
           {canWrite && (
             <Button
               size="sm"
@@ -580,6 +572,20 @@ function Deliveries({ input, canWrite }: { input: OpInput; canWrite: boolean }) 
           rows={q.data?.deliveries}
           loading={q.isPending}
           rowKey={(x) => x.id ?? ""}
+          rowActions={(x) => [
+            {
+              id: "open",
+              label: t("webhooks.details"),
+              icon: <Info aria-hidden />,
+              onSelect: () => setOpen(x),
+            },
+            canWrite && {
+              id: "redeliver",
+              label: t("webhooks.redeliver"),
+              icon: <RotateCcw aria-hidden />,
+              onSelect: () => redeliver.mutate({ ...input, delivery_id: x.id }),
+            },
+          ]}
           onOpen={setOpen}
           maxHeight="32rem"
           empty={<EmptyState title={t("webhooks.no_deliveries")} />}
@@ -933,6 +939,15 @@ export function IncomingWebhookDetail({
             rows={deliveries.data?.deliveries}
             loading={deliveries.isPending}
             rowKey={(x) => x.id}
+            rowActions={(x) => [
+              canWrite &&
+                x.status === "received" && {
+                  id: "replay",
+                  label: t("webhooks.replay"),
+                  icon: <RotateCcw aria-hidden />,
+                  onSelect: () => replay.mutate({ ...input, delivery_id: x.id }),
+                },
+            ]}
             maxHeight="32rem"
             toolbar={
               <Tabs value={status} onValueChange={(v) => setStatus(String(v))}>

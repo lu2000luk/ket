@@ -183,7 +183,7 @@ function Body({
             <div className="flex justify-end">
               <CopyButton text={code[id]} label={t("widgets.copy", { what: t(label) })} />
             </div>
-            <CodeBlock label={t(label)} text={code[id]} />
+            <CodeBlock label={t(label)} text={code[id]} copyButton={false} />
           </TabsPanel>
         ))}
       </Tabs>

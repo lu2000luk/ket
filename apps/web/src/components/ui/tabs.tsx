@@ -70,11 +70,10 @@ export function TabsList({
       <TabsPrimitive.Indicator
         className={cn(
           "absolute bottom-0 left-0 h-(--active-tab-height) w-(--active-tab-width) translate-x-(--active-tab-left) -translate-y-(--active-tab-bottom)",
-          // only the view-mode thumb slides; navigation tabs switch tens of times a day (and by arrow keys), so
-          // their underline moves instantly
+          "transition-[width,translate] spring-snappy",
           segmented
             ? cn(
-                "-z-1 transition-[width,translate] duration-200 ease-out motion-reduce:transition-none",
+                "-z-1",
                 segmentedControlIndicatorSurfaceClassName,
               )
             : "z-10 bg-foreground data-[orientation=horizontal]:h-0.5 data-[orientation=vertical]:w-0.5 data-[orientation=vertical]:-translate-x-px",

@@ -244,7 +244,6 @@ export const issuesEn = {
   "artifacts.delete": "Delete",
   "artifacts.delete_body":
     "Crashes that need this artifact stay unsymbolicated until it is uploaded again.",
-  "artifacts.delete_named": "Delete {name}",
   "artifacts.delete_title": "Delete this debug artifact?",
   "artifacts.deleted": "Artifact deleted",
   "artifacts.down": "down",
@@ -329,7 +328,6 @@ export const issuesEn = {
   "alerts.count": "Count",
   "alerts.delete": "Delete",
   "alerts.delete_body": "The rule stops alerting at once.",
-  "alerts.delete_named": "Delete {name}",
   "alerts.delete_title": "Delete {name}?",
   "alerts.deleted": "Alert rule deleted",
   "alerts.digest": "Email digest",
@@ -339,7 +337,6 @@ export const issuesEn = {
   "alerts.digest_off": "Off",
   "alerts.digest_week": "Weekly digest",
   "alerts.edit": "Edit alert rule",
-  "alerts.edit_named": "Edit {name}",
   "alerts.email_to": "Recipients",
   "alerts.empty": "No alert rules",
   "alerts.empty_body":

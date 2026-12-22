@@ -33,7 +33,6 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { MenuItem, MenuSeparator } from "@/components/ui/menu";
 import { Textarea } from "@/components/ui/textarea";
 import type { Dataset, DatasetItem } from "@/lib/ai-obs";
 import { useApi, useOpMutation, useOpQuery } from "@/lib/api";
@@ -215,26 +214,24 @@ function DatasetPage() {
             )}
           </>
         }
-        overflow={
-          hasItems || canWrite ? (
-            <>
-              {hasItems &&
-                (["jsonl", "csv"] as const).map((f) => (
-                  <MenuItem key={f} onClick={() => void download(f)}>
-                    <Download aria-hidden />
-                    {t("aio.ds_download", { format: f.toUpperCase() })}
-                  </MenuItem>
-                ))}
-              {hasItems && canWrite && <MenuSeparator />}
-              {canWrite && (
-                <MenuItem variant="destructive" onClick={() => setDialog("delete")}>
-                  <Trash2 aria-hidden />
-                  {t("aio.delete_dataset")}
-                </MenuItem>
-              )}
-            </>
-          ) : undefined
-        }
+        overflow={[
+          ...(hasItems
+            ? (["jsonl", "csv"] as const).map((f) => ({
+                id: f,
+                label: t("aio.ds_download", { format: f.toUpperCase() }),
+                icon: <Download aria-hidden />,
+                onSelect: () => void download(f),
+              }))
+            : []),
+          canWrite && {
+            id: "delete",
+            label: t("aio.delete_dataset"),
+            icon: <Trash2 aria-hidden />,
+            destructive: true,
+            confirm: "dialog",
+            onSelect: () => setDialog("delete"),
+          },
+        ]}
       />
       {job?.status === "failed" && job.error && (
         <p role="alert" className="text-destructive-foreground text-meta">

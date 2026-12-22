@@ -4,7 +4,7 @@
 
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { Layers } from "lucide-react";
+import { CircleCheck, Layers, Link2, Pencil } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { Ago, SearchTabs } from "@/components/detail";
@@ -182,54 +182,6 @@ function ClusterTable({ status }: { status: ClusterStatus }) {
       className: "whitespace-nowrap",
       cell: (c) => <Ago iso={c.updated_at} />,
     },
-    ...(writable
-      ? [
-          {
-            id: "actions",
-            header: <span className="sr-only">{t("fb.opt_actions")}</span>,
-            label: t("fb.opt_actions"),
-            hideable: false,
-            cell: (c: Cluster) =>
-              c.status !== "merged" && (
-                <div className="flex justify-end gap-1">
-                  <Button
-                    size="xs"
-                    variant="ghost"
-                    aria-label={t("fb.cluster_edit_named", { title: c.title })}
-                    onClick={() => setEditing({ c, mode: "edit" })}
-                  >
-                    {t("fb.edit")}
-                  </Button>
-                  <Button
-                    size="xs"
-                    variant="ghost"
-                    aria-label={t("fb.cluster_link_named", { title: c.title })}
-                    onClick={() => setEditing({ c, mode: "issue" })}
-                  >
-                    {t("fb.link_issue")}
-                  </Button>
-                  <Button
-                    size="xs"
-                    variant="ghost"
-                    aria-label={t(
-                      c.status === "open" ? "fb.cluster_close_named" : "fb.cluster_reopen_named",
-                      { title: c.title },
-                    )}
-                    onClick={() =>
-                      update.mutate({
-                        env_id: env.id,
-                        id: c.id,
-                        status: c.status === "open" ? "closed" : "open",
-                      })
-                    }
-                  >
-                    {c.status === "open" ? t("fb.close") : t("fb.reopen")}
-                  </Button>
-                </div>
-              ),
-          },
-        ]
-      : []),
   ];
   return (
     <>
@@ -239,6 +191,38 @@ function ClusterTable({ status }: { status: ClusterStatus }) {
         columns={columns}
         rows={rows}
         rowKey={(c) => c.id}
+        rowActions={
+          writable
+            ? (c) =>
+                c.status === "merged"
+                  ? []
+                  : [
+                      {
+                        id: "edit",
+                        label: t("fb.edit"),
+                        icon: <Pencil aria-hidden />,
+                        onSelect: () => setEditing({ c, mode: "edit" }),
+                      },
+                      {
+                        id: "issue",
+                        label: t("fb.link_issue"),
+                        icon: <Link2 aria-hidden />,
+                        onSelect: () => setEditing({ c, mode: "issue" }),
+                      },
+                      {
+                        id: "status",
+                        label: c.status === "open" ? t("fb.close") : t("fb.reopen"),
+                        icon: <CircleCheck aria-hidden />,
+                        onSelect: () =>
+                          update.mutate({
+                            env_id: env.id,
+                            id: c.id,
+                            status: c.status === "open" ? "closed" : "open",
+                          }),
+                      },
+                    ]
+            : undefined
+        }
         loading={q.isPending}
         controls={false}
         onOpen={(c) =>

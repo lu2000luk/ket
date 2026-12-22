@@ -1,9 +1,9 @@
 // Export items of a dashboard's or view's ⋯ menu (15 §6.10): `dashboards.export` runs in the background, a toast
 // follows it (`exports.get_adhoc`) and offers the file when it is written; it is also listed on the exports page.
 import { FileImage, FileSpreadsheet } from "lucide-react";
-import { MenuItem } from "@/components/ui/menu";
+import type { MenuAction } from "@/components/ui/action-menu";
 import { toastManager } from "@/components/ui/toast";
-import { type Api, useApi } from "@/lib/api";
+import type { Api } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { errorMessage } from "@/lib/toast";
 
@@ -79,27 +79,22 @@ export async function startExport(
 }
 
 /** "Export XLSX" and "Export image" for a dashboard (`dsh_` id) or a view (its key). */
-export function ExportItems({
-  envId,
-  id,
-  variables,
-}: {
-  envId: string;
-  id: string;
-  variables?: Record<string, unknown>;
-}) {
-  const api = useApi();
-  const run = (format: Format) => void startExport(api, { envId, id, format, variables });
-  return (
-    <>
-      <MenuItem onClick={() => run("xlsx")}>
-        <FileSpreadsheet aria-hidden />
-        {t("dash_export.xlsx")}
-      </MenuItem>
-      <MenuItem onClick={() => run("svg")}>
-        <FileImage aria-hidden />
-        {t("dash_export.image")}
-      </MenuItem>
-    </>
-  );
+export function exportItems(
+  api: Api,
+  input: { envId: string; id: string; variables?: Record<string, unknown> },
+): MenuAction[] {
+  return [
+    {
+      id: "export-xlsx",
+      label: t("dash_export.xlsx"),
+      icon: <FileSpreadsheet aria-hidden />,
+      onSelect: () => void startExport(api, { ...input, format: "xlsx" }),
+    },
+    {
+      id: "export-image",
+      label: t("dash_export.image"),
+      icon: <FileImage aria-hidden />,
+      onSelect: () => void startExport(api, { ...input, format: "svg" }),
+    },
+  ];
 }

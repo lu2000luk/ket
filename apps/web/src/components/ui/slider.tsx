@@ -50,7 +50,7 @@ export function Slider({
           />
           {Array.from({ length: _values.length }, (_, index) => (
             <SliderPrimitive.Thumb
-              className="block size-4 shrink-0 select-none rounded-full border border-input bg-white not-dark:bg-clip-padding outline-none transition-[box-shadow,scale] before:absolute before:inset-0 before:rounded-full has-focus-visible:ring-[3px] has-focus-visible:ring-ring/24 data-dragging:scale-120 dark:border-background dark:has-focus-visible:ring-ring/48"
+              className="block size-4 shrink-0 select-none rounded-full border border-input bg-white not-dark:bg-clip-padding outline-none transition-[box-shadow,scale] spring-bouncy before:absolute before:inset-0 before:rounded-full has-focus-visible:ring-[3px] has-focus-visible:ring-ring/24 data-dragging:scale-120 dark:border-background dark:has-focus-visible:ring-ring/48"
               data-slot="slider-thumb"
               getAriaLabel={getAriaLabel}
               index={index}
