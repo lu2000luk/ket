@@ -6,6 +6,7 @@ import { t } from "@/lib/i18n";
 import type { RetentionAverage, RetentionCohort } from "@/lib/insights/types";
 import { cn } from "@/lib/utils";
 import { fmtBucket, fmtNumber, fmtPct } from "./format";
+import { PointMenu, pointIndex } from "./point-menu";
 
 const shade = (pct: number | null) =>
   pct == null
@@ -56,8 +57,25 @@ export function RetentionGrid({
             ))}
           </tr>
         </thead>
-        <tbody>
-          {cohorts.map((co) => (
+        <PointMenu
+          render={<tbody />}
+          point={(at) => {
+            const p = pointIndex(at);
+            const co = p === null ? undefined : cohorts[Math.floor(p / cols.length)];
+            const cell = co?.data[(p ?? 0) % cols.length];
+            if (!co || !cell?.users) return null;
+            const when = fmtBucket(co.ts, interval, timeZone);
+            return {
+              title: `${co.breakdown == null ? when : `${when} · ${co.breakdown}`} · ${colLabel(cell)}`,
+              values: [
+                { label: t("funnel.users"), text: fmtNumber(cell.users) },
+                { label: "%", text: fmtPct(cell.pct) },
+              ],
+              onSelect: onSelect && (() => onSelect(co, cell.period)),
+            };
+          }}
+        >
+          {cohorts.map((co, r) => (
             <tr key={`${co.ts}-${co.breakdown}`} className="border-t">
               <th scope="row" className="whitespace-nowrap p-2 text-start font-normal">
                 {fmtBucket(co.ts, interval, timeZone)}
@@ -66,13 +84,14 @@ export function RetentionGrid({
                 )}
               </th>
               <td className="p-2 text-end tabular-nums">{fmtNumber(co.size)}</td>
-              {co.data.map((cell) => {
+              {co.data.map((cell, c) => {
                 const text = cell.users == null ? "" : fmtPct(cell.pct);
                 const title =
                   cell.users == null ? undefined : `${fmtNumber(cell.users)} · ${fmtPct(cell.pct)}`;
                 return (
                   <td
                     key={cell.period}
+                    data-point={r * cols.length + c}
                     className={cn("p-0 text-end tabular-nums", cell.incomplete && "italic")}
                     style={{ background: shade(cell.pct) }}
                     title={title}
@@ -102,7 +121,7 @@ export function RetentionGrid({
               })}
             </tr>
           ))}
-        </tbody>
+        </PointMenu>
         {average && cohorts.length > 1 && (
           <tfoot>
             <tr className="border-t-2">
