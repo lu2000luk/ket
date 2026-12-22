@@ -22,6 +22,14 @@
 | [`alert_settings.update`](alert_settings.update.md) | `PATCH /api/v1/orgs/{org_id}/alert-settings` | Update alert settings |
 | [`forges.branches`](forges.branches.md) | `GET /api/v1/orgs/{org_id}/integrations/{id}/branches` | List the branches of a forge repository |
 | [`forges.repos`](forges.repos.md) | `GET /api/v1/orgs/{org_id}/integrations/{id}/repos` | List the repositories a forge install reaches |
+| [`forward_rules.create`](forward_rules.create.md) | `POST /api/v1/environments/{env_id}/forward_rules` | Forward telemetry to a destination |
+| [`forward_rules.delete`](forward_rules.delete.md) | `DELETE /api/v1/environments/{env_id}/forward_rules/{id}` | Delete a telemetry forward rule |
+| [`forward_rules.get`](forward_rules.get.md) | `GET /api/v1/environments/{env_id}/forward_rules/{id}` | Read a telemetry forward rule |
+| [`forward_rules.list`](forward_rules.list.md) | `GET /api/v1/environments/{env_id}/forward_rules` | List telemetry forward rules |
+| [`forward_rules.preview`](forward_rules.preview.md) | `POST /api/v1/environments/{env_id}/forward_rules/preview` | Preview what forward rules would send |
+| [`forward_rules.reorder`](forward_rules.reorder.md) | `PUT /api/v1/environments/{env_id}/forward_rules/order` | Reorder a destination's forward rules |
+| [`forward_rules.stats`](forward_rules.stats.md) | `GET /api/v1/environments/{env_id}/forward_rules/{id}/stats` | Read a forward rule's counters |
+| [`forward_rules.update`](forward_rules.update.md) | `PATCH /api/v1/environments/{env_id}/forward_rules/{id}` | Change a telemetry forward rule |
 | [`grafana_dashboards.delete`](grafana_dashboards.delete.md) | `DELETE /api/v1/environments/{env_id}/grafana_dashboards/{id}` | Delete a generated Grafana dashboard |
 | [`grafana_dashboards.detach`](grafana_dashboards.detach.md) | `POST /api/v1/environments/{env_id}/grafana_dashboards/{id}/detach` | Stop syncing a generated Grafana dashboard |
 | [`grafana_dashboards.generate`](grafana_dashboards.generate.md) | `POST /api/v1/environments/{env_id}/grafana_dashboards/generate` | Generate Grafana dashboards and push them |

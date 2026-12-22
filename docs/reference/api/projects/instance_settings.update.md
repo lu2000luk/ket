@@ -40,6 +40,8 @@ admin; audited.
 | `docs_public_url` | body | string \| null |  | KET_DOCS_PUBLIC_URL; null clears back to the default |
 | `esm_url` | body | string \| null |  | KET_ESM_URL; null clears back to the default |
 | `exports_allow_private_network` | body | boolean \| null |  | KET_EXPORTS_ALLOW_PRIVATE_NETWORK; null clears back to the default |
+| `forward_max_lag_bytes` | body | integer \| null |  | KET_FORWARD_MAX_LAG_BYTES; null clears back to the default |
+| `forward_max_lag_s` | body | integer \| null |  | KET_FORWARD_MAX_LAG_S; null clears back to the default |
 | `geo_custom_headers` | body | string[] |  | KET_GEO_CUSTOM_HEADERS; null clears back to the default |
 | `geo_headers` | body | "auto" \| "off" \| "cloudflare" \| "vercel" \| "cloudfront" \| "fastly" \| "custom" \| null |  | KET_GEO_HEADERS; null clears back to the default |
 | `geo_source` | body | "headers_then_geoip" \| "geoip" \| "headers" \| null |  | KET_GEO_SOURCE; null clears back to the default |

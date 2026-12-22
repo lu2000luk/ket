@@ -418,6 +418,16 @@ export const ENV_GROUPS: { group: string; vars: EnvVar[] }[] = [
         "name": "KET_WAL_FSYNC",
         "def": "group",
         "help": "group | interval_10ms | none (none: acks are not durable)"
+      },
+      {
+        "name": "KET_FORWARD_MAX_LAG_S",
+        "def": "900",
+        "help": "seconds a telemetry forwarding destination may be away before its oldest items are dropped (forward rules)"
+      },
+      {
+        "name": "KET_FORWARD_MAX_LAG_BYTES",
+        "def": "536870912",
+        "help": "the same per node in log bytes (512 MiB), whichever comes first"
       }
     ]
   },
