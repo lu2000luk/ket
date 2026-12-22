@@ -12,6 +12,9 @@ defmodule Ket.Cloudflare do
   - **Logpush** (#582, 28 Part C): `Ket.Cloudflare.LogpushJobs` keeps one row and one bound key per job and writes jobs
     through the API; `Ket.Cloudflare.Logpush` stores what arrives on `/logpush/v1/<dataset>` (`KetWeb.Logpush`).
 
+  - **Requests** (#583, 28 §13-§14): `Ket.Cloudflare.Edge` answers Cloudflare's side of one request by ray id (the HTTP
+    row, firewall events, the Worker's run); `Ket.Traces.Workers` joins Worker spans to request traces.
+
   Later rows plug in here: destinations written through the API and worker settings (#581) on `Client` and
   `cloudflare_destinations.cloudflare_ref`; metrics (#584) on `Client.graphql/4`.
   """
@@ -28,8 +31,10 @@ defmodule Ket.Cloudflare do
       Ket.Integrations,
       Ket.Keys,
       Ket.Otel,
+      Ket.Railway,
       Ket.Repo,
       Ket.Tenancy,
+      Ket.Trace,
       Ket.Traces,
       Ket.Types.JSON
     ],
@@ -37,6 +42,7 @@ defmodule Ket.Cloudflare do
       Client,
       Destination,
       Destinations,
+      Edge,
       Kind,
       Logpush,
       Logpush.Datasets,

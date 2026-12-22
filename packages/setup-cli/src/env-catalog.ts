@@ -885,6 +885,11 @@ export const ENV_GROUPS: { group: string; vars: EnvVar[] }[] = [
         "help": "how often delivery counters are written to the database, in seconds (5 to 3600)"
       },
       {
+        "name": "KET_CLOUDFLARE_JOIN_WINDOW_S",
+        "def": "120",
+        "help": "how far a Worker's spans and log rows may be from the request they join by ray id, in seconds (1 to 3600)"
+      },
+      {
         "name": "KET_LOGPUSH_MAX_BODY_MB",
         "def": "100",
         "help": "largest Logpush upload Ket takes, decompressed, in MB (1 to 10240)"

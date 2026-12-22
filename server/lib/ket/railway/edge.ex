@@ -67,7 +67,8 @@ defmodule Ket.Railway.Edge do
   @columns """
   toUnixTimestamp64Milli(ts), edge_request_id, toString(request_id), service_id, deployment_id, replica_id, method,
   path, host, status, total_ms, upstream_ms, edge_region, upstream_address, upstream_proto, downstream_proto,
-  upstream_errors, response_details, ip, user_agent, rx_bytes, tx_bytes, edge_only
+  upstream_errors, response_details, ip, user_agent, rx_bytes, tx_bytes, edge_only, edge_kind, cache_status,
+  security_action, worker_script
   """
 
   @doc "The edge sync modes, in order of what they store."
@@ -813,7 +814,11 @@ defmodule Ket.Railway.Edge do
       c.user_agent,
       c.rx_bytes,
       c.tx_bytes,
-      c.edge_only
+      c.edge_only,
+      c.edge_kind,
+      "",
+      "",
+      ""
     ]
 
   @doc "A stored row as the API shows it; `mask_pii: true` leaves out the IP and masks the user agent."
@@ -842,14 +847,21 @@ defmodule Ket.Railway.Edge do
           ua,
           rx,
           tx,
-          edge_only
+          edge_only,
+          kind,
+          cache,
+          security,
+          worker
         ],
         opts
       ) do
     mask? = Keyword.get(opts, :mask_pii, false)
+    # a Cloudflare row keeps what has no column of its own as JSON in response_details (28 §11.2)
+    cloudflare = if kind == "cloudflare", do: cloudflare(details, cache, security, worker)
 
     %{
       edge_request_id: eid,
+      edge_kind: kind,
       request_id: req_id(rid),
       ts: ts |> int() |> DateTime.from_unix!(:millisecond),
       service_id: blank(sid),
@@ -866,7 +878,8 @@ defmodule Ket.Railway.Edge do
       upstream_proto: blank(uproto),
       downstream_proto: blank(dproto),
       upstream_errors: blank(errs),
-      response_details: blank(details),
+      response_details: if(cloudflare, do: nil, else: blank(details)),
+      cloudflare: cloudflare,
       ip: if(mask?, do: nil, else: blank(ip)),
       user_agent: if(mask? and blank(ua), do: PII.mask(ua), else: blank(ua)),
       rx_bytes: int(rx),
@@ -874,6 +887,35 @@ defmodule Ket.Railway.Edge do
       edge_only: int(edge_only) == 1
     }
   end
+
+  defp cloudflare(details, cache, security, worker) do
+    d =
+      case Jason.decode(details || "") do
+        {:ok, %{} = d} -> d
+        _ -> %{}
+      end
+
+    %{
+      zone: d["zone"],
+      parent_ray_id: d["parent_ray_id"],
+      cache_status: blank(cache),
+      origin_status: d["origin_status"],
+      ttfb_ms: d["ttfb_ms"],
+      tls_protocol: d["tls_protocol"],
+      security_action: blank(security),
+      security_source: d["security_source"],
+      security_rule: d["security_rule"],
+      security_rule_id: d["security_rule_id"],
+      worker_script: blank(worker),
+      worker_status: d["worker_status"],
+      worker_subrequest: d["worker_subrequest"] == true,
+      worker_cpu_ms: ms_of(d["worker_cpu_us"]),
+      worker_wall_ms: ms_of(d["worker_wall_us"])
+    }
+  end
+
+  defp ms_of(us) when is_number(us), do: us / 1000
+  defp ms_of(_), do: nil
 
   @doc """
   `railway_edge.http_log`: the edge HTTP log of `env_id` by edge request id or `req_` id; a kept request without a

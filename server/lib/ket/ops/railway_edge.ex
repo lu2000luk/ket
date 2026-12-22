@@ -1,18 +1,24 @@
 defmodule Ket.Ops.RailwayEdge.Schemas do
   @moduledoc false
-  # the edge of a request (27 §10, §11.1, #567): `railway_edge.http_log` and the `edge` field of `request_traces.get`
+  # the edge of a request (27 §10, §11.1, 28 §14, #567, #583): `cloudflare_edge.*` too; `railway_edge.http_log` and the `edge` field of `request_traces.get`
   alias Ket.Railway.Edge
   alias OpenApiSpex.Schema
 
   @nstr %Schema{type: :string, nullable: true}
+  @nnum %Schema{type: :number, nullable: true}
 
   def http_log,
     do: %Schema{
       type: :object,
       nullable: true,
-      description: "Railway's HTTP log of the request",
+      description: "the edge's HTTP log of the request",
       properties: %{
-        edge_request_id: %Schema{type: :string},
+        edge_request_id: %Schema{
+          type: :string,
+          description: "Railway's request id, or Cloudflare's ray id without the data center"
+        },
+        edge_kind: %Schema{type: :string, enum: ["railway", "cloudflare"]},
+        cloudflare: cloudflare(),
         request_id: %Schema{
           type: :string,
           nullable: true,
@@ -28,7 +34,10 @@ defmodule Ket.Ops.RailwayEdge.Schemas do
         status: %Schema{type: :integer, description: "the status the client got from the edge"},
         total_ms: %Schema{type: :number, description: "total time at the edge"},
         upstream_ms: %Schema{type: :number, description: "time upstream (Ket)"},
-        edge_region: @nstr,
+        edge_region: %Schema{
+          @nstr
+          | description: "Railway's region, or Cloudflare's data center (FRA)"
+        },
         upstream_address: @nstr,
         upstream_proto: @nstr,
         downstream_proto: @nstr,
@@ -46,17 +55,48 @@ defmodule Ket.Ops.RailwayEdge.Schemas do
       }
     }
 
+  defp cloudflare,
+    do: %Schema{
+      type: :object,
+      nullable: true,
+      description: "what only Cloudflare says (null on Railway)",
+      properties: %{
+        zone: @nstr,
+        parent_ray_id: %Schema{
+          @nstr
+          | description: "the ray id of the request whose Worker made this one"
+        },
+        cache_status: %Schema{@nstr | description: "hit, miss, dynamic, bypass, ..."},
+        origin_status: %Schema{
+          type: :integer,
+          nullable: true,
+          description: "what the origin answered (null: no answer, or not asked)"
+        },
+        ttfb_ms: @nnum,
+        tls_protocol: @nstr,
+        security_action: %Schema{@nstr | description: "block, managedChallenge, log, ..."},
+        security_source: @nstr,
+        security_rule: @nstr,
+        security_rule_id: @nstr,
+        worker_script: @nstr,
+        worker_status: @nstr,
+        worker_subrequest: %Schema{type: :boolean, description: "a Worker made the request"},
+        worker_cpu_ms: @nnum,
+        worker_wall_ms: @nnum
+      }
+    }
+
   def edge,
     do: %Schema{
       type: :object,
       nullable: true,
       description: "the edge the request came through (null: none)",
       properties: %{
-        source: %Schema{type: :string, enum: ["railway"]},
+        source: %Schema{type: :string, enum: ["railway", "cloudflare"]},
         available: %Schema{
           type: :boolean,
           description:
-            "false: the edge's log is not available (not indexed yet or past its retention)"
+            "false: no HTTP log (Railway: not indexed yet or past its retention; Cloudflare: no Logpush row arrived)"
         },
         http_log: http_log(),
         spans_imported: %Schema{type: :integer, description: "edge spans imported by this call"},
@@ -69,7 +109,33 @@ defmodule Ket.Ops.RailwayEdge.Schemas do
         console_url: %Schema{
           type: :string,
           nullable: true,
-          description: "the service in Railway's dashboard (null off Railway)"
+          description:
+            "the service in Railway's dashboard, or the page of Cloudflare's to look at"
+        },
+        security: %Schema{
+          type: :array,
+          description: "Cloudflare only: the firewall events of the ray id, newest first",
+          items: %Schema{
+            type: :object,
+            properties: %{
+              ts: %Schema{type: :string, format: :"date-time"},
+              action: %Schema{type: :string},
+              source: @nstr,
+              rule_id: @nstr,
+              rule: @nstr
+            }
+          }
+        },
+        worker: %Schema{
+          type: :object,
+          nullable: true,
+          description: "Cloudflare only: the Worker's run",
+          properties: %{
+            script: @nstr,
+            outcome: %Schema{@nstr | description: "ok, exception, exceededCpu, canceled, ..."},
+            cpu_ms: @nnum,
+            wall_ms: @nnum
+          }
         }
       }
     }
@@ -77,6 +143,8 @@ defmodule Ket.Ops.RailwayEdge.Schemas do
   def http_log_example,
     do: %{
       edge_request_id: "Rk3xvBq2SmyQ0aZ1L5cJtw",
+      edge_kind: "railway",
+      cloudflare: nil,
       request_id: "req_01jf8x2m4kq7w3v9b5n6t0r1yz",
       ts: "2026-11-30T10:12:07.731Z",
       service_id: "5d7e9f1a-2b3c-4d5e-8f60-718293a4b5c6",
@@ -429,7 +497,16 @@ defmodule Ket.Ops.RailwayEdge.ListSchemas do
             maximum: 5,
             description: "the edge's status class (5 = 5xx)"
           },
-          edge_region: %Schema{type: :string, maxLength: 64},
+          edge_kind: %Schema{
+            type: :string,
+            enum: ["railway", "cloudflare"],
+            description: "only this edge's logs (default both)"
+          },
+          edge_region: %Schema{
+            type: :string,
+            maxLength: 64,
+            description: "a Railway region or a Cloudflare data center (FRA)"
+          },
           replica_id: %Schema{type: :string, maxLength: 64},
           deployment_id: %Schema{type: :string, maxLength: 64},
           service_id: %Schema{type: :string, maxLength: 64, description: "a Railway service id"}
@@ -501,14 +578,15 @@ defmodule Ket.Ops.RailwayEdge.List do
 
   use Ket.Op,
     name: "railway_edge.list",
-    summary: "List Railway's HTTP logs of an environment",
+    summary: "List the edge HTTP logs of an environment",
     description: """
-    Lists the Railway edge HTTP logs stored for the environment, newest first: the status the client got from the
-    edge, total time at the edge vs upstream, edge region, replica, deployment, upstream errors, and edge_only for
-    requests Ket never saw (502s during a deploy, upstream connect errors, edge timeouts) with no request trace.
-    Default range: the last 24 hours (from/to). Filters: edge_only, status, status_class (5 = 5xx at the edge),
-    edge_region, replica_id, deployment_id, service_id. Kept requests open with request_traces.get (request_id),
-    edge-only ones with railway_edge.http_log (edge_request_id). IP and user agent need pii:read. Paged with limit
+    Lists the edge HTTP logs stored for the environment, Railway's and Cloudflare's (edge_kind), newest first: the
+    status the client got from the edge, total time at the edge vs upstream, edge region, replica, deployment, upstream
+    errors, Cloudflare's cache, security and Worker facts, and edge_only for requests Ket never saw (502s during a
+    deploy, connect errors, timeouts, WAF blocks) with no request trace. Default range: the last 24 hours (from/to).
+    Filters: edge_kind, edge_only, status, status_class (5 = 5xx at the edge), edge_region, replica_id, deployment_id,
+    service_id. Kept requests open with request_traces.get (request_id), edge-only ones with railway_edge.http_log or
+    cloudflare_edge.http_log (edge_request_id). IP and user agent need pii:read. Paged with limit
     (default 50) and after.
     """,
     permission: "analytics:read",

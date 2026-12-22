@@ -176,6 +176,7 @@ defmodule Ket.Config do
     cloudflare_max_accounts: [type: {:in, 1..200}, default: 20],
     cloudflare_max_services: [type: {:in, 1..10_000}, default: 200],
     cloudflare_flush_s: [type: {:in, 5..3_600}, default: 60],
+    cloudflare_join_window_s: [type: {:in, 1..3_600}, default: 120],
     logpush_max_body_mb: [type: {:in, 1..10_240}, default: 100],
     logpush_max_lines: [type: {:in, 1_000..10_000_000}, default: 500_000],
     logpush_timeout_s: [type: {:in, 10..3_600}, default: 120],
@@ -409,6 +410,7 @@ defmodule Ket.Config do
     {:cloudflare_max_accounts, "KET_CLOUDFLARE_MAX_ACCOUNTS", :pos_int, false},
     {:cloudflare_max_services, "KET_CLOUDFLARE_MAX_SERVICES", :pos_int, false},
     {:cloudflare_flush_s, "KET_CLOUDFLARE_FLUSH_S", :pos_int, false},
+    {:cloudflare_join_window_s, "KET_CLOUDFLARE_JOIN_WINDOW_S", :pos_int, false},
     # Logpush to Ket (28 §10-§12, Ket.Cloudflare.Logpush): what one request may hold and how long it may take, the edge
     # rows an env stores for requests Ket has no trace of, and the jobs an env may have
     {:logpush_max_body_mb, "KET_LOGPUSH_MAX_BODY_MB", :pos_int, false},
@@ -475,6 +477,7 @@ defmodule Ket.Config do
     cloudflare_max_accounts: :live,
     cloudflare_max_services: :live,
     cloudflare_flush_s: :live,
+    cloudflare_join_window_s: :live,
     logpush_max_body_mb: :live,
     logpush_max_lines: :live,
     logpush_timeout_s: :live,
