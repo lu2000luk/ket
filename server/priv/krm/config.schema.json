@@ -142,6 +142,16 @@
           ],
           "description": "Interval for every metric of the collector (100ms..1h); a metric's own interval wins."
         },
+        "max_items": {
+          "description": "Most things reported after the filters: mounts, interfaces, sensors, containers, GPUs, units, services, or the\nprocesses of one `each` watch (1..10000) [the catalog's `max_items`; 0 there: the collector has no such limit].",
+          "format": "uint32",
+          "maximum": 10000,
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "metrics": {
           "additionalProperties": {
             "$ref": "#/$defs/MetricConfig"
@@ -175,7 +185,7 @@
           "default": {}
         },
         "gpu": {
-          "$ref": "#/$defs/CollectorConfig",
+          "$ref": "#/$defs/GpuConfig",
           "default": {}
         },
         "memory": {
@@ -275,6 +285,16 @@
           "maxItems": 32,
           "type": "array"
         },
+        "max_items": {
+          "description": "Most things reported after the filters: mounts, interfaces, sensors, containers, GPUs, units, services, or the\nprocesses of one `each` watch (1..10000) [the catalog's `max_items`; 0 there: the collector has no such limit].",
+          "format": "uint32",
+          "maximum": 10000,
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "metrics": {
           "additionalProperties": {
             "$ref": "#/$defs/MetricConfig"
@@ -326,6 +346,74 @@
             "array",
             "null"
           ]
+        }
+      },
+      "type": "object"
+    },
+    "GpuConfig": {
+      "description": "The `gpu` collector.",
+      "properties": {
+        "deadline": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Longest a run may take before it counts as missed [80 % of the interval]."
+        },
+        "enabled": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "filters": {
+          "additionalProperties": {
+            "$ref": "#/$defs/FilterSpec"
+          },
+          "description": "Include/exclude per dimension (`mounts`, `fs_types`, `devices`, `interfaces`, `cpus`, `sensors`,\n`processes`, `containers`, …: the catalog lists each collector's).",
+          "type": "object"
+        },
+        "interval": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Interval for every metric of the collector (100ms..1h); a metric's own interval wins."
+        },
+        "max_items": {
+          "description": "Most things reported after the filters: mounts, interfaces, sensors, containers, GPUs, units, services, or the\nprocesses of one `each` watch (1..10000) [the catalog's `max_items`; 0 there: the collector has no such limit].",
+          "format": "uint32",
+          "maximum": 10000,
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "max_processes": {
+          "description": "Most processes reported per GPU, by GPU memory (1..1000) [50].",
+          "format": "uint32",
+          "maximum": 1000,
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "metrics": {
+          "additionalProperties": {
+            "$ref": "#/$defs/MetricConfig"
+          },
+          "description": "Per-metric settings by metric name.",
+          "type": "object"
         }
       },
       "type": "object"
@@ -542,6 +630,16 @@
           ],
           "description": "Interval for every metric of the collector (100ms..1h); a metric's own interval wins."
         },
+        "max_items": {
+          "description": "Most things reported after the filters: mounts, interfaces, sensors, containers, GPUs, units, services, or the\nprocesses of one `each` watch (1..10000) [the catalog's `max_items`; 0 there: the collector has no such limit].",
+          "format": "uint32",
+          "maximum": 10000,
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "metrics": {
           "additionalProperties": {
             "$ref": "#/$defs/MetricConfig"
@@ -608,6 +706,16 @@
             }
           ],
           "description": "Interval for every metric of the collector (100ms..1h); a metric's own interval wins."
+        },
+        "max_items": {
+          "description": "Most things reported after the filters: mounts, interfaces, sensors, containers, GPUs, units, services, or the\nprocesses of one `each` watch (1..10000) [the catalog's `max_items`; 0 there: the collector has no such limit].",
+          "format": "uint32",
+          "maximum": 10000,
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
         },
         "metrics": {
           "additionalProperties": {
@@ -716,6 +824,16 @@
           ],
           "description": "Interval for every metric of the collector (100ms..1h); a metric's own interval wins."
         },
+        "max_items": {
+          "description": "Most things reported after the filters: mounts, interfaces, sensors, containers, GPUs, units, services, or the\nprocesses of one `each` watch (1..10000) [the catalog's `max_items`; 0 there: the collector has no such limit].",
+          "format": "uint32",
+          "maximum": 10000,
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "metrics": {
           "additionalProperties": {
             "$ref": "#/$defs/MetricConfig"
@@ -724,14 +842,14 @@
           "type": "object"
         },
         "ports": {
-          "description": "Local ports to count connections for, by state (at most 64) [none].",
+          "description": "Local ports to count connections for, by state (at most 1024) [none].",
           "items": {
             "format": "uint16",
             "maximum": 65535,
             "minimum": 1,
             "type": "integer"
           },
-          "maxItems": 64,
+          "maxItems": 1024,
           "type": "array"
         }
       },

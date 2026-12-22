@@ -37,6 +37,19 @@ curl -X PATCH "$KET_URL/api/v1/environments/$ENV_ID/krm-monitors/web-1/config" \
 Every collector takes `enabled`, `interval`, `filters` and per-metric settings. A filter entry is a glob, or a regex
 written `/…/`; `exclude` wins over `include`.
 
+`max_items` is the most things a collector reports after its filters (1 to 10000). The collector's status says how many
+were left out:
+
+| Collector | `max_items` counts | Default |
+|---|---|---|
+| `containers`, `systemd` | containers, units | 500 |
+| `windows_services` | services | 512 |
+| `disk`, `temperature` | mounts and devices, sensors | 256 |
+| `process_watch` | processes of one `each` watch | 100 |
+| `network`, `gpu` | interfaces, GPUs | 64 |
+
+More series also need room under the monitor's `max_series` (20000).
+
 ## Processes
 
 `top_n` (10, at most 100) processes by CPU and `top_n` by memory, as one list. A process is reported from its second
@@ -59,7 +72,7 @@ by default; setting `exclude` replaces that list.
 | `cmdline` | `process.info` carries |
 |---|---|
 | `off` (default) | the executable path only |
-| `redacted` | the command line, with values after `=`, password-like flags, URL credentials, authorization headers and long random strings replaced by `***` |
+| `redacted` | the command line, with values after `=`, password-like flags, `user:password@`, authorization headers and long random strings (also inside URLs and tokens) replaced by `***` |
 | `full` | the command line as it is |
 
 `redacted` is a best effort: a secret passed as a plain word (`app hunter2`) stays readable. Command lines are cut at 512
@@ -91,7 +104,7 @@ Every matcher that is set must match:
 | `container` | processes in the container (Linux; needs the `containers` collector) |
 
 - `aggregate: "sum"` (default) adds the matching processes into one series per metric; `"each"` keeps one per process, at
-  most 100 per watch.
+  most `max_items` (100) per watch.
 - `krm.watch.restarts` counts a matching process that ended and was replaced by a new one.
 - The list replaces the one of the level below: a node with its own `watches` does not inherit the profile's.
 
@@ -123,7 +136,10 @@ its state directory (also k3s and MicroK8s). Name the endpoints yourself when th
 - `sockets`: `unix:///path`, `npipe://name` (Windows) or `http://host:port`. KRM only reads (list, inspect, stats).
 - `labels`: container labels to add to the series as `container.label.<key>`. Keep it to labels with few values.
 - Filters: `containers` (name), `images`, and `labels` (written `key=value`).
-- At most 500 containers are reported, running ones first; the collector's status says how many were left out.
+- At most `max_items` (500) containers are reported, running ones first.
+- Engines are asked at the same time. One that does not answer, or answers more than KRM accepts (16 MiB for the list), is
+  named in the collector's status and the others are still reported. Rootless sockets belong to their users: set `sockets`
+  to read only the ones you trust.
 - `container.memory.usage` leaves out page cache the kernel can drop, as `docker stats` does.
 - `container.cpu.utilization` is the share of the container's CPU limit, or of the machine without a limit.
 - `krm.container.state` is 1 for the state a container is in (`running`, `exited`, …).
@@ -141,8 +157,9 @@ its state directory (also k3s and MicroK8s). Name the endpoints yourself when th
 | AMD, Linux | the `amdgpu` driver's `/sys` files | any build |
 | Apple | the GPU statistics of macOS | utilization and memory in use only |
 
-NVIDIA cards also report GPU memory per process (`krm.gpu.process.memory.usage`), except on Windows, where the driver does
-not tell. In a container start KRM with the NVIDIA container runtime (`--gpus all`).
+NVIDIA cards also report GPU memory per process (`krm.gpu.process.memory.usage`, at most `max_processes` per GPU: 50),
+except on Windows, where the driver does not tell. A card that stops answering is named in the status and the others are
+still reported. In a container start KRM with the NVIDIA container runtime (`--gpus all`).
 
 ## Services and connections
 
@@ -150,7 +167,7 @@ not tell. In a container start KRM with the NVIDIA container runtime (`--gpus al
   KRM in a container cannot ask the host's systemd; install it as a service there.
 - **Windows services**: `krm.windows.service.up` is 0 for a service that starts with Windows and is not running. Some
   such services stop on purpose once their work is done; filter them out before alerting.
-- **TCP**: `{"collectors": {"tcp": {"ports": [443, 5432]}}}` also counts connections per local port and state.
+- **TCP**: `{"collectors": {"tcp": {"ports": [443, 5432]}}}` also counts connections per local port and state (up to 1024 ports).
 
 ## Permissions
 

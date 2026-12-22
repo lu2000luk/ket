@@ -68,6 +68,12 @@ defmodule Ket.Krm.ConfigTest do
     assert ["collectors.processes.top_n"] = paths.(%{"processes" => %{"top_n" => 101}})
     assert [_] = check.(%{"tcp" => %{"ports" => [0]}})
 
+    assert check.(%{"systemd" => %{"max_items" => 700}, "gpu" => %{"max_processes" => 5}}) == []
+    assert ["collectors.gpu.max_items"] = paths.(%{"gpu" => %{"max_items" => 0}})
+
+    assert [%{path: "collectors.processes.max_items", message: "the processes" <> _}] =
+             check.(%{"processes" => %{"max_items" => 5}})
+
     sockets = [
       "unix:///run/podman/podman.sock",
       "npipe:////./pipe/docker_engine",

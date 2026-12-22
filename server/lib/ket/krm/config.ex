@@ -22,6 +22,7 @@ defmodule Ket.Krm.Config do
   is one step, as in the agent.
   """
   alias Ket.Flags.Schema, as: JsonSchema
+  alias Ket.Krm.Metrics
 
   @file_path Path.expand("../../../priv/krm/config.schema.json", __DIR__)
   @external_resource @file_path
@@ -298,7 +299,8 @@ defmodule Ket.Krm.Config do
         interval_problem(interval, "#{base}.interval"),
         if(deadline != nil and interval != nil and (deadline == 0 or deadline > interval),
           do: problem("#{base}.deadline", "must be above 0 and at most the interval")
-        )
+        ),
+        max_items_problem(name, cc["max_items"], base)
       ] ++ filters(base, cc["filters"] || %{})
 
     metrics =
@@ -307,6 +309,16 @@ defmodule Ket.Krm.Config do
       end
 
     Enum.reject(own ++ List.flatten(metrics), &is_nil/1)
+  end
+
+  # the catalog says which collectors have the limit (0: none); the schema checks its bounds
+  defp max_items_problem(_name, nil, _base), do: nil
+
+  defp max_items_problem(name, _n, base) do
+    if Enum.any?(Metrics.catalog()["collectors"], &(&1["name"] == name and &1["max_items"] == 0)) do
+      instead = if name == "processes", do: ": use top_n", else: ""
+      problem("#{base}.max_items", "the #{name} collector has no such limit#{instead}")
+    end
   end
 
   defp collectors(cs, flush) do
