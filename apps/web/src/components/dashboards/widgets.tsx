@@ -720,9 +720,11 @@ function useFillHeight(fixed: boolean) {
     const frame = el?.firstElementChild as HTMLElement | null | undefined;
     const canvas = frame?.querySelector("canvas");
     const inner = (el?.clientHeight ?? 0) - 32;
-    // only a drawn chart tells the frame's chrome (frame minus canvas), which does not depend on the plot height
+    // only a drawn chart tells the frame's chrome (frame minus plot), which does not depend on the plot height: its box
+    // where it has one, which takes a new height before the canvas is drawn again
     if (!fixed || !frame || !canvas || inner <= 0) return;
-    const next = Math.max(96, Math.floor(inner - (frame.offsetHeight - canvas.offsetHeight)));
+    const drawn = canvas.closest(".uplot")?.parentElement ?? canvas;
+    const next = Math.max(96, Math.floor(inner - (frame.offsetHeight - drawn.offsetHeight)));
     setPlot((h) => (Math.abs(next - h) > 1 ? next : h));
   }, [fixed]);
   // the panel resizes with the tile; the frame when the chart mounts or the legend wraps

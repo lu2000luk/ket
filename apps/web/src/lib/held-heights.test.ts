@@ -97,13 +97,16 @@ it("placeholders side by side that answer one after the other keep their total",
   root.innerHTML = two;
   flow();
   let stop = holdHeights(root);
-  for (const h of ["180", "60"]) {
+  const answer = (h: string) => {
     const done = document.createElement("section");
     done.dataset.h = h;
     root.querySelector("[aria-busy]")?.replaceWith(done);
     flow();
-    await tick();
-  }
+  };
+  answer("180");
+  await tick();
+  answer("60");
+  await tick();
   await new Promise((r) => setTimeout(r, 350));
   stop();
 
@@ -114,5 +117,23 @@ it("placeholders side by side that answer one after the other keep their total",
   expect(all).toBe(240);
   // each its own: the first one answered while the second still waited
   expect((root.firstElementChild as HTMLElement).style.height).toBe("180px");
+  stop();
+
+  // together: only their total is known, and the one that still waits takes what the other left
+  localStorage.clear();
+  root.innerHTML = two;
+  flow();
+  stop = holdHeights(root);
+  answer("180");
+  answer("60");
+  await tick();
+  await new Promise((r) => setTimeout(r, 350));
+  stop();
+  root.innerHTML = two;
+  flow();
+  stop = holdHeights(root);
+  answer("180");
+  await tick();
+  expect((root.lastElementChild as HTMLElement).style.height).toBe("60px");
   stop();
 });

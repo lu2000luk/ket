@@ -229,7 +229,7 @@ function Cohorts() {
                 size="sm"
                 aria-label={t("cohorts.search")}
                 placeholder={t("cohorts.search")}
-                className="order-first max-w-xs"
+                className="order-first w-64"
                 value={search}
                 onChange={(e) => {
                   setSearch(e.target.value);

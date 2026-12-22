@@ -179,7 +179,7 @@ function Properties() {
                 size="sm"
                 aria-label={t("props.search")}
                 placeholder={t("props.search")}
-                className="order-first max-w-xs"
+                className="order-first w-64"
                 value={search}
                 onChange={(e) => {
                   setSearch(e.target.value);

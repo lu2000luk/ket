@@ -54,8 +54,10 @@ interface Held {
   offset: number;
   /** the placeholders right after it, then what follows them */
   run: Element[];
-  /** it is in the run of one above it */
-  inRun: boolean;
+  /** the first placeholder of the run it is in, when that is another one */
+  lead?: Held;
+  /** the last of a group whose height is only known together: that height, of which it takes what is left */
+  group?: number;
   /** its height when it answered before the placeholders after it, which hide it from a later measure */
   early?: number;
   after: Element | null;
@@ -64,6 +66,13 @@ interface Held {
 const heightOf = (el: Element) => el.getBoundingClientRect().height;
 const topOf = (el: Element) => el.getBoundingClientRect().top;
 const bottomOf = (el: Element) => el.getBoundingClientRect().bottom;
+
+/** What the ones before it leave of its group's height. */
+const rest = ({ group = 0, lead, host, extra }: Held) => {
+  if (!lead) return 0;
+  const top = lead.host.isConnected ? topOf(lead.host) : topOf(lead.parent) + lead.offset;
+  return Math.max(0, group - (topOf(host) - top) - extra);
+};
 
 /** Watches `root` until the returned function is called. `name` tells a second root on the page apart. */
 export function holdHeights(root: HTMLElement, name = ""): () => void {
@@ -103,7 +112,7 @@ export function holdHeights(root: HTMLElement, name = ""): () => void {
       offset: topOf(host) - topOf(host.parentElement as Element),
       run,
       after,
-      inRun: !!lead,
+      lead,
     };
     waiting.set(el, held);
     const known = (ks: string[], suffix = "") =>
@@ -112,15 +121,17 @@ export function holdHeights(root: HTMLElement, name = ""): () => void {
     if (h === undefined) {
       // only the height of a group is known (one block replaced it, or its parts answered together): the first of the
       // group makes up the difference, or the last when the first has a height of its own
-      const { run: rest, keys: ks, host: top, extra } = lead ?? held;
-      const at = rest.indexOf(host);
-      for (let n = rest.length; n > Math.max(0, at); n--) {
+      const { run: others, keys: ks, extra } = lead ?? held;
+      const at = others.indexOf(host);
+      for (let n = others.length; n > Math.max(0, at); n--) {
         const all = known(ks, `+${n}`);
-        const end = rest[n - 1];
+        const end = others[n - 1];
         if (all === undefined || !end) continue;
         if (!lead) h = all - bottomOf(end) + bottomOf(el);
-        else if (host === end) h = all + extra - (topOf(host) - topOf(top)) - held.extra;
-        else return;
+        else if (host === end) {
+          held.group = all + extra;
+          h = rest(held);
+        } else return;
         h = Math.max(0, h);
         break;
       }
@@ -146,7 +157,7 @@ export function holdHeights(root: HTMLElement, name = ""): () => void {
     const next = [...h.run, h.after].find((e) => e?.isConnected);
     // what stood above it was replaced too (a card with its own menu): from where the placeholder started
     const gone = h.prev && !h.prev.isConnected;
-    if (gone && h.inRun) return null;
+    if (gone && h.lead) return null;
     const first = h.prev && !gone ? h.prev.nextElementSibling : h.parent.firstElementChild;
     const last = next ? next.previousElementSibling : h.parent.lastElementChild;
     const n = h.run.indexOf(next as Element);
@@ -212,6 +223,8 @@ export function holdHeights(root: HTMLElement, name = ""): () => void {
       changed = true;
     }
     if (!changed) return;
+    // one of a group answered: the last one takes what it left, so that nothing below moves
+    for (const [el, h] of waiting) if (h.group !== undefined) el.style.height = `${rest(h)}px`;
     clearTimeout(settled);
     settled = setTimeout(save, SETTLE_MS);
   };
