@@ -40,6 +40,7 @@ import { formatAgo, formatDateTime, formatNumber, t } from "@/lib/i18n";
 import { can } from "@/lib/session";
 import { toast } from "@/lib/toast";
 import { useDebounced } from "@/lib/use-debounced";
+import { popIn } from "@/lib/utils";
 
 export const Route = createFileRoute("/$org/$project/$env/ai/keys")({ component: KeysPage });
 
@@ -316,7 +317,7 @@ function TokenOnce({
                   .catch(() => {})
               }
             >
-              {copied ? <Check aria-hidden /> : <Copy aria-hidden />}
+              {copied ? <Check aria-hidden className={popIn} /> : <Copy aria-hidden />}
             </Button>
           </div>
           <Alert variant="warning">

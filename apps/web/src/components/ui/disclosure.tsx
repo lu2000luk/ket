@@ -1,5 +1,5 @@
 // The one show/hide block (DESIGN.md "Disclosure"), in place of native <details>: a button with a chevron that turns
-// 90° and a panel that opens by height. Mouse toggles animate (grid rows + opacity, 180 ms ease-out, chevron 120 ms);
+// 90° and a panel that opens by height. Mouse toggles animate (grid rows + opacity on the gentle spring, chevron bouncy);
 // keyboard toggles and reduced motion do not (DESIGN.md "Motion"). The panel mounts on first open (JSON trees and
 // tables inside cost nothing while closed) and stays mounted, inert, so it can animate shut.
 import { ChevronRight } from "lucide-react";
@@ -48,7 +48,7 @@ export function Disclosure({
           aria-hidden
           data-instant={instant || undefined}
           className={cn(
-            "size-3.5 shrink-0 text-muted-foreground transition-transform duration-(--duration-fast) ease-out group-hover/disc:text-foreground data-instant:transition-none motion-reduce:transition-none",
+            "size-3.5 shrink-0 text-muted-foreground transition-[rotate] spring-bouncy group-hover/disc:text-foreground data-instant:transition-none",
             open && "rotate-90",
           )}
         />
@@ -60,7 +60,7 @@ export function Disclosure({
         aria-hidden={!open || undefined}
         data-instant={instant || undefined}
         style={{ gridTemplateRows: open ? "1fr" : "0fr", opacity: open ? 1 : 0 }}
-        className="grid transition-[grid-template-rows,opacity] duration-(--duration-popover) ease-out data-instant:transition-none motion-reduce:transition-none"
+        className="grid transition-[grid-template-rows,opacity] spring-gentle data-instant:transition-none"
       >
         {/* clips while it moves; the 4px of padding around it keeps the focus rings inside visible */}
         <div className="-mx-1 min-h-0 overflow-hidden px-1">

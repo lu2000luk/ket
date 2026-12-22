@@ -5,7 +5,7 @@
 // (cohorts.members); the sidebar holds the facts and the CSV export with chosen properties (cohorts.export, every
 // page).
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { Copy, Download, Ellipsis, RefreshCw, Trash2, Upload } from "lucide-react";
+import { Copy, Download, RefreshCw, Trash2, Upload } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { AgentChangeLine } from "@/components/agent/change-line";
 import { ChartFrame, DataTable } from "@/components/charts/chart-frame";
@@ -31,7 +31,6 @@ import { Button } from "@/components/ui/button";
 import { CopyValue } from "@/components/ui/copy-value";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
 import { Textarea } from "@/components/ui/textarea";
 import { useApi, useOpMutation, useOpQuery } from "@/lib/api";
 import { type Cohort, downloadText, joinCsvPages, type Rule, useOpPages } from "@/lib/data";
@@ -116,43 +115,34 @@ function CohortPage() {
                 {t("cohort.refresh")}
               </Button>
             )}
-            {write && (
-              <Menu>
-                <MenuTrigger
-                  render={
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      aria-label={t("cohort.more")}
-                      title={t("cohort.more")}
-                    />
-                  }
-                >
-                  <Ellipsis aria-hidden />
-                </MenuTrigger>
-                <MenuPopup align="end">
-                  <MenuItem
-                    disabled={duplicate.isPending}
-                    onClick={() => duplicate.mutate({ project_id: project.id, id: c.id })}
-                  >
-                    <Copy aria-hidden />
-                    {t("cohort.duplicate")}
-                  </MenuItem>
-                  {c.kind === "static" && (
-                    <MenuItem onClick={() => setImporting(true)}>
-                      <Upload aria-hidden />
-                      {t("cohorts.import_csv")}
-                    </MenuItem>
-                  )}
-                  <MenuSeparator />
-                  <MenuItem variant="destructive" onClick={() => setDeleting(true)}>
-                    <Trash2 aria-hidden />
-                    {t("cohorts.delete")}
-                  </MenuItem>
-                </MenuPopup>
-              </Menu>
-            )}
           </>
+        }
+        overflow={
+          write
+            ? [
+                {
+                  id: "duplicate",
+                  label: t("cohort.duplicate"),
+                  icon: <Copy aria-hidden />,
+                  disabled: duplicate.isPending,
+                  onSelect: () => duplicate.mutate({ project_id: project.id, id: c.id }),
+                },
+                c.kind === "static" && {
+                  id: "import",
+                  label: t("cohorts.import_csv"),
+                  icon: <Upload aria-hidden />,
+                  onSelect: () => setImporting(true),
+                },
+                {
+                  id: "delete",
+                  label: t("cohorts.delete"),
+                  icon: <Trash2 aria-hidden />,
+                  destructive: true,
+                  confirm: "dialog",
+                  onSelect: () => setDeleting(true),
+                },
+              ]
+            : []
         }
       />
       <AgentChangeLine type="cohorts" id={c.id} />

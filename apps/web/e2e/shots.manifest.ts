@@ -25,6 +25,7 @@ import { INTEGRATION_SHOTS } from "./shots.integrations";
 import { JOURNEY_SHOTS } from "./shots.journeys";
 import { LIVE_BOARD_SHOTS } from "./shots.live-boards";
 import { MARKETING_SHOTS } from "./shots.marketing";
+import { menuShots } from "./shots.menus";
 import { NODE_SHOTS } from "./shots.nodes";
 import { OBS_TILE_SHOTS } from "./shots.obs-tiles";
 import { OBSERVABILITY_SHOTS } from "./shots.observability";
@@ -72,6 +73,8 @@ export interface Shot {
   sseOpen?: boolean;
   /** then clicks the button with this name and shoots the dialog it opens */
   click?: string;
+  /** the item of the menu that `click` opened, which opens the dialog */
+  item?: string;
   /** then, inside that dialog: click a control by role and name, or fill a textbox by its label */
   steps?: ({ click: string; role?: "button" | "switch" } | { fill: string; value: string })[];
   /** steps after the page settled, before the shot: open a menu, hover for a tooltip, toggle a picker */
@@ -542,7 +545,7 @@ export const ANALYTICS_SHOTS: Shot[] = [
   },
 ];
 
-export const SHOTS: Shot[] = [
+const PAGE_SHOTS: Shot[] = [
   // owner item 3o: the editable Overview (a personal layout, edit mode, the add-tile menu, widgets on a dashboard)
   { area: "views", name: "overview-default", route: "/acme/app/production", ops: overviewOps },
   { area: "views", name: "overview-personal", route: "/acme/app/production", ops: viewOps },
@@ -900,6 +903,8 @@ export const SHOTS: Shot[] = [
   ...ANALYTICS_SHOTS,
 ];
 
+export const SHOTS: Shot[] = [...PAGE_SHOTS, ...menuShots(PAGE_SHOTS)];
+
 /** The people and data area (OXU-327): users, user detail tabs, events, registry, cohorts, groups, User Store. */
 function peopleShots(): Shot[] {
   const p = "/acme/app/production";
@@ -972,7 +977,7 @@ function peopleShots(): Shot[] {
       route: `${p}/users`,
       ops,
       play: async (page) => {
-        await page.getByRole("row").nth(1).getByRole("cell").last().click();
+        await page.getByRole("row").nth(1).getByRole("cell").nth(1).click();
         await page.getByRole("dialog").waitFor();
       },
     },

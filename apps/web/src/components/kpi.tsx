@@ -1,9 +1,17 @@
 // KPI cards (DESIGN.md "KPI card"): label (optional 16px icon), value 24/500 tabular, a delta pill vs the previous
 // period and a full-width 32px sparkline with a fading area. Cards sit on the surface tone with a border and radius
 // 12, no shadow; hover fills 3% ink. A card with `onSelect` is a toggle button that drives the page's one chart.
-import { ArrowDownRight, ArrowRight, ArrowUpRight } from "lucide-react";
-import type { ReactNode } from "react";
+import { ArrowDownRight, ArrowRight, ArrowUpRight, ChartLine } from "lucide-react";
+import { type ReactNode, useContext } from "react";
 import { Sparkline } from "@/components/charts/sparkline";
+import {
+  type ActionList,
+  ActionMenu,
+  CardActions,
+  ContextMenu,
+  copyAction,
+} from "@/components/ui/action-menu";
+import { NumberRoll } from "@/components/ui/number-roll";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatNumber, t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -47,7 +55,9 @@ export function Delta({
     >
       <Icon aria-hidden className="size-3 shrink-0" />
       {/* the sign is spelled out: never color alone */}
-      {flat ? "0%" : `${delta > 0 ? "+" : "−"}${pct.format(Math.abs(delta))}`}
+      <NumberRoll>
+        {flat ? "0%" : `${delta > 0 ? "+" : "−"}${pct.format(Math.abs(delta))}`}
+      </NumberRoll>
       <span className="sr-only">{t("kpi.vs_previous")}</span>
     </span>
   );
@@ -67,6 +77,7 @@ export function KpiCard({
   selected,
   onSelect,
   footer,
+  actions,
   compare = true,
   delta = true,
 }: {
@@ -88,6 +99,8 @@ export function KpiCard({
   selected?: boolean;
   onSelect?: () => void;
   footer?: ReactNode;
+  /** the card's menu (right click and "…"), before the built-in "Show in chart" and "Copy value" */
+  actions?: ActionList;
   /** false: a value without a previous period to compare with (no delta line) */
   compare?: boolean;
 }) {
@@ -105,7 +118,7 @@ export function KpiCard({
           title={value == null ? undefined : exact(value)}
           data-numeric
         >
-          {value == null ? "–" : format(value)}
+          <NumberRoll>{value == null ? "–" : format(value)}</NumberRoll>
         </span>
       )}
       {(delta || loading || error) && (
@@ -129,11 +142,27 @@ export function KpiCard({
   );
   const cls = cn(
     // instant hover: a 3% ink fill
-    "relative flex min-w-0 flex-col gap-1 rounded-3xl border bg-card p-4 text-start outline-none",
+    "relative flex min-w-0 flex-1 flex-col gap-1 rounded-3xl border bg-card p-4 text-start outline-none",
+    // in a stat tile the panel is the frame
+    "in-data-stat:rounded-none in-data-stat:border-0",
     selected && "border-brand",
   );
-  if (!onSelect) return <div className={cls}>{body}</div>;
-  return (
+  const menu: ActionList = [
+    !!onSelect && {
+      id: "select",
+      label: t("kpi.show_in_chart"),
+      icon: <ChartLine aria-hidden />,
+      disabled: selected && t("kpi.in_chart"),
+      onSelect,
+    },
+    ...(actions ?? []),
+    "separator",
+    value != null && !loading && copyAction("copy-value", t("json.copy_value"), exact(value)),
+  ];
+  const tile = useContext(CardActions);
+  const card = !onSelect ? (
+    <div className={cls}>{body}</div>
+  ) : (
     <button
       type="button"
       aria-pressed={!!selected}
@@ -145,6 +174,21 @@ export function KpiCard({
     >
       {body}
     </button>
+  );
+  return (
+    <ContextMenu
+      actions={[...menu, "separator", ...tile]}
+      className="group/kpi relative flex min-w-0 flex-1"
+    >
+      {card}
+      <ActionMenu
+        // a tile has its own "…" in this corner
+        actions={tile.length ? [] : menu}
+        size="icon-xs"
+        label={t("kpi.actions", { label })}
+        className="absolute end-2 top-2.5 bg-card opacity-0 focus-visible:opacity-100 group-hover/kpi:opacity-100 data-popup-open:opacity-100 pointer-coarse:opacity-100"
+      />
+    </ContextMenu>
   );
 }
 

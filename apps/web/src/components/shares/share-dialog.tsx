@@ -48,6 +48,7 @@ import {
   signingSnippet,
 } from "@/lib/shares";
 import { toast } from "@/lib/toast";
+import { popIn } from "@/lib/utils";
 
 export interface ShareTarget {
   type: "dashboard" | "insight";
@@ -447,7 +448,11 @@ function Created({
               <span className="font-medium text-sm">{t("share.iframe")}</span>
               <CopyButton text={iframeSnippet(created.url, name)} label={t("share.copy_iframe")} />
             </div>
-            <CodeBlock label={t("share.iframe")} text={iframeSnippet(created.url, name)} />
+            <CodeBlock
+              label={t("share.iframe")}
+              text={iframeSnippet(created.url, name)}
+              copyButton={false}
+            />
           </div>
         )}
         {created.embed_secret && (
@@ -488,7 +493,7 @@ export function CopyButton({ text, label }: { text: string; label: string }) {
           .catch(() => toast.error(new Error(t("keys.copy_failed"))));
       }}
     >
-      {done ? <Check aria-hidden /> : <Copy aria-hidden />}
+      {done ? <Check aria-hidden className={popIn} /> : <Copy aria-hidden />}
       {done ? t("share.copied") : t("share.copy")}
     </Button>
   );

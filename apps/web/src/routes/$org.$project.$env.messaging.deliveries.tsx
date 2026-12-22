@@ -2,19 +2,12 @@
 // channel, source, template and journey or broadcast; a row opens its status history, reason and provider message
 // id. The Suppressions tab lists suppressed addresses (by hash) with add and remove.
 import { createFileRoute } from "@tanstack/react-router";
-import { MailCheck, Plus, ShieldBan } from "lucide-react";
+import { MailCheck, Plus, ShieldBan, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Choice } from "@/components/data/parts";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { Ago, Mono, SearchTabs } from "@/components/detail";
-import {
-  F,
-  label,
-  ProviderLabel,
-  RowMenu,
-  TemplatePicker,
-  useScope,
-} from "@/components/marketing/shared";
+import { F, label, ProviderLabel, TemplatePicker, useScope } from "@/components/marketing/shared";
 import { FactsList, Page, PageHeader } from "@/components/page";
 import { ConfirmDialog, useSave } from "@/components/settings/kit";
 import { EmptyState, NoAccess, QueryError } from "@/components/states";
@@ -30,7 +23,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { MenuItem } from "@/components/ui/menu";
 import { Picker } from "@/components/ui/picker";
 import { Sheet, SheetBody, SheetHeader, SheetPopup, SheetTitle } from "@/components/ui/sheet";
 import { useOpQuery } from "@/lib/api";
@@ -435,21 +427,6 @@ function Suppressions() {
       className: "whitespace-nowrap",
       cell: (s) => <Ago iso={s.created_at} />,
     },
-    {
-      id: "menu",
-      header: <span className="sr-only">{t("mk.actions")}</span>,
-      className: "w-10",
-      cell: () =>
-        // removing needs the address itself: the row only has its hash, so it is offered for a looked-up address
-        write &&
-        looked && (
-          <RowMenu label={t("mk.actions_of", { name: looked })}>
-            <MenuItem variant="destructive" onClick={() => setRemoving(looked)}>
-              {t("mk.unsuppress")}
-            </MenuItem>
-          </RowMenu>
-        ),
-    },
   ];
 
   return (
@@ -460,6 +437,21 @@ function Suppressions() {
         columns={columns}
         rows={rows}
         rowKey={(s) => `${s.channel}-${s.address_hash}`}
+        rowActions={
+          write && looked
+            ? (_s) => [
+                // removing needs the address itself: the row only has its hash, so it is offered for a looked-up address
+                {
+                  id: "remove",
+                  label: t("mk.unsuppress"),
+                  icon: <Trash2 aria-hidden />,
+                  destructive: true,
+                  confirm: "dialog",
+                  onSelect: () => setRemoving(looked),
+                },
+              ]
+            : undefined
+        }
         loading={q.isPending}
         paging={q}
         toolbar={

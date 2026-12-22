@@ -740,7 +740,7 @@ function EditorPage() {
                           variant="ghost"
                           aria-label={t("editor.delete_file", { path: p })}
                           title={t("editor.delete_file", { path: p })}
-                          className="absolute end-0.5 opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100"
+                          className="absolute end-0.5 opacity-0 focus-visible:opacity-100 group-hover:opacity-100"
                           onClick={() => deleteFile(p)}
                         >
                           <Trash2 aria-hidden />

@@ -2,7 +2,7 @@
 // versions (any can be loaded back into the draft) and its settings. A repo template is read-only here: it shows its
 // files, the commit each env serves and a link to edit it in the repo browser.
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { FolderGit2, Send } from "lucide-react";
+import { Archive, FolderGit2, History, Send } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Choice } from "@/components/data/parts";
 import { type Column, DataGrid } from "@/components/data-grid";
@@ -30,7 +30,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { MenuItem } from "@/components/ui/menu";
 import { useOpQuery } from "@/lib/api";
 import { useOpPages } from "@/lib/data";
 import { memberName } from "@/lib/feedback";
@@ -163,14 +162,21 @@ function TemplatePage() {
           )
         }
         overflow={
-          write && (
-            <MenuItem
-              variant="destructive"
-              onClick={() => archive.mutate({ project_id: project.id, key })}
-            >
-              {t("mk.archive")}
-            </MenuItem>
-          )
+          write
+            ? [
+                {
+                  id: "archive",
+                  label: t("mk.archive"),
+                  icon: <Archive aria-hidden />,
+                  destructive: true,
+                  confirm: {
+                    title: t("mk.archive_template", { name: key }),
+                    description: t("mk.archive_template_body"),
+                  },
+                  onSelect: () => archive.mutateAsync({ project_id: project.id, key }),
+                },
+              ]
+            : undefined
         }
       />
       <SearchTabs
@@ -364,6 +370,14 @@ function Versions({
       columns={columns}
       rows={q.data?.pages.flatMap((p) => p.versions)}
       rowKey={(r) => String(r.version)}
+      rowActions={(r) => [
+        {
+          id: "load",
+          label: t("mk.load"),
+          icon: <History aria-hidden />,
+          onSelect: () => setOpening(r.version),
+        },
+      ]}
       loading={q.isPending}
       paging={q}
     />

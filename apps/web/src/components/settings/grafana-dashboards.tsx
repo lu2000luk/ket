@@ -2,7 +2,7 @@
 // provisioning, generate (with the product metrics the ai and scripts dashboards read), sync, drift policy, detach,
 // delete and the last drift's changed paths.
 import type { Schemas } from "@ket/api";
-import { Ellipsis, RefreshCw, Trash2, Unlink } from "lucide-react";
+import { FileDiff, RefreshCw, Trash2, Unlink } from "lucide-react";
 import { useState } from "react";
 import { type Column, DataGrid, TwoLine } from "@/components/data-grid";
 import { EmptyState, QueryError } from "@/components/states";
@@ -10,7 +10,6 @@ import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
-import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu";
 import {
   Select,
   SelectItem,
@@ -29,7 +28,7 @@ import {
 import { useOpQuery } from "@/lib/api";
 import { useOpPages } from "@/lib/data";
 import { formatNumber, type MessageKey, t } from "@/lib/i18n";
-import { Ago, ConfirmDialog, Section, useSave } from "./kit";
+import { Ago, Section, useSave } from "./kit";
 
 type Dash = Schemas["GrafanaDashboard"];
 type Preview = Schemas["GrafanaDashboardsPreviewOutput"];
@@ -131,29 +130,6 @@ export function GrafanaDashboards({
       className: "max-lg:hidden",
       cell: (d) => (d.last_pushed_at ? <Ago at={d.last_pushed_at} /> : "—"),
     },
-    {
-      id: "actions",
-      header: <span className="sr-only">{t("grafana.actions")}</span>,
-      label: t("grafana.actions"),
-      sticky: true,
-      cell: (d) => (
-        <span className="flex justify-end gap-1">
-          {d.drift && (
-            <Button size="sm" variant="ghost" onClick={() => setDrift(d)}>
-              {t("grafana.changes")}
-            </Button>
-          )}
-          {canWrite && (
-            <RowMenu
-              d={d}
-              onSync={() => sync.mutate({ env_id: envId, id: d.id })}
-              onDetach={() => detach.mutate({ env_id: envId, id: d.id })}
-              onDelete={() => remove.mutate({ env_id: envId, id: d.id })}
-            />
-          )}
-        </span>
-      ),
-    },
   ];
 
   return (
@@ -191,6 +167,39 @@ export function GrafanaDashboards({
           paging={list}
           loading={list.isPending}
           rowKey={(d) => d.id ?? ""}
+          rowActions={(d) => [
+            d.drift && {
+              id: "changes",
+              label: t("grafana.changes"),
+              icon: <FileDiff aria-hidden />,
+              onSelect: () => setDrift(d),
+            },
+            canWrite && {
+              id: "sync",
+              label: t("grafana.sync"),
+              icon: <RefreshCw aria-hidden />,
+              onSelect: () => sync.mutate({ env_id: envId, id: d.id }),
+            },
+            canWrite &&
+              d.state !== "detached" && {
+                id: "detach",
+                label: t("grafana.detach"),
+                icon: <Unlink aria-hidden />,
+                onSelect: () => detach.mutate({ env_id: envId, id: d.id }),
+              },
+            canWrite && {
+              id: "delete",
+              label: t("settings.delete"),
+              icon: <Trash2 aria-hidden />,
+              destructive: true,
+              confirm: {
+                title: t("grafana.delete_title"),
+                description: t("grafana.delete_body", { name: d.title ?? "" }),
+              },
+              onSelect: () => remove.mutateAsync({ env_id: envId, id: d.id }),
+            },
+          ]}
+          rowActionsLabel={(d) => t("grafana.actions_of", { name: d.title ?? "" })}
           lines={2}
           controls={false}
           empty={<EmptyState title={t("grafana.none")} level={2} />}
@@ -208,64 +217,6 @@ export function GrafanaDashboards({
       )}
       <DriftSheet d={drift} onClose={() => setDrift(null)} />
     </Section>
-  );
-}
-
-function RowMenu({
-  d,
-  onSync,
-  onDetach,
-  onDelete,
-}: {
-  d: Dash;
-  onSync: () => void;
-  onDetach: () => void;
-  onDelete: () => void;
-}) {
-  const [confirm, setConfirm] = useState(false);
-  const name = d.title ?? "";
-  return (
-    <>
-      <Menu>
-        <MenuTrigger
-          render={
-            <Button
-              size="icon-sm"
-              variant="ghost"
-              aria-label={t("grafana.actions_of", { name })}
-              title={t("grafana.actions")}
-            />
-          }
-        >
-          <Ellipsis aria-hidden />
-        </MenuTrigger>
-        <MenuPopup align="end">
-          <MenuItem onClick={onSync}>
-            <RefreshCw aria-hidden />
-            {t("grafana.sync")}
-          </MenuItem>
-          {d.state !== "detached" && (
-            <MenuItem onClick={onDetach}>
-              <Unlink aria-hidden />
-              {t("grafana.detach")}
-            </MenuItem>
-          )}
-          <MenuItem variant="destructive" onClick={() => setConfirm(true)}>
-            <Trash2 aria-hidden />
-            {t("settings.delete")}
-          </MenuItem>
-        </MenuPopup>
-      </Menu>
-      <ConfirmDialog
-        open={confirm}
-        onOpenChange={setConfirm}
-        title={t("grafana.delete_title")}
-        description={t("grafana.delete_body", { name })}
-        confirmLabel={t("settings.delete")}
-        onConfirm={onDelete}
-        destructive
-      />
-    </>
   );
 }
 

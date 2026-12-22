@@ -2,7 +2,7 @@
 // to compare (side by side in the version page).
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { GitCompare, Layers } from "lucide-react";
+import { GitCompare, Layers, Rocket, Undo2 } from "lucide-react";
 import { useState } from "react";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { DeployDialog } from "@/components/scripts/deploy-dialog";
@@ -116,21 +116,9 @@ function Versions() {
       cell: (v) => (
         <div className="flex justify-end gap-1.5">
           {deploy && v.status === "ready" && live?.version_id !== v.id && (
-            <>
-              {live && (
-                <Button
-                  size="xs"
-                  variant="ghost"
-                  disabled={rollback.isPending}
-                  onClick={() => setRollingTo(v)}
-                >
-                  {t("versions.rollback_to")}
-                </Button>
-              )}
-              <Button size="xs" variant="outline" onClick={() => setDeploying(v)}>
-                {t("versions.deploy")}
-              </Button>
-            </>
+            <Button size="xs" variant="outline" onClick={() => setDeploying(v)}>
+              {t("versions.deploy")}
+            </Button>
           )}
         </div>
       ),
@@ -168,6 +156,26 @@ function Versions() {
           loading={q.isPending}
           paging={q}
           rowKey={(v) => v.id ?? String(v.number)}
+          rowActions={(v) => [
+            deploy &&
+              v.status === "ready" &&
+              live?.version_id !== v.id && {
+                id: "deploy",
+                label: t("versions.deploy"),
+                icon: <Rocket aria-hidden />,
+                onSelect: () => setDeploying(v),
+              },
+            deploy &&
+              v.status === "ready" &&
+              live?.version_id !== v.id &&
+              !!live && {
+                id: "rollback",
+                label: t("versions.rollback_to"),
+                icon: <Undo2 aria-hidden />,
+                disabled: rollback.isPending,
+                onSelect: () => setRollingTo(v),
+              },
+          ]}
           onOpen={(v) => void navigate({ href: `${base}${href(v)}` })}
           toolbar={
             <>

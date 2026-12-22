@@ -6,6 +6,7 @@ import { t } from "@/lib/i18n";
 import type { FunnelSteps } from "@/lib/insights/types";
 import { fmtDuration, fmtNumber, fmtRatio } from "./format";
 import { colorAt, useChartColors } from "./palette";
+import { PointMenu, pointIndex } from "./point-menu";
 import { Legend } from "./time-series";
 
 export function Funnel({
@@ -24,9 +25,25 @@ export function Funnel({
   const many = results.length > 1;
   return (
     <div className="flex flex-col gap-3">
-      <ol
+      <PointMenu
+        render={<ol />}
+        point={(at) => {
+          const p = pointIndex(at);
+          if (p === null) return null;
+          const i = Math.floor(p / results.length);
+          const r = results[p % results.length];
+          const st = r.steps[i];
+          return {
+            title: r.breakdown ? `${steps[i].label} · ${r.breakdown}` : steps[i].label,
+            values: [
+              { label: t("funnel.users"), text: fmtNumber(st?.count ?? 0) },
+              { label: t("funnel.conversion"), text: fmtRatio(st?.conversion_rate) },
+            ],
+            onSelect: onSelect && (() => onSelect(i, r.breakdown)),
+          };
+        }}
         className="flex gap-3 overflow-x-auto rounded-md pb-2 outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        // biome-ignore lint/a11y/noNoninteractiveTabindex: a horizontal scroller must be keyboard-scrollable
+        // a horizontal scroller must be keyboard-scrollable
         tabIndex={0}
         aria-label={label}
         aria-describedby={describedBy}
@@ -60,6 +77,7 @@ export function Funnel({
                 return onSelect ? (
                   <button
                     type="button"
+                    data-point={i * results.length + k}
                     key={r.breakdown ?? "$all"}
                     className="flex h-full flex-1 items-end rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     aria-label={name}
@@ -69,6 +87,7 @@ export function Funnel({
                   </button>
                 ) : (
                   <span
+                    data-point={i * results.length + k}
                     key={r.breakdown ?? "$all"}
                     className="flex h-full flex-1 items-end"
                     title={name}
@@ -124,7 +143,7 @@ export function Funnel({
             )}
           </li>
         ))}
-      </ol>
+      </PointMenu>
       {many && (
         <Legend
           labels={results.map((r) => r.breakdown ?? "")}

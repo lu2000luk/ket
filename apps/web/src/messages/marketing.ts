@@ -41,7 +41,6 @@ export const marketingEn = {
   "mk.never": "Never",
   "mk.no": "No",
   "mk.no_match": "Nothing matches these filters",
-  "mk.open": "Open",
   "mk.pause": "Pause",
   "mk.paused": "Paused",
   "mk.publish": "Publish",

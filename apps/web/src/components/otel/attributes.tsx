@@ -1,13 +1,5 @@
-// Span, event and log attributes as a key/value list: a value holding JSON (an object or array, also inside a
-// string, escaped or double-encoded) opens as a collapsible JsonInspector tree; a multi-line or long string (SQL, a
-// stack trace) shows unescaped in a wrapping mono block with a copy button; anything else sits inline.
-import { Check, Copy } from "lucide-react";
-import { useEffect, useState } from "react";
-import { Button } from "@/components/ui/button";
-import { writeClipboard } from "@/components/ui/copy-value";
+import { CopyButton } from "@/components/ui/copy-value";
 import { copyText, JsonInspector, JsonLeaf, parseJsonish } from "@/components/ui/json-inspector";
-import { t } from "@/lib/i18n";
-import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
 /** a string longer than this (or with a line break) is a block, not an inline value */
@@ -36,39 +28,6 @@ export function attributeKind(v: unknown): "json" | "block" | "inline" {
   if (isObj(v)) return Object.keys(v).length > 0 ? "json" : "inline";
   if (typeof v === "string" && (v.includes("\n") || v.length > INLINE_MAX)) return "block";
   return "inline";
-}
-
-function CopyButton({
-  text,
-  label,
-  className,
-}: {
-  text: string;
-  label: string;
-  className?: string;
-}) {
-  const [copied, setCopied] = useState(false);
-  useEffect(() => {
-    if (!copied) return;
-    const id = setTimeout(() => setCopied(false), 1500);
-    return () => clearTimeout(id);
-  }, [copied]);
-  return (
-    <Button
-      size="icon-xs"
-      variant="ghost"
-      aria-label={t("json.copy_all", { what: label })}
-      className={className}
-      onClick={() =>
-        void writeClipboard(text).then(
-          () => setCopied(true),
-          () => toast.error(new Error(t("json.copy_failed"))),
-        )
-      }
-    >
-      {copied ? <Check aria-hidden /> : <Copy aria-hidden />}
-    </Button>
-  );
 }
 
 function Value({ name, raw }: { name: string; raw: unknown }) {

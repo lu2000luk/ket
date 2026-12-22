@@ -10,6 +10,7 @@ import { Section } from "@/components/page";
 import { EnvLink, useBase, useScope } from "@/components/scripts/parts";
 import { EmptyState, QueryError } from "@/components/states";
 import { Button } from "@/components/ui/button";
+import { CodeBlock } from "@/components/ui/code-block";
 import { CopyValue } from "@/components/ui/copy-value";
 import {
   Dialog,
@@ -415,14 +416,10 @@ function HookDetail({
           </Section>
         )}
         <Section title={t("hooks.signature")}>
-          <pre className="overflow-x-auto rounded-xl border bg-card p-3 font-mono text-mono">
-            {hookSignature(f, row.background)}
-          </pre>
+          <CodeBlock label={t("hooks.signature")} text={hookSignature(f, row.background)} />
         </Section>
         <Section title={t("hooks.example")}>
-          <pre className="overflow-x-auto rounded-xl border bg-card p-3 font-mono text-mono">
-            {hookExample(f, row.key, row.background)}
-          </pre>
+          <CodeBlock label={t("hooks.example")} text={hookExample(f, row.key, row.background)} />
         </Section>
       </SheetBody>
       {writable && (

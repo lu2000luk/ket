@@ -7,7 +7,7 @@
 // PII-tagged values arrive masked for members without pii:read (OD-26).
 
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Merge, Pencil, Split } from "lucide-react";
+import { Merge, Pencil, Split, X } from "lucide-react";
 import { type FormEvent, useRef, useState } from "react";
 import { ChartFrame, DataTable } from "@/components/charts/chart-frame";
 import { TimeSeries } from "@/components/charts/time-series";
@@ -684,28 +684,6 @@ function Identities({ ctx, user }: { ctx: Ctx; user: UserProfile }) {
       cell: (m) => <StatusBadge tone="neutral" label={m.reason} />,
     },
     { id: "at", header: t("user.merged_at"), cell: (m) => <Ago iso={m.merged_at} /> },
-    ...(write
-      ? [
-          {
-            id: "actions",
-            header: <span className="sr-only">{t("data.actions")}</span>,
-            label: t("data.actions"),
-            hideable: false,
-            className: "w-px text-end",
-            cell: (m: Merged) => (
-              <Button
-                size="xs"
-                variant="ghost"
-                aria-label={t("user.unmerge_label", { id: m.user_id })}
-                onClick={() => setUnmerging(m.user_id)}
-              >
-                <Split aria-hidden />
-                {t("user.unmerge")}
-              </Button>
-            ),
-          },
-        ]
-      : []),
   ];
   return (
     <div className="flex flex-col gap-8">
@@ -738,6 +716,19 @@ function Identities({ ctx, user }: { ctx: Ctx; user: UserProfile }) {
           columns={merged}
           rows={user.merged_ids}
           rowKey={(m) => m.user_id}
+          rowActions={
+            write
+              ? (m) => [
+                  {
+                    id: "unmerge",
+                    label: t("user.unmerge"),
+                    icon: <Split aria-hidden />,
+                    onSelect: () => setUnmerging(m.user_id),
+                  },
+                ]
+              : undefined
+          }
+          rowId={(m) => m.user_id}
           empty={<EmptyState title={t("user.no_merged")} description={t("user.no_merged_body")} />}
         />
       </Section>
@@ -1144,30 +1135,6 @@ function FlagOverrides({ ctx, userId }: { ctx: Ctx; userId: string }) {
       header: t("user.source"),
       cell: (o) => <span className="font-mono text-mono">{o.source ?? "—"}</span>,
     },
-    ...(write
-      ? [
-          {
-            id: "actions",
-            header: <span className="sr-only">{t("data.actions")}</span>,
-            label: t("data.actions"),
-            hideable: false,
-            className: "w-px text-end",
-            cell: (o: Override) => (
-              <Button
-                size="xs"
-                variant="ghost"
-                aria-label={t("user.override_clear_label", { flag: o.flag_key })}
-                loading={clear.isPending && clear.variables?.key === o.flag_key}
-                onClick={() =>
-                  clear.mutate({ env_id: ctx.env.id, key: o.flag_key, user_id: userId })
-                }
-              >
-                {t("user.override_clear")}
-              </Button>
-            ),
-          },
-        ]
-      : []),
   ];
 
   return (
@@ -1184,6 +1151,20 @@ function FlagOverrides({ ctx, userId }: { ctx: Ctx; userId: string }) {
             rows={q.data?.pages.flatMap((p) => p.overrides ?? [])}
             paging={q}
             rowKey={(o) => o.flag_key}
+            rowActions={
+              write
+                ? (o) => [
+                    {
+                      id: "clear",
+                      label: t("user.override_clear"),
+                      icon: <X aria-hidden />,
+                      onSelect: () =>
+                        clear.mutate({ env_id: ctx.env.id, key: o.flag_key, user_id: userId }),
+                    },
+                  ]
+                : undefined
+            }
+            rowId={(o) => o.flag_key}
             loading={q.isPending}
             empty={<EmptyState title={t("user.no_overrides")} />}
           />
