@@ -6720,13 +6720,14 @@ export interface Schemas {
       /** the KET_* variable that overrides it */
       env_var?: string;
       key?: string;
+      max?: number | null;
       min?: number | null;
       options?: Array<string> | null;
       /** read when a process starts: a change applies after a restart */
       restart?: boolean;
       source?: "env" | "instance" | "default";
       type?: "bool" | "integer" | "string" | "list" | "enum";
-      unit?: "bytes" | "s" | "ms" | null | null;
+      unit?: "bytes" | "MB" | "s" | "ms" | "days" | null | null;
       /** effective value */
       value?: unknown;
     }>;
@@ -9127,13 +9128,14 @@ export interface Schemas {
       /** the KET_* variable that overrides it */
       env_var?: string;
       key?: string;
+      max?: number | null;
       min?: number | null;
       options?: Array<string> | null;
       /** read when a process starts: a change applies after a restart */
       restart?: boolean;
       source?: "env" | "instance" | "default";
       type?: "bool" | "integer" | "string" | "list" | "enum";
-      unit?: "bytes" | "s" | "ms" | null | null;
+      unit?: "bytes" | "MB" | "s" | "ms" | "days" | null | null;
       /** effective value */
       value?: unknown;
     }>;
@@ -23419,14 +23421,20 @@ export interface Ops {
   /** Store instance settings */
   "instance_settings.update": {
     input: {
+      /** KET_AI_CONVERSATION_RETENTION_DAYS; null clears back to the default */
+      ai_conversation_retention_days?: number | null;
       /** KET_CLIENT_IP_HEADERS; null clears back to the default */
       client_ip_headers?: Array<string> | null;
       /** KET_CONNECTORS_ALLOW_LOCAL_FILES; null clears back to the default */
       connectors_allow_local_files?: boolean | null;
+      /** KET_CRASH_ATTACHMENT_RETENTION_DAYS; null clears back to the default */
+      crash_attachment_retention_days?: number | null;
       /** KET_CRASH_SPOOL_MAX_BYTES; null clears back to the default */
       crash_spool_max_bytes?: number | null;
       /** KET_CRASH_SPOOL_RETENTION_S; null clears back to the default */
       crash_spool_retention_s?: number | null;
+      /** KET_DEBUG_ARTIFACT_RETENTION_DAYS; null clears back to the default */
+      debug_artifact_retention_days?: number | null;
       /** KET_DOCS_AUTO_REFRESH; null clears back to the default */
       docs_auto_refresh?: "off" | "daily" | "weekly" | null;
       /** KET_DOCS_BUNDLE_URL; null clears back to the default */
@@ -23455,10 +23463,14 @@ export interface Ops {
       ingest_sync_hook_max_ms?: number | null;
       /** KET_INGEST_TRUSTED_PROXIES; null clears back to the default */
       ingest_trusted_proxies?: Array<string> | null;
+      /** KET_JOB_HISTORY_RETENTION_DAYS; null clears back to the default */
+      job_history_retention_days?: number | null;
       /** KET_MCP_PROFILE; null clears back to the default */
       mcp_profile?: "full" | "docs-only" | null;
       /** KET_MCP_PUBLIC_DOCS; null clears back to the default */
       mcp_public_docs?: boolean | null;
+      /** KET_OAUTH_REFRESH_TTL_DAYS; null clears back to the default */
+      oauth_refresh_ttl_days?: number | null;
       /** Org id (`org_...`) the call is audited under */
       org_id: string;
       /** KET_PLUGINS_ENABLED; null clears back to the default */
@@ -23477,12 +23489,20 @@ export interface Ops {
       scripts_wal_hook_max_bytes?: number | null;
       /** KET_SCRIPTS_WAL_HOOK_MAX_LAG_S; null clears back to the default */
       scripts_wal_hook_max_lag_s?: number | null;
+      /** KET_SESSION_TTL_DAYS; null clears back to the default */
+      session_ttl_days?: number | null;
       /** KET_SYMBOLIZER_THREADS; null clears back to the default */
       symbolizer_threads?: number | null;
       /** KET_TRUSTED_PROXIES; null clears back to the default */
       trusted_proxies?: Array<string> | null;
+      /** KET_UPLOAD_MAX_MB; null clears back to the default */
+      upload_max_mb?: number | null;
       /** KET_WAL_MAX_BYTES; null clears back to the default */
       wal_max_bytes?: number | null;
+      /** KET_WEBHOOK_DELIVERY_RETENTION_DAYS; null clears back to the default */
+      webhook_delivery_retention_days?: number | null;
+      /** KET_WEBHOOK_DISABLE_AFTER_DAYS; null clears back to the default */
+      webhook_disable_after_days?: number | null;
       /** KET_WEBHOOKS_ALLOW_PRIVATE_NETWORK; null clears back to the default */
       webhooks_allow_private_network?: boolean | null;
       /** KET_WORKERD_MEMORY_MAX; null clears back to the default */

@@ -195,13 +195,13 @@ interface Upload {
   artifact_count: number;
 }
 
-/** create_upload → PUT → finalize, then (with `wait`) poll until processed. */
+/** create_upload → PUT → finalize, then poll until processed, `wait` seconds at most (0: do not wait). */
 export async function uploadArtifact(
   c: Api,
   f: typeof fetch,
   input: Obj,
   data: Buffer,
-  wait: boolean,
+  wait: number,
   log: (s: string) => void,
 ): Promise<Upload> {
   const r = await c.call<{ upload: Upload; upload_url: string }>("artifacts.create_upload", {
@@ -225,7 +225,7 @@ export async function uploadArtifact(
     upload_id: r.upload.id,
   });
   log(`uploaded ${r.upload.id} (${data.length} bytes), ${u.status}\n`);
-  const stop = Date.now() + 10 * 60_000;
+  const stop = Date.now() + wait * 1000;
   while (wait && (u.status === "queued" || u.status === "processing") && Date.now() < stop) {
     await sleep(1_000);
     u = await c.call<Upload>("artifacts.get_upload", {
@@ -240,8 +240,8 @@ export async function uploadArtifact(
     );
   if (wait && u.status !== "done")
     throw new CliError(
-      `processing did not finish in 10 minutes: ${u.status}`,
-      "it goes on without the CLI: Crashes > Debug artifacts shows when it is done",
+      `processing did not finish in ${wait} s: ${u.status}`,
+      "it goes on without the CLI: Crashes > Debug artifacts shows when it is done; --wait-timeout waits longer",
     );
   if (wait) log(`${u.status}: ${u.artifact_count} artifact(s)\n`);
   return u;

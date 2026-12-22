@@ -81,8 +81,8 @@ ket debug-files upload ./build/App.dSYM --type dsym --release ios@3.1.0 --wait
 ket debug-files upload ./app/build/outputs/mapping/release/mapping.txt --type proguard --wait
 ```
 
-`--inject` writes a debug id into each built file and its map, so lookups work without matching URLs. Supported:
-source maps, ProGuard/R8 mappings, dSYM, Mach-O, ELF, PE/PDB, Breakpad and WebAssembly. Debug files can also come
+`--inject` writes a debug id into each built file and its map, so lookups work without matching URLs. `--wait` gives up
+after 10 minutes, or after `--wait-timeout <seconds>`. Supported: source maps, ProGuard/R8 mappings, dSYM, Mach-O, ELF, PE/PDB, Breakpad and WebAssembly. Debug files can also come
 from [git forges](forges.md) and artifact sources.
 
 **Release health** ([`release_health.get`](../reference/api/crashes/release_health.get.md)) shows crash-free

@@ -63,24 +63,7 @@ export function Delta({
   );
 }
 
-export function KpiCard({
-  label,
-  icon,
-  value,
-  previous,
-  series,
-  format = formatKpi,
-  exact = formatNumber,
-  higherIsBetter = true,
-  loading,
-  error,
-  selected,
-  onSelect,
-  footer,
-  actions,
-  compare = true,
-  delta = true,
-}: {
+export function KpiCard(props: {
   /** false: a count with no period to compare (settings summaries); the delta line is left out */
   delta?: boolean;
   label: string;
@@ -104,6 +87,24 @@ export function KpiCard({
   /** false: a value without a previous period to compare with (no delta line) */
   compare?: boolean;
 }) {
+  const {
+    label,
+    icon,
+    value,
+    previous,
+    series,
+    format = formatKpi,
+    exact = formatNumber,
+    higherIsBetter = true,
+    loading,
+    error,
+    selected,
+    onSelect,
+    footer,
+    actions,
+    compare = true,
+    delta = true,
+  } = props;
   const body = (
     <>
       <span className="flex min-w-0 items-center gap-2 font-medium text-meta text-muted-foreground [&_svg]:size-4 [&_svg]:shrink-0">
@@ -121,7 +122,7 @@ export function KpiCard({
           <NumberRoll>{value == null ? "–" : format(value)}</NumberRoll>
         </span>
       )}
-      {(delta || loading || error) && (
+      {(delta || error) && (
         <span className="flex min-h-5 items-center gap-2">
           {loading ? (
             <Skeleton className="h-3 w-16" />
@@ -132,6 +133,8 @@ export function KpiCard({
           ) : null}
         </span>
       )}
+      {/* a card with a trend holds its place while it loads */}
+      {loading && "series" in props && <Skeleton className="mt-2 h-8 w-full" />}
       {!loading && series && series.length > 1 && (
         <span className="mt-2 block">
           <Sparkline values={series} label={t("kpi.trend", { label })} height={32} fill fluid />

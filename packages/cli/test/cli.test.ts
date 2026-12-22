@@ -262,6 +262,12 @@ describe("against a fake server", () => {
   test("ket scripts deploy: pushes the working copy, deploys it, --wait until active", async () => {
     const dir = project(srv.url, "deploy");
     deployments = [];
+    const bad = await ket(
+      ["scripts", "deploy", "welcome", "--env", "production", "--wait", "--wait-timeout", "0"],
+      dir,
+    );
+    assert.equal(bad.code, 1);
+    assert.match(bad.err, /--wait-timeout takes seconds/);
     const r = await ket(["scripts", "deploy", "welcome", "--env", "production", "--wait"], dir);
     assert.equal(r.code, 0, r.err);
     const dep = srv.reqs.find((q) => q.path.endsWith("/deploy"));

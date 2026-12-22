@@ -80,6 +80,18 @@ export function parseArgs(argv: string[]): Args {
   }
   return a;
 }
+/** `--wait-timeout <seconds>` (1 to 86400), else the command's default. */
+function waitSeconds(a: Args, fallback: number): number {
+  const raw = a.flags["wait-timeout"];
+  if (raw === undefined) return fallback;
+  const n = Number(raw);
+  if (raw === true || !Number.isInteger(n) || n < 1 || n > 86_400)
+    throw new CliError(
+      "--wait-timeout takes seconds, 1 to 86400",
+      "for example --wait-timeout 1800",
+    );
+  return n;
+}
 const str = (a: Args, k: string) =>
   typeof a.flags[k] === "string" ? (a.flags[k] as string) : undefined;
 
@@ -104,6 +116,8 @@ export const HELP = `ket ${VERSION} — Ket scripts from your terminal (docs/pla
                                                     run a file once as you, live logs (03 §22); read-only
                                                     unless --write (--confirm in production); --save makes
                                                     it a script draft instead
+
+  --wait stops after --wait-timeout <seconds>: 60 for a deployment, 600 for an upload.
 
   ket sourcemaps inject <dir>                       write //# debugId=<id> into built JS files and "debugId" into
                                                     their source maps (06 §2.5.4)
@@ -337,7 +351,7 @@ async function sourcemaps(p: Project, a: Args, io: Io, sub: string): Promise<num
     io.fetch ?? fetch,
     { project_id: project(p, a), type: "bundle", release, dist, name: `${basename(dir)}.zip` },
     data,
-    a.flags.wait === true,
+    a.flags.wait === true ? waitSeconds(a, 600) : 0,
     io.out,
   );
   return 0;
@@ -351,7 +365,7 @@ async function debugFiles(p: Project, a: Args, io: Io): Promise<number> {
     io.fetch ?? fetch,
     { project_id: project(p, a), type, release: str(a, "release"), name: basename(file) },
     readFileSync(file),
-    a.flags.wait === true,
+    a.flags.wait === true ? waitSeconds(a, 600) : 0,
     io.out,
   );
   return 0;
@@ -812,6 +826,7 @@ async function push(p: Project, a: Args, io: Io): Promise<number> {
 async function deploy(p: Project, a: Args, io: Io): Promise<number> {
   const slug = a._[2];
   if (!slug) throw usage("ket scripts deploy <script> --env <slug>");
+  const wait = waitSeconds(a, 60);
   const c = api(p, a, io);
   const prj = project(p, a);
   const env = envId(p, str(a, "env"));
@@ -854,13 +869,20 @@ async function deploy(p: Project, a: Args, io: Io): Promise<number> {
   io.out(
     `${slug}: deployed ${version} to ${str(a, "env") ?? env} as ${d.id} (${d.track}${d.track === "canary" ? ` ${d.rollout_bp / 100} %` : ""}, ${d.status})\n`,
   );
-  if (a.flags.wait) return waitHealthy(c, env, slug, d.id, io);
+  if (a.flags.wait) return waitHealthy(c, env, slug, d.id, io, wait);
   return 0;
 }
 
 /** `--wait` (03 §15.1): until the deployment is active and live on the nodes, or it was rolled back/quarantined. */
-async function waitHealthy(c: Api, env: string, slug: string, id: string, io: Io): Promise<number> {
-  for (let i = 0; i < 60; i++) {
+async function waitHealthy(
+  c: Api,
+  env: string,
+  slug: string,
+  id: string,
+  io: Io,
+  seconds: number,
+): Promise<number> {
+  for (let i = 0; i < seconds; i++) {
     const l = await c.call<{ deployments: { id: string; status: string }[] }>(
       "script_deployments.list",
       { env_id: env, script_id: slug, limit: 20 },
@@ -876,7 +898,7 @@ async function waitHealthy(c: Api, env: string, slug: string, id: string, io: Io
     }
     await sleep(1000);
   }
-  io.err(`${slug}: ${id} did not become active within 60 s\n`);
+  io.err(`${slug}: ${id} did not become active within ${seconds} s\n`);
   return 1;
 }
 

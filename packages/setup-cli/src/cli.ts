@@ -29,6 +29,7 @@ flags:
   --dry-run           print the docker commands instead of running them
   --yes               accept every default without asking
   --expert            ask every KET_* setting
+  --health-timeout <seconds>   how long each container may take to become healthy (default 600)
   --volumes           uninstall: also delete the volumes (asks to type the install name)
   --images            uninstall: also remove the pulled images
   --from <url>        restore: s3://, r2://, hf://buckets/… or file:// (or a file path as the argument)
@@ -49,6 +50,7 @@ export interface Args {
   dryRun: boolean;
   yes: boolean;
   expert: boolean;
+  healthTimeout?: number;
   volumes: boolean;
   images: boolean;
   /** restore: the source URL or file. */
@@ -96,6 +98,12 @@ export function parseArgs(argv: string[]): Args | string {
         if (a.from !== undefined) return "one backup source";
         a.from = v;
       } else a.bill = v;
+      i++;
+    } else if (arg === "--health-timeout") {
+      const n = Number(value(i));
+      if (!Number.isInteger(n) || n < 10 || n > 86_400)
+        return "--health-timeout takes seconds, 10 to 86400";
+      a.healthTimeout = n;
       i++;
     } else if (arg.startsWith("-")) {
       return `unknown flag ${arg}`;
@@ -154,6 +162,7 @@ export async function run(
     dryRun: args.dryRun,
     yes: args.yes,
     expert: args.expert,
+    ...(args.healthTimeout === undefined ? {} : { polls: Math.ceil(args.healthTimeout / 2) }),
     cwd,
     io,
   };

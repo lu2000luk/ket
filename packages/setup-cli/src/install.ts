@@ -18,7 +18,7 @@ export interface InstallOpts {
   expert: boolean;
   /** ms between health polls (tests use 0). */
   pollMs?: number;
-  /** health polls before giving up. */
+  /** health polls, 2 s apart, before giving up (--health-timeout). */
   polls?: number;
   /** Where bill.toml is offered (default: the working directory). */
   cwd?: string;
@@ -408,7 +408,7 @@ export async function apply(
         throw new SetupError(
           `${s.container} did not become healthy in time`,
           1,
-          `read why with docker logs --tail 100 ${s.container}; a slow host may only need another run`,
+          `read why with docker logs --tail 100 ${s.container}; a slow host may only need more time: --health-timeout 1800`,
         );
       });
       done.push(s);
