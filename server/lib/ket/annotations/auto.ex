@@ -16,6 +16,9 @@ defmodule Ket.Annotations.Auto do
   | `script.deployed`, `script.canary_*` | `script_deploy` | moment |
   | `ai.routing_changed` | `ai_routing` | moment (off by default) |
 
+  Two more come without an event: Cloudflare audit logs (`Ket.Cloudflare.Logpush`) write `deploy` for workers and
+  `infra` for WAF rules, DNS records, cache purges and page rules.
+
   `annotation.*` events are never mapped (no echo). Rows are written whatever the kind toggles say: turning a kind
   on shows its history.
   """

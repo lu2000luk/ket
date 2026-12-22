@@ -25,6 +25,7 @@
       "!packages/krm/config.schema.json",
       "!server/priv/krm",
       "!server/priv/railway/schema.json",
+      "!server/priv/cloudflare/logpush_datasets.json",
       "!deploy/helm/ket/templates",
       "!server/test/support/golden",
       "!bench/fixtures",

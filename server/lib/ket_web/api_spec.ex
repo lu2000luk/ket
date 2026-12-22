@@ -14,7 +14,7 @@ defmodule KetWeb.ApiSpec do
   - `api_routes/0`: `POST /api/v1/batch` (`api.batch`), `GET /api/v1/openapi.json` (`api.openapi`) and
     `GET /api/v1/ops` (`api.ops`) of `KetWeb.OpsRouter`, plus the dashboard sign-in and bootstrap routes of
     `KetWeb.Session` (`api.instance`, `api.me`, `api.session.*`, `api.me.*`).
-  - The edge prefixes (`/i/v1`, `/f/v1`, `/ofrep/v1`, `/otlp/v1`, `/c/v1`): `edge/0`, hand-written from `KetWeb.Edge.Router`
+  - The edge prefixes (`/i/v1`, `/f/v1`, `/ofrep/v1`, `/otlp/v1`, `/logpush/v1`, `/c/v1`): `edge/0`, hand-written from `KetWeb.Edge.Router`
     and its sub-routers, bodies described loosely (they are SDK wire formats, documented in their modules).
 
   Regenerate the committed file (CI job `openapi` fails when it is stale):
@@ -487,6 +487,9 @@ defmodule KetWeb.ApiSpec do
     {:post, "/otlp/v1/metrics", "OTLP/HTTP metrics",
      ["application/x-protobuf", "application/json"], "application/x-protobuf",
      "OpenTelemetry ExportMetricsServiceRequest; secret key only."},
+    {:post, "/logpush/v1/{dataset}", "Cloudflare Logpush delivery", ["application/x-ndjson"],
+     "application/json",
+     "NDJSON rows of one Logpush dataset, gzipped or plain; the secret key of a `cloudflare_logpush` job in `Authorization` only (28 §10)."},
     {:get, "/c/v1/values/{key}", "Read a global computed value", nil, "application/json",
      "`{key, value, version, updated_at, expires_at}`; ETag / If-None-Match."},
     {:get, "/c/v1/users/{app_user_id}/values", "Read a user's computed values", nil,

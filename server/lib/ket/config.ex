@@ -144,7 +144,12 @@ defmodule Ket.Config do
     cloudflare_items_per_min: [type: {:in, 1..100_000_000}, default: 200_000],
     cloudflare_dedupe_s: [type: {:in, 0..86_400}, default: 900],
     cloudflare_max_destinations: [type: {:in, 1..1_000}, default: 50],
-    cloudflare_max_installs: [type: {:in, 1..100}, default: 10]
+    cloudflare_max_installs: [type: {:in, 1..100}, default: 10],
+    logpush_max_body_mb: [type: {:in, 1..10_240}, default: 100],
+    logpush_max_lines: [type: {:in, 1_000..10_000_000}, default: 500_000],
+    logpush_timeout_s: [type: {:in, 10..3_600}, default: 120],
+    logpush_edge_rows_per_s: [type: {:in, 1..100_000}, default: 500],
+    logpush_max_jobs: [type: {:in, 1..1_000}, default: 50]
   ]
 
   # {key, env var, parser, required in prod?}
@@ -331,7 +336,14 @@ defmodule Ket.Config do
     {:cloudflare_items_per_min, "KET_CLOUDFLARE_ITEMS_PER_MIN", :pos_int, false},
     {:cloudflare_dedupe_s, "KET_CLOUDFLARE_DEDUPE_S", :non_neg_int, false},
     {:cloudflare_max_destinations, "KET_CLOUDFLARE_MAX_DESTINATIONS", :pos_int, false},
-    {:cloudflare_max_installs, "KET_CLOUDFLARE_MAX_INSTALLS", :pos_int, false}
+    {:cloudflare_max_installs, "KET_CLOUDFLARE_MAX_INSTALLS", :pos_int, false},
+    # Logpush to Ket (28 §10-§12, Ket.Cloudflare.Logpush): what one request may hold and how long it may take, the edge
+    # rows an env stores for requests Ket has no trace of, and the jobs an env may have
+    {:logpush_max_body_mb, "KET_LOGPUSH_MAX_BODY_MB", :pos_int, false},
+    {:logpush_max_lines, "KET_LOGPUSH_MAX_LINES", :pos_int, false},
+    {:logpush_timeout_s, "KET_LOGPUSH_TIMEOUT_S", :pos_int, false},
+    {:logpush_edge_rows_per_s, "KET_LOGPUSH_EDGE_ROWS_PER_S", :pos_int, false},
+    {:logpush_max_jobs, "KET_LOGPUSH_MAX_JOBS", :pos_int, false}
   ]
 
   # boot settings an instance admin may also store in the app DB (`Ket.Config.Instance`): a set env var wins, then the
@@ -375,7 +387,12 @@ defmodule Ket.Config do
     cloudflare_items_per_min: :live,
     cloudflare_dedupe_s: :live,
     cloudflare_max_destinations: :live,
-    cloudflare_max_installs: :live
+    cloudflare_max_installs: :live,
+    logpush_max_body_mb: :live,
+    logpush_max_lines: :live,
+    logpush_timeout_s: :live,
+    logpush_edge_rows_per_s: :live,
+    logpush_max_jobs: :live
   ]
 
   # KET_TRUSTED_PROXIES presets (Ket.Proxy.Presets.names/0, kept equal by Ket.ProxyTest)

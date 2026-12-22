@@ -111,7 +111,7 @@ ingress:
   annotations: {}
   tls: []
   # paths routed to the edge pods (OD-86); everything else, /ai/ included, goes to the api pods
-  edgePaths: ["/i", "/f", "/c", "/ofrep", "/otlp", "/r", "/l", "/u"]
+  edgePaths: ["/i", "/f", "/c", "/ofrep", "/otlp", "/logpush", "/r", "/l", "/u"]
 
 # the docs site (30 §12.3): the ket-docs image as its own Deployment and Service; the Ingress sends /docs to it and
 # Ket's KET_DOCS_UPSTREAM points at the Service (the agent's docs MCP, raw .md fallback)
