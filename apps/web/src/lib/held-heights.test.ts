@@ -46,3 +46,73 @@ it("a placeholder takes the height its content had on the last visit", async () 
   expect(root.querySelector<HTMLElement>("[aria-busy]")?.style.height).toBe("");
   stop();
 });
+
+it("nothing came last time: no box and no gap this time, and an unknown height is marked", async () => {
+  history.pushState(null, "", "/acme/app/production/flags/flg_1");
+  const root = document.createElement("main");
+  document.body.append(root);
+  let stop = holdHeights(root);
+  root.innerHTML = busy;
+  await tick();
+  const first = root.querySelector<HTMLElement>("[aria-busy]") as HTMLElement;
+  // the sections below it wait for it (styles.css `.shows-in-order`)
+  expect(first.dataset.unmeasured).toBe("");
+  first.remove();
+  await new Promise((r) => setTimeout(r, 350));
+  stop();
+
+  root.innerHTML = busy;
+  stop = holdHeights(root);
+  const second = root.querySelector<HTMLElement>("[aria-busy]") as HTMLElement;
+  expect(second.style.display).toBe("none");
+  expect(second.dataset.unmeasured).toBeUndefined();
+  // it shows again once it answered
+  second.removeAttribute("aria-busy");
+  await tick();
+  expect(second.style.display).toBe("");
+  stop();
+
+  // a sibling page may well have something there
+  history.pushState(null, "", "/acme/app/production/flags/flg_2");
+  root.innerHTML = busy;
+  stop = holdHeights(root);
+  expect(root.querySelector<HTMLElement>("[aria-busy]")?.style.display).toBe("");
+  stop();
+});
+
+it("placeholders side by side that answer one after the other keep their total", async () => {
+  history.pushState(null, "", "/acme/app/production/settings/rules");
+  const root = document.createElement("main");
+  document.body.append(root);
+  const two = '<div aria-busy="true" data-h="100"></div><div aria-busy="true" data-h="100"></div>';
+  // stacked from the top
+  const flow = () => {
+    for (const el of root.children as Iterable<HTMLElement>)
+      el.getBoundingClientRect = () => {
+        const height = el.style.height ? Number.parseFloat(el.style.height) : Number(el.dataset.h);
+        const at = el.previousElementSibling?.getBoundingClientRect().bottom ?? 0;
+        return { top: at, bottom: at + height, height } as DOMRect;
+      };
+  };
+  root.innerHTML = two;
+  flow();
+  let stop = holdHeights(root);
+  for (const h of ["180", "60"]) {
+    const done = document.createElement("section");
+    done.dataset.h = h;
+    root.querySelector("[aria-busy]")?.replaceWith(done);
+    flow();
+    await tick();
+  }
+  await new Promise((r) => setTimeout(r, 350));
+  stop();
+
+  root.innerHTML = two;
+  flow();
+  stop = holdHeights(root);
+  const all = [...root.children].reduce((n, el) => n + el.getBoundingClientRect().height, 0);
+  expect(all).toBe(240);
+  // each its own: the first one answered while the second still waited
+  expect((root.firstElementChild as HTMLElement).style.height).toBe("180px");
+  stop();
+});

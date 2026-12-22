@@ -858,7 +858,8 @@ export function Markdown({
   refName?: string;
   dir?: string;
 }) {
-  const [html, setHtml] = useState<string | null>(null);
+  // null: it could not be rendered
+  const [html, setHtml] = useState<string | null>();
   const href = useGitHref();
   const base = useBase();
   const router = useRouter();
@@ -916,7 +917,15 @@ export function Markdown({
     };
   }, [html, refName, api, project.id]);
 
-  if (html === null) return <pre className="whitespace-pre-wrap font-mono text-mono">{text}</pre>;
+  if (html == null)
+    return (
+      <pre
+        aria-busy={html === undefined || undefined}
+        className="whitespace-pre-wrap font-mono text-mono"
+      >
+        {text}
+      </pre>
+    );
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: delegates link clicks (keyboard activation of a link fires click too)
     <div

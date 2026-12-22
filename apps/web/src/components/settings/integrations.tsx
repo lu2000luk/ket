@@ -415,7 +415,8 @@ function Databases({ projectId, href }: { projectId: string; href: string }) {
     limit: 200,
   });
   const rows = q.data?.pages.flatMap((p) => p.connectors ?? []) ?? [];
-  if (q.isPending || q.isError || rows.length === 0) return null;
+  if (q.isPending) return <div aria-busy="true" className="col-span-full" />;
+  if (q.isError || rows.length === 0) return null;
   const columns: Column<Schemas["Connector"]>[] = [
     {
       id: "name",

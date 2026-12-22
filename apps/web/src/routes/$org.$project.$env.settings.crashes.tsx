@@ -176,6 +176,7 @@ function Spool({ orgId }: { orgId: string }) {
   );
   return (
     <Section
+      wide
       title={t("crash_settings.spool")}
       description={t("crash_settings.spool_body")}
       actions={

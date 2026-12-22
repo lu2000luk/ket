@@ -3,6 +3,8 @@
 // `report_runs.view`; an unknown, expired or revoked link reads as one "not valid" state.
 import { createFileRoute } from "@tanstack/react-router";
 import { Eye } from "lucide-react";
+import { useEffect } from "react";
+import { loadMarkdown } from "@/components/git/highlight";
 import { FrozenTiles, NarrativePanel } from "@/components/reports/frozen-run";
 import { EmptyState, PageSkeleton, QueryError } from "@/components/states";
 import { ApiError, useOpQuery } from "@/lib/api";
@@ -20,6 +22,8 @@ type Shared = {
 };
 
 function SharedReport() {
+  // before the answer: the summary is never shown as plain text first
+  useEffect(() => void loadMarkdown().catch(() => {}), []);
   const { envId, token } = Route.useParams();
   const view = useOpQuery<Shared>(
     "report_runs.view",

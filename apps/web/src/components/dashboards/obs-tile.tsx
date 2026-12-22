@@ -43,6 +43,7 @@ import {
   type ObsSourceStatus,
   severityTone,
 } from "@/lib/otel";
+import { useRemembered } from "@/lib/sidebar";
 import { cn } from "@/lib/utils";
 import { seriesLabel } from "./external-tile";
 import { useLiveTile } from "./live";
@@ -702,10 +703,8 @@ function useMonitorNames(envId: string, enabled: boolean): Map<string, string> {
     { env_id: envId, kind: "krm_monitor" },
     { staleTime: 60_000, enabled },
   );
-  return useMemo(
-    () => new Map((q.data?.values ?? []).map((v) => [v.value, v.label ?? v.value])),
-    [q.data],
-  );
+  const values = useRemembered(`monitors:${envId}`, q.data?.values);
+  return useMemo(() => new Map(values.map((v) => [v.value, v.label ?? v.value])), [values]);
 }
 
 export const withMonitorNames = (series: Series[], names: Map<string, string>): Series[] =>

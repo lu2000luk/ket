@@ -41,11 +41,12 @@ function pathOf(root: Element, el: Element): string {
 interface Held {
   page: string;
   keys: string[];
+  el: Element;
   /** the placeholder, or the outermost box that holds nothing else: what its answer resizes */
   host: Element;
   /** what `host` is taller than the placeholder (its padding) */
   extra: number;
-  /** the inline height the element came with, given back after */
+  /** the inline styles they came with (height and overflow of the placeholder, display of `host`), given back after */
   own: [height: string, overflow: string, display: string];
   parent: Element;
   prev: Element | null;
@@ -53,11 +54,16 @@ interface Held {
   offset: number;
   /** the placeholders right after it, then what follows them */
   run: Element[];
+  /** it is in the run of one above it */
+  inRun: boolean;
+  /** its height when it answered before the placeholders after it, which hide it from a later measure */
+  early?: number;
   after: Element | null;
 }
 
 const heightOf = (el: Element) => el.getBoundingClientRect().height;
 const topOf = (el: Element) => el.getBoundingClientRect().top;
+const bottomOf = (el: Element) => el.getBoundingClientRect().bottom;
 
 /** Watches `root` until the returned function is called. `name` tells a second root on the page apart. */
 export function holdHeights(root: HTMLElement, name = ""): () => void {
@@ -81,8 +87,12 @@ export function holdHeights(root: HTMLElement, name = ""): () => void {
     const run: Element[] = [];
     let after = host.nextElementSibling;
     for (; after?.matches(BUSY); after = after.nextElementSibling) run.push(after);
-    const own: Held["own"] = [el.style.height, el.style.overflow, el.style.display];
-    waiting.set(el, {
+    // the first of the placeholders it stands with
+    const lead = [...waiting.values()].find((h) => h.run.includes(host));
+    const box = host as HTMLElement;
+    const own: Held["own"] = [el.style.height, el.style.overflow, box.style.display];
+    const held: Held = {
+      el,
       page: location.pathname,
       keys,
       host,
@@ -93,18 +103,28 @@ export function holdHeights(root: HTMLElement, name = ""): () => void {
       offset: topOf(host) - topOf(host.parentElement as Element),
       run,
       after,
-    });
-    const last = run.at(-1);
-    const known = (suffix: string) =>
-      keys.map((k) => heights.get(k + suffix)).find((x) => x !== undefined);
-    let h = known("");
-    // the block that replaced the whole run: the first one makes up the difference
-    const all = h === undefined && last ? known("+") : undefined;
-    if (all !== undefined && last)
-      h = Math.max(
-        0,
-        all - last.getBoundingClientRect().bottom + el.getBoundingClientRect().bottom,
-      );
+      inRun: !!lead,
+    };
+    waiting.set(el, held);
+    const known = (ks: string[], suffix = "") =>
+      ks.map((k) => heights.get(k + suffix)).find((x) => x !== undefined);
+    let h = known(keys);
+    if (h === undefined) {
+      // only the height of a group is known (one block replaced it, or its parts answered together): the first of the
+      // group makes up the difference, or the last when the first has a height of its own
+      const { run: rest, keys: ks, host: top, extra } = lead ?? held;
+      const at = rest.indexOf(host);
+      for (let n = rest.length; n > Math.max(0, at); n--) {
+        const all = known(ks, `+${n}`);
+        const end = rest[n - 1];
+        if (all === undefined || !end) continue;
+        if (!lead) h = all - bottomOf(end) + bottomOf(el);
+        else if (host === end) h = all + extra - (topOf(host) - topOf(top)) - held.extra;
+        else return;
+        h = Math.max(0, h);
+        break;
+      }
+    }
     if (h === undefined) {
       el.dataset.unmeasured = "";
       return;
@@ -112,26 +132,29 @@ export function holdHeights(root: HTMLElement, name = ""): () => void {
     el.style.height = `${h}px`;
     el.style.overflow = "clip";
     // nothing came the last time: no gap either
-    if (h === 0) el.style.display = "none";
+    if (h === 0) box.style.display = "none";
   };
 
   /**
-   * The height the placeholder should have had: of its host now, or of the siblings that replaced it. `+`: placeholders
-   * side by side (a run) were replaced as one block, counted on the first of them.
+   * The height the placeholder should have had: its own when it is still there, or of what replaced it. `+n`: it and
+   * the n placeholders after it are gone, so only their height together is known, counted on the first of them.
    */
-  const measure = (h: Held): [px: number, suffix: "" | "+"] | null => {
+  const measure = (h: Held): [px: number, suffix: string] | null => {
+    if (h.el.isConnected) return [heightOf(h.el), ""];
     if (h.host.isConnected) return [heightOf(h.host) - h.extra, ""];
     if (!h.parent.isConnected) return null;
     const next = [...h.run, h.after].find((e) => e?.isConnected);
     // what stood above it was replaced too (a card with its own menu): from where the placeholder started
     const gone = h.prev && !h.prev.isConnected;
+    if (gone && h.inRun) return null;
     const first = h.prev && !gone ? h.prev.nextElementSibling : h.parent.firstElementChild;
     const last = next ? next.previousElementSibling : h.parent.lastElementChild;
+    const n = h.run.indexOf(next as Element);
+    const suffix = n === 0 || h.run.length === 0 ? "" : `+${n < 0 ? h.run.length : n}`;
     // nothing came in its place
-    if (next === first || !first || !last) return [0, ""];
+    if (next === first || !first || !last) return [0, suffix];
     const top = gone ? topOf(h.parent) + h.offset : topOf(first);
-    const px = last.getBoundingClientRect().bottom - top - h.extra;
-    return [px, h.run.length > 0 && next !== h.run[0] ? "+" : ""];
+    return [bottomOf(last) - top - h.extra, suffix];
   };
 
   let settled: ReturnType<typeof setTimeout> | undefined;
@@ -143,14 +166,17 @@ export function holdHeights(root: HTMLElement, name = ""): () => void {
     for (const h of answered) {
       const got = measure(h);
       if (!got) continue;
-      const px = Math.max(0, Math.round(got[0]));
-      const suffix = got[1];
-      // empty here says nothing about the siblings
-      for (const k of (px === 0 ? h.keys.slice(0, 1) : h.keys).map((x) => x + suffix)) {
-        if (heights.get(k) !== px) changed = true;
-        // the newest last: the oldest pages are the ones forgotten
-        heights.delete(k);
-        heights.set(k, px);
+      const all: [number, string][] = [got];
+      if (got[1] !== "" && h.early !== undefined) all.push([h.early, ""]);
+      for (const [height, suffix] of all) {
+        const px = Math.max(0, Math.round(height));
+        // empty here says nothing about the siblings
+        for (const k of (px === 0 ? h.keys.slice(0, 1) : h.keys).map((x) => x + suffix)) {
+          if (heights.get(k) !== px) changed = true;
+          // the newest last: the oldest pages are the ones forgotten
+          heights.delete(k);
+          heights.set(k, px);
+        }
       }
     }
     // measured again with the next answer: parts still loading may resize what is above
@@ -176,8 +202,12 @@ export function holdHeights(root: HTMLElement, name = ""): () => void {
     for (const [el, h] of waiting) {
       if (el.isConnected && el.matches(BUSY)) continue;
       waiting.delete(el);
-      [el.style.height, el.style.overflow, el.style.display] = h.own;
+      [el.style.height, el.style.overflow, (h.host as HTMLElement).style.display] = h.own;
       delete el.dataset.unmeasured;
+      if (h.run.length > 0) {
+        const now = measure(h);
+        if (now?.[1] === "") h.early = now[0];
+      }
       answered.push(h);
       changed = true;
     }

@@ -144,7 +144,7 @@ function VersionPage() {
         </div>
       </div>
       <div className="grid min-w-0 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="flex min-w-0 flex-col gap-8">
+        <div className="shows-in-order flex min-w-0 flex-col gap-8">
           {diagnostics.length > 0 && (
             <Section title={t("editor.diagnostics")}>
               <Panel>

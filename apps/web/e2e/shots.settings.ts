@@ -635,7 +635,7 @@ export const SETTINGS_SHOTS_2: Shot[] = [
     name: "audit",
     route: "/acme/settings/audit",
     ops: {
-      "audit.list": { entries: auditEntries, next: "cursor" },
+      "audit.list": { entries: auditEntries, next: null },
       "audit.checkpoints": {
         checkpoints: days(5).map((day, i) => ({
           day,

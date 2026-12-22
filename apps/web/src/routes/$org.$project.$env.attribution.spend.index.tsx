@@ -145,8 +145,10 @@ function SpendReportPage() {
           ]}
         />
       </div>
-      {diagnosis.isLoading && <div aria-busy="true" />}
-      <ReadinessPanel d={diagnosis.data} />
+      <div className="empty:hidden">
+        {diagnosis.isLoading && <div aria-busy="true" />}
+        <ReadinessPanel d={diagnosis.data} />
+      </div>
       {noGoals ? (
         <EmptyState
           icon={<Target aria-hidden />}

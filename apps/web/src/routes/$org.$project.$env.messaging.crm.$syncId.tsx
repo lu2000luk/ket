@@ -92,7 +92,7 @@ function SyncPage() {
             <span className="inline-flex items-center gap-1.5">
               <Mono copy={false}>{s.membership.name}</Mono>
               <ArrowRight aria-hidden className="size-3.5" />
-              <DestinationLabel d={d} />
+              {dests.isPending ? <Skeleton className="h-3 w-24" /> : <DestinationLabel d={d} />}
             </span>
             <SyncStatus sync={s} />
             <span>

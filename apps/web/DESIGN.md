@@ -358,14 +358,18 @@ this density).
   (`lib/reachability.ts`) that names the address, probes, and refetches what failed when Ket is back.
   `node scripts/ci/error-fixes.mjs` fails on a code without a cause and a fix.
 - **Dangerous actions ask.** Anything that deletes, revokes, stops or publishes goes through `ConfirmDialog` (or a
-  menu entry's `confirm`), whose text names what is lost; what cannot be undone and is large asks for the typed name.
+  menu entry's `confirm`), whose text names what is lost and whose button names the action ("Delete flag", never "Confirm"); what cannot be undone and is large asks for the typed name.
   An undo toast instead of the question only where Undo restores everything. `src/test/destructive.test.ts` reads the
   risky Ops from the registry (`RISKY` in `ops.gen.ts`) and fails on a page that runs one without asking.
 - **Layout shift: none.** What is there stays where it is. A skeleton is an `aria-busy` box that holds its place from the
   first frame (only its bars wait 200 ms); from the second visit it is exactly as tall as the content was
-  (`lib/held-heights.ts`, installed on `<main>`, nothing to call). A block that a page may or may not have (an agent's
-  change, a warning) never enters above other content after the load: it reserves its line, sits after the content or
-  floats. A control whose label changes (Save, Saving) keeps its width.
+  (`lib/held-heights.ts`, installed on `<main>` and the agent panel, nothing to call), and gone when nothing came. On a
+  first visit the sections under one of unknown height wait for it, at most 1.2 s (`shows-in-order`, on `Page` and
+  `SettingsGrid`; add it to any other stack of loading sections). A chart loads as `ChartPanelSkeleton`. A block that a
+  page may or may not have (an agent's change, a warning) needs a placeholder too: an empty `<div aria-busy="true" />`
+  while its question is open, or it sits after the content or floats. A list outside `<main>`, or a name that a filter or
+  a menu shows before its answer, is the one of the last visit until then (`useRemembered`). A control whose label
+  changes (Save, Saving) keeps its width.
 - **Avatars and entity icons:** an uploaded image wins; otherwise a generated DiceBear "glass" icon, rendered locally
   (`lib/identicon.ts`: `createAvatar(glass, { seed })` → data URI, style module lazy-loaded, LRU per seed and size;
   never the DiceBear HTTP API). Seeds are trimmed and lowercased: people by display name, else email, else id
@@ -542,7 +546,7 @@ The contrast targets are held by `derive()` and swept by `theme-derive.test.ts` 
 - `components/status-badge.tsx`: `StatusBadge` (dot + label, tone from the status or `tone`).
 - `components/error-fix.tsx`: `ErrorFix`, `FixSteps` (message, cause, fix); `lib/errors.ts` `explainError`.
 - `components/states.tsx`: `useDelayed` / `Delayed`, `PageSkeleton`, `TableSkeleton`, `KpiStripSkeleton`,
-  `ChartSkeleton`, `ListSkeleton`, `EmptyState` (`first-run` | `no-results` | `error`), `QueryError` (Retry, Copy
+  `ChartSkeleton`, `ChartPanelSkeleton`, `ListSkeleton`, `EmptyState` (`first-run` | `no-results` | `error`), `QueryError` (Retry, Copy
   details; pass `className=""` inside a widget), `NoAccess`, `NotFound`.
 - `components/kpi.tsx`: `KpiStrip`, `KpiCard` (icon, value, delta pill vs previous period, fluid sparkline,
   selectable, `actions`), `Delta`; `charts/sparkline.tsx` `Sparkline` (`fill`, `fluid`).

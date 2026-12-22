@@ -4,6 +4,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { CheckCheck, Sparkles } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { loadMarkdown } from "@/components/git/highlight";
 import { EmptyState, QueryError } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import {
@@ -92,6 +93,8 @@ export function Conversation({
   useEffect(() => {
     onRun?.(run);
   }, [run]);
+  // before the first answer: its text is never shown as plain first
+  useEffect(() => void loadMarkdown().catch(() => {}), []);
   const settings = useQuery({
     ...opQuery<AgentSettings>(api, "agent.settings_get", { env_id: env.id }),
     retry: false,
