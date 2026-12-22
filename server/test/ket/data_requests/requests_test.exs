@@ -440,6 +440,84 @@ defmodule Ket.DataRequests.RequestsTest do
              op(c, "dsr_submissions.accept", %{id: id, subject: %{app_user_id: "u_1"}})
   end
 
+  test "an id or address nobody has is a conflict next to one somebody has", c do
+    ann(c)
+
+    form!(c, "privacy", %{
+      verification: %{user_token: "optional"},
+      fields: [
+        %{key: "email", kind: "email", required: true},
+        %{key: "app_user_id", kind: "app_user_id"}
+      ]
+    })
+
+    ask = fn identity, more ->
+      ask = Map.merge(%{type: "access", jurisdiction: "gdpr", identity: identity}, more)
+      {202, _} = submit("privacy", ask)
+      drain()
+      [m] = mails()
+      state = confirm(m)
+      drain()
+      mails()
+      {row(), state["status"]}
+    end
+
+    # the own address and a guessed user id: the answer does not tell whether the id exists
+    {known, state} = ask.(%{email: "ann@example.com", app_user_id: "b_1"}, %{})
+    {unknown, ^state} = ask.(%{email: "ann@example.com", app_user_id: "ghost"}, %{})
+    assert known.status == "needs_review" and unknown.status == "needs_review"
+    assert Submissions.public_state(known) == Submissions.public_state(unknown)
+
+    # somebody's session and an address that is not theirs: no export leaves by itself
+    token = UserToken.mint(c.env, "u_1")
+    {s, _} = ask.(%{email: "thief@example.com"}, %{user_token: token})
+    assert %{status: "needs_review", dsr_id: nil, verified_via: ["user_token", "email"]} = s
+
+    # spam by mistake: once accepted its requester is told again
+    assert {:ok, _} = op(c, "dsr_submissions.mark_spam", %{id: s.id})
+    accept = %{id: s.id, subject: %{app_user_id: "u_1"}}
+    assert {:ok, %{status: "accepted"}} = op(c, "dsr_submissions.accept", accept)
+    assert %{closed_at: nil} = Repo.reload(s)
+  end
+
+  test "a filing that fails is retried whole: nothing filed, one `received` message", c do
+    ann(c)
+
+    form!(c, "privacy", %{
+      request_types: [%{type: "rectify", auto_create: true}],
+      fields: [
+        %{key: "email", kind: "email", required: true},
+        %{key: "name", kind: "text", maps_to: "$name"}
+      ]
+    })
+
+    config = Application.get_env(:ket, DSR)
+    down = Keyword.put(config, :emit, fn _, _ -> {:error, :down} end)
+    identity = %{email: "ann@example.com"}
+
+    {202, %{"submission" => id}} =
+      submit("privacy", %{
+        type: "rectify",
+        jurisdiction: "gdpr",
+        identity: identity,
+        answers: %{name: "Ann B."}
+      })
+
+    drain()
+    [m] = mails()
+    confirm(m)
+
+    Application.put_env(:ket, DSR, down)
+    for _ <- 1..2, do: assert({:error, %{code: :unavailable}} = Submissions.process(id))
+    assert %{status: "verified", dsr_id: nil} = row()
+    assert Repo.aggregate(Request, :count) == 0
+
+    Application.put_env(:ket, DSR, config)
+    drain()
+    assert %{status: "accepted"} = row()
+    assert [%{subject: "We received your privacy request"}] = mails()
+  end
+
   test "a signed user token proves the user; a correction sets the mapped property", c do
     ann(c)
 

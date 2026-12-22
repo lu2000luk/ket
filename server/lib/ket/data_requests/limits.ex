@@ -14,13 +14,11 @@ defmodule Ket.DataRequests.Limits do
 
   @system %Actor{kind: :system, id: "dsr"}
 
-  @doc "At most 1 public call per second and address, 20 in a burst, before any database read."
+  @doc "The node-local bucket of an address (`Ket.Ingest.RateLimit`, rate `data_requests`), before any database read."
   @spec burst(String.t()) :: :ok | {:error, Error.t()}
   def burst(ip) do
-    case RateLimit.check_local({:dsr_public, RateLimit.ip_bucket(ip)}, 1, 20) do
-      :ok -> :ok
-      _ -> {:error, limited(60)}
-    end
+    with {:error, retry_after} <- RateLimit.check_data_requests(ip),
+         do: {:error, limited(retry_after)}
   end
 
   @doc "The address and form limits: `{:ok, submissions of the address in the last hour}` or `rate_limited`."
@@ -76,7 +74,10 @@ defmodule Ket.DataRequests.Limits do
     do:
       Error.new(:rate_limited, "too many requests; try again later", %{retry_after: retry_after})
 
-  @doc "Whether the subject has too many open requests, or too many in 30 days. Held submissions do not count."
+  @doc """
+  Whether the subject has too many open requests, or too many in 30 days. Only submissions whose requester proved who
+  they are count: anybody can type somebody else's address, and must not use up that person's requests.
+  """
   @spec subject_full?(Form.t(), binary()) :: boolean()
   def subject_full?(f, hash) do
     rate = f.protection["rate"]
@@ -85,13 +86,13 @@ defmodule Ket.DataRequests.Limits do
     q =
       from(x in Submission,
         where: x.env_id == ^f.env_id and x.subject_hash == ^hash and x.inserted_at > ^since,
-        where: x.status != "spam"
+        where: x.status != "spam" and not is_nil(x.verified_at)
       )
 
     open =
       from(x in q,
         where:
-          x.status in ~w(unverified verified needs_review) or
+          x.status in ~w(verified needs_review) or
             (x.status == "accepted" and is_nil(x.closed_at))
       )
 

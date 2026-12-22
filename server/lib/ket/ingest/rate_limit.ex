@@ -27,7 +27,8 @@ defmodule Ket.Ingest.RateLimit do
     flags_pk: {10_000, 50_000},
     flags_sk: {20_000, 100_000},
     flags_ip: {200, 1_000},
-    webhook_unknown: {5, 20}
+    webhook_unknown: {5, 20},
+    data_requests: {1, 20}
   }
 
   @doc false
@@ -194,6 +195,19 @@ defmodule Ket.Ingest.RateLimit do
   def check_unknown_webhook(ip) do
     {rate, burst} = limit(:webhook_unknown)
     take({:whk_ip, ip_bucket(ip)}, 1, rate, burst)
+  rescue
+    e in ArgumentError ->
+      if :ets.whereis(@table) == :undefined, do: :ok, else: reraise(e, __STACKTRACE__)
+  end
+
+  @doc """
+  Takes one call of the public data request form endpoints (14 §19) from the client IP's bucket, 1/s with a burst of
+  20 (IPv6 per /64); `rates: %{data_requests: ...}` overrides. `{:error, seconds}` is the `Retry-After`.
+  """
+  @spec check_data_requests(String.t()) :: :ok | {:error, pos_integer()}
+  def check_data_requests(ip) do
+    {rate, burst} = limit(:data_requests)
+    take({:data_requests, ip_bucket(ip)}, 1, rate, burst)
   rescue
     e in ArgumentError ->
       if :ets.whereis(@table) == :undefined, do: :ok, else: reraise(e, __STACKTRACE__)

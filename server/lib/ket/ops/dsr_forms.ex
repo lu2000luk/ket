@@ -248,8 +248,8 @@ defmodule Ket.Ops.DsrForms.Schemas do
                 %{
                   ip_per_hour: int(1, 10_000, "default 5"),
                   ip_per_day: int(1, 100_000, "default 20"),
-                  subject_open: int(1, 1_000, "open submissions per person; default 3"),
-                  subject_per_30_days: int(1, 10_000, "default 10"),
+                  subject_open: int(1, 1_000, "confirmed open submissions per person; default 3"),
+                  subject_per_30_days: int(1, 10_000, "confirmed ones; default 10"),
                   form_per_hour: int(1, 1_000_000, "default 500; above it dsr.form_flood fires"),
                   emails_per_submission: int(1, 100, "default 3"),
                   emails_per_address_day: int(1, 1_000, "default 10")
@@ -264,10 +264,13 @@ defmodule Ket.Ops.DsrForms.Schemas do
                 "sites that may embed the form, e.g. https://example.com"
               ),
             min_fill_s: int(0, 60, "faster submissions are spam; default 3"),
+            form_ttl_s: int(300, 604_800, "a loaded form can be sent this long; default 86400"),
             max_answer_bytes: int(1_024, 1_048_576, "default 65536"),
             max_file_bytes: int(1_024, 104_857_600, "default 10485760"),
             max_files: int(0, 20, "default 3"),
-            max_downloads: int(1, 100, "downloads of one export; default 5")
+            max_downloads: int(1, 100, "downloads of one export; default 5"),
+            download_link_ttl_s:
+              int(60, 86_400, "the zip's link after link and code were given; default 900")
           },
           [],
           "abuse limits"

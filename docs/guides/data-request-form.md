@@ -81,7 +81,8 @@ submission nobody has decided on.
 
 A submission becomes a request by itself when what the person proved names exactly one of your users. It waits for a
 member when nobody was found, when the address and the user id belong to different people, or when only an unproven id
-matches.
+matches. The same goes for an address or user id that belongs to nobody next to one that does belong to a user, unless
+your backend vouched for the person.
 
 The public answer is always the same, whether the person exists or not. That also holds for people over their limit and
 for submissions held as spam.
@@ -128,12 +129,16 @@ Emails are Liquid templates with `app`, `request`, `type`, `deadline`, `status_u
 | `protection` | Default |
 |---|---|
 | `rate.ip_per_hour`, `rate.ip_per_day` | 5, 20 |
-| `rate.subject_open`, `rate.subject_per_30_days` | 3, 10 (over it: held as spam) |
+| `rate.subject_open`, `rate.subject_per_30_days` | 3, 10 per person, counting only submissions they confirmed (over it: held as spam) |
 | `rate.form_per_hour` | 500 (over it: `dsr.form_flood` fires) |
 | `rate.emails_per_submission`, `rate.emails_per_address_day` | 3, 10 |
-| `min_fill_s` | 3 (faster is held as spam) |
+| `min_fill_s`, `form_ttl_s` | 3 (faster is held as spam), 24 hours (a form left open longer must be loaded again) |
 | `max_answer_bytes`, `max_file_bytes`, `max_files` | 64 KiB, 10 MiB, 3 |
+| `max_downloads`, `download_link_ttl_s` | 5, 15 minutes (the link to the zip, given for the emailed link and code) |
 | `captcha` | off; with a `cap` integration `suspicious` (automated clients, addresses near their limit) or `always` |
+
+An IPv6 client counts as one address per /64 network. A closed form takes no new submissions, but people who submitted
+before can still confirm.
 
 If the captcha server does not answer, the submission is refused, not let through.
 
@@ -167,7 +172,7 @@ const answer = await fetch(`${base}/submit`, {
   `error.invalid_email`.
 - With `verify: "code"`, send `{submission, code}` to `<url>/verify`. `<url>/resend` sends another one.
 - Add a hidden field named `website` and leave it empty: whatever fills it is held as spam.
-- Send documents as `multipart/form-data`, in `files[<field key>]`.
+- Send documents as `multipart/form-data`, in `files[<field key>]`. Any other name answers 400.
 
 The emailed links open `/p/v1/dsr/verify/…`, `/status/…` and `/download/…` on your Ket address. The endpoints behind them
 are in the API reference: `POST /p/v1/dsr/verify/{token}`, `GET /p/v1/dsr/status/{token}.json`,

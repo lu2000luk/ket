@@ -53,10 +53,12 @@ defmodule Ket.DataRequests.Definition do
     "rate" => @rate,
     "allowed_origins" => [],
     "min_fill_s" => 3,
+    "form_ttl_s" => 86_400,
     "max_answer_bytes" => 65_536,
     "max_file_bytes" => 10_485_760,
     "max_files" => 3,
-    "max_downloads" => 5
+    "max_downloads" => 5,
+    "download_link_ttl_s" => 900
   }
 
   @doc "The parts of a form, in column order."

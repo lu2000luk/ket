@@ -19,7 +19,7 @@ defmodule Ket.DataRequests.Submissions do
 
   alias Ket.{Actor, Audit, Error, Repo, Users}
   alias Ket.Compliance.{DSR, Jurisdictions, Retention, Subject}
-  alias Ket.Ingest.UA
+  alias Ket.Ingest.{RateLimit, UA}
 
   alias Ket.DataRequests.{
     Captcha,
@@ -54,7 +54,7 @@ defmodule Ket.DataRequests.Submissions do
           {:ok, Submission.t(), String.t() | nil} | {:error, Error.t()}
   def submit(f, input, client) do
     public? = client.source != "api"
-    ip_hash = if public?, do: Subject.hash(f.env_id, "dss-ip:", client.ip)
+    ip_hash = if public?, do: ip_hash(f, client.ip)
 
     with :ok <- open?(f),
          {:ok, given} <- Input.check(f, input, client),
@@ -91,6 +91,9 @@ defmodule Ket.DataRequests.Submissions do
       stored(insert(f, s, given), mode)
     end
   end
+
+  # one client per IPv6 /64, as in the burst limit
+  defp ip_hash(f, ip), do: Subject.hash(f.env_id, "dss-ip:", inspect(RateLimit.ip_bucket(ip)))
 
   defp stored({:ok, s}, mode), do: {:ok, s, if(mode != "off", do: mode)}
   defp stored(error, _mode), do: error
@@ -180,11 +183,17 @@ defmodule Ket.DataRequests.Submissions do
           updated_at: now
       }
 
-      Repo.transact_write(fn ->
-        s = Repo.insert!(s)
-        next_step(s)
-        {:ok, s}
-      end)
+      try do
+        Repo.transact_write(fn ->
+          s = Repo.insert!(s)
+          next_step(s)
+          {:ok, s}
+        end)
+      rescue
+        e ->
+          Files.delete(refs)
+          reraise e, __STACKTRACE__
+      end
     end
   end
 
@@ -384,17 +393,28 @@ defmodule Ket.DataRequests.Submissions do
   end
 
   defp process(s, f) do
-    with {:ok, match} <- match(s) do
-      s = known(s, match)
-      if s.contact_ok, do: mail(s, "received")
-
+    with {:ok, match} <- match(s),
+         {:ok, s} <- known(s, match) do
       cond do
         why = review(s, f, match) -> needs_review(s, f, why)
         auto?(s, f, match) -> file(s, f, match)
-        true -> waiting(s, f, "verified")
+        true -> undecided(s, f)
       end
     end
   end
+
+  defp undecided(s, f) do
+    {:ok, _} =
+      Repo.transact_write(fn ->
+        received(s)
+        {waiting(s, f, "verified"), nil}
+      end)
+
+    :ok
+  end
+
+  # queued with the outcome, in its transaction: a retry of the job does not repeat it
+  defp received(s), do: if(s.contact_ok, do: mail(s, "received"), else: :ok)
 
   # nobody found: a member answers, so the outcome says nothing about who is a user
   defp auto?(s, f, match),
@@ -403,9 +423,17 @@ defmodule Ket.DataRequests.Submissions do
         (match.set != nil or s.request_type in ~w(appeal manual))
 
   defp needs_review(s, f, why) do
-    {:ok, s} = update(s, status: "needs_review", reason: why)
-    event("dsr_submission.needs_review", s)
-    waiting(s, f, "needs_review")
+    done =
+      Repo.transact_write(fn ->
+        with {:ok, s} <- update(s, status: "needs_review", reason: why) do
+          event("dsr_submission.needs_review", s)
+          received(s)
+          waiting(s, f, "needs_review")
+          {:ok, s}
+        end
+      end)
+
+    with {:ok, _} <- done, do: :ok
   end
 
   defp file(s, f, match) do
@@ -436,7 +464,7 @@ defmodule Ket.DataRequests.Submissions do
   defp review(s, f, match) do
     cond do
       match.conflict ->
-        "the identifiers name different people"
+        "the identifiers do not all name the same person"
 
       s.files != [] ->
         "a document was uploaded"
@@ -457,15 +485,14 @@ defmodule Ket.DataRequests.Submissions do
 
   defp match(s), do: Match.find(s.env_id, identity(s), s.verified_via)
 
-  defp known(s, %{set: nil}), do: s
+  defp known(s, %{set: nil}), do: {:ok, s}
 
   defp known(s, %{set: set}) do
     user = List.first(set.user_ids)
     identity = Map.put(identity(s), "matched_user_id", user)
     {:ok, ct} = seal(s.id, "identity", identity)
     fields = [identity_enc: ct, person_hash: user && person_hash(s.env_id, user)]
-    {:ok, s} = update(s, fields ++ profile_contact(s, set))
-    s
+    update(s, fields ++ profile_contact(s, set))
   end
 
   # signed in, no address proven: messages go to the profile's address, never to a typed one (14 §17.2)
@@ -519,40 +546,34 @@ defmodule Ket.DataRequests.Submissions do
   end
 
   defp file_request(s, env, request, plan, actor) do
-    with :ok <- claim(s, actor),
+    # `rectify` last: once the event is in the WAL only the commit can still fail, and a retry sets the same values
+    with {:ok, s} <- claim(s, actor),
          {:ok, r, _how} <- DSR.create(env, request, requester(s)),
-         :ok <- rectify(s, plan),
-         {:ok, s} <- update(Repo.get!(Submission, s.id), dsr_id: r.id) do
+         {:ok, s} <- update(s, dsr_id: r.id),
+         :ok <- rectify(s, plan) do
       accepted(s, actor)
       {:ok, s}
     end
   end
 
   # one of two callers at the same moment files the request
-  defp claim(s, actor) do
-    q =
-      from(x in Submission,
-        where: x.id == ^s.id and x.status == ^s.status and is_nil(x.dsr_id)
+  defp claim(s, actor),
+    do:
+      update(s,
+        status: "accepted",
+        reason: nil,
+        info_requested_at: nil,
+        # set when it was held as spam
+        closed_at: nil,
+        verified_via:
+          s.verified_via ++ if(actor.id == @system.id, do: [], else: ["manual:#{actor.id}"])
       )
 
-    set = [
-      status: "accepted",
-      reason: nil,
-      info_requested_at: nil,
-      verified_via:
-        s.verified_via ++ if(actor.id == @system.id, do: [], else: ["manual:#{actor.id}"]),
-      updated_at: DateTime.utc_now()
-    ]
-
-    case Repo.update_all(q, set: set) do
-      {1, _} -> :ok
-      _ -> {:error, Error.new(:conflict, "the submission was changed meanwhile")}
-    end
+  # filed on its own: the requester gets `received`, and no Op call writes the audit entry
+  defp accepted(s, @system) do
+    received(s)
+    audit(s, "dsr_submissions.accepted", %{dsr_id: [nil, s.dsr_id]})
   end
-
-  # filed on its own: the requester just got `received`, and no Op call writes the audit entry
-  defp accepted(s, @system),
-    do: audit(s, "dsr_submissions.accepted", %{dsr_id: [nil, s.dsr_id]})
 
   defp accepted(%{contact_ok: true} = s, _actor), do: mail(s, "accepted")
   defp accepted(_s, _actor), do: :ok
@@ -607,7 +628,7 @@ defmodule Ket.DataRequests.Submissions do
       {:error,
        Error.new(
          :conflict,
-         "the identifiers name different people: say who the request is about with subject"
+         "the identifiers do not all name the same person: say who the request is about with subject"
        )}
 
   defp subject(_s, _opts, %{subject: {k, v}}), do: {:ok, {to_string(k), v}}
@@ -678,8 +699,12 @@ defmodule Ket.DataRequests.Submissions do
   end
 
   defp close(s, fields) do
-    Files.delete(s)
-    update(s, [files: [], closed_at: DateTime.utc_now(), info_requested_at: nil] ++ fields)
+    set = [files: [], closed_at: DateTime.utc_now(), info_requested_at: nil] ++ fields
+
+    with {:ok, closed} <- update(s, set) do
+      Files.delete(s)
+      {:ok, closed}
+    end
   end
 
   @doc "Asks the requester for more: an email with `message` and the status link, where they reply (`reply/3`)."
@@ -757,10 +782,11 @@ defmodule Ket.DataRequests.Submissions do
   end
 
   defp finish(s, r, event) do
-    {:ok, s} = close(s, [])
-    if s.contact_ok, do: tell(s, r, event)
-    if r.type == "erase", do: redact_older(s)
-    {:ok, s}
+    with {:ok, s} <- close(s, []) do
+      if s.contact_ok, do: tell(s, r, event)
+      if r.type == "erase", do: redact_older(s)
+      {:ok, s}
+    end
   end
 
   defp tell(s, r, "rejected"), do: mail(s, "rejected", %{"reason" => r.options["note"]})
@@ -924,23 +950,36 @@ defmodule Ket.DataRequests.Submissions do
            ),
          {:ok, ct} <- thread(s, "requester", text),
          {:ok, refs} <- Files.store(f, files),
-         {:ok, s} <-
-           update(s,
-             messages_enc: ct,
-             files: s.files ++ refs,
-             info_requested_at: nil,
-             status: "needs_review",
-             reason: "the requester replied"
-           ) do
-      event("dsr_submission.needs_review", s)
-      waiting(s, f, "needs_review")
-      {:ok, s}
+         {:ok, new} <- replied(s, ct, refs) do
+      audit(new, "dsr_submissions.replied", %{
+        status: [s.status, new.status],
+        files: [length(s.files), length(new.files)]
+      })
+
+      event("dsr_submission.needs_review", new)
+      waiting(new, f, "needs_review")
+      {:ok, new}
+    end
+  end
+
+  defp replied(s, ct, refs) do
+    set = [
+      messages_enc: ct,
+      files: s.files ++ refs,
+      info_requested_at: nil,
+      status: "needs_review",
+      reason: "the requester replied"
+    ]
+
+    with {:error, _} = e <- update(s, set) do
+      Files.delete(refs)
+      e
     end
   end
 
   @doc """
-  The export download (14 §18.2): the emailed link's token and the code of the other email give a 15-minute link to
-  the zip, at most `protection.max_downloads` times until the export is deleted. Audited.
+  The export download (14 §18.2): the emailed link's token and the code of the other email give a link to the zip,
+  valid `protection.download_link_ttl_s`, at most `protection.max_downloads` times until the export is deleted. Audited.
   """
   @spec download(String.t(), String.t(), map()) :: {:ok, map()} | {:error, Error.t()}
   def download(token, code, client) do
@@ -954,16 +993,16 @@ defmodule Ket.DataRequests.Submissions do
   end
 
   defp unlock(s, code, client) do
-    max = Forms.of(s).protection["max_downloads"]
+    %{"max_downloads" => max, "download_link_ttl_s" => ttl} = Forms.of(s).protection
 
     with true <- is_binary(code) and attempt?(s, :download_attempts),
          true <- Tokens.same?(s.download_code_hash, Tokens.code_hash(s, String.trim(code))),
+         {:ok, link} <- DSR.download(s.env_id, s.dsr_id, ttl),
          {1, _} <-
            Repo.update_all(from(x in Submission, where: x.id == ^s.id and x.downloads < ^max),
              set: [download_attempts: 0],
              inc: [downloads: 1]
-           ),
-         {:ok, link} <- DSR.download(s.env_id, s.dsr_id) do
+           ) do
       Audit.SensitiveRead.record(
         %{kind: "link", id: s.id},
         "dsr.export_downloaded",
@@ -999,7 +1038,7 @@ defmodule Ket.DataRequests.Submissions do
 
   # -- sweep (Jobs.Sweep)
 
-  @doc "Marks unconfirmed submissions past their time `expired`. Returns how many."
+  @doc "Marks unconfirmed submissions past their time `expired`, but one confirmed meanwhile. Returns how many."
   @spec expire(DateTime.t()) :: non_neg_integer()
   def expire(now \\ DateTime.utc_now()) do
     rows =
@@ -1010,12 +1049,11 @@ defmodule Ket.DataRequests.Submissions do
         )
       )
 
-    for s <- rows do
-      {:ok, s} = close(s, status: "expired")
-      audit(s, "dsr_submissions.expired", %{status: ["unverified", "expired"]})
+    for s <- rows, {:ok, s} <- [close(s, status: "expired")], reduce: 0 do
+      n ->
+        audit(s, "dsr_submissions.expired", %{status: ["unverified", "expired"]})
+        n + 1
     end
-
-    length(rows)
   end
 
   @doc """
@@ -1046,7 +1084,7 @@ defmodule Ket.DataRequests.Submissions do
 
         for s <- gone,
             Files.delete(s),
-            do: Repo.delete_all(from(x in Submission, where: x.id == ^s.id))
+            do: forget(s)
 
         done =
           Repo.all(
@@ -1060,6 +1098,10 @@ defmodule Ket.DataRequests.Submissions do
         n + length(gone) + length(done)
     end
   end
+
+  # not a spam row a member accepted meanwhile
+  defp forget(s),
+    do: Repo.delete_all(from(x in Submission, where: x.id == ^s.id and x.status == ^s.status))
 
   # -- webhooks, audit, jobs
 
@@ -1103,7 +1145,29 @@ defmodule Ket.DataRequests.Submissions do
     :ok
   end
 
-  defp update(s, fields), do: s |> Ecto.Changeset.change(fields) |> Repo.update()
+  # writes only while the row still is what the caller read: of two callers one wins, the other gets a `conflict`
+  defp update(s, fields) do
+    q = from(x in Submission, where: x.id == ^s.id and x.status == ^s.status)
+
+    q =
+      Enum.reduce([:dsr_id, :info_requested_at, :closed_at], q, fn k, q ->
+        case Map.fetch!(s, k) do
+          nil -> from(x in q, where: is_nil(field(x, ^k)))
+          v -> from(x in q, where: field(x, ^k) == ^v)
+        end
+      end)
+
+    {n, _} = Repo.update_all(q, set: [updated_at: DateTime.utc_now()] ++ fields)
+    now = Repo.get(Submission, s.id)
+
+    if n == 1,
+      do: {:ok, now},
+      else:
+        {:error,
+         Error.new(:conflict, "the submission was changed meanwhile: load it again", %{
+           status: now && now.status
+         })}
+  end
 
   # what the public or a job changed; a member's Op call writes its own entry
   defp audit(s, op, changes) do

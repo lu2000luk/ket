@@ -340,15 +340,15 @@ defmodule Ket.Compliance.DSR do
     end
   end
 
-  @doc "A 15-minute download link of an access request's export: `{:ok, %{url, expires_at}}`."
-  @spec download(String.t(), String.t()) :: {:ok, map()} | {:error, Error.t()}
-  def download(env_id, id) do
+  @doc "A download link of an access request's export, 15 minutes by default: `{:ok, %{url, expires_at}}`."
+  @spec download(String.t(), String.t(), pos_integer()) :: {:ok, map()} | {:error, Error.t()}
+  def download(env_id, id, ttl_s \\ 900) do
     with {:ok, r} <- get(env_id, id) do
       now = DateTime.utc_now()
 
       if r.type == "access" and is_binary(r.export_key) and
            DateTime.compare(r.export_expires_at, now) == :gt do
-        link(r.export_key, 900, "dsr-#{r.id}.zip")
+        link(r.export_key, ttl_s, "dsr-#{r.id}.zip")
       else
         {:error, Error.new(:not_found, "no export is ready for this request")}
       end

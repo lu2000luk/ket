@@ -9,7 +9,7 @@ defmodule KetWeb.DataRequests do
       202 `{status, submission, verify, status_url, message}`, the same whoever the person is.
     * `POST …/<slug>/verify` `{submission, code}` and `POST …/<slug>/resend` `{submission}`: the emailed code.
     * `POST verify/<token>`: the emailed link's token. A GET answers 405: mail scanners open links.
-    * `GET status/<token>.json`, `POST status/<token>/reply` `{text}` (or multipart with `files[]`).
+    * `GET status/<token>.json`, `POST status/<token>/reply` `{text}` (or multipart with `files[<key>]`).
     * `POST download/<token>` `{code}`: `{url, expires_at}` of the export.
 
   The form paths answer CORS for the form's `protection.allowed_origins` and refuse any other foreign origin. The
@@ -143,7 +143,8 @@ defmodule KetWeb.DataRequests do
     Problem.send(conn, Error.new(:gone, text, %{reason: "closed", locale: locale}))
   end
 
-  defp act(conn, %{status: "closed"} = f, _action),
+  # who submitted before it closed can still confirm
+  defp act(conn, %{status: "closed"} = f, "submit"),
     do: closed(conn, f, Definition.locale(f, wanted(fetch_query_params(conn))))
 
   defp act(conn, f, "submit") do
@@ -202,9 +203,10 @@ defmodule KetWeb.DataRequests do
       identity: map(p["identity"]),
       answers: map(p["answers"]),
       files: files,
-      locale: List.wrap(p["locale"]) ++ wanted(fetch_query_params(conn)),
-      user_token: p["user_token"],
-      captcha_token: p["captcha_token"] || p["cap-token"],
+      locale:
+        Enum.filter(List.wrap(p["locale"]), &is_binary/1) ++ wanted(fetch_query_params(conn)),
+      user_token: text(p["user_token"]),
+      captcha_token: text(p["captcha_token"] || p["cap-token"]),
       form_token: p["form_token"],
       honeypot: p["website"]
     }
@@ -212,6 +214,10 @@ defmodule KetWeb.DataRequests do
 
   defp map(%{} = m), do: m
   defp map(_), do: %{}
+
+  # anything but a string reads as an invalid token, never as none
+  defp text(v) when is_binary(v) or is_nil(v), do: v
+  defp text(_), do: "invalid"
 
   defp client(conn, p) do
     geo = ClientIP.geo(conn)
@@ -277,7 +283,12 @@ defmodule KetWeb.DataRequests do
       )
   end
 
-  # `files[<key>]`, one upload or a list of them
+  # `files[<key>]`, one upload or a list of them; `""` is an empty file input
+  defp uploads(none) when none in [nil, ""], do: {:ok, []}
+
+  defp uploads(files) when is_list(files) or is_struct(files, Plug.Upload),
+    do: {:error, Error.new(:invalid_input, "files: name each upload files[<field key>]")}
+
   # the path is Plug's own temporary file, never a client's name
   # sobelow_skip ["Traversal.FileModule"]
   defp uploads(%{} = files) do
@@ -298,7 +309,13 @@ defmodule KetWeb.DataRequests do
     end)
   end
 
-  defp uploads(_), do: {:ok, []}
+  defp uploads(_),
+    do:
+      {:error,
+       Error.new(
+         :invalid_input,
+         "files: send files as multipart/form-data uploads named files[<field key>]"
+       )}
 
   # -- answers
 

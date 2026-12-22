@@ -202,6 +202,13 @@ defmodule KetWeb.DataRequestsTest do
 
       first = submit("privacy", ask())
       assert last().status == "unverified"
+
+      # an address anybody can type blocks nobody: only confirmed submissions count
+      submit("privacy", ask())
+      assert last().status == "unverified"
+      drain()
+      token = link(Enum.find(mails(), &(&1.text =~ "/verify/")), "verify")
+      assert {:ok, _} = Submissions.verify(token)
       again = submit("privacy", ask("A@example.com"))
       assert %{status: "spam", reason: "subject limit"} = last()
       honey = submit("privacy", Map.put(ask("b@example.com"), :website, "x"))
@@ -211,8 +218,12 @@ defmodule KetWeb.DataRequestsTest do
 
       assert Enum.map([again, honey, slow], shape) == List.duplicate(shape.(first), 3)
 
+      Repo.update_all(from(s in Submission, where: s.status == "verified"),
+        set: [status: "needs_review"]
+      )
+
       drain()
-      assert [%{to: "a@example.com"}] = mails()
+      assert mails() == []
 
       # an address that is not Ket's to know: confirming or repeating a spam row answers alike too
       for {202, %{"submission" => id}} <- [first, honey] do
@@ -254,6 +265,51 @@ defmodule KetWeb.DataRequestsTest do
 
       # no raw address is stored
       refute inspect(Repo.query!("SELECT * FROM dsr_submissions").rows) =~ "203.0.113"
+    end
+
+    test "counts an IPv6 client per /64", c do
+      form!(c, "privacy", %{protection: %{rate: %{ip_per_hour: 1}}})
+      ip = &{0x2001, 0xDB8, 0, &1, 0, 0, 0, &2}
+      assert {202, _} = submit("privacy", ask("1@example.com"), ip: ip.(1, 1))
+      assert {429, _} = submit("privacy", ask("2@example.com"), ip: ip.(1, 2))
+      assert {202, _} = submit("privacy", ask("3@example.com"), ip: ip.(2, 1))
+    end
+
+    test "can be confirmed after its form closed", c do
+      f = form!(c, "privacy", %{verification: %{email: "code"}})
+      {202, %{"submission" => id}} = submit("privacy", ask())
+      drain()
+      mails()
+      assert {:ok, _} = op(c, "dsr_forms.close", %{id: f.id})
+      assert http(:post, "acme/app/privacy/resend", %{submission: id}).status == 202
+      drain()
+      [m] = mails()
+      body = %{submission: id, code: code(m)}
+      assert http(:post, "acme/app/privacy/verify", body).status == 200
+      assert last().status == "verified"
+      assert http(:post, "acme/app/privacy/submit", %{}).status == 410
+    end
+
+    test "answers 400 to uploads without a field and ignores a locale that is no text", c do
+      form!(c, "privacy")
+      path = Path.join(c.tmp_dir, "up")
+      File.write!(path, @pdf)
+      upload = %Plug.Upload{path: path, filename: "me.pdf", content_type: "application/pdf"}
+
+      for files <- [upload, [upload], "text"] do
+        params = %{"form_token" => token("privacy"), "files" => files}
+
+        conn =
+          :post
+          |> conn("/p/v1/dsr/acme/app/privacy/submit", params)
+          |> put_req_header("content-type", "multipart/form-data")
+          |> send_conn()
+
+        assert conn.status == 400 and conn.resp_body =~ "files[<field key>]"
+      end
+
+      assert {202, _} = submit("privacy", Map.put(ask(), :locale, 5))
+      assert last().locale == "en"
     end
 
     test "passes the captcha before anything is stored", c do
@@ -419,6 +475,39 @@ defmodule KetWeb.DataRequestsTest do
 
       assert http(:get, "status/" <> String.duplicate("A", 48) <> ".json").status == 404
       assert {:ok, %{status: "spam"}} = op(c, "dsr_submissions.mark_spam", %{id: s.id})
+    end
+
+    test "a reply that comes after a decision changes nothing and leaves no file", c do
+      form!(c, "privacy", %{
+        fields: [%{key: "email", kind: "email", required: true}, %{key: "proof", kind: "file"}]
+      })
+
+      s = verified(c, "privacy")
+      ask = %{id: s.id, message: "Which account?"}
+      assert {:ok, _} = op(c, "dsr_submissions.request_info", ask)
+      stale = Repo.reload(s)
+
+      # accepted while the reply was uploading
+      Repo.update_all(from(x in Submission, where: x.id == ^s.id),
+        set: [status: "accepted", info_requested_at: nil]
+      )
+
+      stored = fn ->
+        c.tmp_dir |> Path.join("**") |> Path.wildcard() |> Enum.reject(&File.dir?/1)
+      end
+
+      before = stored.()
+      reply = &Submissions.reply(&1, "The first", [%{field: "proof", data: @pdf}])
+      assert {:error, %{code: :conflict, details: %{status: "accepted"}}} = reply.(stale)
+      assert %{status: "accepted", files: []} = Repo.reload(s)
+      assert stored.() == before
+
+      Repo.update_all(from(x in Submission, where: x.id == ^s.id),
+        set: [status: "needs_review", info_requested_at: stale.info_requested_at]
+      )
+
+      assert {:ok, %{files: [_]}} = reply.(stale)
+      assert Repo.exists?(from(a in Ket.Audit.Entry, where: a.op == "dsr_submissions.replied"))
     end
 
     test "an app's backend submits for a person it signed in", c do

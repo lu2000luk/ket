@@ -11,8 +11,6 @@ defmodule Ket.DataRequests.Tokens do
   alias Ket.Compliance.Subject
   alias Ket.DataRequests.{Form, Submission}
 
-  @form_ttl_s 86_400
-
   @doc "A new random link token of submission `id`: `{token, hash}`."
   @spec mint(String.t()) :: {String.t(), binary()}
   def mint(id), do: encode(id, :crypto.strong_rand_bytes(20))
@@ -69,13 +67,15 @@ defmodule Ket.DataRequests.Tokens do
     at <> "." <> form_mac(f, at)
   end
 
-  @doc "`{:ok, seconds since the form was loaded}` or `:error` for a missing, altered or day-old token."
+  @doc "`{:ok, seconds since the form was loaded}` or `:error` for a missing, altered or too old token (`form_ttl_s`)."
   @spec form_age(Form.t(), term()) :: {:ok, non_neg_integer()} | :error
   def form_age(%Form{} = f, token) when is_binary(token) do
+    ttl = f.protection["form_ttl_s"]
+
     with [at, mac] <- String.split(token, ".", parts: 2),
          true <- Plug.Crypto.secure_compare(mac, form_mac(f, at)),
          {at, ""} <- Integer.parse(at),
-         age when age in 0..@form_ttl_s <- System.os_time(:second) - at do
+         age when age in 0..ttl//1 <- System.os_time(:second) - at do
       {:ok, age}
     else
       _ -> :error
