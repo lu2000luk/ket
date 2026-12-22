@@ -146,36 +146,56 @@ defmodule Ket.Integrations.Obs.OpenObserve do
          do: Common.page(inst, signal, items, more?)
   end
 
-  defp read(inst, signal, conds, {from, to}, limit, dir) do
-    # a second key keeps rows of the same microsecond in one order across pages
-    tie = if signal == "traces", do: ", span_id", else: ""
+  defp read(inst, signal, conds, {from_ms, to_ms}, limit, dir) do
+    sql = "SELECT * FROM #{ident(stream(inst, signal))}#{where(conds)} ORDER BY "
+    range = {Common.us(from_ms), Common.us(to_ms)}
 
-    sql =
-      "SELECT * FROM #{ident(stream(inst, signal))}#{where(conds)} ORDER BY _timestamp #{dir}#{tie}"
+    {start, fetch} =
+      if signal == "logs",
+        do: {{range, []}, &log_page(inst, sql <> "_timestamp #{dir}", dir, &1, &2)},
+        else: {0, &span_page(inst, sql <> span_order(dir), range, &1, &2)}
 
-    fetch = fn offset, size ->
-      query = %{
-        "sql" => sql,
-        "start_time" => Common.us(from),
-        "end_time" => Common.us(to),
-        "from" => offset,
-        "size" => size
-      }
-
-      search(inst, signal, query, offset, size)
-    end
-
-    with {:ok, rows, more?} <- Common.collect(limit, @vendor_page, 0, fetch) do
+    with {:ok, rows, more?} <- Common.collect(limit, @vendor_page, start, fetch) do
       {:ok, items(signal, rows), more?}
     end
   end
 
-  defp search(inst, signal, query, offset, size) do
+  # the second key keeps equal rows in one order across pages
+  defp span_order(:longest), do: "duration DESC, span_id"
+  defp span_order(dir), do: "_timestamp #{dir}, span_id"
+
+  defp span_page(inst, sql, range, offset, size) do
+    with {:ok, hits} <- search(inst, "traces", sql, range, offset, size),
+         do: {:ok, hits, Common.next_offset(offset, hits, size)}
+  end
+
+  # no column of a log row is sure to tell rows of one microsecond apart, so an offset could repeat some and skip
+  # others: a page starts again at the last time instead, without the rows of that time already read (`seen`)
+  defp log_page(inst, sql, dir, {{from, to} = range, seen}, size) do
+    ask = size + length(seen)
+
+    with {:ok, hits} <- search(inst, "logs", sql, range, 0, ask) do
+      last = List.last(hits)["_timestamp"]
+      next = if dir == "ASC", do: {last, to}, else: {from, last && last + 1}
+      full? = length(hits) >= ask
+      {:ok, hits -- seen, if(full?, do: {next, Enum.filter(hits, &(&1["_timestamp"] == last))})}
+    end
+  end
+
+  defp search(inst, signal, sql, {from, to}, offset, size) do
+    query = %{
+      "sql" => sql,
+      "start_time" => from,
+      "end_time" => to,
+      "from" => offset,
+      "size" => size
+    }
+
     opts = [query: %{"type" => signal}, json: %{"query" => query}]
 
     case Common.request(inst, "POST", api(inst, "_search"), opts) do
       {:ok, %{"hits" => hits}} when is_list(hits) ->
-        {:ok, hits, Common.next_offset(offset, hits, size)}
+        {:ok, hits}
 
       {:ok, _} ->
         {:error, "the reply is not an OpenObserve search result"}
@@ -315,16 +335,17 @@ defmodule Ket.Integrations.Obs.OpenObserve do
       [
         q.service && equals("service_name", q.service),
         q.span_name && equals("operation_name", q.span_name),
-        q.status && equals("span_status", String.upcase(q.status)),
-        # a trace is at least as long as its longest span
-        q.min_duration_ms && "duration >= #{trunc(q.min_duration_ms * 1000)}"
+        q.status && equals("span_status", String.upcase(q.status))
       ]
       |> Enum.reject(&is_nil/1)
       |> Kernel.++(Enum.map(q.attributes, &attribute/1))
 
     Common.search_traces(
       q,
-      &read(inst, "traces", conds, {q.from_ms, q.to_ms}, &1, "DESC"),
+      fn n, order ->
+        dir = if order == :longest, do: :longest, else: "DESC"
+        read(inst, "traces", conds, {q.from_ms, q.to_ms}, n, dir)
+      end,
       fn ids, from, to, n ->
         read(inst, "traces", ["trace_id IN (#{strings(ids)})"], {from, to}, n, "ASC")
       end

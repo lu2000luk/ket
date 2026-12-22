@@ -23,6 +23,8 @@ defmodule Ket.Integrations.Obs.ClickHouse do
   @max_series 500
   @max_points 50_000
   @names 1000
+  # trace ids per statement: the URL has to fit a proxy's request line
+  @ids 100
   @all ~w(traces logs metrics)
   @range %{"page_size" => 10_000, "max_range_s" => 86_400}
   # {setting, the exporter's default table, its value columns as {name suffix, column}}
@@ -102,11 +104,15 @@ defmodule Ket.Integrations.Obs.ClickHouse do
 
       names ->
         conds = services(inst) ++ time("TimeUnix", from, to)
-        list = strings(names)
 
+        # each list once, whatever number of metric tables reads it: the statement is part of the URL
         sql =
-          "SELECT name, service, unit, attributes, ts_ms, value FROM (#{points(inst, defaults, names, conds)}) " <>
-            "WHERE name IN (#{list}) OR base IN (#{list}) ORDER BY ts_ms, name, service, toString(attributes)"
+          "WITH names AS (SELECT arrayJoin([#{strings(names)}]) AS n), " <>
+            "bases AS (SELECT arrayJoin([#{strings(bases(names))}]) AS n) " <>
+            "SELECT name, service, unit, attributes, ts_ms, value " <>
+            "FROM (#{union(inst, defaults, conds ++ ["MetricName IN (SELECT n FROM bases)"])}) " <>
+            "WHERE name IN (SELECT n FROM names) OR base IN (SELECT n FROM names) " <>
+            "ORDER BY ts_ms, name, service, toString(attributes)"
 
         with {:ok, rows, more?} <- paged(inst, sql, limit),
              do: Common.page(inst, "metrics", Enum.map(rows, &point/1), more?)
@@ -134,7 +140,7 @@ defmodule Ket.Integrations.Obs.ClickHouse do
       Events.Attributes AS event_attributes, Links.TraceId AS link_trace, Links.SpanId AS link_span,
       Links.Attributes AS link_attributes
     FROM #{table(inst, "traces_table", defaults)}#{where(conds)}
-    ORDER BY Timestamp #{dir}, SpanId
+    ORDER BY #{if dir == :longest, do: "Duration DESC", else: "Timestamp " <> dir}, SpanId
     """
 
     with {:ok, rows, more?} <- paged(inst, sql, limit) do
@@ -154,14 +160,11 @@ defmodule Ket.Integrations.Obs.ClickHouse do
     with {:ok, rows, more?} <- paged(inst, sql, limit), do: {:ok, Enum.map(rows, &log/1), more?}
   end
 
-  # the metric tables as one set of points; `names` also match without the _count / _sum suffix
-  defp points(inst, defaults, names, conds) do
-    bases =
-      names |> Enum.flat_map(&[&1, String.replace(&1, ~r/_(count|sum)\z/, "")]) |> Enum.uniq()
+  # `names` also match without the _count / _sum suffix
+  defp bases(names),
+    do: names |> Enum.flat_map(&[&1, String.replace(&1, ~r/_(count|sum)\z/, "")]) |> Enum.uniq()
 
-    union(inst, defaults, conds ++ ["MetricName IN (#{strings(bases)})"])
-  end
-
+  # the metric tables as one set of points
   defp union(inst, defaults, conds) do
     for {key, _, columns} <- @metric_tables, {suffix, column} <- columns do
       name = if suffix == "", do: "toString(MetricName)", else: "concat(MetricName, '#{suffix}')"
@@ -342,9 +345,7 @@ defmodule Ket.Integrations.Obs.ClickHouse do
       [
         q.service && "ServiceName = " <> string(q.service),
         q.span_name && "SpanName = " <> string(q.span_name),
-        q.status && "StatusCode IN (#{strings(statuses(q.status))})",
-        # a trace is at least as long as its longest span
-        q.min_duration_ms && "Duration >= #{trunc(q.min_duration_ms * 1_000_000)}"
+        q.status && "StatusCode IN (#{strings(statuses(q.status))})"
       ]
       |> Enum.reject(&is_nil/1)
       |> Kernel.++(attributes(q.attributes, "SpanAttributes"))
@@ -352,10 +353,12 @@ defmodule Ket.Integrations.Obs.ClickHouse do
 
     Common.search_traces(
       q,
-      &read(inst, "traces", conds, &1, "DESC", defaults),
+      fn n, order ->
+        dir = if order == :longest, do: :longest, else: "DESC"
+        read(inst, "traces", conds, n, dir, defaults)
+      end,
       fn ids, from, to, n ->
-        conds = ["TraceId IN (#{strings(ids)})" | time("Timestamp", from, to)]
-        read(inst, "traces", conds, n, "ASC", defaults)
+        ids |> Enum.chunk_every(@ids) |> whole(inst, time("Timestamp", from, to), n, defaults)
       end
     )
   end
@@ -382,7 +385,8 @@ defmodule Ket.Integrations.Obs.ClickHouse do
     step = q.step_s * 1000
     matchers = Enum.map(q.matchers, fn {k, op, v} -> matcher(label(k), op, v) end)
     conds = ["name = " <> string(q.name) | matchers]
-    source = points(inst, defaults, [q.name], time("TimeUnix", q.from_ms, q.to_ms))
+    named = "MetricName IN (#{strings(bases([q.name]))})"
+    source = union(inst, defaults, [named | time("TimeUnix", q.from_ms, q.to_ms)])
 
     # the last value of each series per step, as PromQL reads an instant
     last =
@@ -430,6 +434,19 @@ defmodule Ket.Integrations.Obs.ClickHouse do
 
   def query(_inst, _q, _defaults),
     do: {:error, "this kind answers normalized queries (Ket.Obs.Query)"}
+
+  # every span of the traces, up to `n`
+  defp whole(chunks, inst, time, n, defaults) do
+    Enum.reduce_while(chunks, {:ok, [], false}, fn ids, {:ok, acc, _more?} ->
+      conds = ["TraceId IN (#{strings(ids)})" | time]
+
+      case read(inst, "traces", conds, n - length(acc), "ASC", defaults) do
+        {:ok, spans, false} -> {:cont, {:ok, acc ++ spans, false}}
+        {:ok, spans, true} -> {:halt, {:ok, acc ++ spans, true}}
+        failure -> {:halt, failure}
+      end
+    end)
+  end
 
   defp values(inst, value, from, conds) do
     sql =

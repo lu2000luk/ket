@@ -179,13 +179,14 @@ defmodule Ket.Integrations.Obs.SigNoz do
 
   defp read(inst, signal, conds, {from, to}, limit, dir) do
     tie = if signal == "traces", do: "span_id", else: "id"
+    {key, dir} = order(dir)
 
     spec = %{
       "name" => "A",
       "signal" => signal,
       "filter" => %{"expression" => Enum.join(conds, " AND ")},
       # a second key keeps rows of the same time in one order across pages
-      "order" => for(k <- ["timestamp", tie], do: %{"key" => %{"name" => k}, "direction" => dir})
+      "order" => for(k <- [key, tie], do: %{"key" => %{"name" => k}, "direction" => dir})
     }
 
     fetch = fn offset, size ->
@@ -203,6 +204,10 @@ defmodule Ket.Integrations.Obs.SigNoz do
     with {:ok, rows, more?} <- Common.collect(limit, @vendor_page, 0, fetch),
          do: {:ok, items(signal, rows), more?}
   end
+
+  defp order(:longest), do: {"duration_nano", "desc"}
+  defp order(:newest), do: {"timestamp", "desc"}
+  defp order(dir), do: {"timestamp", dir}
 
   # PromQL as the Prometheus matrix `Ket.Integrations.Obs.Prometheus` reads; its times are decimal seconds
   defp promql(inst, %{"query" => promql, "start" => from, "end" => to, "step" => step}) do
@@ -357,16 +362,14 @@ defmodule Ket.Integrations.Obs.SigNoz do
         [
           q.service && "service.name = " <> string(q.service),
           q.span_name && "name = " <> string(q.span_name),
-          q.status && "status_code = #{%{"unset" => 0, "ok" => 1, "error" => 2}[q.status]}",
-          # a trace is at least as long as its longest span
-          q.min_duration_ms && "duration_nano >= #{trunc(q.min_duration_ms * 1_000_000)}"
+          q.status && "status_code = #{%{"unset" => 0, "ok" => 1, "error" => 2}[q.status]}"
         ]
         |> Enum.reject(&is_nil/1)
         |> Kernel.++(attributes)
 
       Common.search_traces(
         q,
-        &read(inst, "traces", conds, {q.from_ms, q.to_ms}, &1, "desc"),
+        &read(inst, "traces", conds, {q.from_ms, q.to_ms}, &1, &2),
         fn ids, from, to, n ->
           read(inst, "traces", ["trace_id IN (#{strings(ids)})"], {from, to}, n, "asc")
         end

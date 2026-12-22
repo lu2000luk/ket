@@ -28,6 +28,8 @@ defmodule Ket.Integrations.Obs.ElasticAPM do
     "logs" => {"logs_index", "logs-*"},
     "metrics" => {"metrics_index", "metrics-apm*,metrics-*.otel-*"}
   }
+  # µs on APM Server's documents, ns on OpenTelemetry streams
+  @durations ~w(transaction.duration.us span.duration.us duration)
   @numeric "double,float,half_float,scaled_float,long,integer,short,histogram,exponential_histogram,aggregate_metric_double"
 
   @matrix %{
@@ -93,7 +95,13 @@ defmodule Ket.Integrations.Obs.ElasticAPM do
             "Export endpoint",
             "APM Server, e.g. https://apm:8200, or the managed OTLP endpoint",
             format: "uri"
-          )
+          ),
+        "export_anonymous" => %{
+          "type" => "boolean",
+          "title" => "Send without a key",
+          "default" => false,
+          "description" => "For an APM Server that takes data without authentication"
+        }
       })
     )
   end
@@ -156,10 +164,18 @@ defmodule Ket.Integrations.Obs.ElasticAPM do
       end
 
     # the base URL is Elasticsearch, and its user never goes to APM Server
-    if inst.config["export_endpoint"],
-      do: Common.otlp_wire(inst, signal, req, "", headers: headers, auth: false, protobuf: true),
-      else:
+    cond do
+      inst.config["export_endpoint"] in [nil, ""] ->
         {:error, "export_endpoint is not set: use APM Server's URL or the managed OTLP endpoint"}
+
+      headers == [] and inst.config["export_anonymous"] != true ->
+        {:error,
+         "api_key or secret_token is not set: APM Server needs one to receive data (username and password only read " <>
+           "Elasticsearch). For a server without authentication set export_anonymous"}
+
+      true ->
+        Common.otlp_wire(inst, signal, req, "", headers: headers, auth: false, protobuf: true)
+    end
   end
 
   # --- client -------------------------------------------------------------------------------------------------------
@@ -188,7 +204,8 @@ defmodule Ket.Integrations.Obs.ElasticAPM do
     request(inst, "POST", path, json: body, query: %{"ignore_unavailable" => true})
   end
 
-  # the documents matching `filter`, oldest or newest first: a point in time kept open for this read, then closed
+  # the documents matching `filter`, oldest ("asc") or newest ("desc") first, or the largest `field` first
+  # (`{:longest, field}`): a point in time kept open for this read, then closed
   defp read(inst, signal, filter, limit, order) do
     with {:ok, pit} <- open(inst, signal) do
       result =
@@ -211,14 +228,11 @@ defmodule Ket.Integrations.Obs.ElasticAPM do
   end
 
   defp search(inst, filter, order, {pit, last}, size) do
-    # date and date_nanos indices sort together only as one type
-    time = %{"order" => order, "numeric_type" => "date_nanos"}
-
     body = %{
       "size" => size,
       "query" => %{"bool" => %{"filter" => filter}},
       "pit" => %{"id" => pit, "keep_alive" => @keep_alive},
-      "sort" => [%{"@timestamp" => time}, %{"_shard_doc" => "asc"}],
+      "sort" => [sort(order), %{"_shard_doc" => "asc"}],
       "track_total_hits" => false
     }
 
@@ -237,6 +251,12 @@ defmodule Ket.Integrations.Obs.ElasticAPM do
         failure
     end
   end
+
+  defp sort({:longest, field}),
+    do: %{field => %{"order" => "desc", "unmapped_type" => "long"}}
+
+  # date and date_nanos indices sort together only as one type
+  defp sort(order), do: %{"@timestamp" => %{"order" => order, "numeric_type" => "date_nanos"}}
 
   defp documents({:ok, hits, more?}, "metrics"), do: {:ok, hits, more?}
 
@@ -279,7 +299,6 @@ defmodule Ket.Integrations.Obs.ElasticAPM do
   defp terms(field, values), do: %{"terms" => %{field => values}}
   defp any(clauses), do: %{"bool" => %{"should" => clauses, "minimum_should_match" => 1}}
   defp none(clause), do: %{"bool" => %{"must_not" => [clause]}}
-  defp gte(field, n), do: %{"range" => %{field => %{"gte" => n}}}
 
   defp services(inst) do
     {only, except} = Common.service_lists(inst)
@@ -322,16 +341,17 @@ defmodule Ket.Integrations.Obs.ElasticAPM do
         q.service && term("service.name", q.service),
         q.span_name &&
           any(for f <- ["span.name", "transaction.name", "name"], do: term(f, q.span_name)),
-        q.status && status(q.status),
-        # a trace is at least as long as its longest span
-        q.min_duration_ms && longer(q.min_duration_ms)
+        q.status && status(q.status)
       ]
       |> Enum.reject(&is_nil/1)
-      |> Kernel.++(Enum.map(q.attributes, &attribute/1))
+      |> Kernel.++([range(q.from_ms, q.to_ms) | Enum.map(q.attributes, &attribute/1)])
 
     Common.search_traces(
       q,
-      &read(inst, "traces", [range(q.from_ms, q.to_ms) | filter], &1, "desc"),
+      fn
+        n, :newest -> read(inst, "traces", filter, n, "desc")
+        n, :longest -> longest(inst, filter, n)
+      end,
       fn ids, from, to, n ->
         read(inst, "traces", [range(from, to), terms("trace.id", ids)], n, "asc")
       end
@@ -432,23 +452,24 @@ defmodule Ket.Integrations.Obs.ElasticAPM do
   def query(_inst, _q, _opts),
     do: {:error, "elastic_apm answers normalized queries (Ket.Obs.Query)"}
 
+  # one read per duration field: they do not compare
+  defp longest(inst, filter, n) do
+    Enum.reduce_while(@durations, {:ok, [], false}, fn field, {:ok, acc, more?} ->
+      filter = [%{"exists" => %{"field" => field}} | filter]
+
+      case read(inst, "traces", filter, n, {:longest, field}) do
+        {:ok, spans, m?} -> {:cont, {:ok, acc ++ spans, more? or m?}}
+        failure -> {:halt, failure}
+      end
+    end)
+  end
+
   defp status("error"), do: any([term("event.outcome", "failure"), term("status.code", "Error")])
   defp status("ok"), do: any([term("event.outcome", "success"), term("status.code", "Ok")])
 
   defp status(_unset),
     do:
       none(any([terms("event.outcome", ~w(success failure)), terms("status.code", ~w(Ok Error))]))
-
-  # µs on APM Server's documents, ns on OpenTelemetry streams
-  defp longer(ms) do
-    us = trunc(ms * 1000)
-
-    any([
-      gte("transaction.duration.us", us),
-      gte("span.duration.us", us),
-      gte("duration", us * 1000)
-    ])
-  end
 
   defp field(name) when name in ["service_name", "job"], do: "service.name"
   defp field(name), do: name

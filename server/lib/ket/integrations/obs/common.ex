@@ -22,6 +22,8 @@ defmodule Ket.Integrations.Obs.Common do
   @match_limits [{:match_limit, 100_000}, {:match_limit_recursion, 100_000}]
   # the spans read for one trace search answer
   @max_search_spans 10_000
+  # the traces read whole for a search their duration decides
+  @candidates 100
   @hour 3_600_000
 
   @severities %{
@@ -127,6 +129,12 @@ defmodule Ket.Integrations.Obs.Common do
     do:
       {:error,
        "authentication failed (HTTP #{s}): check the credentials and their read permission"}
+
+  def decode(%{status: 414}),
+    do:
+      {:error,
+       "HTTP 414: the request URL is longer than a proxy in front of the vendor allows: raise its limit " <>
+         "(nginx: large_client_header_buffers 4 64k) or name fewer metrics and services in the settings"}
 
   def decode(%{status: s, truncated: true}) when s in 200..299, do: {:error, :too_large}
 
@@ -324,23 +332,60 @@ defmodule Ket.Integrations.Obs.Common do
     }
 
   @doc """
-  The answer of a `trace_search` in two reads: `matching.(n)` gives up to `n` matching spans (newest first), whose
-  traces are then read whole with `whole.(trace_ids, from_ms, to_ms, n)`; both answer `{:ok, spans, more?}` or a
-  failure. Durations are the traces' own, checked here, so a cut search says `partial`.
+  The answer of a `trace_search`: `matching.(n, order)` gives up to `n` matching spans (`order`: `:newest` or
+  `:longest` first), whose traces are then read whole with `whole.(trace_ids, from_ms, to_ms, n)`; both answer
+  `{:ok, spans, more?}` or a failure.
+
+  A trace can be long without a long span, so its duration is checked here, over the whole trace. When the newest
+  spans are not all there are and do not settle a search by duration (`min_duration_ms`, `order: "slowest"`), the
+  traces of the longest spans are read too; such an answer is good but not proven complete: `partial`.
   """
   def search_traces(%Query.TraceSearch{} = q, matching, whole) do
-    with {:ok, spans, more?} <- matching.(min(q.limit * 20, @max_search_spans)),
-         ids = spans |> Enum.map(& &1["trace_id"]) |> Enum.uniq(),
-         found = Enum.take(ids, q.limit),
-         {:ok, all, cut?} <- whole_traces(found, q, whole) do
-      sums = summaries(all, q.limit)
-      kept = Enum.filter(sums, &duration?(&1, q))
-      kept = if q.order == "slowest", do: Enum.sort_by(kept, &(-&1["duration_ms"])), else: kept
-      short? = length(kept) < q.limit
-      {:ok, %{"traces" => kept, "partial" => cut? or (short? and (more? or ids != found))}}
+    n = min(q.limit * 20, @max_search_spans)
+
+    with {:ok, found, more?} <- matching.(n, :newest),
+         {ids, left} = found |> trace_ids() |> Enum.split(at_once(q)),
+         {:ok, newest, cut?} <- whole_traces(ids, q, whole),
+         open? = (more? or left != []) and unsettled?(newest, q),
+         {:ok, longest, cut_longest?} <-
+           longest_traces(open? and long?(q), ids, n, q, matching, whole) do
+      kept = (newest ++ longest) |> passing(q) |> Enum.take(q.limit)
+      {:ok, %{"traces" => kept, "partial" => cut? or cut_longest? or open?}}
     else
       failure -> query_failed(failure)
     end
+  end
+
+  # whether long traces are asked for
+  defp long?(q), do: q.order == "slowest" or q.min_duration_ms != nil
+
+  # the traces read whole in one go: more than asked for when their duration decides
+  defp at_once(q),
+    do: if(long?(q) or q.max_duration_ms != nil, do: max(q.limit, @candidates), else: q.limit)
+
+  # whether spans that were not read could still change the answer
+  defp unsettled?(newest, q),
+    do: q.order == "slowest" or length(passing(newest, q)) < q.limit
+
+  defp longest_traces(false, _known, _n, _q, _matching, _whole), do: {:ok, [], false}
+
+  defp longest_traces(true, known, n, q, matching, whole) do
+    with {:ok, found, _more?} <- matching.(n, :longest) do
+      found
+      |> Enum.sort_by(&(&1["start_ns"] - &1["end_ns"]))
+      |> trace_ids()
+      |> Kernel.--(known)
+      |> Enum.take(at_once(q))
+      |> whole_traces(q, whole)
+    end
+  end
+
+  defp trace_ids(spans), do: spans |> Enum.map(& &1["trace_id"]) |> Enum.uniq()
+
+  # the summaries that pass the duration filters, in the query's order
+  defp passing(spans, q) do
+    sums = spans |> summaries(length(spans)) |> Enum.filter(&duration?(&1, q))
+    if q.order == "slowest", do: Enum.sort_by(sums, &(-&1["duration_ms"])), else: sums
   end
 
   defp whole_traces([], _q, _whole), do: {:ok, [], false}

@@ -121,14 +121,16 @@ defmodule Ket.Test.FakeObsVendors do
 
   def reply(:elastic, %{method: "POST", path_info: ["_search"]}, body, st) do
     %{"pit" => %{"id" => "pit-" <> signal}, "size" => size} = body
-    %{"sort" => [%{"@timestamp" => %{"order" => order}}, _], "query" => query} = body
+    %{"sort" => [sort, _], "query" => query} = body
+    [{field, %{"order" => order}}] = Map.to_list(sort)
+    by = &if(field == "@timestamp", do: &1.ns, else: &1.fields[field])
 
     if size > 10_000 do
       {:error, 400, "Result window is too large"}
     else
       # both orders as one ascending key
       sign = if order == "asc", do: 1, else: -1
-      key = &[sign * &1.ns, &1.i]
+      key = &[sign * by.(&1), &1.i]
       last = body["search_after"] && List.update_at(body["search_after"], 0, &(sign * &1))
 
       hits =
@@ -137,7 +139,7 @@ defmodule Ket.Test.FakeObsVendors do
         |> Enum.filter(&(hit?(&1.fields, query) and (last == nil or key.(&1) > last)))
         |> Enum.sort_by(key)
         |> Enum.take(size)
-        |> Enum.map(&%{"_source" => &1.source, "sort" => [&1.ns, &1.i]})
+        |> Enum.map(&%{"_source" => &1.source, "sort" => [by.(&1), &1.i]})
 
       {:ok, %{"pit_id" => "pit-" <> signal, "hits" => %{"hits" => hits}}}
     end
@@ -199,17 +201,20 @@ defmodule Ket.Test.FakeObsVendors do
     # one Bandit process per connection: read by literals/1
     Process.put(:standard_sql, true)
 
-    [_, where, dir] =
+    [_, where, key, dir] =
       Regex.run(
-        ~r/\ASELECT \* FROM "default"(?: WHERE (.*))? ORDER BY _timestamp (ASC|DESC)(?:, span_id)?\z/s,
+        ~r/\ASELECT \* FROM "default"(?: WHERE (.*))? ORDER BY (_timestamp|duration) (ASC|DESC)(?:, span_id)?\z/s,
         sql
       )
+
+    # rows no key tells apart come in another order for every request
+    tie = if sql =~ ", span_id", do: & &1["span_id"], else: &:erlang.phash2({&1, query})
 
     rows =
       q["type"]
       |> openobserve_rows(st)
       |> Enum.filter(&(&1["_timestamp"] in from..(to - 1)//1 and conditions?(&1, where)))
-      |> Enum.sort_by(&{&1["_timestamp"], &1["span_id"]}, if(dir == "ASC", do: :asc, else: :desc))
+      |> Enum.sort_by(&{&1[key], tie.(&1)}, if(dir == "ASC", do: :asc, else: :desc))
 
     hits = rows |> Enum.drop(offset) |> Enum.take(size)
 
@@ -269,7 +274,7 @@ defmodule Ket.Test.FakeObsVendors do
          to,
          st
        ) do
-    [%{"key" => %{"name" => "timestamp"}, "direction" => dir}, _tie] = spec["order"]
+    [%{"key" => %{"name" => key}, "direction" => dir}, _tie] = spec["order"]
 
     rows =
       signal
@@ -278,7 +283,12 @@ defmodule Ket.Test.FakeObsVendors do
         t >= from * 1_000_000 and t < to * 1_000_000 and
           conditions?(fields, spec["filter"]["expression"])
       end)
-      |> Enum.sort_by(fn {t, f, _} -> {t, f["span_id"]} end, String.to_existing_atom(dir))
+      |> Enum.sort_by(
+        fn {t, f, _} ->
+          {if(key == "timestamp", do: t, else: Map.fetch!(f, key)), f["span_id"]}
+        end,
+        String.to_existing_atom(dir)
+      )
       |> Enum.drop(offset)
       |> Enum.take(limit)
       |> Enum.map(fn {t, _, data} -> %{"timestamp" => rfc3339(t), "data" => data} end)

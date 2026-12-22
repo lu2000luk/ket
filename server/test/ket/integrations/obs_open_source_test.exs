@@ -494,6 +494,53 @@ defmodule Ket.Integrations.ObsOpenSourceTest do
         end
       end
 
+      # the Tempo fake behind uptrace ignores the TraceQL
+      if kind != "uptrace" do
+        test "a search by duration finds long traces without a long span, and the slowest ones",
+             c do
+          at = c.now - 60 * @min
+
+          # one trace of ten spans of 300 ms one after the other, two with a long span, then 70 short newer ones
+          chain =
+            for n <- 0..9, do: span(900, 9000 + n, nil, "web", "step", at + n * 300, {0, 300})
+
+          long =
+            for {t, took} <- [{901, 4000}, {902, 2000}],
+                do: span(t, 9100 + t, nil, "web", "slow", at + t, {0, took})
+
+          short =
+            for t <- 1..70, do: span(t, t, nil, "web", "fast", at + 10 * @min + t * 100, {0, 5})
+
+          window = %{"from_ms" => at - @min, "to_ms" => c.now, "service" => "web"}
+
+          search = fn spans, q ->
+            x = install(c, @kind, %{spans: spans, logs: [], samples: []})
+            # the next install takes the name
+            x.i |> Ecto.Changeset.change(name: "old-#{x.i.id}") |> Repo.update!()
+            {:ok, q} = Query.new("trace_search", Map.merge(window, q))
+            assert {:ok, %{"traces" => ts, "partial" => partial}} = x.mod.query(x.inst, q, [])
+            {Enum.map(ts, & &1["trace_id"]), partial}
+          end
+
+          [chain_id, a, b] = Enum.map([900, 901, 902], &hex(&1, 32))
+
+          # everything was read: exact
+          {ids, false} = search.(chain ++ long ++ short, %{"min_duration_ms" => 1000})
+          assert Enum.sort(ids) == [chain_id, a, b]
+
+          assert {[^a, ^chain_id], false} =
+                   search.(chain ++ long, %{"order" => "slowest", "limit" => 2})
+
+          # the newest 40 spans are all short: the longest ones lead on, and the answer says it may miss some
+          for {q, want} <- [
+                {%{"order" => "slowest"}, [a, chain_id]},
+                {%{"min_duration_ms" => 1000}, [b, a]}
+              ] do
+            assert {^want, true} = search.(chain ++ long ++ short, Map.put(q, "limit", 2))
+          end
+        end
+      end
+
       test "answers log_search", c do
         x = install(c, @kind, data(c.now))
         window = %{"from_ms" => c.now - 180 * @min, "to_ms" => c.now}
@@ -638,6 +685,34 @@ defmodule Ket.Integrations.ObsOpenSourceTest do
     %{inst: missing} = put_in(x.inst.config["traces_table"], "nope")
     assert {:error, m} = x.mod.test(missing, [])
     assert m =~ "nope"
+  end
+
+  test "ClickHouse: 25 metric names fit a proxy's request line, and a 414 says what to do", c do
+    names = for n <- 1..25, do: "http.server.request.duration.of.route.number.#{n}"
+
+    x =
+      install(c, "otel_clickhouse", data(c.now), %{
+        "metric_names" => ["http_requests_total" | names]
+      })
+
+    req = %{signal: "metrics", from_ms: c.now - 40 * @min, to_ms: c.now, limit: 1000}
+    assert {:ok, %{count: 80}} = x.mod.pull(x.inst, req, [])
+    {_, asked} = x.f |> FakeObs.requests() |> List.last()
+    assert asked |> URI.encode_query() |> byte_size() < 8000
+
+    assert {:error, "HTTP 414" <> m} = Common.decode(%{status: 414, body: "", headers: %{}})
+    assert m =~ "large_client_header_buffers"
+  end
+
+  test "Elastic: an export without a key is refused unless the server takes data without one" do
+    {:ok, mod} = Kinds.fetch("elastic_apm")
+    config = %{"base_url" => "https://es:9200", "export_endpoint" => "https://apm:8200"}
+    inst = %{config: config, credentials: %{"username" => "u", "password" => "p"}}
+    assert {:error, "api_key or secret_token is not set" <> _} = mod.encode(inst, "traces", %{})
+
+    open = put_in(inst.config["export_anonymous"], true)
+    assert {:ok, %{auth: false, headers: headers}} = mod.encode(open, "traces", %{})
+    refute List.keymember?(headers, "authorization", 0)
   end
 
   test "Elastic: histogram and summary fields, µs documents, a key as id:key", c do
