@@ -8,6 +8,9 @@ defmodule Ket.Test.FakeCloudflare do
       `/user/tokens/verify`, an account-owned one at `/accounts/{id}/tokens/verify` only;
     * the success envelope, `result_info` paging (none on destinations, whose page size parameter is `perPage`,
       5 to 50), the `Ratelimit` header and `cf-ray` on every answer;
+    * Logpush jobs per account and zone (`jobs/1`, `put_job/3`): creating one uploads the test file to its
+      `destination_conf` first and refuses it when that is not answered with 200, `ownership/2` makes it ask for an
+      ownership challenge before, which it writes to the destination like a batch;
     * `throttle/3` (429 with `retry-after`), `redirect/1` (302 to everything), `break/2` (500 for paths that match).
 
   `calls/1` lists `%{method, path, query, body}` in order. `send_logpush/4` is the Logpush sender: it posts a gzipped
@@ -28,7 +31,10 @@ defmodule Ket.Test.FakeCloudflare do
           retry_after: 30,
           redirect: false,
           break: nil,
-          used: 0
+          used: 0,
+          jobs: [],
+          next_job: 146,
+          ownership: nil
         }
       end)
 
@@ -74,6 +80,32 @@ defmodule Ket.Test.FakeCloudflare do
 
   def redirect(%{agent: a}), do: Agent.update(a, &%{&1 | redirect: true})
   def break(%{agent: a}, regex), do: Agent.update(a, &%{&1 | break: regex})
+
+  @doc ~S(The stored Logpush jobs, `%{"id", "place" => "accounts/<id>" | "zones/<id>", ...}`, oldest first.)
+  def jobs(%{agent: a}), do: Agent.get(a, & &1.jobs)
+
+  @doc "Stores a job as if someone had created it in `place` (`accounts/<id>` or `zones/<id>`); its id."
+  def put_job(%{agent: a}, place, job) do
+    Agent.get_and_update(a, fn s ->
+      id = s.next_job
+
+      job =
+        Map.merge(%{"id" => id, "place" => place, "enabled" => true, "error_message" => nil}, job)
+
+      {id, %{s | jobs: s.jobs ++ [job], next_job: id + 1}}
+    end)
+  end
+
+  @doc "Changes the stored job `id`, e.g. its `last_error`."
+  def change_job(%{agent: a}, id, changes) do
+    Agent.update(a, fn s ->
+      %{s | jobs: Enum.map(s.jobs, &if(&1["id"] == id, do: Map.merge(&1, changes), else: &1))}
+    end)
+  end
+
+  @doc "From now on a new destination needs `token` as its ownership challenge."
+  def ownership(%{agent: a}, token), do: Agent.update(a, &%{&1 | ownership: token})
+
   def calls(%{agent: a}), do: Agent.get(a, &Enum.reverse(&1.calls))
 
   @doc "Posts `lines` (maps; `:validate` = the job validation upload) to `destination_conf`; `{status, body}`."
@@ -90,7 +122,7 @@ defmodule Ket.Test.FakeCloudflare do
     ndjson =
       case lines do
         :validate -> ~s({"content":"tests"})
-        rows -> Enum.map_join(rows, "\n", &Jason.encode!/1)
+        rows -> Enum.map_join(rows, "\n", &if(opts[:raw], do: &1, else: Jason.encode!(&1)))
       end
 
     headers =
@@ -103,7 +135,7 @@ defmodule Ket.Test.FakeCloudflare do
         url,
         headers,
         :zlib.gzip(ndjson),
-        Keyword.merge([allow_hosts: ["127.0.0.1", "localhost"]], opts)
+        Keyword.merge([allow_hosts: ["127.0.0.1", "localhost"]], Keyword.delete(opts, :raw))
       )
 
     {r.status, r.body}
@@ -149,14 +181,14 @@ defmodule Ket.Test.FakeCloudflare do
         send_resp(conn, 500, "upstream connect error")
 
       true ->
-        authorized(conn, path, body, st)
+        authorized(conn, path, body, Map.put(st, :agent, agent))
     end
   end
 
   defp authorized(conn, path, body, st) do
     with ["Bearer " <> token] <- get_req_header(conn, "authorization"),
          %{} = spec <- st.tokens[token] do
-      route(conn, conn.method, path, spec, body)
+      route(conn, conn.method, path, Map.put(spec, :fake, st), body)
     else
       _ -> error(conn, 401, 1000, "Invalid API Token")
     end
@@ -180,7 +212,25 @@ defmodule Ket.Test.FakeCloudflare do
 
   defp route(conn, "GET", ["zones"], t, _body) do
     allowed(conn, t, :zones, fn ->
-      paged(conn, for({id, n, acc} <- t.zones, do: %{id: id, name: n, account: %{id: acc}}))
+      name = conn.query_params["name"]
+
+      paged(
+        conn,
+        for(
+          {id, n, acc} <- t.zones,
+          name in [nil, n],
+          do: %{id: id, name: n, account: %{id: acc}}
+        )
+      )
+    end)
+  end
+
+  defp route(conn, "GET", ["zones", id], t, _body) do
+    allowed(conn, t, :zones, fn ->
+      case List.keyfind(t.zones, id, 0) do
+        {id, n, acc} -> ok(conn, %{id: id, name: n, account: %{id: acc}}, nil)
+        nil -> denied(conn)
+      end
     end)
   end
 
@@ -201,13 +251,16 @@ defmodule Ket.Test.FakeCloudflare do
   defp route(conn, "GET", ["accounts", id, "workers", "scripts"], t, _body),
     do: in_account(conn, t, id, :scripts, fn -> ok(conn, t.scripts, nil) end)
 
-  defp route(conn, "GET", ["accounts", id, "logpush", "jobs"], t, _body),
-    do: in_account(conn, t, id, :logpush, fn -> ok(conn, [], nil) end)
+  defp route(conn, method, [scope, id, "logpush" | rest], t, body)
+       when scope in ["accounts", "zones"] do
+    {known?, permission} =
+      if scope == "accounts",
+        do: {account?(t, id), :logpush},
+        else: {Enum.any?(t.zones, &(elem(&1, 0) == id)), :zone_logpush}
 
-  defp route(conn, "GET", ["zones", id, "logpush", "jobs"], t, _body) do
-    if Enum.any?(t.zones, &(elem(&1, 0) == id)),
-      do: allowed(conn, t, :zone_logpush, fn -> ok(conn, [], nil) end),
-      else: denied(conn)
+    body = if body != "", do: Jason.decode!(body)
+    run = fn -> logpush(conn, method, rest, "#{scope}/#{id}", t.fake, body) end
+    if known?, do: allowed(conn, t, permission, run), else: denied(conn)
   end
 
   defp route(conn, "POST", ["graphql"], t, body) do
@@ -236,6 +289,51 @@ defmodule Ket.Test.FakeCloudflare do
 
   defp route(conn, _method, _path, _t, _body),
     do: error(conn, 404, 7003, "Could not route to the requested path")
+
+  defp logpush(conn, "GET", ["jobs"], place, st, _),
+    do: ok(conn, for(%{"place" => ^place} = j <- st.jobs, do: j), nil)
+
+  defp logpush(conn, "POST", ["jobs"], place, st, job) do
+    cond do
+      st.ownership && job["ownership_challenge"] != st.ownership ->
+        error(conn, 400, 1002, "ownership_challenge is missing or wrong for this destination")
+
+      st.ownership == nil and elem(send_logpush(job["destination_conf"], :validate), 0) != 200 ->
+        error(conn, 400, 1002, "error validating destination #{job["destination_conf"]}")
+
+      true ->
+        id = put_job(%{agent: st.agent}, place, Map.delete(job, "ownership_challenge"))
+        ok(conn, Map.merge(job, %{"id" => id, "last_complete" => nil, "last_error" => nil}), nil)
+    end
+  end
+
+  defp logpush(conn, "POST", ["ownership"], _place, st, %{"destination_conf" => conf}) do
+    {200, _} = send_logpush(conf, [st.ownership], raw: true)
+    ok(conn, %{filename: "ownership-challenge.txt", valid: true, message: ""}, nil)
+  end
+
+  defp logpush(conn, "POST", ["ownership", "validate"], _place, st, %{
+         "ownership_challenge" => token
+       }),
+       do: ok(conn, %{valid: token == st.ownership}, nil)
+
+  defp logpush(conn, method, ["jobs", id], place, st, body) do
+    case Enum.find(st.jobs, &(&1["place"] == place and to_string(&1["id"]) == id)) do
+      nil ->
+        error(conn, 404, 1003, "job not found")
+
+      job when method == "GET" ->
+        ok(conn, job, nil)
+
+      job when method == "PUT" ->
+        change_job(%{agent: st.agent}, job["id"], body)
+        ok(conn, Map.merge(job, body), nil)
+
+      job when method == "DELETE" ->
+        Agent.update(st.agent, &%{&1 | jobs: List.delete(&1.jobs, job)})
+        ok(conn, %{id: job["id"]}, nil)
+    end
+  end
 
   defp verify(conn, t) do
     ok(

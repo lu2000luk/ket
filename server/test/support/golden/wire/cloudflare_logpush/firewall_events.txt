@@ -1,0 +1,102 @@
+{
+  "change": null,
+  "edge": {
+    "columns": {
+      "cache_status": "",
+      "deployment_id": "",
+      "downstream_proto": "HTTP/2",
+      "edge_kind": "cloudflare",
+      "edge_region": "AMS",
+      "edge_request_id": "8f3a1c2d4e5f6072",
+      "host": "example.com",
+      "ip": "203.0.113.77",
+      "method": "GET",
+      "path": "/.env",
+      "replica_id": "",
+      "response_details": "{\"security_rule\":\"Block dotfiles\",\"security_rule_id\":\"3c5e7a9b\",\"security_source\":\"firewallcustom\",\"zone\":\"example.com\"}",
+      "rx_bytes": 0,
+      "security_action": "block",
+      "service_id": "",
+      "status": 403,
+      "total_ms": 0.0,
+      "ts": 1793491200000,
+      "tx_bytes": 0,
+      "upstream_address": "",
+      "upstream_errors": "",
+      "upstream_ms": 0.0,
+      "upstream_proto": "",
+      "user_agent": "scanner/1.0",
+      "worker_script": ""
+    },
+    "ids": [
+      "8f3a1c2d4e5f6072",
+      "8f3a1c2d4e5f6072-AMS"
+    ],
+    "if_absent?": true,
+    "keep?": true
+  },
+  "logs": [
+    {
+      "attrs": {
+        "cloudflare.dataset": "firewall_events",
+        "cloudflare.ray_id": "8f3a1c2d4e5f6072",
+        "cloudflare.Action": "block",
+        "cloudflare.ClientASN": 64500,
+        "cloudflare.ClientASNDescription": "EXAMPLE-AS",
+        "cloudflare.ClientCountry": "nl",
+        "cloudflare.ClientIP": "203.0.113.0",
+        "cloudflare.ClientRequestHost": "example.com",
+        "cloudflare.ClientRequestMethod": "GET",
+        "cloudflare.ClientRequestPath": "/.env",
+        "cloudflare.ClientRequestProtocol": "HTTP/2",
+        "cloudflare.ClientRequestUserAgent": "scanner/1.0",
+        "cloudflare.Datetime": 1793491200000000000,
+        "cloudflare.Description": "Block dotfiles",
+        "cloudflare.EdgeColoCode": "AMS",
+        "cloudflare.EdgeResponseStatus": 403,
+        "cloudflare.MatchIndex": 0,
+        "cloudflare.Metadata": {
+          "type": "customer"
+        },
+        "cloudflare.RayID": "8f3a1c2d4e5f6072",
+        "cloudflare.RuleID": "3c5e7a9b",
+        "cloudflare.Source": "firewallcustom",
+        "cloudflare.ZoneName": "example.com"
+      },
+      "body": "block firewallcustom GET example.com /.env",
+      "event": "cloudflare.firewall_events",
+      "ns": 1793491200000000000,
+      "service": "cloudflare-security",
+      "severity": 13
+    }
+  ]
+}
+{
+  "change": null,
+  "edge": null,
+  "logs": [
+    {
+      "attrs": {
+        "cloudflare.dataset": "firewall_events",
+        "cloudflare.ray_id": "8f3a1c2d4e5f6075",
+        "cloudflare.Action": "managedChallengeInteractiveSolved",
+        "cloudflare.ClientIP": "203.0.113.0",
+        "cloudflare.ClientRequestHost": "example.com",
+        "cloudflare.ClientRequestMethod": "GET",
+        "cloudflare.ClientRequestPath": "/login",
+        "cloudflare.Datetime": 1793491201000000000,
+        "cloudflare.EdgeColoCode": "FRA",
+        "cloudflare.EdgeResponseStatus": 200,
+        "cloudflare.RayID": "8f3a1c2d4e5f6075",
+        "cloudflare.RuleID": "4d6f8b0c",
+        "cloudflare.Source": "botManagement",
+        "cloudflare.ZoneName": "example.com"
+      },
+      "body": "managedChallengeInteractiveSolved botManagement GET example.com /login",
+      "event": "cloudflare.firewall_events",
+      "ns": 1793491201000000000,
+      "service": "cloudflare-security",
+      "severity": 9
+    }
+  ]
+}

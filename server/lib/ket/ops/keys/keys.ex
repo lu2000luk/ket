@@ -236,7 +236,7 @@ defmodule Ket.Ops.Keys.Key do
             enum: ["cloudflare_destination", "cloudflare_logpush"],
             description: "the kind of resource"
           },
-          id: %Schema{type: :string, description: "the resource's id, e.g. a `cfd_` id"}
+          id: %Schema{type: :string, description: "the resource's id, a `cfd_` or `cfj_` id"}
         }
       },
       family_id: %Schema{
@@ -856,15 +856,16 @@ defmodule Ket.Ops.Keys.Rotate do
     end
   end
 
-  defp rotatable(%{binding: %{"kind" => kind, "id" => id}}),
-    do:
-      {:error,
-       Error.new(
-         :invalid_input,
-         "this key belongs to #{kind} #{id}: rotate it there (cloudflare_destinations.rotate_key), so its " <>
-           "destination follows the new key",
-         %{binding: %{kind: kind, id: id}}
-       )}
+  defp rotatable(%{binding: %{"kind" => kind, "id" => id}}) do
+    ops = if kind == "cloudflare_logpush", do: kind, else: "cloudflare_destinations"
+
+    {:error,
+     Error.new(
+       :invalid_input,
+       "this key belongs to #{kind} #{id}: rotate it there (#{ops}.rotate_key), so its destination follows the new key",
+       %{binding: %{kind: kind, id: id}}
+     )}
+  end
 
   defp rotatable(%{kind: kind}) when kind in [:pk, :sk, :sat, :pat], do: :ok
 
