@@ -149336,6 +149336,821 @@
     {
       "_meta": {
         "io.ket/core": false,
+        "io.ket/op": "cloudflare_metrics.backfill",
+        "io.ket/permission": "monitors:write",
+        "io.ket/risk": "write",
+        "io.ket/toolset": "monitors"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Read a Worker's metric history from Cloudflare"
+      },
+      "description": "Read a Worker's metric history from Cloudflare.\n\nReads up to 31 days (default 7) of the history of one tracked Worker (script), or of every tracked Worker without\nscript, in the background: hourly values, one day per step, within the query budget, from the oldest day up to\nwhere the live metrics of the Worker begin. The 1 h and 1 d charts fill as it goes. Starting again replaces a\nrunning backfill. Gaps after a pause of Ket fill on their own (KET_CLOUDFLARE_METRICS_CATCHUP_H, 24 hours).\nProgress: cloudflare_metrics.streams.\n\nRisk: write. Permission: monitors:write.\nExample input: {\"days\":31,\"id\":\"cloudflare\",\"org_id\":\"org_01h455vb4pex5vsknk084sn02q\",\"script\":\"shop-api\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "description": "the Worker's Cloudflare account; needed only when the connection uses several accounts",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "confirmation_id": {
+            "description": "`prp_` id of an approved proposal: repeats a call that answered confirmation_required",
+            "type": "string"
+          },
+          "days": {
+            "description": "days of history (default 7; Cloudflare keeps 31)",
+            "maximum": 31,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "id": {
+            "description": "the cloudflare connection (`int_...` or its name)",
+            "type": "string"
+          },
+          "org_id": {
+            "description": "Org id (`org_...`); defaults to the token's org",
+            "type": "string"
+          },
+          "script": {
+            "description": "the Worker's name at Cloudflare (case sensitive)",
+            "maxLength": 255,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "name": "cloudflare_metrics_backfill",
+      "outputSchema": {
+        "properties": {
+          "days": {
+            "description": "days asked for",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "workers": {
+            "description": "the queued Workers",
+            "items": {
+              "properties": {
+                "account_id": {
+                  "description": "Cloudflare account id",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "backfill": {
+                  "description": "the history still being read; null when none is",
+                  "properties": {
+                    "days": {
+                      "description": "days asked for",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "done_until": {
+                      "description": "read up to here",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "from": {
+                      "description": "oldest hour",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "progress": {
+                      "description": "0..1",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    }
+                  },
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "env_id": {
+                  "description": "the Ket env that gets the metrics",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "error_ratio": {
+                  "description": "failed requests over requests of the last 15 minutes; null without requests",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "error_ratio_limit": {
+                  "description": "above this ratio the monitor is degraded",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "last_seen_at": {
+                  "description": "last in the script list or with requests",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "modified_on": {
+                  "description": "when the Worker was last deployed, as Cloudflare says",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "monitor": {
+                  "description": "the monitor's name",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "monitor_id": {
+                  "description": "its KRM monitor (`krm_...`); null until Cloudflare shows it for the first time",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "present": {
+                  "description": "in the account's script list at the last look; null before the first",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "script": {
+                  "description": "the Worker's name",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "state": {
+                  "description": "online, degraded, retired or disabled",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "watermark": {
+                  "description": "metrics are stored up to here",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Read a Worker's metric history from Cloudflare"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "cloudflare_metrics.streams",
+        "io.ket/permission": "monitors:read",
+        "io.ket/risk": "read",
+        "io.ket/toolset": "monitors"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Cloudflare metrics polling: streams, budget, tracked Workers"
+      },
+      "description": "Cloudflare metrics polling: streams, budget, tracked Workers.\n\nHow a cloudflare connection reads analytics: each stream with its interval, the stretch the query budget gives it,\nthe queries per run, the last run and its error; whether Cloudflare's limit paused it; and every tracked Worker\nand traffic zone with its monitor and state, the time up to which metrics are stored, the error ratio of the last\n15 minutes and a backfill in progress. Calls nothing at Cloudflare. Empty workers: nothing is tracked yet\n(cloudflare_workers.track). The numbers themselves are KRM metrics: krm_metrics.query.\n\nRisk: read. Permission: monitors:read.\nExample input: {\"id\":\"cloudflare\",\"org_id\":\"org_01h455vb4pex5vsknk084sn02q\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "the cloudflare connection (`int_...` or its name)",
+            "type": "string"
+          },
+          "org_id": {
+            "description": "Org id (`org_...`); defaults to the token's org",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "name": "cloudflare_metrics_streams",
+      "outputSchema": {
+        "properties": {
+          "backfill_error": {
+            "description": "why the last backfill step failed; it is tried again each minute",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "budget": {
+            "properties": {
+              "limit": {
+                "description": "GraphQL queries Cloudflare allows a user per 5 minutes",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "planned": {
+                "description": "queries per 5 minutes the streams use now, without a backfill",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "share": {
+                "description": "the part of it Ket may use (the connection's budget_share)",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "paused_until": {
+            "description": "Cloudflare's limit was reached: nothing is read before this time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "streams": {
+            "items": {
+              "properties": {
+                "error": {
+                  "description": "why the last run failed",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "every_s": {
+                  "description": "seconds between runs",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "last_run_at": {
+                  "description": "the last run",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "name": {
+                  "description": "workers: metrics; scripts: which Workers exist; zones: traffic; security: firewall events stored from Logpush",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "queries": {
+                  "description": "GraphQL queries per run",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "stretch": {
+                  "description": "x1 to x16: how much the budget slows it down",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "throttled": {
+            "description": "a stream runs less often than every_s to stay within the budget",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "workers": {
+            "items": {
+              "properties": {
+                "account_id": {
+                  "description": "Cloudflare account id",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "backfill": {
+                  "description": "the history still being read; null when none is",
+                  "properties": {
+                    "days": {
+                      "description": "days asked for",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "done_until": {
+                      "description": "read up to here",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "from": {
+                      "description": "oldest hour",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "progress": {
+                      "description": "0..1",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    }
+                  },
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "env_id": {
+                  "description": "the Ket env that gets the metrics",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "error_ratio": {
+                  "description": "failed requests over requests of the last 15 minutes; null without requests",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "error_ratio_limit": {
+                  "description": "above this ratio the monitor is degraded",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "last_seen_at": {
+                  "description": "last in the script list or with requests",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "modified_on": {
+                  "description": "when the Worker was last deployed, as Cloudflare says",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "monitor": {
+                  "description": "the monitor's name",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "monitor_id": {
+                  "description": "its KRM monitor (`krm_...`); null until Cloudflare shows it for the first time",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "present": {
+                  "description": "in the account's script list at the last look; null before the first",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "script": {
+                  "description": "the Worker's name",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "state": {
+                  "description": "online, degraded, retired or disabled",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "watermark": {
+                  "description": "metrics are stored up to here",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "zones": {
+            "items": {
+              "properties": {
+                "env_id": {
+                  "description": "the Ket env that gets the metrics",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "monitor": {
+                  "description": "the monitor's name",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "monitor_id": {
+                  "description": "its KRM monitor (`krm_...`); null until Cloudflare shows it for the first time",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "state": {
+                  "description": "online, degraded, retired or disabled",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "watermark": {
+                  "description": "metrics are stored up to here",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "zone": {
+                  "description": "the zone's name",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "zone_id": {
+                  "description": "Cloudflare zone id",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Cloudflare metrics polling: streams, budget, tracked Workers"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "cloudflare_workers.track",
+        "io.ket/permission": "monitors:write",
+        "io.ket/risk": "write",
+        "io.ket/toolset": "monitors"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Track a Cloudflare Worker's metrics"
+      },
+      "description": "Track a Cloudflare Worker's metrics.\n\nReads a Worker's requests by status, errors, subrequests, CPU and wall time from Cloudflare's analytics every 5\nminutes into KRM metrics (cloudflare.worker.*) on a monitor named cf.<script>, and its last days of history in the\nbackground. The monitor is degraded while more than error_ratio of the requests of the last 15 minutes failed, and\nretired when the Worker is gone for a day. The connection needs Account Analytics (Read); with Workers Scripts\n(Read) a mistyped name is refused. Tracking a tracked Worker again changes env_id or error_ratio. Progress and\nerrors: cloudflare_metrics.streams. Traffic of whole zones is a setting of the connection (traffic_zones).\n\nRisk: write. Permission: monitors:write.\nExample input: {\"id\":\"cloudflare\",\"org_id\":\"org_01h455vb4pex5vsknk084sn02q\",\"script\":\"shop-api\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "description": "the Worker's Cloudflare account; needed only when the connection uses several accounts",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "backfill_days": {
+            "description": "days of history to read when the Worker is newly tracked (default 7, 0 = none)",
+            "maximum": 31,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "confirmation_id": {
+            "description": "`prp_` id of an approved proposal: repeats a call that answered confirmation_required",
+            "type": "string"
+          },
+          "env_id": {
+            "description": "the Ket env (`env_...`) that gets the metrics; default the connection's env_id",
+            "type": "string"
+          },
+          "error_ratio": {
+            "description": "the share of failed requests in 15 minutes above which the monitor is degraded (default 0.05)",
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "id": {
+            "description": "the cloudflare connection (`int_...` or its name)",
+            "type": "string"
+          },
+          "org_id": {
+            "description": "Org id (`org_...`); defaults to the token's org",
+            "type": "string"
+          },
+          "script": {
+            "description": "the Worker's name at Cloudflare (case sensitive)",
+            "maxLength": 255,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "script"
+        ],
+        "type": "object"
+      },
+      "name": "cloudflare_workers_track",
+      "outputSchema": {
+        "properties": {
+          "account_id": {
+            "description": "Cloudflare account id",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "backfill": {
+            "description": "the history still being read; null when none is",
+            "properties": {
+              "days": {
+                "description": "days asked for",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "done_until": {
+                "description": "read up to here",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "from": {
+                "description": "oldest hour",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "progress": {
+                "description": "0..1",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "env_id": {
+            "description": "the Ket env that gets the metrics",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "error_ratio": {
+            "description": "failed requests over requests of the last 15 minutes; null without requests",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "error_ratio_limit": {
+            "description": "above this ratio the monitor is degraded",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "last_seen_at": {
+            "description": "last in the script list or with requests",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "modified_on": {
+            "description": "when the Worker was last deployed, as Cloudflare says",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "monitor": {
+            "description": "the monitor's name",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "monitor_id": {
+            "description": "its KRM monitor (`krm_...`); null until Cloudflare shows it for the first time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "present": {
+            "description": "in the account's script list at the last look; null before the first",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "script": {
+            "description": "the Worker's name",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "description": "online, degraded, retired or disabled",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "watermark": {
+            "description": "metrics are stored up to here",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Track a Cloudflare Worker's metrics"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "cloudflare_workers.untrack",
+        "io.ket/permission": "monitors:write",
+        "io.ket/risk": "destructive",
+        "io.ket/toolset": "monitors"
+      },
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Stop tracking a Cloudflare Worker"
+      },
+      "description": "Stop tracking a Cloudflare Worker.\n\nStops reading a Worker's metrics. Its monitor is retired (hidden on the nodes page, deleted after\nKET_CLOUDFLARE_RETIRED_KEEP_DAYS, 30 by default) and a running backfill stops. Stored metrics stay until their\nretention. Nothing changes at Cloudflare, and traces and logs the Worker sends to Ket keep arriving.\n\nRisk: destructive. Permission: monitors:write.\nExample input: {\"id\":\"cloudflare\",\"org_id\":\"org_01h455vb4pex5vsknk084sn02q\",\"script\":\"shop-api\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "description": "the Worker's Cloudflare account; needed only when the connection uses several accounts",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "confirmation_id": {
+            "description": "`prp_` id of an approved proposal: repeats a call that answered confirmation_required",
+            "type": "string"
+          },
+          "id": {
+            "description": "the cloudflare connection (`int_...` or its name)",
+            "type": "string"
+          },
+          "org_id": {
+            "description": "Org id (`org_...`); defaults to the token's org",
+            "type": "string"
+          },
+          "script": {
+            "description": "the Worker's name at Cloudflare (case sensitive)",
+            "maxLength": 255,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "script"
+        ],
+        "type": "object"
+      },
+      "name": "cloudflare_workers_untrack",
+      "outputSchema": {
+        "properties": {
+          "script": {
+            "description": "the Worker's name",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tracked": {
+            "description": "false: Ket no longer reads it",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Stop tracking a Cloudflare Worker"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
         "io.ket/op": "krm_config.diff",
         "io.ket/permission": "monitors:read",
         "io.ket/risk": "read",
@@ -152522,7 +153337,7 @@
             ]
           },
           "group_key": {
-            "description": "railway:<service id> for a Railway service and its replicas",
+            "description": "railway:<service id> for a Railway service and its replicas, cloudflare:<account id>",
             "type": [
               "string",
               "null"
@@ -152590,14 +153405,14 @@
             ]
           },
           "platform": {
-            "description": "railway: fed by the platform, no agent (27 §6.2); null for agents",
+            "description": "railway or cloudflare: fed by the platform, no agent; null for agents",
             "type": [
               "string",
               "null"
             ]
           },
           "platform_ref": {
-            "description": "the platform's view: kind (service or replica), project, environment, service, deployment and replica ids, region, names, status, first_seen_ms, last_present_ms",
+            "description": "the platform's view: kind (service or replica), project, environment, service, deployment and replica ids, region, names, status, first_seen_ms, last_present_ms; Cloudflare: kind (worker or zone), account_id, script_name and modified_on, or zone_id and zone",
             "type": [
               "object",
               "null"
@@ -152789,7 +153604,7 @@
             ]
           },
           "group_key": {
-            "description": "railway:<service id> for a Railway service and its replicas",
+            "description": "railway:<service id> for a Railway service and its replicas, cloudflare:<account id>",
             "type": [
               "string",
               "null"
@@ -152857,14 +153672,14 @@
             ]
           },
           "platform": {
-            "description": "railway: fed by the platform, no agent (27 §6.2); null for agents",
+            "description": "railway or cloudflare: fed by the platform, no agent; null for agents",
             "type": [
               "string",
               "null"
             ]
           },
           "platform_ref": {
-            "description": "the platform's view: kind (service or replica), project, environment, service, deployment and replica ids, region, names, status, first_seen_ms, last_present_ms",
+            "description": "the platform's view: kind (service or replica), project, environment, service, deployment and replica ids, region, names, status, first_seen_ms, last_present_ms; Cloudflare: kind (worker or zone), account_id, script_name and modified_on, or zone_id and zone",
             "type": [
               "object",
               "null"
@@ -153056,7 +153871,7 @@
             ]
           },
           "group_key": {
-            "description": "railway:<service id> for a Railway service and its replicas",
+            "description": "railway:<service id> for a Railway service and its replicas, cloudflare:<account id>",
             "type": [
               "string",
               "null"
@@ -153124,14 +153939,14 @@
             ]
           },
           "platform": {
-            "description": "railway: fed by the platform, no agent (27 §6.2); null for agents",
+            "description": "railway or cloudflare: fed by the platform, no agent; null for agents",
             "type": [
               "string",
               "null"
             ]
           },
           "platform_ref": {
-            "description": "the platform's view: kind (service or replica), project, environment, service, deployment and replica ids, region, names, status, first_seen_ms, last_present_ms",
+            "description": "the platform's view: kind (service or replica), project, environment, service, deployment and replica ids, region, names, status, first_seen_ms, last_present_ms; Cloudflare: kind (worker or zone), account_id, script_name and modified_on, or zone_id and zone",
             "type": [
               "object",
               "null"
@@ -153323,7 +154138,7 @@
             ]
           },
           "group_key": {
-            "description": "railway:<service id> for a Railway service and its replicas",
+            "description": "railway:<service id> for a Railway service and its replicas, cloudflare:<account id>",
             "type": [
               "string",
               "null"
@@ -153391,14 +154206,14 @@
             ]
           },
           "platform": {
-            "description": "railway: fed by the platform, no agent (27 §6.2); null for agents",
+            "description": "railway or cloudflare: fed by the platform, no agent; null for agents",
             "type": [
               "string",
               "null"
             ]
           },
           "platform_ref": {
-            "description": "the platform's view: kind (service or replica), project, environment, service, deployment and replica ids, region, names, status, first_seen_ms, last_present_ms",
+            "description": "the platform's view: kind (service or replica), project, environment, service, deployment and replica ids, region, names, status, first_seen_ms, last_present_ms; Cloudflare: kind (worker or zone), account_id, script_name and modified_on, or zone_id and zone",
             "type": [
               "object",
               "null"
@@ -153586,7 +154401,7 @@
             ]
           },
           "group_key": {
-            "description": "railway:<service id> for a Railway service and its replicas",
+            "description": "railway:<service id> for a Railway service and its replicas, cloudflare:<account id>",
             "type": [
               "string",
               "null"
@@ -153654,14 +154469,14 @@
             ]
           },
           "platform": {
-            "description": "railway: fed by the platform, no agent (27 §6.2); null for agents",
+            "description": "railway or cloudflare: fed by the platform, no agent; null for agents",
             "type": [
               "string",
               "null"
             ]
           },
           "platform_ref": {
-            "description": "the platform's view: kind (service or replica), project, environment, service, deployment and replica ids, region, names, status, first_seen_ms, last_present_ms",
+            "description": "the platform's view: kind (service or replica), project, environment, service, deployment and replica ids, region, names, status, first_seen_ms, last_present_ms; Cloudflare: kind (worker or zone), account_id, script_name and modified_on, or zone_id and zone",
             "type": [
               "object",
               "null"
@@ -153952,7 +154767,7 @@
         "readOnlyHint": true,
         "title": "List KRM monitors (hosts reporting metrics)"
       },
-      "description": "List KRM monitors (hosts reporting metrics).\n\nLists KetResourceMonitor monitors (one per host, container or VM running the KRM agent) by name, paged with\nlimit/after. With env_id: that environment's; without: every environment of the org the caller may read.\nFilters: state (pending = never connected, online, degraded = collector errors, buffer drops, a rejected config\nor clock skew > 30 s, offline = silent past offline_after, disabled, retired = a platform replica that is gone),\nos, label (`key` or `key=value`), profile_id, platform (railway: monitors fed by Railway, no agent), group_key,\nq (name, description, hostname), hide_retired (leave out replicas that are gone). Railway rows carry\nplatform_ref (service, replica id, region, deployment, Railway status; on Ket's replicas the Erlang node and\nroles) and group_key (a service and its replicas). Each row has its agent version, update_available, config_version\nand applied_version. Live collector states and the inventory: krm_monitors.status.\n\nRisk: read. Permission: monitors:read.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"org_id\":\"org_01h455vb4pex5vsknk084sn02q\",\"state\":\"online\"}",
+      "description": "List KRM monitors (hosts reporting metrics).\n\nLists KetResourceMonitor monitors (one per host, container or VM running the KRM agent) by name, paged with\nlimit/after. With env_id: that environment's; without: every environment of the org the caller may read.\nFilters: state (pending = never connected, online, degraded = collector errors, buffer drops, a rejected config\nor clock skew > 30 s, offline = silent past offline_after, disabled, retired = a platform replica that is gone),\nos, label (`key` or `key=value`), profile_id, platform (railway or\ncloudflare: monitors fed by it, no agent), group_key, q (name, description, hostname), hide_retired (leave out replicas that are gone). Railway rows carry\nplatform_ref (service, replica id, region, deployment, Railway status; on Ket's replicas the Erlang node and\nroles) and group_key (a service and its replicas), Cloudflare rows the Worker or zone and its account. Each row has its agent version, update_available, config_version\nand applied_version. Live collector states and the inventory: krm_monitors.status.\n\nRisk: read. Permission: monitors:read.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"org_id\":\"org_01h455vb4pex5vsknk084sn02q\",\"state\":\"online\"}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -153965,7 +154780,7 @@
             "type": "string"
           },
           "group_key": {
-            "description": "one platform group, e.g. `railway:<service id>` (a service and its replicas)",
+            "description": "one platform group: `railway:<service id>` (a service and its replicas) or `cloudflare:<account id>`",
             "type": "string"
           },
           "hide_retired": {
@@ -153993,7 +154808,8 @@
           "platform": {
             "description": "only monitors a platform feeds (no agent)",
             "enum": [
-              "railway"
+              "railway",
+              "cloudflare"
             ],
             "type": "string"
           },
@@ -154104,7 +154920,7 @@
                   ]
                 },
                 "group_key": {
-                  "description": "railway:<service id> for a Railway service and its replicas",
+                  "description": "railway:<service id> for a Railway service and its replicas, cloudflare:<account id>",
                   "type": [
                     "string",
                     "null"
@@ -154172,14 +154988,14 @@
                   ]
                 },
                 "platform": {
-                  "description": "railway: fed by the platform, no agent (27 §6.2); null for agents",
+                  "description": "railway or cloudflare: fed by the platform, no agent; null for agents",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "platform_ref": {
-                  "description": "the platform's view: kind (service or replica), project, environment, service, deployment and replica ids, region, names, status, first_seen_ms, last_present_ms",
+                  "description": "the platform's view: kind (service or replica), project, environment, service, deployment and replica ids, region, names, status, first_seen_ms, last_present_ms; Cloudflare: kind (worker or zone), account_id, script_name and modified_on, or zone_id and zone",
                   "type": [
                     "object",
                     "null"
@@ -154474,7 +155290,7 @@
             ]
           },
           "group_key": {
-            "description": "railway:<service id> for a Railway service and its replicas",
+            "description": "railway:<service id> for a Railway service and its replicas, cloudflare:<account id>",
             "type": [
               "string",
               "null"
@@ -154562,14 +155378,14 @@
             ]
           },
           "platform": {
-            "description": "railway: fed by the platform, no agent (27 §6.2); null for agents",
+            "description": "railway or cloudflare: fed by the platform, no agent; null for agents",
             "type": [
               "string",
               "null"
             ]
           },
           "platform_ref": {
-            "description": "the platform's view: kind (service or replica), project, environment, service, deployment and replica ids, region, names, status, first_seen_ms, last_present_ms",
+            "description": "the platform's view: kind (service or replica), project, environment, service, deployment and replica ids, region, names, status, first_seen_ms, last_present_ms; Cloudflare: kind (worker or zone), account_id, script_name and modified_on, or zone_id and zone",
             "type": [
               "object",
               "null"
@@ -154930,7 +155746,7 @@
             ]
           },
           "group_key": {
-            "description": "railway:<service id> for a Railway service and its replicas",
+            "description": "railway:<service id> for a Railway service and its replicas, cloudflare:<account id>",
             "type": [
               "string",
               "null"
@@ -154998,14 +155814,14 @@
             ]
           },
           "platform": {
-            "description": "railway: fed by the platform, no agent (27 §6.2); null for agents",
+            "description": "railway or cloudflare: fed by the platform, no agent; null for agents",
             "type": [
               "string",
               "null"
             ]
           },
           "platform_ref": {
-            "description": "the platform's view: kind (service or replica), project, environment, service, deployment and replica ids, region, names, status, first_seen_ms, last_present_ms",
+            "description": "the platform's view: kind (service or replica), project, environment, service, deployment and replica ids, region, names, status, first_seen_ms, last_present_ms; Cloudflare: kind (worker or zone), account_id, script_name and modified_on, or zone_id and zone",
             "type": [
               "object",
               "null"
@@ -164718,6 +165534,30 @@
           },
           "cloudflare_max_services": {
             "description": "KET_CLOUDFLARE_MAX_SERVICES; null clears back to the default",
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "cloudflare_max_workers": {
+            "description": "KET_CLOUDFLARE_MAX_WORKERS; null clears back to the default",
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "cloudflare_metrics_catchup_h": {
+            "description": "KET_CLOUDFLARE_METRICS_CATCHUP_H; null clears back to the default",
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "cloudflare_retired_keep_days": {
+            "description": "KET_CLOUDFLARE_RETIRED_KEEP_DAYS; null clears back to the default",
             "minimum": 1,
             "type": [
               "integer",

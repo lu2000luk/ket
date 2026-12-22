@@ -30,7 +30,7 @@ Ops are MCP tools: see the [MCP reference](../mcp/README.md). The machine-readab
 | [keys](keys/README.md) | 14 |  |
 | [messaging](messaging/README.md) | 117 |  |
 | [meta](meta/README.md) | 7 |  |
-| [monitors](monitors/README.md) | 62 |  |
+| [monitors](monitors/README.md) | 66 |  |
 | [offers](offers/README.md) | 10 |  |
 | [projects](projects/README.md) | 102 |  |
 | [revenue](revenue/README.md) | 11 |  |

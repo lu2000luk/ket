@@ -300,8 +300,8 @@ Each Op page names its permission. The Roles column names the built-in roles gra
 | <a id="annotations-delete"></a>`annotations:delete` |  | `owner`, `admin`, `project_admin` | 0 |
 | <a id="annotations-deploy"></a>`annotations:deploy` |  | `owner`, `admin`, `project_admin`, `developer` | 0 |
 | <a id="annotations-admin"></a>`annotations:admin` |  | `owner`, `admin`, `project_admin` | 0 |
-| <a id="monitors-read"></a>`monitors:read` |  | `owner`, `admin`, `viewer`, `project_admin`, `developer`, `analyst` | 20 |
-| <a id="monitors-write"></a>`monitors:write` |  | `owner`, `admin`, `project_admin`, `developer` | 18 |
+| <a id="monitors-read"></a>`monitors:read` |  | `owner`, `admin`, `viewer`, `project_admin`, `developer`, `analyst` | 21 |
+| <a id="monitors-write"></a>`monitors:write` |  | `owner`, `admin`, `project_admin`, `developer` | 21 |
 | <a id="monitors-delete"></a>`monitors:delete` |  | `owner`, `admin`, `project_admin` | 1 |
 | <a id="monitors-deploy"></a>`monitors:deploy` |  | `owner`, `admin`, `project_admin`, `developer` | 0 |
 | <a id="monitors-admin"></a>`monitors:admin` |  | `owner`, `admin`, `project_admin` | 6 |

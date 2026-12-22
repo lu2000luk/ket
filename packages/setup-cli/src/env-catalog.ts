@@ -753,6 +753,21 @@ export const ENV_GROUPS: { group: string; vars: EnvVar[] }[] = [
         "name": "KET_CLOUDFLARE_FLUSH_S",
         "def": "60",
         "help": "how often delivery counters are written to the database, in seconds (5 to 3600)"
+      },
+      {
+        "name": "KET_CLOUDFLARE_MAX_WORKERS",
+        "def": "200",
+        "help": "the most Workers whose metrics one Cloudflare connection reads (1 to 1000)"
+      },
+      {
+        "name": "KET_CLOUDFLARE_METRICS_CATCHUP_H",
+        "def": "24",
+        "help": "how many hours of Cloudflare metrics Ket reads after it was down (1 to 744)"
+      },
+      {
+        "name": "KET_CLOUDFLARE_RETIRED_KEEP_DAYS",
+        "def": "30",
+        "help": "days before the monitor of a removed or untracked Worker is deleted (1 to 3650)"
       }
     ]
   }

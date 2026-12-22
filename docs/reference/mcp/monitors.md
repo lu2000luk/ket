@@ -3,6 +3,55 @@
 
 [All toolsets](README.md)
 
+### `cloudflare_metrics_backfill`
+
+Read a Worker's metric history from Cloudflare. Permission `monitors:write`, risk write · REST: [`cloudflare_metrics.backfill`](../api/monitors/cloudflare_metrics.backfill.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `account_id` | string |  | the Worker's Cloudflare account; needed only when the connection uses several accounts |
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `days` | integer |  | days of history (default 7; Cloudflare keeps 31) |
+| `id` | string | yes | the cloudflare connection (`int_...` or its name) |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+| `script` | string |  | the Worker's name at Cloudflare (case sensitive) |
+
+### `cloudflare_metrics_streams`
+
+Cloudflare metrics polling: streams, budget, tracked Workers. Permission `monitors:read`, risk read (read-only, idempotent) · REST: [`cloudflare_metrics.streams`](../api/monitors/cloudflare_metrics.streams.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `id` | string | yes | the cloudflare connection (`int_...` or its name) |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+
+### `cloudflare_workers_track`
+
+Track a Cloudflare Worker's metrics. Permission `monitors:write`, risk write · REST: [`cloudflare_workers.track`](../api/monitors/cloudflare_workers.track.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `account_id` | string |  | the Worker's Cloudflare account; needed only when the connection uses several accounts |
+| `backfill_days` | integer |  | days of history to read when the Worker is newly tracked (default 7, 0 = none) |
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `env_id` | string |  | the Ket env (`env_...`) that gets the metrics; default the connection's env_id |
+| `error_ratio` | number |  | the share of failed requests in 15 minutes above which the monitor is degraded (default 0.05) |
+| `id` | string | yes | the cloudflare connection (`int_...` or its name) |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+| `script` | string | yes | the Worker's name at Cloudflare (case sensitive) |
+
+### `cloudflare_workers_untrack`
+
+Stop tracking a Cloudflare Worker. Permission `monitors:write`, risk destructive (destructive) · REST: [`cloudflare_workers.untrack`](../api/monitors/cloudflare_workers.untrack.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `account_id` | string |  | the Worker's Cloudflare account; needed only when the connection uses several accounts |
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `id` | string | yes | the cloudflare connection (`int_...` or its name) |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+| `script` | string | yes | the Worker's name at Cloudflare (case sensitive) |
+
 ### `krm_config_diff`
 
 Diff two config versions of a KRM monitor. Permission `monitors:read`, risk read (read-only, idempotent) · REST: [`krm_config.diff`](../api/monitors/krm_config.diff.md).
@@ -327,13 +376,13 @@ List KRM monitors (hosts reporting metrics). Permission `monitors:read`, risk re
 |---|---|---|---|
 | `after` | string |  | `next` of the previous page |
 | `env_id` | string |  | only this environment; omitted: every one the caller reads |
-| `group_key` | string |  | one platform group, e.g. `railway:<service id>` (a service and its replicas) |
+| `group_key` | string |  | one platform group: `railway:<service id>` (a service and its replicas) or `cloudflare:<account id>` |
 | `hide_retired` | boolean |  | leave out retired platform replicas (the Nodes page default); ignored with state |
 | `label` | string |  | `key` (has the label) or `key=value` |
 | `limit` | integer |  | page size (default 50) |
 | `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
 | `os` | string |  | linux, macos, windows or freebsd |
-| `platform` | "railway" |  | only monitors a platform feeds (no agent) |
+| `platform` | "railway" \| "cloudflare" |  | only monitors a platform feeds (no agent) |
 | `profile_id` | string |  | monitors using this `krp_` profile |
 | `q` | string |  | search: case-insensitive substring of the name, description or hostname |
 | `state` | "pending" \| "online" \| "degraded" \| "offline" \| "disabled" \| "retired" |  |  |
