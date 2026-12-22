@@ -78,7 +78,7 @@ export function InsightPickerDialog({
             <div className="relative">
               <Search
                 aria-hidden
-                className="-translate-y-1/2 pointer-events-none absolute start-2.5 top-1/2 size-4 text-muted-foreground"
+                className="-translate-y-1/2 pointer-events-none absolute start-2.5 top-1/2 z-10 size-4 text-muted-foreground"
               />
               <Input
                 type="search"
