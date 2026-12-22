@@ -627,9 +627,9 @@ describe("feedback clusters", () => {
         await within(table).findByRole("link", { name: "Coupons ignored at checkout" })
       ).getAttribute("href"),
     ).toBe(`${BASE}/feedback?cluster_id=fcl_1`);
-    await user.click(
-      within(table).getByRole("button", { name: "Edit Coupons ignored at checkout" }),
-    );
+    const menu = /^More actions Coupons ignored at checkout/;
+    await user.click(within(table).getByRole("button", { name: menu }));
+    await user.click(await findByRole("menuitem", { name: "Edit" }));
     const dialog = await findByRole("dialog");
     const title = within(dialog).getByRole("textbox", { name: "Title" });
     await user.clear(title);
@@ -642,9 +642,8 @@ describe("feedback clusters", () => {
         title: "Coupons ignored",
       }),
     );
-    await user.click(
-      within(table).getByRole("button", { name: "Link Coupons ignored at checkout to an issue" }),
-    );
+    await user.click(within(table).getByRole("button", { name: menu }));
+    await user.click(await findByRole("menuitem", { name: "Link issue" }));
     const d2 = await findByRole("dialog", {
       name: "Link Coupons ignored at checkout to an issue",
     });

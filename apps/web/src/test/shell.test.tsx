@@ -297,7 +297,7 @@ describe("sidebar (DESIGN.md Sidebar)", () => {
       api: signedInApi(),
     });
     await findByRole("heading", { level: 1, name: "Jobs" });
-    await user.click(await findByRole("button", { name: "Pin this page to the sidebar" }));
+    await user.click(await findByRole("button", { name: "Pin to sidebar" }));
     const nav = await navOf(findByRole);
     const pin = within(nav).getAllByRole("link", { name: "Jobs" })[0];
     expect(pin.getAttribute("href")).toBe("/acme/app/staging/jobs");

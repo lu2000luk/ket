@@ -5,6 +5,7 @@ import { useState } from "react";
 import { t } from "@/lib/i18n";
 import { fmtCompact } from "./format";
 import { colorAt, useChartColors } from "./palette";
+import { PointMenu } from "./point-menu";
 import { Legend } from "./time-series";
 
 /** `s` cut to `max` characters (at least 3) with an ellipsis, so neighbouring axis labels do not overlap. */
@@ -93,13 +94,26 @@ export function Bars({
 
   return (
     <div className="flex flex-col gap-2">
-      <div
+      <PointMenu
+        point={(at) => {
+          const r = at.target.closest("[role=application]")?.getBoundingClientRect();
+          const c = at.keyboard || !r?.width ? active : Math.floor(((at.x - r.left) / r.width) * n);
+          if (c === null || categories[c] === undefined) return null;
+          return {
+            title: categories[c],
+            values: series.flatMap((s) => {
+              const v = s.values[c];
+              return v == null ? [] : [{ label: s.label, text: format(v) }];
+            }),
+            onSelect: onSelect && (() => onSelect(c)),
+          };
+        }}
         className="rounded-md text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
         role="application"
         aria-roledescription={t("chart.role")}
         aria-label={label}
         aria-describedby={describedBy}
-        // biome-ignore lint/a11y/noNoninteractiveTabindex: a keyboard crosshair (08 §2.11): arrow keys step categories
+        // a keyboard crosshair (08 §2.11): arrow keys step categories
         tabIndex={0}
         onKeyDown={onKey}
         onMouseMove={(e) => {
@@ -188,7 +202,7 @@ export function Bars({
               ))}
           </div>
         )}
-      </div>
+      </PointMenu>
       <p className="min-h-5 text-sm tabular-nums" aria-live="polite">
         {active !== null &&
           `${categories[active]}: ${series.map((s) => `${s.label} ${s.values[active] == null ? "–" : format(s.values[active] as number)}`).join(", ")}`}

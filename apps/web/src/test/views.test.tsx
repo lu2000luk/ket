@@ -280,7 +280,7 @@ describe("dashboard: Use as Overview", () => {
       }),
     });
     const { findByRole, user } = renderRoute(`${BASE}/dashboards/dsh_1`, { api });
-    await user.click(await findByRole("button", { name: "More dashboard actions" }));
+    await user.click(await findByRole("button", { name: "More actions" }));
     await user.click(await findByRole("menuitem", { name: "Use as Overview" }));
     await waitFor(() =>
       expect(saved).toEqual({
@@ -567,7 +567,7 @@ describe("dashboards: shared pins and private (15 §5.7, #285)", () => {
       }),
     });
     const { findByRole, findByText, user } = renderRoute(`${BASE}/dashboards/dsh_1`, { api });
-    await user.click(await findByRole("button", { name: "More dashboard actions" }));
+    await user.click(await findByRole("button", { name: "More actions" }));
     await user.click(await findByRole("menuitem", { name: "Pin for everyone" }));
     await waitFor(() =>
       expect(update).toEqual({ project_id: "prj_app", id: "dsh_1", sidebar: { pinned: true } }),
@@ -584,7 +584,7 @@ describe("dashboards: shared pins and private (15 §5.7, #285)", () => {
       }),
     });
     const { findByRole, queryByRole, user } = renderRoute(`${BASE}/dashboards/dsh_1`, { api });
-    await user.click(await findByRole("button", { name: "More dashboard actions" }));
+    await user.click(await findByRole("button", { name: "More actions" }));
     expect(await findByRole("menuitem", { name: "Rename" })).toBeTruthy();
     expect(queryByRole("menuitem", { name: "Make private" })).toBeNull();
   });
@@ -603,7 +603,7 @@ describe("dashboards: shared pins and private (15 §5.7, #285)", () => {
       }),
     });
     const { findByRole, queryByRole, user } = renderRoute(`${BASE}/dashboards/dsh_1`, { api });
-    await user.click(await findByRole("button", { name: "More dashboard actions" }));
+    await user.click(await findByRole("button", { name: "More actions" }));
     expect(queryByRole("menuitem", { name: "Pin for everyone" })).toBeNull();
     await user.click(await findByRole("menuitem", { name: "Make private" }));
     await waitFor(() =>

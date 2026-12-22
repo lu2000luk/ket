@@ -38,7 +38,7 @@ export function SegmentedControl({
     children: (
       <>
         {children}
-        <SegmentedControlIndicator />
+        <SlidingIndicator className={segmentedControlIndicatorSurfaceClassName} />
       </>
     ),
     className: cn(
@@ -166,7 +166,15 @@ function measureItem(item: HTMLElement, root: HTMLElement): ActiveItemRect {
   };
 }
 
-function SegmentedControlIndicator(): React.ReactElement {
+/**
+ * The thumb or underline under the current item of its parent (`data-checked`, `data-pressed` or
+ * `aria-current="page"`), sliding there on a spring when the item changes. Absolutely placed: it moves nothing else.
+ */
+export function SlidingIndicator({
+  className,
+}: {
+  className?: string;
+}): React.ReactElement {
   const ref = React.useRef<HTMLSpanElement>(null);
   const [rect, setRect] = React.useState<ActiveItemRect | null>(null);
 
@@ -215,8 +223,8 @@ function SegmentedControlIndicator(): React.ReactElement {
     <span
       aria-hidden="true"
       className={cn(
-        "pointer-events-none absolute top-0 left-0 -z-1 h-(--active-item-height) w-(--active-item-width) translate-x-(--active-item-left) translate-y-(--active-item-top) transition-[width,height,translate] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
-        segmentedControlIndicatorSurfaceClassName,
+        "pointer-events-none absolute top-0 left-0 -z-1 h-(--active-item-height) w-(--active-item-width) translate-x-(--active-item-left) translate-y-(--active-item-top) transition-[width,height,translate] spring-snappy",
+        className,
       )}
       data-slot="segmented-control-indicator"
       hidden={!rect}

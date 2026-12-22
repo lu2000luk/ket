@@ -131,28 +131,6 @@ function Properties() {
       cell: (p) => p.description ?? <span className="text-muted-foreground">—</span>,
     },
     { id: "last_seen", header: t("defs.last_seen"), cell: (p) => <Ago iso={p.last_seen} /> },
-    ...(write
-      ? [
-          {
-            id: "actions",
-            header: <span className="sr-only">{t("data.actions")}</span>,
-            label: t("data.actions"),
-            hideable: false,
-            className: "w-px text-end",
-            cell: (p: Property) => (
-              <Button
-                size="icon-xs"
-                variant="ghost"
-                aria-label={t("props.edit_label", { key: p.key })}
-                title={t("props.edit_label", { key: p.key })}
-                onClick={() => setEditing(p)}
-              >
-                <Pencil aria-hidden />
-              </Button>
-            ),
-          },
-        ]
-      : []),
   ];
 
   return (
@@ -168,6 +146,19 @@ function Properties() {
           rows={q.data?.pages.flatMap((p) => p.properties)}
           paging={q}
           rowKey={(p) => p.key}
+          rowActions={
+            write
+              ? (p) => [
+                  {
+                    id: "edit",
+                    label: t("settings.edit"),
+                    icon: <Pencil aria-hidden />,
+                    onSelect: () => setEditing(p),
+                  },
+                ]
+              : undefined
+          }
+          rowId={(p) => p.key}
           loading={q.isPending}
           toolbar={
             <FilterBar

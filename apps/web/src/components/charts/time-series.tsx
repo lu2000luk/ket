@@ -10,6 +10,7 @@ import { canvasSupported, DataTable } from "./chart-frame";
 import { type Columns, downsample, pointsBudget, stack } from "./data";
 import { fmtBucket, fmtCompact, safeTimeZone } from "./format";
 import { colorAt, useChartColors } from "./palette";
+import { PointMenu } from "./point-menu";
 
 export type TimeSeriesMode = "line" | "area" | "bar" | "stacked";
 
@@ -358,13 +359,26 @@ export function TimeSeries({
           }
         />
       )}
-      <div
+      <PointMenu
+        point={(at) => {
+          const u = plot.current;
+          const i = at.keyboard ? idx : u?.posToIdx(at.x - u.over.getBoundingClientRect().left);
+          if (i == null || shown.xs[i] === undefined) return null;
+          return {
+            title: fmtX(shown.xs[i]),
+            values: shown.labels.flatMap((label, k) => {
+              const v = shown.ys[k][i];
+              return hidden.has(k) || v == null ? [] : [{ label, text: format(v) }];
+            }),
+            onSelect: onSelect && (() => onSelect(shown.xs[i])),
+          };
+        }}
         className="relative rounded-md text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
         role="application"
         aria-roledescription={t("chart.role")}
         aria-label={label}
         aria-describedby={describedBy}
-        // biome-ignore lint/a11y/noNoninteractiveTabindex: a keyboard crosshair (08 §2.11): arrow keys step buckets
+        // a keyboard crosshair (08 §2.11): arrow keys step buckets
         tabIndex={0}
         onKeyDown={onKey}
         onMouseLeave={() => setIdx(null)}
@@ -406,7 +420,7 @@ export function TimeSeries({
             )}
           </div>
         )}
-      </div>
+      </PointMenu>
       <span className="sr-only" aria-live="polite">
         {idx !== null && shown.xs[idx] !== undefined
           ? [
@@ -465,7 +479,7 @@ export function Legend({
                 type="button"
                 title={l}
                 className={cn(
-                  "flex max-w-full items-center gap-1.5 rounded px-1 outline-none transition-opacity duration-150 focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.97]",
+                  "flex max-w-full items-center gap-1.5 rounded px-1 outline-none press focus-visible:ring-2 focus-visible:ring-ring",
                   hidden?.has(k) && "opacity-40 line-through",
                 )}
                 aria-pressed={!hidden?.has(k)}

@@ -8,9 +8,9 @@ import {
   ArrowLeft,
   ArrowRight,
   ChartColumn,
-  Ellipsis,
   Pencil,
   RefreshCw,
+  Scaling,
   SquareArrowOutUpRight,
   Trash2,
 } from "lucide-react";
@@ -25,7 +25,7 @@ import { ActionTileBody } from "@/components/dashboards/action-tile";
 import { ExternalTileBody } from "@/components/dashboards/external-tile";
 import { isObsTile, ObsTileBody } from "@/components/dashboards/obs-tile";
 import { useMedia, WidgetBody } from "@/components/dashboards/widgets";
-import { type ExportActions, ExportSubmenu, useExport } from "@/components/exports/export-menu";
+import { type ExportActions, exportSubmenu, useExport } from "@/components/exports/export-menu";
 import { isRange, type Range } from "@/components/filter-bar";
 import { renderMarkdown } from "@/components/git/highlight";
 import { EntityIcon } from "@/components/icons/entity-icon";
@@ -36,20 +36,16 @@ import { formatKpi, KpiCard } from "@/components/kpi";
 import { Panel } from "@/components/page";
 import { SqlChart } from "@/components/sql/sql-chart";
 import { ChartSkeleton, EmptyState, QueryError } from "@/components/states";
+import {
+  type ActionList,
+  ActionMenu,
+  actionGroups,
+  CardActions,
+  ContextMenu,
+  type MenuAction,
+} from "@/components/ui/action-menu";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import {
-  Menu,
-  MenuCheckboxItem,
-  MenuGroup,
-  MenuGroupLabel,
-  MenuItem,
-  MenuPopup,
-  MenuRadioGroup,
-  MenuRadioItem,
-  MenuSeparator,
-  MenuTrigger,
-} from "@/components/ui/menu";
 import { useOpQuery } from "@/lib/api";
 import {
   type DashboardVariables,
@@ -196,49 +192,62 @@ export function DashboardTile({
     tile.type === "text" || tile.type === "action" || (tile.type === "widget" && !actions.canWrite)
       ? undefined
       : () => setRefreshing((n) => n + 1);
-  const menu =
-    actions.canWrite || onRefresh || (insight && href) ? (
-      <TileMenu
-        tile={tile}
-        href={insight && tile.type !== "query" ? href : undefined}
-        actions={actions}
-        onRefresh={onRefresh}
-        asTable={
-          external ||
-          (obs &&
-            tile.type !== "trace_list" &&
-            tile.type !== "log_stream" &&
-            tile.type !== "web_vitals") ||
-          (insight && (tile.type === "insight" || tile.type === "query"))
-            ? asTable
-            : undefined
-        }
-        onAsTable={setAsTable}
-        exportTarget={
-          insight &&
-          tile.type !== "text" &&
-          tile.type !== "action" &&
-          tile.type !== "widget" &&
-          insight.query.kind !== "otel_metric" &&
-          insight.query.kind !== "ad_spend"
-            ? tileExport(tile, insight, ctx, title)
-            : null
-        }
+  const exp = useExport(
+    insight &&
+      tile.type !== "text" &&
+      tile.type !== "action" &&
+      tile.type !== "widget" &&
+      insight.query.kind !== "otel_metric" &&
+      insight.query.kind !== "ad_spend"
+      ? tileExport(tile, insight, ctx, title)
+      : null,
+  );
+  const list = tileActions(tile, {
+    href: insight && tile.type !== "query" ? href : undefined,
+    actions,
+    onRefresh,
+    asTable:
+      external ||
+      (obs &&
+        tile.type !== "trace_list" &&
+        tile.type !== "log_stream" &&
+        tile.type !== "web_vitals") ||
+      (insight && (tile.type === "insight" || tile.type === "query"))
+        ? asTable
+        : undefined,
+    onAsTable: setAsTable,
+    exp,
+  });
+  const menu = (
+    <>
+      <ActionMenu
+        actions={list}
+        size="icon-sm"
+        label={t("dash.tile_actions", { name: tile.title || t("dash.tile") })}
       />
-    ) : null;
+      {exp.dialog}
+    </>
+  );
   const tick = ctx.refresh + refreshing;
 
   if (tile.type === "widget")
     return (
-      <div className={cn("relative min-w-0", span)} style={style} data-tile={tile.id}>
-        <WidgetBody
-          tile={tile}
-          range={ctx.range}
-          height={lg ? tilePx(tile.h) : undefined}
-          menu={menu}
-          refresh={ctx.refresh + refreshing}
-        />
-      </div>
+      <ContextMenu
+        actions={list}
+        className={cn("relative min-w-0", span)}
+        style={style}
+        data-tile={tile.id}
+      >
+        <CardActions.Provider value={list}>
+          <WidgetBody
+            tile={tile}
+            range={ctx.range}
+            height={lg ? tilePx(tile.h) : undefined}
+            menu={actionGroups(list).length > 0 ? menu : null}
+            refresh={ctx.refresh + refreshing}
+          />
+        </CardActions.Provider>
+      </ContextMenu>
     );
 
   const body = (() => {
@@ -313,10 +322,13 @@ export function DashboardTile({
   // a stat, and a text or action tile without a title, have no header: the menu floats top right
   if (tile.type === "stat" || ((tile.type === "text" || tile.type === "action") && !tile.title))
     return (
-      <Panel
+      <ContextMenu
+        actions={list}
         className={cn("relative flex flex-col overflow-hidden", span)}
+        data-stat
         style={style}
         data-tile={tile.id}
+        render={<Panel />}
       >
         <div className="absolute end-2 top-2 z-10" data-export-skip>
           {menu}
@@ -324,16 +336,18 @@ export function DashboardTile({
         {tile.type === "text" || tile.type === "action" ? (
           <div className="min-h-0 flex-1 overflow-auto p-4 pe-12">{body}</div>
         ) : (
-          body
+          <CardActions.Provider value={list}>{body}</CardActions.Provider>
         )}
-      </Panel>
+      </ContextMenu>
     );
 
   return (
-    <Panel
+    <ContextMenu
+      actions={list}
       className={cn("flex min-w-0 flex-col overflow-hidden", span)}
       style={style}
       data-tile={tile.id}
+      render={<Panel />}
     >
       <header className="flex h-11 shrink-0 items-center gap-2 ps-4 pe-2">
         {title && insight?.icon && <EntityIcon icon={insight.icon} size={16} />}
@@ -358,8 +372,10 @@ export function DashboardTile({
           {menu}
         </div>
       </header>
-      <div className="min-h-0 flex-1 overflow-auto px-4 pb-4">{body}</div>
-    </Panel>
+      <CardActions.Provider value={list}>
+        <div className="min-h-0 flex-1 overflow-auto px-4 pb-4">{body}</div>
+      </CardActions.Provider>
+    </ContextMenu>
   );
 }
 
@@ -397,157 +413,109 @@ function tileExport(
   };
 }
 
-function TileMenu({
-  tile,
-  href,
-  actions,
-  onRefresh,
-  asTable,
-  onAsTable,
-  exportTarget,
-}: {
-  tile: Tile;
-  href?: string;
-  actions: TileActions;
-  onRefresh?: () => void;
-  /** the "View as table" state of a chart tile; undefined hides the item */
-  asTable?: boolean;
-  onAsTable?: (on: boolean) => void;
-  exportTarget: ExportTarget | null;
-}) {
-  const exp = useExport(exportTarget);
-  return (
-    <>
-      <TileMenuBody
-        tile={tile}
-        href={href}
-        actions={actions}
-        onRefresh={onRefresh}
-        asTable={asTable}
-        onAsTable={onAsTable}
-        exp={exp}
-      />
-      {exp.dialog}
-    </>
-  );
-}
+/** "Size" with the sizes as a submenu, the tile's own one checked. */
+export const sizeAction = (tile: Tile, onSize: (s: Size) => void): MenuAction => ({
+  id: "size",
+  label: t("dash.size"),
+  icon: <Scaling aria-hidden />,
+  items: (Object.keys(SIZES) as Size[]).map((s) => ({
+    id: s,
+    label: t(`dash.size_${s}` as MessageKey),
+    checked: sizeOf(tile) === s,
+    onSelect: () => onSize(s),
+  })),
+});
 
-function TileMenuBody({
-  tile,
-  href,
-  actions,
-  onRefresh,
-  asTable,
-  onAsTable,
-  exp,
-}: {
-  tile: Tile;
-  href?: string;
-  actions: TileActions;
-  onRefresh?: () => void;
-  asTable?: boolean;
-  onAsTable?: (on: boolean) => void;
-  exp: ExportActions;
-}) {
-  const name = tile.title || t("dash.tile");
-  return (
-    <Menu>
-      <MenuTrigger
-        render={
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={t("dash.tile_actions", { name })}
-            className="text-muted-foreground"
-          />
-        }
-      >
-        <Ellipsis aria-hidden />
-      </MenuTrigger>
-      <MenuPopup align="end" className="min-w-48">
-        {href && (
-          <MenuItem render={<Link to={href as "/"} />}>
-            <SquareArrowOutUpRight aria-hidden />
-            {t("dash.open_insight")}
-          </MenuItem>
-        )}
-        {onRefresh && (
-          <MenuItem onClick={onRefresh}>
-            <RefreshCw aria-hidden />
-            {t("dash.refresh_tile")}
-          </MenuItem>
-        )}
-        {asTable !== undefined && (
-          <MenuCheckboxItem checked={asTable} onCheckedChange={(on) => onAsTable?.(on)}>
-            {t("chart.view_table")}
-          </MenuCheckboxItem>
-        )}
-        {exp.ready && <ExportSubmenu exp={exp} />}
-        {actions.canWrite && (
-          <>
-            {tile.type === "text" && (
-              <MenuItem onClick={actions.onEditText}>
-                <Pencil aria-hidden />
-                {t("dash.edit_text")}
-              </MenuItem>
-            )}
-            {tile.type === "external" && actions.onEditExternal && (
-              <MenuItem onClick={actions.onEditExternal}>
-                <Pencil aria-hidden />
-                {t("ext.edit")}
-              </MenuItem>
-            )}
-            {isObsTile(tile) && actions.onEditObs && (
-              <MenuItem onClick={actions.onEditObs}>
-                <Pencil aria-hidden />
-                {t("obs_tile.edit_ellipsis")}
-              </MenuItem>
-            )}
-            {tile.type === "action" && actions.onEditAction && (
-              <MenuItem onClick={actions.onEditAction}>
-                <Pencil aria-hidden />
-                {t("dash.edit_action")}
-              </MenuItem>
-            )}
-            {actions.onEditChart && (
-              <MenuItem onClick={actions.onEditChart}>
-                <ChartColumn aria-hidden />
-                {t("dash.edit_chart_ellipsis")}
-              </MenuItem>
-            )}
-            <MenuSeparator />
-            <MenuGroup>
-              <MenuGroupLabel>{t("dash.size")}</MenuGroupLabel>
-              <MenuRadioGroup
-                value={sizeOf(tile)}
-                onValueChange={(v: string) => actions.onResize(v as Size)}
-              >
-                {(Object.keys(SIZES) as Size[]).map((s) => (
-                  <MenuRadioItem key={s} value={s}>
-                    {t(`dash.size_${s}` as MessageKey)}
-                  </MenuRadioItem>
-                ))}
-              </MenuRadioGroup>
-            </MenuGroup>
-            <MenuSeparator />
-            <MenuItem disabled={actions.first} onClick={() => actions.onMove(-1)}>
-              <ArrowLeft aria-hidden />
-              {t("dash.move_earlier")}
-            </MenuItem>
-            <MenuItem disabled={actions.last} onClick={() => actions.onMove(1)}>
-              <ArrowRight aria-hidden />
-              {t("dash.move_later")}
-            </MenuItem>
-            <MenuSeparator />
-            <MenuItem variant="destructive" onClick={actions.onRemove}>
-              <Trash2 aria-hidden />
-              {t("dash.remove_tile")}
-            </MenuItem>
-          </>
-        )}
-      </MenuPopup>
-    </Menu>
-  );
+export const moveActions = (
+  first: boolean,
+  last: boolean,
+  onMove: (by: -1 | 1) => void,
+): MenuAction[] => [
+  {
+    id: "earlier",
+    label: t("dash.move_earlier"),
+    icon: <ArrowLeft aria-hidden />,
+    disabled: first,
+    onSelect: () => onMove(-1),
+  },
+  {
+    id: "later",
+    label: t("dash.move_later"),
+    icon: <ArrowRight aria-hidden />,
+    disabled: last,
+    onSelect: () => onMove(1),
+  },
+];
+
+/** A tile's actions, of its "…" and its context menu. */
+function tileActions(
+  tile: Tile,
+  {
+    href,
+    actions,
+    onRefresh,
+    asTable,
+    onAsTable,
+    exp,
+  }: {
+    href?: string;
+    actions: TileActions;
+    onRefresh?: () => void;
+    /** the "View as table" state of a chart tile; undefined hides the item */
+    asTable?: boolean;
+    onAsTable: (on: boolean) => void;
+    exp: ExportActions;
+  },
+): ActionList {
+  const edit = (id: string, label: string, onSelect: (() => void) | undefined | false) =>
+    !!onSelect && { id, label, icon: <Pencil aria-hidden />, onSelect };
+  const write: ActionList = actions.canWrite
+    ? [
+        "separator",
+        edit("edit", t("dash.edit_text"), tile.type === "text" && actions.onEditText),
+        edit("edit", t("ext.edit"), tile.type === "external" && actions.onEditExternal),
+        edit("edit", t("obs_tile.edit_ellipsis"), isObsTile(tile) && actions.onEditObs),
+        edit("edit", t("dash.edit_action"), tile.type === "action" && actions.onEditAction),
+        !!actions.onEditChart && {
+          id: "chart",
+          label: t("dash.edit_chart_ellipsis"),
+          icon: <ChartColumn aria-hidden />,
+          onSelect: actions.onEditChart,
+        },
+        sizeAction(tile, actions.onResize),
+        ...moveActions(actions.first, actions.last, actions.onMove),
+        {
+          id: "remove",
+          label: t("dash.remove_tile"),
+          icon: <Trash2 aria-hidden />,
+          destructive: true,
+          confirm: "undo",
+          onSelect: actions.onRemove,
+        },
+      ]
+    : [];
+  return [
+    !!href && {
+      id: "open",
+      label: t("dash.open_insight"),
+      icon: <SquareArrowOutUpRight aria-hidden />,
+      href,
+    },
+    !!onRefresh && {
+      id: "refresh",
+      label: t("dash.refresh_tile"),
+      icon: <RefreshCw aria-hidden />,
+      onSelect: onRefresh,
+    },
+    asTable !== undefined && {
+      id: "table",
+      label: t("chart.view_table"),
+      checked: asTable,
+      onSelect: () => onAsTable(!asTable),
+    },
+    exp.ready && exportSubmenu(exp),
+    ...write,
+  ];
 }
 
 /** Re-runs `refresh` when `tick` changes after the first render (a tile's or the dashboard's Refresh). */

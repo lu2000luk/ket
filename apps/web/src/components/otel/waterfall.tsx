@@ -211,7 +211,7 @@ export function Waterfall({ trace, decor }: { trace: Trace; decor?: WaterfallDec
                       <ChevronRight
                         aria-hidden
                         className={cn(
-                          "size-3 transition-transform duration-(--duration-fast)",
+                          "size-3 transition-[rotate] spring-bouncy",
                           !collapsed.has(s.span_id) && "rotate-90",
                         )}
                       />

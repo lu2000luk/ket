@@ -2,7 +2,7 @@
 // what happens on exit, property mapping, schedule), a preview of what the next run would change, the last run's
 // counts and errors, and the members Ket has written. Run now, pause/resume and delete act on it.
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { ArrowRight, Plus, X } from "lucide-react";
+import { ArrowRight, Plus, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { Choice } from "@/components/data/parts";
 import { type Column, DataGrid } from "@/components/data-grid";
@@ -20,7 +20,6 @@ import { NoAccess, PageSkeleton, QueryError } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { JsonInspector } from "@/components/ui/json-inspector";
-import { MenuItem } from "@/components/ui/menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useOpQuery } from "@/lib/api";
 import { useOpPages } from "@/lib/data";
@@ -122,11 +121,18 @@ function SyncPage() {
           )
         }
         overflow={
-          write && (
-            <MenuItem variant="destructive" onClick={() => setDeleting(true)}>
-              {t("mk.delete_sync")}
-            </MenuItem>
-          )
+          write
+            ? [
+                {
+                  id: "delete",
+                  label: t("mk.delete_sync"),
+                  icon: <Trash2 aria-hidden />,
+                  destructive: true,
+                  confirm: "dialog",
+                  onSelect: () => setDeleting(true),
+                },
+              ]
+            : undefined
         }
       />
       <div className="grid min-w-0 gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,28rem)]">

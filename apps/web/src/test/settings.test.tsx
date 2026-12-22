@@ -641,7 +641,7 @@ describe("members", () => {
     });
     const { findByRole, queryByRole, user } = renderRoute("/acme/settings/members", { api: a });
     await user.click(await findByRole("button", { name: "Actions for Olive" }));
-    const item = await findByRole("menuitem", { name: "Only an owner can change an owner" });
+    const item = await findByRole("menuitem", { name: /Only an owner can change an owner/ });
     expect(item.getAttribute("aria-disabled")).toBe("true");
     expect(queryByRole("menuitem", { name: "Remove from organization" })).toBeNull();
     await user.keyboard("{Escape}");

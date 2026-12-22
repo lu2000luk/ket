@@ -146,7 +146,6 @@ export const integrationsEn = {
   "grafana.policy.copy": "Push a copy",
   "grafana.version": "Version",
   "grafana.pushed": "Pushed",
-  "grafana.actions": "Actions",
   "grafana.actions_of": "Actions for {name}",
   "grafana.changes": "Changes",
   "grafana.sync": "Sync",

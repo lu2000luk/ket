@@ -3,7 +3,7 @@
 // `alert_rules.metrics`, condition, filters, group-by, routes, a live preview from `alert_rules.test`). Incidents:
 // `alert_incidents.list` with state / severity / source filters and the incident sheet (`?incident=`: labels,
 // notifications, ack, resolve, test send). Settings: the scope's default routes and quiet hours.
-import { BellOff, BellRing, ChartLine, Ellipsis, Pencil, Plus, Siren, X } from "lucide-react";
+import { Bell, BellOff, BellRing, ChartLine, Pencil, Plus, Siren, Trash2, X } from "lucide-react";
 import { type FormEvent, type ReactNode, useState } from "react";
 import { kindIcon } from "@/components/brand-icons";
 import { TimeSeries } from "@/components/charts/time-series";
@@ -19,7 +19,6 @@ import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
 import { Picker, type PickerOption } from "@/components/ui/picker";
 import {
   Sheet,
@@ -223,60 +222,6 @@ function Rules({
         );
       },
     },
-    {
-      id: "row_actions",
-      header: <span className="sr-only">{t("oa.row_actions")}</span>,
-      label: t("oa.row_actions"),
-      hideable: false,
-      sticky: true,
-      cell: (r) =>
-        writable && (
-          <span className="flex justify-end gap-1">
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label={t("oa.edit_named", { name: r.name ?? "" })}
-              title={t("oa.edit")}
-              onClick={() => onEdit(r)}
-            >
-              <Pencil aria-hidden />
-            </Button>
-            <Menu>
-              <MenuTrigger
-                render={
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={t("oa.actions_named", { name: r.name ?? "" })}
-                    title={t("oa.row_actions")}
-                  />
-                }
-              >
-                <Ellipsis aria-hidden />
-              </MenuTrigger>
-              <MenuPopup align="end">
-                {MUTES.map((m) => (
-                  <MenuItem
-                    key={m}
-                    onClick={() => mute.mutate({ ...scope, id: r.id ?? "", minutes: m })}
-                  >
-                    {muteLabel(m)}
-                  </MenuItem>
-                ))}
-                {muted(r) && (
-                  <MenuItem onClick={() => mute.mutate({ ...scope, id: r.id ?? "", minutes: 0 })}>
-                    {t("oa.unmute")}
-                  </MenuItem>
-                )}
-                <MenuSeparator />
-                <MenuItem variant="destructive" onClick={() => setDeleting(r)}>
-                  {t("oa.delete")}
-                </MenuItem>
-              </MenuPopup>
-            </Menu>
-          </span>
-        ),
-    },
   ];
 
   if (q.isError && !q.data) return <QueryError error={q.error} retry={() => q.refetch()} />;
@@ -288,6 +233,43 @@ function Rules({
         columns={columns}
         rows={rows}
         rowKey={(r) => r.id ?? ""}
+        rowActions={
+          writable
+            ? (r) => [
+                {
+                  id: "open",
+                  label: t("settings.edit"),
+                  icon: <Pencil aria-hidden />,
+                  onSelect: () => onEdit(r),
+                },
+                {
+                  id: "mute",
+                  label: t("oa.mute"),
+                  icon: <BellOff aria-hidden />,
+                  items: MUTES.map((m) => ({
+                    id: `mute-${m}`,
+                    label: muteLabel(m),
+                    onSelect: () => mute.mutate({ ...scope, id: r.id ?? "", minutes: m }),
+                  })),
+                },
+                muted(r) && {
+                  id: "unmute",
+                  label: t("oa.unmute"),
+                  icon: <Bell aria-hidden />,
+                  onSelect: () => mute.mutate({ ...scope, id: r.id ?? "", minutes: 0 }),
+                },
+                {
+                  id: "delete",
+                  label: t("oa.delete"),
+                  icon: <Trash2 aria-hidden />,
+                  destructive: true,
+                  confirm: "dialog",
+                  onSelect: () => setDeleting(r),
+                },
+              ]
+            : undefined
+        }
+        rowActionsLabel={(r) => t("oa.actions_named", { name: r.name ?? "" })}
         loading={q.isPending}
         lines={2}
         controls={false}

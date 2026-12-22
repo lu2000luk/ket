@@ -470,7 +470,8 @@ export const INTEGRATION_SHOTS: Shot[] = [
     area: AREA,
     route: "/acme/app/staging/settings/integrations/int_02grafana",
     ops: grafanaOps,
-    click: "Changes",
+    click: "Actions for Ket · Nodes: node",
+    item: "Changes",
     widths: WIDTHS,
   },
 ];

@@ -510,7 +510,8 @@ describe("audit log", () => {
       }),
     );
     const { findByRole, findByText, user } = renderRoute("/acme/settings/audit", { api: a });
-    await user.click(await findByRole("button", { name: "Test SIEM" }));
+    await user.click(await findByRole("button", { name: "More actions for SIEM" }));
+    await user.click(await findByRole("menuitem", { name: "Test" }));
     expect(await findByText("Probe delivered in 12 ms")).toBeTruthy();
     await user.click(await findByRole("button", { name: "Add sink" }));
     const dialog = await findByRole("dialog");
@@ -531,9 +532,9 @@ describe("audit log", () => {
       ]),
     );
     await user.click(await findByRole("button", { name: "More actions for SIEM" }));
-    await user.click(await findByRole("menuitem", { name: "Delete SIEM" }));
+    await user.click(await findByRole("menuitem", { name: "Delete" }));
     await user.click(
-      within(await findByRole("alertdialog")).getByRole("button", { name: "Confirm" }),
+      within(await findByRole("alertdialog")).getByRole("button", { name: "Delete" }),
     );
     await waitFor(() =>
       expect(calls(a, "audit_sinks.delete")).toEqual([{ org_id: "org_acme", id: "asi_1" }]),

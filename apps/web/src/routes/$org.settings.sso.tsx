@@ -3,7 +3,7 @@
 import type { Schemas } from "@ket/api";
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { Globe, LockKeyhole, Plus } from "lucide-react";
+import { BadgeCheck, Globe, LockKeyhole, Plus, Trash2 } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { type Column, DataGrid } from "@/components/data-grid";
 import {
@@ -350,16 +350,6 @@ function Domains({ orgId, admin }: { orgId: string; admin: boolean }) {
                     {t("domains.verify")}
                   </Button>
                 )}
-                <ConfirmButton
-                  label={t("domains.remove")}
-                  ariaLabel={`${t("domains.remove")} ${d.domain}`}
-                  title={t("domains.remove_title", { domain: d.domain ?? "" })}
-                  description={t("domains.remove_body")}
-                  confirmLabel={t("domains.remove")}
-                  variant="ghost"
-                  pending={remove.isPending && remove.variables?.id === d.id}
-                  onConfirm={() => remove.mutate({ org_id: orgId, id: d.id })}
-                />
               </span>
             ),
           } satisfies Column<Domain>,
@@ -398,6 +388,29 @@ function Domains({ orgId, admin }: { orgId: string; admin: boolean }) {
           rows={q.data?.domains}
           loading={q.isPending}
           rowKey={(d) => d.id ?? ""}
+          rowActions={
+            admin
+              ? (d) => [
+                  !d.verified && {
+                    id: "verify",
+                    label: t("domains.verify"),
+                    icon: <BadgeCheck aria-hidden />,
+                    onSelect: () => verify.mutate({ org_id: orgId, id: d.id }),
+                  },
+                  {
+                    id: "remove",
+                    label: t("domains.remove"),
+                    icon: <Trash2 aria-hidden />,
+                    destructive: true,
+                    confirm: {
+                      title: t("domains.remove_title", { domain: d.domain ?? "" }),
+                      description: t("domains.remove_body"),
+                    },
+                    onSelect: () => remove.mutateAsync({ org_id: orgId, id: d.id }),
+                  },
+                ]
+              : undefined
+          }
           controls={false}
           empty={<EmptyState icon={<Globe aria-hidden />} title={t("domains.empty")} />}
         />

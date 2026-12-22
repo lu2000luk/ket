@@ -2,20 +2,13 @@
 // state, the rest) with compare and delete (undo by re-creating), tags with create and delete. Writes are the git
 // Ops git_branches.create/delete and git_refs.update (tags), so protection and key grants apply as for a push.
 import { useQueryClient } from "@tanstack/react-query";
-import {
-  GitBranch,
-  GitCompareArrows,
-  MoreHorizontal,
-  Plus,
-  Search,
-  Tag,
-  Trash2,
-} from "lucide-react";
+import { GitBranch, GitCompareArrows, Plus, Search, Tag, Trash2 } from "lucide-react";
 import { type FormEvent, type ReactNode, useState } from "react";
 import { Panel } from "@/components/page";
-import { EnvLink, useScope } from "@/components/scripts/parts";
+import { EnvLink, useBase, useScope } from "@/components/scripts/parts";
 import { QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
+import { type ActionList, ActionMenu, ContextMenu, copyAction } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -28,7 +21,6 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { invalidateOp, useApi } from "@/lib/api";
 import { t } from "@/lib/i18n";
@@ -102,6 +94,7 @@ function RefRow({
   search,
   ref,
   badge,
+  label,
   actions,
 }: {
   icon: ReactNode;
@@ -109,10 +102,22 @@ function RefRow({
   search: { ref: string };
   ref: GitRef;
   badge?: ReactNode;
-  actions?: ReactNode;
+  /** the accessible name of its "…" */
+  label: string;
+  actions: ActionList;
 }) {
+  const menu: ActionList = [
+    ...actions,
+    "separator",
+    copyAction("copy-name", t("repo.copy_name"), name),
+    copyAction("copy-sha", t("repo.copy_commit_id"), ref.sha ?? ""),
+  ];
   return (
-    <li className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 hover:bg-muted/40">
+    <ContextMenu
+      actions={menu}
+      render={<li />}
+      className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 hover:bg-muted/40"
+    >
       <span className="flex min-w-0 flex-1 items-center gap-2 [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-muted-foreground">
         {icon}
         <GitLink
@@ -137,9 +142,9 @@ function RefRow({
         >
           {shortSha(ref.sha)}
         </GitLink>
-        {actions}
+        <ActionMenu actions={menu} size="icon-xs" label={label} />
       </span>
-    </li>
+    </ContextMenu>
   );
 }
 
@@ -176,6 +181,7 @@ function EnvBadge({ env }: { env: RepoEnv }) {
 }
 
 export function BranchesView() {
+  const base = useBase();
   const { project } = useScope();
   const { repo, refs } = useRepo();
   const envBranch = useEnvBranch();
@@ -236,46 +242,23 @@ export function BranchesView() {
             </span>
           ) : null
         }
-        actions={
-          <>
-            {name === def && <span aria-hidden className="size-6" />}
-            {name !== def && (
-              <Button
-                size="icon-xs"
-                variant="ghost"
-                aria-label={t("repo.compare_named", { name })}
-                title={t("repo.compare_named", { name })}
-                render={<GitLink search={{ view: "compare", base: def, head: name, ref: name }} />}
-              >
-                <GitCompareArrows aria-hidden />
-              </Button>
-            )}
-            {/* an empty slot keeps the columns of rows without actions aligned */}
-            {!deletable && <span aria-hidden className="size-6" />}
-            {deletable && (
-              <Menu>
-                <MenuTrigger
-                  render={
-                    <Button
-                      size="icon-xs"
-                      variant="ghost"
-                      aria-label={t("repo.branch_actions", { name })}
-                      title={t("repo.more")}
-                    />
-                  }
-                >
-                  <MoreHorizontal aria-hidden />
-                </MenuTrigger>
-                <MenuPopup align="end">
-                  <MenuItem variant="destructive" onClick={() => void remove(name, r.sha ?? "")}>
-                    <Trash2 aria-hidden />
-                    {t("repo.delete_branch")}
-                  </MenuItem>
-                </MenuPopup>
-              </Menu>
-            )}
-          </>
-        }
+        label={t("repo.branch_actions", { name })}
+        actions={[
+          name !== def && {
+            id: "compare",
+            label: t("repo.compare_with", { base: def }),
+            icon: <GitCompareArrows aria-hidden />,
+            href: `${base}/git?${new URLSearchParams({ view: "compare", base: def, head: name, ref: name })}`,
+          },
+          deletable && {
+            id: "delete",
+            label: t("repo.delete_branch"),
+            icon: <Trash2 aria-hidden />,
+            destructive: true,
+            confirm: "undo",
+            onSelect: () => remove(name, r.sha ?? ""),
+          },
+        ]}
       />
     );
   };
@@ -376,19 +359,17 @@ export function TagsView() {
                 name={name}
                 search={{ ref: name }}
                 ref={r}
-                actions={
-                  write && (
-                    <Button
-                      size="icon-xs"
-                      variant="ghost"
-                      aria-label={t("repo.delete_tag", { name })}
-                      title={t("repo.delete_tag", { name })}
-                      onClick={() => void remove(name, r.sha ?? "")}
-                    >
-                      <Trash2 aria-hidden />
-                    </Button>
-                  )
-                }
+                label={t("repo.branch_actions", { name })}
+                actions={[
+                  write && {
+                    id: "delete",
+                    label: t("repo.delete_tag"),
+                    icon: <Trash2 aria-hidden />,
+                    destructive: true,
+                    confirm: "undo",
+                    onSelect: () => remove(name, r.sha ?? ""),
+                  },
+                ]}
               />
             );
           })}
