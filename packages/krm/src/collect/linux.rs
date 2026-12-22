@@ -267,6 +267,9 @@ impl LinuxHost {
 }
 
 impl Host for LinuxHost {
+    fn root(&self) -> PathBuf {
+        self.root.clone()
+    }
     fn cpu(&self) -> R<CpuStat> {
         let (times, core_times, context_switches, interrupts, _) = parse_stat(&self.read("proc/stat")?);
         Ok(CpuStat {

@@ -38,11 +38,17 @@ pub struct Stats {
     pub dropped_batches: AtomicU64,
     pub dropped_points: AtomicU64,
     pub collectors: Mutex<BTreeMap<&'static str, CollectorStatus>>,
+    /// Language runtimes found on the machine, for the status inventory (26 §6.1).
+    pub runtimes: Mutex<Vec<serde_json::Value>>,
 }
 
 impl Stats {
     pub fn set_status(&self, name: &'static str, st: CollectorStatus) {
         self.collectors.lock().unwrap_or_else(|p| p.into_inner()).insert(name, st);
+    }
+
+    pub fn set_runtimes(&self, found: Vec<serde_json::Value>) {
+        *self.runtimes.lock().unwrap_or_else(|p| p.into_inner()) = found;
     }
 
     pub fn statuses(&self) -> BTreeMap<&'static str, CollectorStatus> {

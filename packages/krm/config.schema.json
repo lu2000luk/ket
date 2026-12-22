@@ -166,6 +166,10 @@
           "$ref": "#/$defs/CollectorConfig",
           "default": {}
         },
+        "runtimes": {
+          "$ref": "#/$defs/RuntimesConfig",
+          "default": {}
+        },
         "self": {
           "$ref": "#/$defs/CollectorConfig",
           "default": {}
@@ -255,6 +259,37 @@
         "trace"
       ],
       "type": "string"
+    },
+    "Method": {
+      "oneOf": [
+        {
+          "enum": [
+            "hsperfdata",
+            "jolokia",
+            "prometheus",
+            "inspector",
+            "py-spy",
+            "expvar",
+            "pprof",
+            "eventpipe",
+            "dotnet-counters",
+            "distribution",
+            "rbspy",
+            "fpm-status"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "auto",
+          "description": "The first method of the runtime that answers.",
+          "type": "string"
+        },
+        {
+          "const": "process",
+          "description": "Only what the OS reports: CPU, memory, threads, files, uptime.",
+          "type": "string"
+        }
+      ]
     },
     "MetricConfig": {
       "properties": {
@@ -429,6 +464,394 @@
       },
       "type": "object"
     },
+    "Runtime": {
+      "oneOf": [
+        {
+          "enum": [
+            "java",
+            "node",
+            "python",
+            "go",
+            "dotnet",
+            "beam",
+            "ruby",
+            "php",
+            "bun",
+            "deno"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "other",
+          "description": "Any other process: only what the OS reports about it.",
+          "type": "string"
+        }
+      ]
+    },
+    "RuntimeAuth": {
+      "description": "Basic (`username` and `password`) or bearer credentials.",
+      "properties": {
+        "bearer_token": {
+          "description": "Vault reference, `vault:<secret name>`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "password": {
+          "description": "Vault reference, `vault:<secret name>`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "username": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "RuntimeMatch": {
+      "description": "Which processes a target reads. Patterns are globs, or regexes written `/…/`.",
+      "properties": {
+        "cmdline": {
+          "description": "Whole command line, arguments joined by spaces (read on the machine, never sent).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "container": {
+          "description": "Container id or its first characters (Linux).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "exe": {
+          "description": "Executable path, or its file name.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "description": "Process name.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "pidfile": {
+          "description": "Path of a file that holds the process id.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "systemd_unit": {
+          "description": "systemd unit (Linux); `.service` may be left out.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "user": {
+          "description": "Owner.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "RuntimeOptions": {
+      "description": "Settings of single methods. Anything that attaches to a process is off until it is set here.",
+      "properties": {
+        "allow_inspector_signal": {
+          "default": false,
+          "description": "Node.js: send `SIGUSR1` so the process opens its inspector (not on Windows).",
+          "type": "boolean"
+        },
+        "allow_scheduler_wall_time": {
+          "default": false,
+          "description": "BEAM: turn on `scheduler_wall_time` in the node, needed for `beam.scheduler.utilization`.",
+          "type": "boolean"
+        },
+        "command_timeout": {
+          "$ref": "#/$defs/Duration",
+          "default": "30s",
+          "description": "Longest `py-spy`, `rbspy` or `dotnet-counters` may run (1s..5m)."
+        },
+        "cookie": {
+          "description": "BEAM: the node's cookie. Vault reference, `vault:<secret name>`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "dist_port": {
+          "description": "BEAM: distribution port of the node; set, epmd is not asked.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "dotnet_counters_path": {
+          "description": ".NET: path of `dotnet-counters`, used when the diagnostics port does not answer.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "epmd_port": {
+          "default": 4369,
+          "description": "BEAM: port of epmd on the node's host.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "ets_top": {
+          "default": 20,
+          "description": "BEAM: how many ETS tables to report, largest first (0..200).",
+          "format": "uint32",
+          "maximum": 200,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "event_loop_delay": {
+          "default": false,
+          "description": "Node.js: keep an event loop delay histogram inside the process (`perf_hooks.monitorEventLoopDelay`), needed for\n`nodejs.eventloop.delay.*` over the inspector.",
+          "type": "boolean"
+        },
+        "max_processes": {
+          "default": 16,
+          "description": "Most processes one target reads (the lowest pids win).",
+          "format": "uint32",
+          "maximum": 1024,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "node": {
+          "description": "BEAM: node name (`app@host`); with `cookie` it allows KRM to connect as a hidden node.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "py_spy_path": {
+          "description": "Python: path of `py-spy`; setting it allows KRM to run `py-spy dump` on the process.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "rbspy_path": {
+          "description": "Ruby: path of `rbspy`; setting it allows KRM to run `rbspy snapshot` on the process.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sampler_interval": {
+          "$ref": "#/$defs/Duration",
+          "default": "1m",
+          "description": "Python and Ruby: how often the sampler runs (at least 1m)."
+        },
+        "status_path": {
+          "default": "/status",
+          "description": "PHP-FPM: the pool's `pm.status_path`, for endpoints that name no path.",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "RuntimeTarget": {
+      "description": "One runtime to read: the processes (`match` or `pid`), an `endpoint`, or both.",
+      "properties": {
+        "auth": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RuntimeAuth"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Endpoint credentials (values are vault references resolved by the server)."
+        },
+        "endpoint": {
+          "description": "`http(s)://host:port[/path]`, or `fcgi://host:port` and `unix:///path/to.sock` for PHP-FPM. Without a path each\nmethod uses its usual one (`/metrics`, `/debug/vars`, `/jolokia`, `/status`).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "headers": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Extra request headers for the endpoint (values are vault references resolved by the server).",
+          "type": "object"
+        },
+        "interval": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How often the target is read (1s..1h) [`collectors.runtimes.interval`, or 15s]."
+        },
+        "match": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RuntimeMatch"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Which processes; every field that is set must match."
+        },
+        "method": {
+          "$ref": "#/$defs/Method",
+          "default": "auto"
+        },
+        "name": {
+          "description": "Name of the target, the `target` label of its series.",
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+        },
+        "options": {
+          "$ref": "#/$defs/RuntimeOptions",
+          "default": {
+            "allow_inspector_signal": false,
+            "allow_scheduler_wall_time": false,
+            "command_timeout": "30s",
+            "epmd_port": 4369,
+            "ets_top": 20,
+            "event_loop_delay": false,
+            "max_processes": 16,
+            "sampler_interval": "1m",
+            "status_path": "/status"
+          }
+        },
+        "pid": {
+          "description": "One process by id.",
+          "format": "uint32",
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "runtime": {
+          "$ref": "#/$defs/Runtime"
+        },
+        "service_name": {
+          "description": "`service.name` of the series, linking them to the service's traces and logs [the process's\n`OTEL_SERVICE_NAME`].",
+          "maxLength": 256,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "timeout": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Longest one read may take (100ms..1m) [5s, at most the collector's deadline]."
+        }
+      },
+      "required": [
+        "name",
+        "runtime"
+      ],
+      "type": "object"
+    },
+    "RuntimesConfig": {
+      "description": "The `runtimes` collector: detection, and the interval of targets that set none [15s].",
+      "properties": {
+        "deadline": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Longest a run may take before it counts as missed [80 % of the interval]."
+        },
+        "detect": {
+          "description": "List the language runtimes on the machine [true].",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "detect_interval": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How often the list is refreshed (10s..1h) [1m]."
+        },
+        "enabled": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "filters": {
+          "additionalProperties": {
+            "$ref": "#/$defs/FilterSpec"
+          },
+          "description": "Include/exclude per dimension (`mounts`, `fs_types`, `devices`, `interfaces`, `cpus`, `sensors`).",
+          "type": "object"
+        },
+        "interval": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Interval for every metric of the collector (100ms..1h); a metric's own interval wins."
+        },
+        "metrics": {
+          "additionalProperties": {
+            "$ref": "#/$defs/MetricConfig"
+          },
+          "description": "Per-metric settings by metric name.",
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
     "Stat": {
       "oneOf": [
         {
@@ -517,6 +940,7 @@
         "fds": {},
         "memory": {},
         "network": {},
+        "runtimes": {},
         "self": {},
         "temperature": {},
         "uptime": {}
@@ -591,6 +1015,14 @@
         "raw": "3d"
       },
       "description": "Storage retention (applied by the server, 26 §12.2)."
+    },
+    "runtimes": {
+      "description": "Language runtimes to read (26 §6). Detection lists what runs; only a target here is read.",
+      "items": {
+        "$ref": "#/$defs/RuntimeTarget"
+      },
+      "maxItems": 256,
+      "type": "array"
     },
     "transport": {
       "$ref": "#/$defs/TransportConfig",

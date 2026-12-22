@@ -71,6 +71,7 @@ pub struct CollectorDef {
 }
 
 const S10: u64 = 10_000;
+const S15: u64 = 15_000;
 const S30: u64 = 30_000;
 const S60: u64 = 60_000;
 
@@ -183,6 +184,14 @@ pub static COLLECTORS: &[CollectorDef] = &[
         max_items: 0,
         description: "KRM's own CPU, RSS, collector durations and series counts",
     },
+    CollectorDef {
+        name: "runtimes",
+        default_enabled: true,
+        platforms: ALL,
+        filters: &[],
+        max_items: 0,
+        description: "Language runtimes: detection, and the runtimes[] targets (JVM, Node.js, Python, Go, .NET, BEAM, Ruby, PHP-FPM)",
+    },
 ];
 
 macro_rules! m {
@@ -198,6 +207,23 @@ macro_rules! m {
             stability: Stability::$stab,
             description: $desc,
         }
+    };
+}
+
+/// A metric of a runtime target: they share the collector, the interval (each target has its own) and four labels.
+macro_rules! rt {
+    ($name:expr, $kind:ident, $unit:expr, [$($l:expr),*], $stab:ident, $desc:expr) => {
+        m!(
+            $name,
+            "runtimes",
+            $kind,
+            $unit,
+            ["runtime", "target", "process.pid", "service.name" $(, $l)*],
+            S15,
+            ALL,
+            $stab,
+            $desc
+        )
     };
 }
 
@@ -490,6 +516,305 @@ pub static METRICS: &[MetricDef] = &[
         "Batches the buffer dropped at its cap"
     ),
     m!("krm.buffer.dropped_points", "self", Counter, "{point}", [], S30, ALL, Ket, "Points in the dropped batches"),
+    // runtimes (26 §6)
+    rt!(
+        "krm.runtime.up",
+        Gauge,
+        "1",
+        [],
+        Ket,
+        "1 while the target was read: its process runs and its method answers (with `auto`, a running process is enough)"
+    ),
+    rt!(
+        "krm.runtime.cpu.utilization",
+        Gauge,
+        "1",
+        [],
+        Ket,
+        "CPU time the process used, as a share of all logical CPUs"
+    ),
+    rt!("krm.runtime.memory.usage", Gauge, "By", [], Ket, "Resident memory of the process"),
+    rt!(
+        "krm.runtime.memory.heap",
+        Gauge,
+        "By",
+        [],
+        Ket,
+        "Memory the runtime manages that is in use: the heap of the JVM, V8, Go and .NET, all of a BEAM node's memory"
+    ),
+    rt!("krm.runtime.thread.count", Gauge, "{thread}", [], Ket, "Operating system threads of the process"),
+    rt!(
+        "krm.runtime.open_file_descriptor.count",
+        Gauge,
+        "{file}",
+        [],
+        Ket,
+        "Open files (Windows: handles) of the process"
+    ),
+    rt!("krm.runtime.uptime", Gauge, "s", [], Ket, "Time since the process started"),
+    rt!(
+        "krm.runtime.process.count",
+        Gauge,
+        "{process}",
+        [],
+        Ket,
+        "Processes counted into this one: 1, or the master and workers of a PHP-FPM pool"
+    ),
+    rt!(
+        "jvm.memory.used",
+        Gauge,
+        "By",
+        ["jvm.memory.type", "jvm.memory.pool.name"],
+        Stable,
+        "JVM memory in use per pool"
+    ),
+    rt!(
+        "jvm.memory.committed",
+        Gauge,
+        "By",
+        ["jvm.memory.type", "jvm.memory.pool.name"],
+        Stable,
+        "JVM memory guaranteed to be available per pool"
+    ),
+    rt!(
+        "jvm.memory.limit",
+        Gauge,
+        "By",
+        ["jvm.memory.type", "jvm.memory.pool.name"],
+        Stable,
+        "Most memory a pool can get"
+    ),
+    rt!("jvm.gc.collections", Counter, "{collection}", ["jvm.gc.name"], Ket, "Garbage collections per collector"),
+    rt!("jvm.gc.duration", Counter, "s", ["jvm.gc.name"], Stable, "Time spent in garbage collections per collector"),
+    rt!("jvm.thread.count", Gauge, "{thread}", [], Stable, "Live JVM threads"),
+    rt!("jvm.thread.daemon.count", Gauge, "{thread}", [], Ket, "Live daemon threads"),
+    rt!("jvm.thread.peak", Gauge, "{thread}", [], Ket, "Most threads alive at once since the JVM started"),
+    rt!("jvm.thread.started", Counter, "{thread}", [], Ket, "Threads started"),
+    rt!("jvm.class.count", Gauge, "{class}", [], Stable, "Classes loaded now"),
+    rt!("jvm.class.loaded", Counter, "{class}", [], Stable, "Classes loaded since the JVM started"),
+    rt!("jvm.class.unloaded", Counter, "{class}", [], Stable, "Classes unloaded since the JVM started"),
+    rt!(
+        "jvm.cpu.recent_utilization",
+        Gauge,
+        "1",
+        [],
+        Stable,
+        "Recent CPU use of the JVM process, as a share of all logical CPUs"
+    ),
+    rt!("jvm.safepoint.count", Counter, "{safepoint}", [], Ket, "Safepoints reached"),
+    rt!("jvm.safepoint.duration", Counter, "s", [], Ket, "Time the JVM was stopped at safepoints"),
+    rt!("jvm.compilation.duration", Counter, "s", [], Ket, "Time spent compiling bytecode"),
+    rt!("v8js.memory.heap.used", Gauge, "By", ["v8js.heap.space.name"], Development, "V8 heap in use per space"),
+    rt!("v8js.memory.heap.limit", Gauge, "By", ["v8js.heap.space.name"], Development, "V8 heap allocated per space"),
+    rt!("v8js.gc.duration", Counter, "s", ["v8js.gc.type"], Development, "Time spent in garbage collections by kind"),
+    rt!("v8js.gc.collections", Counter, "{collection}", ["v8js.gc.type"], Ket, "Garbage collections by kind"),
+    rt!("nodejs.memory.external", Gauge, "By", [], Ket, "Memory of C++ objects bound to JavaScript ones"),
+    rt!("nodejs.eventloop.delay.p50", Gauge, "s", [], Development, "Median event loop delay"),
+    rt!("nodejs.eventloop.delay.p99", Gauge, "s", [], Development, "99th percentile of the event loop delay"),
+    rt!("nodejs.eventloop.delay.mean", Gauge, "s", [], Development, "Mean event loop delay"),
+    rt!("nodejs.eventloop.delay.max", Gauge, "s", [], Development, "Longest event loop delay"),
+    rt!("nodejs.eventloop.utilization", Gauge, "1", [], Development, "Share of time the event loop was busy"),
+    rt!("nodejs.active_handles", Gauge, "{handle}", [], Ket, "Open handles: sockets, servers, child processes"),
+    rt!("nodejs.active_requests", Gauge, "{request}", [], Ket, "Requests to libuv in progress"),
+    rt!(
+        "cpython.gc.collections",
+        Counter,
+        "{collection}",
+        ["generation"],
+        Development,
+        "Garbage collections by generation"
+    ),
+    rt!(
+        "cpython.gc.collected_objects",
+        Counter,
+        "{object}",
+        ["generation"],
+        Development,
+        "Objects collected by generation"
+    ),
+    rt!(
+        "cpython.gc.uncollectable_objects",
+        Counter,
+        "{object}",
+        ["generation"],
+        Development,
+        "Objects found but not collected, by generation"
+    ),
+    rt!("cpython.thread.count", Gauge, "{thread}", [], Ket, "Threads of the Python process"),
+    rt!("cpython.thread.active", Gauge, "{thread}", [], Ket, "Python threads that were running when py-spy looked"),
+    rt!("cpython.gil.holders", Gauge, "{thread}", [], Ket, "Python threads that held the GIL when py-spy looked"),
+    rt!("go.goroutine.count", Gauge, "{goroutine}", [], Development, "Live goroutines"),
+    rt!(
+        "go.memory.used",
+        Gauge,
+        "By",
+        ["go.memory.type"],
+        Development,
+        "Memory the Go runtime uses: stacks and everything else"
+    ),
+    rt!(
+        "go.memory.heap",
+        Gauge,
+        "By",
+        ["state"],
+        Ket,
+        "Go heap: allocated objects, spans in use, idle spans, and memory returned to the system"
+    ),
+    rt!("go.memory.allocated", Counter, "By", [], Development, "Memory allocated on the heap"),
+    rt!("go.memory.allocations", Counter, "{allocation}", [], Development, "Heap allocations"),
+    rt!("go.memory.gc.goal", Gauge, "By", [], Development, "Heap size that starts the next collection"),
+    rt!("go.gc.count", Counter, "{gc_cycle}", [], Ket, "Completed garbage collection cycles"),
+    rt!("go.gc.pause", Gauge, "s", ["quantile"], Ket, "Recent garbage collection pauses by quantile"),
+    rt!("go.gc.pause.duration", Counter, "s", [], Ket, "Time the program was stopped by garbage collections"),
+    rt!("go.processor.limit", Gauge, "{thread}", [], Development, "GOMAXPROCS"),
+    rt!(
+        "dotnet.process.cpu.utilization",
+        Gauge,
+        "1",
+        [],
+        Ket,
+        "CPU use of the process, as a share of all logical CPUs"
+    ),
+    rt!("dotnet.process.memory.working_set", Gauge, "By", [], Stable, "Physical memory of the process"),
+    rt!(
+        "dotnet.gc.collections",
+        Counter,
+        "{collection}",
+        ["dotnet.gc.heap.generation"],
+        Stable,
+        "Garbage collections by generation, counted since KRM attached"
+    ),
+    rt!("dotnet.gc.heap.size", Gauge, "By", [], Ket, "Size of the managed heap"),
+    rt!(
+        "dotnet.gc.heap.total_allocated",
+        Counter,
+        "By",
+        [],
+        Stable,
+        "Memory allocated on the managed heap, counted since KRM attached"
+    ),
+    rt!(
+        "dotnet.gc.last_collection.heap.size",
+        Gauge,
+        "By",
+        ["dotnet.gc.heap.generation"],
+        Stable,
+        "Heap size by generation at the last collection"
+    ),
+    rt!(
+        "dotnet.gc.last_collection.memory.committed_size",
+        Gauge,
+        "By",
+        [],
+        Stable,
+        "Memory committed by the managed heap at the last collection"
+    ),
+    rt!(
+        "dotnet.gc.heap.fragmentation",
+        Gauge,
+        "1",
+        [],
+        Ket,
+        "Share of the managed heap that is free space between objects"
+    ),
+    rt!(
+        "dotnet.gc.pause.utilization",
+        Gauge,
+        "1",
+        [],
+        Ket,
+        "Share of time spent in garbage collections since the last one"
+    ),
+    rt!("dotnet.thread_pool.thread.count", Gauge, "{thread}", [], Stable, "Thread pool threads"),
+    rt!("dotnet.thread_pool.queue.length", Gauge, "{work_item}", [], Stable, "Work items waiting for a thread"),
+    rt!(
+        "dotnet.thread_pool.work_item.count",
+        Counter,
+        "{work_item}",
+        [],
+        Stable,
+        "Work items completed, counted since KRM attached"
+    ),
+    rt!(
+        "dotnet.monitor.lock_contentions",
+        Counter,
+        "{contention}",
+        [],
+        Stable,
+        "Contended monitor locks, counted since KRM attached"
+    ),
+    rt!("dotnet.exceptions", Counter, "{exception}", [], Stable, "Exceptions thrown, counted since KRM attached"),
+    rt!("dotnet.timer.count", Gauge, "{timer}", [], Stable, "Active timers"),
+    rt!("dotnet.assembly.count", Gauge, "{assembly}", [], Stable, "Assemblies loaded"),
+    rt!(
+        "beam.run_queue.length",
+        Gauge,
+        "{task}",
+        ["scheduler"],
+        Ket,
+        "Processes and ports waiting to run, per scheduler"
+    ),
+    rt!("beam.scheduler.utilization", Gauge, "1", ["scheduler"], Ket, "Share of time a scheduler was busy"),
+    rt!("beam.scheduler.count", Gauge, "{scheduler}", [], Ket, "Schedulers online"),
+    rt!("beam.reductions", Counter, "{reduction}", [], Ket, "Reductions executed"),
+    rt!("beam.memory.total", Gauge, "By", [], Ket, "Memory allocated by the emulator"),
+    rt!("beam.memory", Gauge, "By", ["type"], Ket, "Memory by type: processes, binary, ets, atom, code"),
+    rt!("beam.process.count", Gauge, "{process}", [], Ket, "Processes alive"),
+    rt!("beam.process.limit", Gauge, "{process}", [], Ket, "Most processes the node allows"),
+    rt!("beam.port.count", Gauge, "{port}", [], Ket, "Open ports"),
+    rt!("beam.port.limit", Gauge, "{port}", [], Ket, "Most ports the node allows"),
+    rt!("beam.atom.count", Gauge, "{atom}", [], Ket, "Atoms"),
+    rt!("beam.atom.limit", Gauge, "{atom}", [], Ket, "Most atoms the node allows"),
+    rt!("beam.ets.count", Gauge, "{table}", [], Ket, "ETS tables"),
+    rt!("beam.ets.limit", Gauge, "{table}", [], Ket, "Most ETS tables the node allows"),
+    rt!("beam.ets.table.memory", Gauge, "By", ["table"], Ket, "Memory of the largest ETS tables"),
+    rt!("beam.gc.count", Counter, "{collection}", [], Ket, "Garbage collections"),
+    rt!("beam.gc.reclaimed", Counter, "By", [], Ket, "Memory reclaimed by garbage collections"),
+    rt!("beam.io", Counter, "By", ["direction"], Ket, "Bytes through ports (input, output)"),
+    rt!("ruby.gc.count", Counter, "{run}", [], Ket, "Garbage collections"),
+    rt!("ruby.gc.major.count", Counter, "{run}", [], Ket, "Major garbage collections"),
+    rt!("ruby.gc.minor.count", Counter, "{run}", [], Ket, "Minor garbage collections"),
+    rt!("ruby.heap.live_slots", Gauge, "{slot}", [], Ket, "Heap slots in use"),
+    rt!("ruby.heap.free_slots", Gauge, "{slot}", [], Ket, "Free heap slots"),
+    rt!("ruby.objects.allocated", Counter, "{object}", [], Ket, "Objects allocated"),
+    rt!("ruby.thread.count", Gauge, "{thread}", [], Ket, "Threads of the Ruby process"),
+    rt!(
+        "ruby.thread.stack_depth",
+        Gauge,
+        "{frame}",
+        [],
+        Ket,
+        "Frames of the Ruby stack rbspy saw (0: no Ruby code was running)"
+    ),
+    rt!("ruby.yjit.code_size", Gauge, "By", [], Ket, "Machine code generated by YJIT"),
+    rt!("php.fpm.processes", Gauge, "{process}", ["pool", "state"], Ket, "PHP-FPM processes by state (active, idle)"),
+    rt!(
+        "php.fpm.processes.max_active",
+        Gauge,
+        "{process}",
+        ["pool"],
+        Ket,
+        "Most processes active at once since the pool started"
+    ),
+    rt!("php.fpm.listen_queue", Gauge, "{connection}", ["pool"], Ket, "Connections waiting for a process"),
+    rt!(
+        "php.fpm.listen_queue.max",
+        Gauge,
+        "{connection}",
+        ["pool"],
+        Ket,
+        "Most connections that waited at once since the pool started"
+    ),
+    rt!("php.fpm.listen_queue.limit", Gauge, "{connection}", ["pool"], Ket, "Size of the listen backlog"),
+    rt!("php.fpm.accepted_connections", Counter, "{connection}", ["pool"], Ket, "Connections accepted"),
+    rt!("php.fpm.max_children_reached", Counter, "{event}", ["pool"], Ket, "Times pm.max_children was reached"),
+    rt!("php.fpm.slow_requests", Counter, "{request}", ["pool"], Ket, "Requests slower than request_slowlog_timeout"),
+    rt!("php.fpm.uptime", Gauge, "s", ["pool"], Ket, "Time since the pool started"),
+    rt!("php.fpm.memory.peak", Gauge, "By", ["pool"], Ket, "Highest memory use of a request"),
+    rt!("php.opcache.hits", Counter, "{hit}", [], Ket, "OPcache lookups that found a compiled script"),
+    rt!("php.opcache.misses", Counter, "{miss}", [], Ket, "OPcache lookups that did not"),
+    rt!("php.opcache.hit_ratio", Gauge, "1", [], Ket, "Share of OPcache lookups that found a compiled script"),
+    rt!("php.opcache.memory", Gauge, "By", ["state"], Ket, "OPcache memory (used, free, wasted)"),
 ];
 
 pub fn collector(name: &str) -> Option<&'static CollectorDef> {

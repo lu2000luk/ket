@@ -2,7 +2,7 @@
 //! `/sys` under `host_root` ([`super::linux`]), FreeBSD reads sysctls ([`super::freebsd`]), macOS and Windows go through
 //! `sysinfo` ([`super::sys`]); tests use [`RecordedHost`] with recorded readings.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -175,6 +175,10 @@ pub trait Host: Send + Sync {
     fn uptime(&self) -> R<Uptime>;
     fn temperatures(&self) -> R<Vec<Temp>>;
     fn fds(&self) -> R<Fds>;
+    /// Where the measured machine's files are (`host_root`).
+    fn root(&self) -> PathBuf {
+        "/".into()
+    }
 }
 
 /// The host of this machine (`host_root` applies on Linux; other OSes read the running system).
