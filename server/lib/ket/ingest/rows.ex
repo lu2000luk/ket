@@ -93,6 +93,7 @@ defmodule Ket.Ingest.Rows do
   }
   @otel_times ~w(ts end_ts observed_ts start_ts first_seen last_seen)a
   @otel_defaults %{source: "otlp", integration_id: <<0::128>>}
+  @edge_defaults %{cache_status: "", security_action: "", worker_script: ""}
   @trace_defaults %{
     source: "",
     client_traced: 0,
@@ -344,11 +345,13 @@ defmodule Ket.Ingest.Rows do
   defp rows(table, _env_id, env, {kind, %{} = columns}) when is_map_key(@otel, kind) do
     # 0262's source, 0407's client flags and 0566's edge columns: absent from request_trace WAL records written
     # before them; 0397's source and integration_id: absent from receiver entries (`otlp`, zero install), set by pulls
-    # (`Ket.Otel.Import`); KRM's own tables and edge_http_logs (0567) take neither
+    # (`Ket.Otel.Import`); KRM's own tables and edge_http_logs (0567) take neither; 0582's Cloudflare columns: absent
+    # from Railway's rows
     columns =
       cond do
         kind == :request_trace -> Map.merge(@trace_defaults, columns)
-        kind in [:krm_sample, :krm_series, :edge_http_log] -> columns
+        kind == :edge_http_log -> Map.merge(@edge_defaults, columns)
+        kind in [:krm_sample, :krm_series] -> columns
         true -> Map.merge(@otel_defaults, columns)
       end
 

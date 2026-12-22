@@ -33,7 +33,10 @@ CREATE TABLE IF NOT EXISTS {database}.edge_http_logs
   `rx_bytes`         LARGEINT,
   `tx_bytes`         LARGEINT,
   `edge_only`        SMALLINT,
-  `retention_days`   INT
+  `retention_days`   INT,
+  `cache_status`     STRING,
+  `security_action`  STRING,
+  `worker_script`    STRING
 )
 UNIQUE KEY (`edge_request_id`)
 DISTRIBUTED BY HASH(`edge_request_id`) BUCKETS AUTO
