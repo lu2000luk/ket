@@ -81,6 +81,16 @@ Set `user.id` on a span and it links to that user, as with any other
 Cloudflare may send the same request twice. Ket remembers each stored request for 15 minutes
 (`KET_CLOUDFLARE_DEDUPE_S`) and drops the repeat, per node, or across nodes with Valkey.
 
+## Requests that went through Ket
+
+Ket joins Worker spans, Logpush rows and its own [request traces](request-analysis.md#edge-on-cloudflare) by trace id and
+ray id. A request to Ket then shows the Worker around it, its log lines, and what Cloudflare's cache and firewall did.
+Ket itself needs `KET_TRUSTED_PROXIES=cloudflare` to read the ray id
+([reverse proxy guide](../hosting/reverse-proxy.md#cloudflare)). When it is not behind Cloudflare, call it from the Worker
+with `@ket/js/edge` inside `withRequest(request, ...)`, which sends the ray id along.
+
+A Worker's trace in Traces has a **Request trace** link when Ket kept a request of the same trace.
+
 ## Sampling and limits
 
 - Cloudflare samples first, with `head_sampling_rate` per Worker and signal.
@@ -249,5 +259,6 @@ new token must reach the same accounts.
 | 413 from `/logpush/v1` | The file is over a [limit](#limits-of-an-upload). The message names the job setting to lower. |
 | `rejected` grows on a job | The job sends CSV or a custom template, or lacks a required field. `last_error` counts the reasons. |
 | No edge requests, but `sampled` grows | They are neither errors nor blocks and have no kept trace. Set `edge_mode` to `all` to store them. |
+| A request shows no Worker spans | The Worker's trace was sampled out, the spans arrived more than `KET_CLOUDFLARE_JOIN_WINDOW_S` (120) seconds apart from the request, or the request has no ray id: the header counts only from Cloudflare's addresses. |
 
 `last_error` on the destination or job holds the last refusal.

@@ -380,7 +380,7 @@ Three ids join Cloudflare's view and Ket's:
 ### 13.1 Ket behind Cloudflare: the `cloudflare` proxy preset reads `cf-ray`
 
 - When the `cloudflare` preset of 12 §3.2 is active and the peer is in Cloudflare's ranges, `KetWeb.Plugs.ClientIP` also reads `cf-ray` and `cf-worker` (the zone of the worker that made the subrequest, §3.3). From any other peer they are ignored, so a client cannot forge a ray id.
-- The root span and the 27 §9.2 `request_traces` columns record: `edge_kind = 'cloudflare'`, `edge_request_id` = the ray id as sent (`[0-9a-f]{16}` with an optional `-<COLO>` suffix of 3–4 capitals; anything else is dropped), `edge_region` = the colo code after the dash (`FRA`, `SJC`, …). `edge_queue_us` stays 0: Cloudflare sends no request-start time by default; when the zone adds one with a Request Header Transform Rule (`x-request-start: ${http.request.timestamp.msec}` **[verify the field name]**), the preset reads it exactly as Railway's (27 §9.2), and the Cloudflare guide (§26) shows the rule. `replica_*` columns are not touched (they describe Ket's own node).
+- The root span and the 27 §9.2 `request_traces` columns record: `edge_kind = 'cloudflare'`, `edge_request_id` = the ray id as sent (`[0-9a-f]{16}` with an optional `-<COLO>` suffix of 3–4 capitals; anything else is dropped), `edge_region` = the colo code after the dash (`FRA`, `SJC`, …). `edge_queue_us` stays 0: Cloudflare sends no request-start time by default; when the zone adds one with a Request Header Transform Rule (`concat("t=", to_string(http.request.timestamp.sec), ".", substring(concat("00", to_string(http.request.timestamp.msec)), -3))`: `http.request.timestamp.msec` alone is 0–999, [verified](https://developers.cloudflare.com/ruleset-engine/rules-language/fields/reference/http.request.timestamp.msec/)), the preset reads it exactly as Railway's (27 §9.2), and the Cloudflare guide (§26) shows the rule. `replica_*` columns are not touched (they describe Ket's own node).
 - Span attributes: `cloudflare.ray_id`, `cloudflare.colo`, `cloudflare.worker` (from `cf-worker`) and `ket.edge.queue_us` when present. The tail decision variables (13 §16.2) gain nothing new: `edge_region` and `edge_queue_ms` from 27 §9.2 cover Cloudflare too.
 
 ### 13.2 Zone traces in front of Ket
@@ -403,6 +403,17 @@ The customer's app behind Cloudflare calls Ket's SDK endpoints from the browser;
 - **Logpush rows to request traces.** HTTP requests rows go to `edge_http_logs` with `edge_kind = 'cloudflare'`, `edge_request_id` = ray id, and `request_id` filled when a kept trace has that ray id, through the 27 §10.2 matcher (no new mechanism). Workers Trace Events rows land in `otel_logs` with the ray id in their attributes (§11).
 - **New link kind** `cloudflare_ray` in `Ket.Trace.Links` (13 §15.5): id = ray id, route `/requests?edge=<ray>` (the edge-only view, §14), permission `analytics:read`, reverse link: the edge row's `request_id`.
 
+**As built (Milestone H, #583).** `Ket.Trace.Edge` (`read/3` clause `cloudflare`, `ray/1`, `caller_ray/1`), `Ket.Traces.Workers` (the read-time joins) and `Ket.Cloudflare.Edge` (the `edge` field, `cloudflare_edge.http_log` and `cloudflare_edge.http_log_instance`). No migration. Differences:
+
+- Behind both edges (Cloudflare in front of Railway) `cloudflare` wins; the Railway request id is then not recorded.
+- The window is `KET_CLOUDFLARE_JOIN_WINDOW_S` (120, 1–3600). A Worker span starts before Ket's root, so the trace id read also starts that much earlier.
+- The ray joins run in this order: trace id; the request's own ray and the `cloudflare_ray` links together; the `ParentRayID` of the stored HTTP row. Later ones run only when the earlier ones found nothing.
+- `ket-edge-ray` counts from any peer. It is a claim, so it becomes a link and never an edge column. The SDK sends it inside `withRequest(request, fn)` of the edge build.
+- Worker spans are marked by the row's `source`, not by an attribute the sender could write. The trace export (12 §7.4) leaves them out: they came from outside.
+- A ray id is looked up by its 16 digits everywhere; stored rows of Logpush have no data center.
+- 13.2: Ket cannot tell a zone's trace context from the caller's, so an unknown parent reads "Not exported (Cloudflare or the caller)".
+- 13.4 needs nothing on Ket's side (Ket already sends `traceparent`); setting the propagation policy is #581.
+
 ## 14. Request detail and waterfall
 
 - **Edge section** (27 §11.1) with `source: "cloudflare"`: colo, ray id (copy), edge status vs origin status (from the HTTP requests row: `EdgeResponseStatus`, `OriginResponseStatus`), cache status, security action and rule (firewall events joined by ray id), worker script and outcome, CPU and wall time (Workers Trace Events or span attributes), bytes, TLS and HTTP protocol, and "Open in Cloudflare" (the Workers Observability event view or the Security Events view for the ray id **[verify the URL patterns]**).
@@ -410,6 +421,15 @@ The customer's app behind Cloudflare calls Ket's SDK endpoints from the browser;
 - **Logs tab.** Worker `console.*` lines for the same ray id or trace id (from OTLP logs or Workers Trace Events) listed next to Ket's script logs.
 - **`/requests`.** The 27 §11.2 filters (edge region, edge status, edge only) work for `edge_kind = 'cloudflare'`; a new filter "edge kind" (railway, cloudflare) and a column ray id (hidden by default). Edge-only rows from Cloudflare are requests that Cloudflare answered without Ket (cache hits are excluded by default, §11.2; WAF blocks, origin errors 52x and worker-only responses are shown).
 - **`/traces/$traceId`** (12 §6.4) shows the same worker spans with a Cloudflare source chip and, when a kept Ket request trace shares the trace id, a "Request trace" link.
+
+**As built (Milestone H, #584).** `components/requests/cloudflare.tsx` (facts, Logs view), `edge.tsx`, `lib/requests.ts`. Differences:
+
+- "Open in Cloudflare": neither view takes a ray id in its URL, so it opens `?to=/:account/<zone>/security/analytics/events` when a rule acted, else `?to=/:account/workers-and-pages/observability`.
+- Rows of both edges come from `railway_edge.list` (new filter `edge_kind`); there is no `cloudflare_edge.list`. The table was shared from the start.
+- The Logs view reads `otel_logs.search` by trace id and by ray id, 5 minutes around the request, and adds the script log lines of the trace.
+- `/requests?edge=<ray>` (the route of the `cloudflare_ray` link) opens that ray's page.
+- The HTTP row stores the TLS version too (`ClientSSLProtocol`); jobs created before #583 with a hand-picked field list need the field added.
+- The security action comes from the HTTP row, else from the newest firewall event of the ray.
 
 # Part E — Worker metrics
 
@@ -594,6 +614,7 @@ Each is **included by default** (owner rule: features default yes) unless marked
 | `KET_CLOUDFLARE_API_TIMEOUT_MS` | 15000 | timeout of one Cloudflare API call (#579) |
 | `KET_CLOUDFLARE_ITEMS_PER_MIN` | 200000 | items per minute a destination takes unless it sets its own (#580) |
 | `KET_CLOUDFLARE_DEDUPE_S` | 900 | how long a stored request is remembered; 0 turns dedupe off (#580) |
+| `KET_CLOUDFLARE_JOIN_WINDOW_S` | 120 | how far apart a Worker's spans and a request may be to join by ray id, 1–3600 (#583) |
 | `KET_CLOUDFLARE_MAX_DESTINATIONS` | 50 | destinations per env (#580) |
 | `KET_CLOUDFLARE_MAX_INSTALLS` | 10 | installs per org, enforced by `cloudflare.connect` (#579) |
 | `KET_CLOUDFLARE_TOKEN_CHECK_TIMEOUT_MS` | 30000 | time limit of one whole token check; reads not reached are listed in `not_checked` (#579) |
