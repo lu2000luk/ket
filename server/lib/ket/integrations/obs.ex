@@ -14,7 +14,8 @@ defmodule Ket.Integrations.Obs do
       (`Ket.Integrations.Obs.Otlp`), `full` when the vendor's page limit was hit; `{:rate_limited, ms | nil}` on a
       `429`; `{:error, message}`.
     * `encode/3`: an OTLP/JSON export request of Ket's data as the vendor's wire request
-      (`%{method, url, headers, body}`), for `telemetry_sink` installs (`Ket.Otel.Export`).
+      (`%{method, url, headers, body}`; `auth: false` when the install's bearer or basic credentials are for the
+      read API only and must not be sent), for `telemetry_sink` installs (`Ket.Otel.Export`).
     * The kind's `query/3` (`Ket.Integrations.Kind`) also answers a normalized query (`Ket.Obs.Query`) struct for
       the federation layer; a plain map stays the `data_source` passthrough.
 
@@ -163,6 +164,13 @@ defmodule Ket.Integrations.Obs do
         "title" => "Page size",
         "minimum" => 1,
         "maximum" => 10_000
+      },
+      "timeout_s" => %{
+        "type" => "integer",
+        "title" => "Request timeout (seconds)",
+        "minimum" => 1,
+        "maximum" => 60,
+        "default" => 15
       }
     }
   end
@@ -176,6 +184,9 @@ defmodule Ket.Integrations.Obs do
 
   @doc "The pull interval of an install in milliseconds."
   def interval_ms(inst), do: setting(inst, "interval_s", 60, 15..3600) * 1000
+
+  @doc "The timeout of one request to the install's vendor in milliseconds."
+  def timeout_ms(inst), do: setting(inst, "timeout_s", 15, 1..60) * 1000
 
   @doc "The signals install `inst` of `mod` pulls (its `pull_signals` within the matrix)."
   def pulled_signals(mod, inst) do
@@ -648,14 +659,14 @@ defmodule Ket.Integrations.Obs do
     end
   end
 
-  defp send_wire(inst, %{method: method, url: url, headers: headers, body: body}) do
+  defp send_wire(inst, %{method: method, url: url, headers: headers, body: body} = wire) do
     opts = [
       timeout: config(:timeout, 10_000),
       allow_private: true,
       allow_hosts: Keyword.get(Application.get_env(:ket, Ket.Connectors, []), :allow_hosts, [])
     ]
 
-    headers = headers ++ auth_headers(inst)
+    headers = if wire[:auth] == false, do: headers, else: headers ++ auth_headers(inst)
 
     case Ket.Egress.request(method, url, headers, body, opts) do
       {:ok, %{status: s}} when s in 200..299 ->

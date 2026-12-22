@@ -1,20 +1,48 @@
 defmodule Ket.Integrations.Obs.Common do
   @moduledoc """
-  What the first observability kinds share (#397): the install's HTTP client (`Ket.Connectors.Observability`: the
-  egress guard, the tenant header, bearer or basic auth, a 4 MiB reply cap), its config schema (the 12 §7.2 data
-  source settings, `export_endpoint`, and `Ket.Integrations.Obs.config_properties/1`), checks, pages and the
-  normalized-query plumbing.
+  What the observability kinds share (#397, #398): the install's HTTP client (`request/4` through
+  `Ket.Connectors.HTTP`: the egress guard, the tenant header, bearer or basic auth, a 4 MiB reply cap, `Retry-After`),
+  its config schema (the 12 §7.2 data source settings, `export_endpoint`, and
+  `Ket.Integrations.Obs.config_properties/1`), checks, vendor paging (`collect/4`), pages and the normalized-query
+  plumbing.
+
+  A client call answers `{:ok, json}`, `{:rate_limited, ms | nil}` on a `429`, `{:error, :not_found}` on a `404`,
+  `{:error, :too_large}` for a reply over 4 MiB, or `{:error, message}`; `failed/1` turns the atoms into messages.
   """
-  alias Ket.Connectors.Observability
+  alias Ket.Connectors.{HTTP, Observability}
   alias Ket.Error
+  alias Ket.Integrations.Kinds
   alias Ket.Integrations.Kinds.DataSources
   alias Ket.Integrations.Obs
   alias Ket.Integrations.Obs.Otlp
   alias Ket.Obs.Query
 
-  @timeout 15_000
+  @too_large "the reply is larger than 4 MiB; narrow the query or lower page_size"
+  # a user's regular expression runs with a bounded number of match steps
+  @match_limits [{:match_limit, 100_000}, {:match_limit_recursion, 100_000}]
+  # the spans read for one trace search answer
+  @max_search_spans 10_000
+  @hour 3_600_000
 
-  @doc "The config schema of observability kind `mod`: the data source settings plus the pull and export ones."
+  @severities %{
+    "trace" => 1,
+    "debug" => 5,
+    "info" => 9,
+    "information" => 9,
+    "notice" => 10,
+    "warn" => 13,
+    "warning" => 13,
+    "error" => 17,
+    "err" => 17,
+    "fatal" => 21,
+    "critical" => 21,
+    "panic" => 21
+  }
+
+  @doc """
+  The config schema of observability kind `mod`: the data source settings plus the pull and export ones. `extra`
+  adds settings; a `nil` value removes a shared one.
+  """
   def config_schema(mod, example, extra \\ %{}) do
     base = DataSources.config_schema(example)
 
@@ -30,58 +58,201 @@ defmodule Ket.Integrations.Obs.Common do
           "Where Ket sends data, when it is not the base URL (e.g. the collector's :4318)"
       })
       |> Map.merge(extra)
+      |> Map.reject(fn {_, v} -> is_nil(v) end)
 
     Map.put(base, "properties", props)
   end
 
-  @doc "GET `path` with `query` on the install: `{:ok, json}`, `{:rate_limited, nil}` on 429, `{:error, message}`."
+  @doc "A string setting (`secret` ones go to the credentials)."
+  def text_setting(title, description, opts \\ []) do
+    %{"type" => "string", "maxLength" => 2048, "title" => title}
+    |> Map.merge(if description == "", do: %{}, else: %{"description" => description})
+    |> Map.merge(Map.new(Keyword.delete(opts, :secret), fn {k, v} -> {to_string(k), v} end))
+    |> then(&if(opts[:secret], do: Map.put(&1, "writeOnly", true), else: &1))
+  end
+
+  @doc "GET `path` with `query` on the install (`request/4`); a reply over the cap is a message, not an atom."
   def get(inst, path, query \\ %{}) do
+    case request(inst, "GET", path, query: query) do
+      {:error, :too_large} -> {:error, @too_large}
+      other -> other
+    end
+  end
+
+  @doc """
+  `method path` on the install's base URL, the reply decoded as JSON. `opts`: `:query`, `:json` (the body), `:headers`
+  (a map; a vendor's own auth header goes here). The install's bearer or basic credentials are always sent.
+  """
+  def request(inst, method, path, opts \\ []) do
+    with {:ok, reply} <- send_request(inst, method, path, opts), do: decode(reply)
+  end
+
+  @doc "`request/4` without decoding: `{:ok, %{status, headers, body, truncated}}` whatever the status."
+  def send_request(inst, method, path, opts \\ []) do
     settings =
       inst.config
       |> Map.take(["base_url", "tenant", "headers"])
       |> Map.reject(fn {_, v} -> v in [nil, ""] end)
 
     creds = Map.take(inst.credentials || %{}, ["bearer_token", "username", "password"])
+    tenant = if t = settings["tenant"], do: %{"X-Scope-OrgID" => t}, else: %{}
+
+    payload = %{
+      "method" => method,
+      "path" => path,
+      "query" => opts[:query],
+      "json" => opts[:json],
+      "headers" => Map.merge(tenant, opts[:headers] || %{})
+    }
 
     with :ok <- Observability.validate(settings, creds) do
-      case Observability.get(Observability.cfg(settings, creds), path, query, %{timeout: @timeout}) do
-        {:ok, body} -> {:ok, body}
-        {:error, %Error{details: %{status: 429}}} -> {:rate_limited, nil}
-        {:error, %Error{details: %{status: 404}}} -> {:error, :not_found}
+      # the kinds only send reads; some vendors take theirs as a POST
+      cfg = Observability.cfg(settings, creds)
+
+      case HTTP.query(cfg, "request", payload, %{timeout: Obs.timeout_ms(inst), access: :write}) do
+        {:ok, reply} -> {:ok, reply}
         {:error, %Error{message: m}} -> {:error, m}
         {:error, {:connect, m}} -> {:error, m}
-        {:error, m} when is_binary(m) -> {:error, m}
       end
     end
   end
+
+  @doc "A `send_request/4` reply as the client's answer (the module doc)."
+  def decode(%{status: 429, headers: h}),
+    do: {:rate_limited, Kinds.Otlp.retry_after(Map.to_list(h))}
+
+  def decode(%{status: 404}), do: {:error, :not_found}
+
+  def decode(%{status: s}) when s in [401, 403],
+    do:
+      {:error,
+       "authentication failed (HTTP #{s}): check the credentials and their read permission"}
+
+  def decode(%{status: s, truncated: true}) when s in 200..299, do: {:error, :too_large}
+
+  def decode(%{status: s, body: body}) when s in 200..299 do
+    with true <- is_binary(body), {:ok, json} <- Jason.decode(body) do
+      {:ok, json}
+    else
+      _ -> {:error, "the reply is not JSON: check the base URL"}
+    end
+  end
+
+  def decode(%{status: s, body: body}) do
+    case upstream(body) do
+      "" -> {:error, "HTTP #{s}"}
+      m -> {:error, "HTTP #{s}: #{m}"}
+    end
+  end
+
+  # {"error": "..."}, {"error": {"message" | "reason": "..."}}, {"message": "..."} or a text body
+  defp upstream(body) when is_binary(body) do
+    text =
+      case Jason.decode(body) do
+        {:ok, %{"error" => e}} when is_binary(e) -> e
+        {:ok, %{"error" => %{"message" => m}}} when is_binary(m) -> m
+        {:ok, %{"error" => %{"reason" => m}}} when is_binary(m) -> m
+        {:ok, %{"message" => m}} when is_binary(m) -> m
+        _ -> body
+      end
+
+    text |> String.replace(~r/\s+/, " ") |> String.trim() |> String.slice(0, 300)
+  end
+
+  defp upstream(_body), do: ""
+
+  @doc "A client failure with its atoms as messages (`{:rate_limited, ms}` stays, for `pull` and `backfill`)."
+  def failed({:error, :not_found}),
+    do:
+      {:error,
+       "not found (HTTP 404): check the base URL and the names in the settings (project, stream, index)"}
+
+  def failed({:error, :too_large}), do: {:error, @too_large}
+  def failed({:error, m}) when is_binary(m), do: {:error, m}
+  def failed({:rate_limited, ms}), do: {:rate_limited, ms}
+
+  @doc "A client failure as a normalized query's `{:error, message}`."
+  def query_failed({:rate_limited, _}), do: {:error, "rate limited (HTTP 429): try again later"}
+  def query_failed(other), do: failed(other)
+
+  @doc """
+  Reads vendor pages up to `limit` items: `fetch.(cursor, size)` answers `{:ok, items, next}` (`next` nil on the
+  last page) or a client failure. Answers `{:ok, items, more?}`. `size` is the vendor's page size; a reply over 4 MiB
+  is asked again at half of it, so big items shrink the page instead of failing the pull.
+  """
+  @spec collect(pos_integer(), pos_integer(), term(), (term(), pos_integer() -> term())) ::
+          {:ok, [term()], boolean()}
+          | {:rate_limited, non_neg_integer() | nil}
+          | {:error, String.t()}
+  def collect(limit, size, cursor, fetch), do: collect([], limit, size, cursor, fetch)
+
+  defp collect(acc, left, size, cursor, fetch) do
+    ask = min(size, left)
+
+    case fetch.(cursor, ask) do
+      {:ok, items, nil} ->
+        {:ok, Enum.concat(Enum.reverse([items | acc])), false}
+
+      {:ok, [], _next} ->
+        {:ok, Enum.concat(Enum.reverse(acc)), false}
+
+      {:ok, items, _next} when length(items) >= left ->
+        {:ok, Enum.concat(Enum.reverse([items | acc])), true}
+
+      {:ok, items, next} ->
+        collect([items | acc], left - length(items), size, next, fetch)
+
+      {:error, :too_large} when ask > 1 ->
+        collect(acc, left, div(ask, 2), cursor, fetch)
+
+      {:error, :too_large} ->
+        {:error, "one item is larger than 4 MiB: exclude its service (exclude_services)"}
+
+      other ->
+        failed(other)
+    end
+  end
+
+  @doc "The next offset of an offset-paged read (`collect/4`), nil when the page was short."
+  def next_offset(offset, items, size),
+    do: if(length(items) >= size, do: offset + length(items))
 
   @doc "A kind check: `get/3` of `path` as `:ok` or `{:error, message}`."
   def check(inst, path, query \\ %{}) do
     case get(inst, path, query) do
       {:ok, _} -> :ok
       {:rate_limited, _} -> :ok
-      {:error, :not_found} -> {:error, "not found (HTTP 404): check the base URL"}
-      {:error, m} -> {:error, m}
+      failure -> failed(failure)
     end
   end
 
-  @doc "A page of normalized items for `signal`: the OTLP/JSON request, the count, the newest time, full or not."
-  def page(signal, items, limit, newest_ms) do
+  @doc "A pull page of normalized items that pass the install's service filter; `full` when the vendor had more."
+  def page(inst, signal, items, full) do
+    items = keep_services(inst, items)
+
     {:ok,
      %{
        request: Otlp.request(signal, items),
        count: length(items),
-       newest_ms: newest_ms,
-       full: length(items) >= limit
+       newest_ms: items |> Enum.map(&time_ms/1) |> Enum.max(fn -> nil end),
+       full: full
      }}
   end
+
+  defp time_ms(%{"start_ns" => ns}), do: div(ns, 1_000_000)
+  defp time_ms(%{"time_ns" => ns}), do: div(ns, 1_000_000)
+  defp time_ms(%{"ts_ms" => ms}), do: ms
 
   @doc "The newest start (ms) of normalized spans, or nil."
   def newest_span(spans),
     do: spans |> Enum.map(&div(&1["start_ns"], 1_000_000)) |> Enum.max(fn -> nil end)
 
-  @doc "Spans whose service passes the install's filter."
-  def keep_services(inst, spans), do: Enum.filter(spans, &Obs.service?(inst, &1["service"]))
+  @doc "Items whose service passes the install's filter."
+  def keep_services(inst, items), do: Enum.filter(items, &Obs.service?(inst, &1["service"]))
+
+  @doc "The install's service filter as `{only, except}`, for a vendor that can apply it itself."
+  def service_lists(inst),
+    do: {inst.config["services"] || [], inst.config["exclude_services"] || []}
 
   @doc "A `{:error, message}` for a query shape the kind does not answer."
   def unsupported(kind, query),
@@ -120,18 +291,209 @@ defmodule Ket.Integrations.Obs.Common do
       (q.max_duration_ms == nil or t["duration_ms"] <= q.max_duration_ms)
   end
 
-  @doc "An OTLP/JSON POST of `req` to `<endpoint>/v1/<signal>` (the install's `export_endpoint` or base URL)."
-  def otlp_wire(inst, signal, req, prefix \\ "") do
-    base =
-      String.trim_trailing(inst.config["export_endpoint"] || inst.config["base_url"] || "", "/")
+  @doc """
+  The window of a `trace_get`: the query's own hint, else the last `trace_lookback_days` (default 7), for vendors that
+  need a time range to find a trace.
+  """
+  def trace_window(_inst, %{from_ms: from, to_ms: to}) when is_integer(from) and is_integer(to),
+    do: {from, to}
+
+  def trace_window(inst, _q) do
+    now = System.system_time(:millisecond)
+
+    days =
+      case inst.config["trace_lookback_days"] do
+        n when is_integer(n) and n in 1..365 -> n
+        _ -> 7
+      end
+
+    {now - days * 24 * @hour, now + @hour}
+  end
+
+  @doc "The `trace_lookback_days` setting (`trace_window/2`)."
+  def lookback_property,
+    do: %{
+      "trace_lookback_days" => %{
+        "type" => "integer",
+        "title" => "Trace lookup range (days)",
+        "minimum" => 1,
+        "maximum" => 365,
+        "default" => 7,
+        "description" => "How far back a trace is looked up by its id"
+      }
+    }
+
+  @doc """
+  The answer of a `trace_search` in two reads: `matching.(n)` gives up to `n` matching spans (newest first), whose
+  traces are then read whole with `whole.(trace_ids, from_ms, to_ms, n)`; both answer `{:ok, spans, more?}` or a
+  failure. Durations are the traces' own, checked here, so a cut search says `partial`.
+  """
+  def search_traces(%Query.TraceSearch{} = q, matching, whole) do
+    with {:ok, spans, more?} <- matching.(min(q.limit * 20, @max_search_spans)),
+         ids = spans |> Enum.map(& &1["trace_id"]) |> Enum.uniq(),
+         found = Enum.take(ids, q.limit),
+         {:ok, all, cut?} <- whole_traces(found, q, whole) do
+      sums = summaries(all, q.limit)
+      kept = Enum.filter(sums, &duration?(&1, q))
+      kept = if q.order == "slowest", do: Enum.sort_by(kept, &(-&1["duration_ms"])), else: kept
+      short? = length(kept) < q.limit
+      {:ok, %{"traces" => kept, "partial" => cut? or (short? and (more? or ids != found))}}
+    else
+      failure -> query_failed(failure)
+    end
+  end
+
+  defp whole_traces([], _q, _whole), do: {:ok, [], false}
+
+  defp whole_traces(ids, q, whole),
+    do: whole.(ids, max(q.from_ms - @hour, 0), q.to_ms + @hour, @max_search_spans)
+
+  @doc """
+  The answer of a `log_search` from normalized records: what the vendor could not filter (or filtered loosely) is
+  checked here; `partial` when that left the answer short while the vendor had more.
+  """
+  def log_result({:ok, records, more?}, %Query.LogSearch{} = q) do
+    re = q.regex && compile(q.regex)
+    kept = Enum.filter(records, &log?(&1, q, re))
+    order = if q.direction == "forward", do: :asc, else: :desc
+    logs = kept |> Enum.sort_by(& &1["time_ns"], order) |> Enum.take(q.limit)
+
+    {:ok, %{"logs" => Enum.map(logs, &log_view/1), "partial" => more? and length(kept) < q.limit}}
+  end
+
+  def log_result(failure, _q), do: query_failed(failure)
+
+  # `Ket.Obs.Query` checked the pattern; `Regex` would run it without a step limit
+  # sobelow_skip ["DOS.Regex"]
+  defp compile(pattern) do
+    {:ok, re} = :re.compile(pattern, [:unicode])
+    re
+  end
+
+  defp log?(r, q, re) do
+    severity?(r["severity_number"], q) and
+      (q.services == [] or r["service"] in q.services) and
+      (q.trace_id == nil or r["trace_id"] == q.trace_id) and
+      (q.contains == nil or String.contains?(r["body"], q.contains)) and
+      (re == nil or :re.run(r["body"], re, [{:capture, :none} | @match_limits]) == :match)
+  end
+
+  @doc "Whether a severity number is inside a `log_search`'s range."
+  def severity?(n, q),
+    do:
+      (q.min_severity == nil or n >= q.min_severity) and
+        (q.max_severity == nil or n <= q.max_severity)
+
+  @doc "The OTLP severity number of a level name (`info`, `WARN`, `err`), 0 when unknown."
+  def severity_number(level) when is_binary(level),
+    do: Map.get(@severities, String.downcase(level), 0)
+
+  def severity_number(_level), do: 0
+
+  @doc "A normalized log record as a `Ket.Obs.Query` result record."
+  def log_view(r),
+    do:
+      Map.take(
+        r,
+        ~w(time_ns service severity_number severity_text body trace_id span_id attributes)
+      )
+
+  @doc "Unix nanoseconds of an RFC 3339 time (every fraction digit kept), or nil."
+  def iso_ns(s) when is_binary(s) do
+    case DateTime.from_iso8601(s) do
+      {:ok, dt, _} -> DateTime.to_unix(dt) * 1_000_000_000 + fraction_ns(s)
+      _ -> nil
+    end
+  end
+
+  def iso_ns(_), do: nil
+
+  # `DateTime` keeps microseconds only
+  defp fraction_ns(s) do
+    case Regex.run(~r/\.(\d{1,9})/, s) do
+      [_, f] -> f |> String.pad_trailing(9, "0") |> String.to_integer()
+      _ -> 0
+    end
+  end
+
+  @doc "Unix milliseconds as an RFC 3339 time."
+  def iso(ms), do: ms |> DateTime.from_unix!(:millisecond) |> DateTime.to_iso8601()
+
+  @doc "A nested object as one level of dotted keys, without nulls and empty strings."
+  def flatten(map, prefix \\ "") do
+    Enum.reduce(map, %{}, fn
+      {_k, v}, acc when v in [nil, ""] -> acc
+      {k, %{} = v}, acc -> Map.merge(acc, flatten(v, prefix <> k <> "."))
+      {k, v}, acc -> Map.put(acc, prefix <> k, v)
+    end)
+  end
+
+  @doc "An attribute value as text (lists and objects as JSON)."
+  def text(v) when is_binary(v), do: v
+  def text(v) when is_number(v) or is_boolean(v), do: to_string(v)
+  def text(v), do: Jason.encode!(v)
+
+  @doc "An OpenTelemetry name as a Prometheus one (`http.route` is `http_route`)."
+  def underscored(name), do: String.replace(name, ~r/[^A-Za-z0-9_:]/, "_")
+
+  @doc "A single-quoted SQL string literal; `:backslash` for dialects whose literals read `\\\\` escapes."
+  def sql_string(s, mode \\ :standard)
+  def sql_string(s, :standard), do: "'" <> String.replace(sql_text(s), "'", "''") <> "'"
+
+  def sql_string(s, :backslash),
+    do: "'" <> String.replace(sql_text(s), ["\\", "'"], &("\\" <> &1)) <> "'"
+
+  defp sql_text(s), do: s |> to_string() |> String.replace(<<0>>, "")
+
+  @doc "The base URL Ket exports to: `export_endpoint`, else the base URL (nil without an install)."
+  def export_base(nil), do: nil
+
+  def export_base(inst),
+    do: String.trim_trailing(inst.config["export_endpoint"] || inst.config["base_url"] || "", "/")
+
+  @doc """
+  An OTLP/JSON POST of `req` to `<endpoint><prefix>/v1/<signal>` (`export_base/1`). `opts`: `:headers` (added),
+  `:auth` false keeps the install's credentials out (they are for the vendor's read API), `:protobuf` true sends
+  `application/x-protobuf`.
+  """
+  def otlp_wire(inst, signal, req, prefix \\ "", opts \\ []) do
+    {type, body} =
+      if opts[:protobuf],
+        do: {"application/x-protobuf", Kinds.Otlp.protobuf(signal, req)},
+        else: {"application/json", Jason.encode!(req)}
 
     {:ok,
      %{
        method: "POST",
-       url: base <> prefix <> "/v1/" <> signal,
-       headers: [{"content-type", "application/json"}],
-       body: Jason.encode!(req)
+       url: export_base(inst) <> prefix <> "/v1/" <> signal,
+       headers: [{"content-type", type} | opts[:headers] || []],
+       body: body,
+       auth: Keyword.get(opts, :auth, true)
      }}
+  end
+
+  @doc "The Alloy body of an `otelcol.exporter.otlphttp` component with `headers` (guides)."
+  def alloy_client(endpoint, headers \\ []) do
+    lines =
+      for {k, v} <- headers, do: "    #{Jason.encode!(k)} = #{Jason.encode!(v)},\n"
+
+    headers = if lines == [], do: "", else: "  headers = {\n#{lines}  }\n"
+    "client {\n  endpoint = #{Jason.encode!(endpoint)}\n#{headers}}"
+  end
+
+  @doc "The vendor side of a guide that sends OTLP/HTTP to `endpoint` with `headers`."
+  def otlp_guide(name, endpoint, headers, notes) do
+    config = %{"endpoint" => endpoint}
+    config = if headers == [], do: config, else: Map.put(config, "headers", Map.new(headers))
+
+    %{
+      "collector" => %{"name" => "otlphttp/" <> name, "config" => config},
+      "alloy" => %{
+        "component" => "otelcol.exporter.otlphttp",
+        "body" => alloy_client(endpoint, headers)
+      },
+      "notes" => notes
+    }
   end
 
   @doc """
