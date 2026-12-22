@@ -10,8 +10,8 @@ defmodule Ket.Annotations.Annotation do
 
   @type t :: %__MODULE__{}
 
-  @kinds ~w(manual deploy release flag experiment incident broadcast script_deploy ai_routing grafana api)
-  @auto_kinds ~w(deploy release flag experiment incident broadcast script_deploy ai_routing)
+  @kinds ~w(manual deploy release flag experiment incident broadcast script_deploy ai_routing infra grafana api)
+  @auto_kinds ~w(deploy release flag experiment incident broadcast script_deploy ai_routing infra)
   @sources ~w(member api sdk script cli auto grafana)
   @scopes ~w(project dashboard insight)
   @colors for i <- 1..8, do: "chart-#{i}"
@@ -26,6 +26,7 @@ defmodule Ket.Annotations.Annotation do
     "broadcast" => "chart-6",
     "script_deploy" => "chart-7",
     "ai_routing" => "chart-8",
+    "infra" => "chart-7",
     "grafana" => "chart-6"
   }
   @max_text 1000

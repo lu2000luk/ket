@@ -10,12 +10,13 @@ defmodule Ket.Cloudflare.Kind do
   data by default). The Global API Key is refused on every write.
 
   `health/2` verifies the token every five minutes; three failures in a row mark the install `failing`. A token that
-  ends within `KET_CLOUDFLARE_TOKEN_WARN_DAYS` shows `degraded`; a call Cloudflare's own limit held back changes nothing.
+  ends within `KET_CLOUDFLARE_TOKEN_WARN_DAYS` shows `degraded`, and so does a Logpush job that fails at Cloudflare
+  (28 §9); a call Cloudflare's own limit held back changes nothing.
   """
   @behaviour Ket.Integrations.Kind
 
   alias Ket.Cloudflare
-  alias Ket.Cloudflare.TokenCheck
+  alias Ket.Cloudflare.{LogpushJobs, TokenCheck}
   alias Ket.Error
 
   @impl true
@@ -97,7 +98,7 @@ defmodule Ket.Cloudflare.Kind do
   def health(install, _opts) do
     with {:ok, token} <- TokenCheck.clean(token(install)),
          {:ok, v} <- TokenCheck.verify(token, account(install)) do
-      expiring(v.expires_at)
+      with :ok <- expiring(v.expires_at), do: LogpushJobs.refresh(install)
     else
       {:error, %Error{code: :rate_limited}} -> :skip
       {:error, e} -> {:error, e.message}

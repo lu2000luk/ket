@@ -65,7 +65,7 @@ defmodule Ket.Ops.Annotations.List do
     description: """
     Lists the project's chart annotations newest first: notes members, API keys, SDKs, the CLI and scripts wrote
     (kind manual or api) and automatic ones (deploy, release, flag, experiment, incident, broadcast,
-    script_deploy, ai_routing; source auto). Filters: env_id (that env and project-wide ones), scope/scope_id,
+    script_deploy, ai_routing, infra; source auto). Filters: env_id (that env and project-wide ones), scope/scope_id,
     kinds, from/to (overlapping), tags (any), q (text). Hidden ones and kinds turned off in the settings are left
     out unless include_hidden. Paged with limit/after.
     """,

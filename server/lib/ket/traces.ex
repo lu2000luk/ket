@@ -33,7 +33,7 @@ defmodule Ket.Traces do
       Ket.Tenancy,
       Ket.Trace
     ],
-    exports: [Decide, Export, Links, Read, Settings, Store, Vars]
+    exports: [Decide, Edge, Export, Links, Read, Settings, Store, Vars]
 
   use GenServer
 

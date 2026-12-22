@@ -21,6 +21,7 @@ export default defineConfig({
             "/c",
             "/ofrep",
             "/otlp",
+            "/logpush",
             "/ai",
             "/mcp",
             "^/docs(/|$)",

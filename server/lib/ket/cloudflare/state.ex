@@ -1,9 +1,9 @@
 defmodule Ket.Cloudflare.State do
   @moduledoc """
   The node-local state of the Cloudflare context in one ETS table this process owns: API rate limits per token
-  (`Client`), cached destinations (`Destinations.fetch/1`) and delivery counters (`count/3`, `error/2`), added to
-  `cloudflare_destinations` every `KET_CLOUDFLARE_FLUSH_S` and on shutdown. Changed destinations are dropped from every node's cache by
-  a broadcast.
+  (`Client`), cached destinations and Logpush jobs (`fetch/3`) and delivery counters (`count/2`, `error/2`), added to
+  `cloudflare_destinations` (`cfd_` ids) or `cloudflare_logpush_jobs` (`cfj_`) every `KET_CLOUDFLARE_FLUSH_S` and on
+  shutdown. Changed rows are dropped from every node's cache by a broadcast.
   """
   use GenServer
 
@@ -12,11 +12,12 @@ defmodule Ket.Cloudflare.State do
   require Logger
 
   alias Ket.Cloudflare
-  alias Ket.Cloudflare.Destination
-  alias Ket.Repo
+  alias Ket.Cloudflare.{Destination, LogpushJob}
+  alias Ket.{Error, Repo}
 
   @table __MODULE__
   @topic "cloudflare"
+  @ttl_ms 10_000
   @counters ~w(requests items bytes rejected deduped sampled limited)a
 
   @doc false
@@ -25,7 +26,7 @@ defmodule Ket.Cloudflare.State do
   @doc false
   def table, do: @table
 
-  @doc "Adds `counts` (`requests`, `items`, `bytes`, `rejected`, `deduped`, `sampled`, `limited`) to a destination."
+  @doc "Adds `counts` (`requests`, `items`, `bytes`, `rejected`, `deduped`, `sampled`, `limited`) to a row."
   @spec count(String.t(), map()) :: :ok
   def count(id, counts) do
     ops = for {k, i} <- Enum.with_index(@counters, 2), n = counts[k], n > 0, do: {i, n}
@@ -45,6 +46,19 @@ defmodule Ket.Cloudflare.State do
   @spec error(String.t(), String.t()) :: :ok
   def error(id, message), do: put({{:error, id}, message, DateTime.utc_now()})
 
+  @doc "Marks the first request that reached Ket for a destination or job."
+  @spec verified(struct()) :: :ok
+  def verified(%{verified_at: nil, id: id}) do
+    q = from(r in one(id), where: is_nil(r.verified_at))
+    {n, _} = Repo.update_all(q, set: [verified_at: DateTime.utc_now()])
+    if n > 0, do: changed(id), else: :ok
+  rescue
+    # the delivery is stored; the next one marks it
+    _ -> :ok
+  end
+
+  def verified(_row), do: :ok
+
   @doc false
   def put(row) do
     :ets.insert(@table, row)
@@ -63,19 +77,48 @@ defmodule Ket.Cloudflare.State do
     ArgumentError -> nil
   end
 
-  @doc "Drops destination `id` from every node's cache (after the outermost commit)."
+  @doc """
+  Row `id` for a delivery, cached on this node for 10 s: `{:ok, nil}` when `load` finds none, and the last known row
+  while the app DB is away (`unavailable` when it was never loaded).
+  """
+  @spec fetch(String.t(), String.t(), (-> struct() | nil)) ::
+          {:ok, struct() | nil} | {:error, Error.t()}
+  def fetch(id, what, load) do
+    now = System.monotonic_time(:millisecond)
+
+    case lookup({:row, id}) do
+      {_, row, expires} when expires > now -> {:ok, row}
+      {_, row, _} -> load(id, now, what, load, {:ok, row})
+      nil -> load(id, now, what, load, nil)
+    end
+  end
+
+  defp load(id, now, what, load, stale) do
+    row = load.()
+    put({{:row, id}, row, now + @ttl_ms})
+    {:ok, row}
+  rescue
+    _ ->
+      stale ||
+        {:error,
+         Error.new(:unavailable, "Ket cannot read this #{what} right now. Try again.", %{
+           retry_after: 5
+         })}
+  end
+
+  @doc "Drops row `id` from every node's cache (after the outermost commit)."
   @spec changed(String.t()) :: :ok
   def changed(id) do
     Repo.after_commit(fn ->
       forget(id)
-      Phoenix.PubSub.broadcast(Ket.PubSub, @topic, {:destination, id})
+      Phoenix.PubSub.broadcast(Ket.PubSub, @topic, {:changed, id})
     end)
 
     :ok
   end
 
   defp forget(id) do
-    :ets.delete(@table, {:dest, id})
+    :ets.delete(@table, {:row, id})
   rescue
     ArgumentError -> :ok
   end
@@ -102,7 +145,7 @@ defmodule Ket.Cloudflare.State do
     write(row)
   rescue
     e ->
-      Logger.warning("Cloudflare destination counters not written: #{Exception.message(e)}")
+      Logger.warning("Cloudflare delivery counters not written: #{Exception.message(e)}")
       restore(row)
   end
 
@@ -120,6 +163,7 @@ defmodule Ket.Cloudflare.State do
     Repo.update_all(one(id), inc: Enum.zip(@counters, counts))
   end
 
+  defp one("cfj_" <> _ = id), do: from(j in LogpushJob, where: j.id == ^id)
   defp one(id), do: from(d in Destination, where: d.id == ^id)
 
   defp restore({{:count, id}, _, _, _, _, _, _, _} = row) do
@@ -152,7 +196,7 @@ defmodule Ket.Cloudflare.State do
     {:noreply, tick()}
   end
 
-  def handle_info({:destination, id}, state) do
+  def handle_info({:changed, id}, state) do
     forget(id)
     {:noreply, state}
   end

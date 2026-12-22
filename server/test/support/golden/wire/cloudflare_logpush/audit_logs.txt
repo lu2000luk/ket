@@ -1,0 +1,63 @@
+{
+  "change": {
+    "group": "waf",
+    "kind": "infra",
+    "ms": 1793491200000,
+    "source_ref": "cloudflare:a5d2b7c0-0001",
+    "tags": [
+      "cloudflare",
+      "waf"
+    ],
+    "text": "Cloudflare: rule update WAF rule by d***@e***.com"
+  },
+  "edge": null,
+  "logs": [
+    {
+      "attrs": {
+        "cloudflare.dataset": "audit_logs",
+        "cloudflare.ActionResult": true,
+        "cloudflare.ActionType": "rule_update",
+        "cloudflare.ActorEmail": "dana@example.com",
+        "cloudflare.ActorID": "a1",
+        "cloudflare.ActorIP": "203.0.113.0",
+        "cloudflare.ActorType": "user",
+        "cloudflare.ID": "a5d2b7c0-0001",
+        "cloudflare.Interface": "UI",
+        "cloudflare.Metadata": {
+          "zone_name": "example.com"
+        },
+        "cloudflare.OwnerID": "o1",
+        "cloudflare.ResourceID": "r1",
+        "cloudflare.ResourceType": "firewall_rule",
+        "cloudflare.When": 1793491200000000000
+      },
+      "body": "rule_update firewall_rule r1",
+      "event": "cloudflare.audit_logs",
+      "ns": 1793491200000000000,
+      "service": "cloudflare-audit",
+      "severity": 9
+    }
+  ]
+}
+{
+  "change": null,
+  "edge": null,
+  "logs": [
+    {
+      "attrs": {
+        "cloudflare.dataset": "audit_logs",
+        "cloudflare.ActionResult": true,
+        "cloudflare.ActionType": "login",
+        "cloudflare.ActorEmail": "dana@example.com",
+        "cloudflare.ID": "a5d2b7c0-0002",
+        "cloudflare.ResourceType": "account",
+        "cloudflare.When": 1793491201000000000
+      },
+      "body": "login account",
+      "event": "cloudflare.audit_logs",
+      "ns": 1793491201000000000,
+      "service": "cloudflare-audit",
+      "severity": 9
+    }
+  ]
+}

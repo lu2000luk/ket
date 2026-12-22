@@ -1,0 +1,124 @@
+{
+  "change": null,
+  "edge": null,
+  "logs": [
+    {
+      "attrs": {
+        "cloudflare.dataset": "workers_trace_events",
+        "cloudflare.script_name": "shop-api",
+        "cloudflare.script_version.id": "5a6b7c8d-1111-4222-8333-944445555666",
+        "cloudflare.event_type": "fetch",
+        "cloudflare.outcome": "exception",
+        "cloudflare.ray_id": "8f3a1c2d4e5f6071",
+        "http.request.method": "POST",
+        "url.full": "https://shop.example.com/cart"
+      },
+      "body": "cart loaded {\"items\":3}",
+      "event": "",
+      "ns": 1793491200010000000,
+      "service": "shop-api",
+      "severity": 9
+    },
+    {
+      "attrs": {
+        "cloudflare.dataset": "workers_trace_events",
+        "cloudflare.script_name": "shop-api",
+        "cloudflare.script_version.id": "5a6b7c8d-1111-4222-8333-944445555666",
+        "cloudflare.event_type": "fetch",
+        "cloudflare.outcome": "exception",
+        "cloudflare.ray_id": "8f3a1c2d4e5f6071",
+        "http.request.method": "POST",
+        "url.full": "https://shop.example.com/cart"
+      },
+      "body": "stock unavailable",
+      "event": "",
+      "ns": 1793491200020000000,
+      "service": "shop-api",
+      "severity": 17
+    },
+    {
+      "attrs": {
+        "cloudflare.dataset": "workers_trace_events",
+        "cloudflare.script_name": "shop-api",
+        "cloudflare.script_version.id": "5a6b7c8d-1111-4222-8333-944445555666",
+        "cloudflare.event_type": "fetch",
+        "cloudflare.outcome": "exception",
+        "cloudflare.ray_id": "8f3a1c2d4e5f6071",
+        "http.request.method": "POST",
+        "url.full": "https://shop.example.com/cart"
+      },
+      "body": "cache miss",
+      "event": "",
+      "ns": 1793491200012000000,
+      "service": "shop-api",
+      "severity": 5
+    },
+    {
+      "attrs": {
+        "cloudflare.dataset": "workers_trace_events",
+        "cloudflare.script_name": "shop-api",
+        "cloudflare.script_version.id": "5a6b7c8d-1111-4222-8333-944445555666",
+        "cloudflare.event_type": "fetch",
+        "cloudflare.outcome": "exception",
+        "cloudflare.ray_id": "8f3a1c2d4e5f6071",
+        "http.request.method": "POST",
+        "url.full": "https://shop.example.com/cart",
+        "exception.type": "TypeError",
+        "exception.message": "Cannot read properties of undefined (reading 'id')"
+      },
+      "body": "TypeError: Cannot read properties of undefined (reading 'id')",
+      "event": "exception",
+      "ns": 1793491200031000000,
+      "service": "shop-api",
+      "severity": 17
+    },
+    {
+      "attrs": {
+        "cloudflare.dataset": "workers_trace_events",
+        "cloudflare.script_name": "shop-api",
+        "cloudflare.script_version.id": "5a6b7c8d-1111-4222-8333-944445555666",
+        "cloudflare.event_type": "fetch",
+        "cloudflare.outcome": "exception",
+        "cloudflare.ray_id": "8f3a1c2d4e5f6071",
+        "http.request.method": "POST",
+        "url.full": "https://shop.example.com/cart",
+        "cloudflare.cpu_time_ms": 12,
+        "cloudflare.wall_time_ms": 48,
+        "cloudflare.script_tags": [
+          "team:shop"
+        ],
+        "http.response.status_code": 500
+      },
+      "body": "shop-api fetch exception",
+      "event": "cloudflare.invocation",
+      "ns": 1793491200000000000,
+      "service": "shop-api",
+      "severity": 17
+    }
+  ]
+}
+{
+  "change": null,
+  "edge": null,
+  "logs": [
+    {
+      "attrs": {
+        "cloudflare.dataset": "workers_trace_events",
+        "cloudflare.script_name": "image-resizer",
+        "cloudflare.script_version.id": "6b7c8d9e-1111-4222-8333-944445555666",
+        "cloudflare.event_type": "scheduled",
+        "cloudflare.outcome": "ok",
+        "cloudflare.entrypoint": "Cron",
+        "cloudflare.cpu_time_ms": 3,
+        "cloudflare.wall_time_ms": 9,
+        "faas.cron": "*/5 * * * *"
+      },
+      "body": "image-resizer scheduled ok",
+      "event": "cloudflare.invocation",
+      "ns": 1793491201000000000,
+      "service": "image-resizer",
+      "severity": 9
+    }
+  ]
+}
+:no_time

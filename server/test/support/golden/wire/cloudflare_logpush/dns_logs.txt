@@ -1,0 +1,25 @@
+{
+  "change": null,
+  "edge": null,
+  "logs": [
+    {
+      "attrs": {
+        "cloudflare.dataset": "dns_logs",
+        "cloudflare.ColoCode": "AMS",
+        "cloudflare.EDNSSubnet": "203.0.113.0",
+        "cloudflare.EDNSSubnetLength": 24,
+        "cloudflare.QueryName": "www.example.com",
+        "cloudflare.QueryType": 1,
+        "cloudflare.ResponseCached": false,
+        "cloudflare.ResponseCode": 0,
+        "cloudflare.SourceIP": "203.0.113.0",
+        "cloudflare.Timestamp": "2026-11-01T00:00:00.250Z"
+      },
+      "body": "www.example.com 0",
+      "event": "cloudflare.dns_logs",
+      "ns": 1793491200250000000,
+      "service": "cloudflare-dns_logs",
+      "severity": 9
+    }
+  ]
+}

@@ -711,6 +711,7 @@ As built (Milestone H, #424): `legal_templates.*`, `legal_parties.*`, `legal_doc
 | `broadcast` | broadcast runs (§6.3) | range from the first to the last send of the run |
 | `script_deploy` | script deploys, rollbacks, canary steps (03) | moment |
 | `ai_routing` | AI routing and alias changes (04) | moment; off by default |
+| `infra` | infrastructure changes in Cloudflare audit logs: WAF rules, DNS records, cache purges (28 §11.1) | moment |
 
 - **Per-kind toggles.** `annotations.settings` per project with env overrides: each kind on or off (default on except `ai_routing`), the envs it applies to (default: production-kind envs for `deploy`, `flag`, `script_deploy`; all for the rest). Turning a kind off hides its rows (they stay and come back when it is turned on). Members can additionally hide single automatic annotations.
 - **Retention.** Manual and API annotations are kept until deleted; automatic ones for 2 years (setting), then pruned.

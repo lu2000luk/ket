@@ -5,9 +5,7 @@ defmodule Ket.Cloudflare.Otel do
   `Ket.Otel.export/1` with
 
     * **dedupe** of whole requests, the unit Cloudflare retries: `sha256` of the decompressed body per destination,
-      kept `KET_CLOUDFLARE_DEDUPE_S` on this node and in Valkey when it is configured, and only after the WAL
-      acknowledged the data. A repeat answers 200 and writes nothing. shortcut: two copies in flight at the same
-      moment are both written; mark requests before the write if Cloudflare turns out to send them in parallel.
+      remembered once the WAL acknowledged the data (`Ket.Cloudflare.Dedupe`). A repeat answers 200 and writes nothing.
     * **mapping** (`map/3`, 28 §4.3) of the decoded message, before normalization, linking and the PII policy;
     * the destination's **limit** (429 with `Retry-After`; items the WAL did not take are not charged) and **sampling** (by trace id, so a trace stays whole;
       `ERROR` spans and logs at `ERROR` or above are always kept);
@@ -15,9 +13,9 @@ defmodule Ket.Cloudflare.Otel do
       preflight included.
   """
   alias Ket.Cloudflare
-  alias Ket.Cloudflare.{Destination, Destinations, State, Valkey}
+  alias Ket.Cloudflare.{Dedupe, Destination, Destinations, State}
   alias Ket.{Error, Keys}
-  alias Ket.Ingest.{Decompress, Dedup, RateLimit}
+  alias Ket.Ingest.{Decompress, RateLimit}
   alias Ket.Otel.{Decode, Normalize}
 
   import Normalize, only: [g: 2]
@@ -91,7 +89,7 @@ defmodule Ket.Cloudflare.Otel do
     digest = :crypto.hash(:sha256, body)
     size = byte_size(req.body)
 
-    if seen?(d.id, digest) do
+    if Dedupe.seen?(d.id, digest) do
       State.count(d.id, %{requests: 1, bytes: size, deduped: 1})
       Ket.Otel.empty_response(req.signal, req.content_type)
     else
@@ -116,26 +114,6 @@ defmodule Ket.Cloudflare.Otel do
     {:error, e}
   end
 
-  # --- dedupe -------------------------------------------------------------------------------------------------------
-
-  defp seen?(id, digest) do
-    ttl_ms() > 0 and (Dedup.seen?(id, digest) or Valkey.seen?(valkey_key(id, digest)))
-  end
-
-  defp remember(id, digest) do
-    ttl = ttl_ms()
-
-    if ttl > 0 do
-      Dedup.put(id, digest, ttl)
-      Valkey.put(valkey_key(id, digest), ttl)
-    end
-  end
-
-  defp valkey_key(id, digest),
-    do: "ket:cf:dd:#{id}:" <> Base.url_encode64(digest, padding: false)
-
-  defp ttl_ms, do: Cloudflare.setting(:cloudflare_dedupe_s) * 1000
-
   defp accepted(result, d, digest, size) do
     State.count(d.id, %{
       requests: 1,
@@ -146,7 +124,7 @@ defmodule Ket.Cloudflare.Otel do
     })
 
     # an empty request writes nothing, so repeating it is fine
-    if result.items > 0, do: remember(d.id, digest)
+    if result.items > 0, do: Dedupe.remember(d.id, digest)
     State.delivered(d.id)
     Destinations.verified(d)
   end
