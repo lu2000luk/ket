@@ -14,6 +14,7 @@ import {
   fmtNumber,
   fmtRatio,
 } from "@/components/charts/format";
+import { Sparkline } from "@/components/charts/sparkline";
 import type { Range } from "@/components/filter-bar";
 import { KpiCard } from "@/components/kpi";
 import { money, platformName, roas, type SpendReport } from "@/components/marketing/ad-spend";
@@ -28,6 +29,7 @@ import { useOpQuery } from "@/lib/api";
 import type { Tile } from "@/lib/dashboards";
 import { formatAgo, formatDateTime, type MessageKey, t } from "@/lib/i18n";
 import { can } from "@/lib/session";
+import { countryLabel } from "@/lib/ua";
 import type { GroupQuery, TileRun } from "./view-run";
 import {
   limitOf,
@@ -63,6 +65,9 @@ export const AREA_WIDGETS: Record<string, MessageKey> = {
   "flags.stale": "views.widget.flags_stale",
   "revenue.movements": "views.widget.revenue_movements",
   "ad_spend.roas": "views.widget.ad_spend_roas",
+  "cap.overview": "views.widget.cap_overview",
+  "cap.countries": "views.widget.cap_countries",
+  "uptime.monitors": "views.widget.uptime_monitors",
 };
 
 /** The permission each area widget needs (as `Ket.Insights.Widgets`). */
@@ -135,6 +140,12 @@ export function AreaWidget(props: Props): ReactNode {
       return <RevenueMovements {...props} />;
     case "ad_spend.roas":
       return <AdSpendRoas {...props} />;
+    case "cap.overview":
+      return <CapOverview {...props} />;
+    case "cap.countries":
+      return <CapCountries {...props} />;
+    case "uptime.monitors":
+      return <UptimeMonitors {...props} />;
     case "onboarding.checklist":
       return <Onboarding {...props} />;
     default:
@@ -772,6 +783,144 @@ function AdSpendRoas({ title, menu, run }: Props) {
         format={(n) => money(n, r?.currency ?? "USD")}
         rows={rows}
       />
+    </WidgetPanel>
+  );
+}
+
+// ---- numbers other tools keep (12 §8, §10.1) ----
+
+interface Imported {
+  series: {
+    metric: string;
+    labels: Record<string, string>;
+    value: number;
+    points: [number, number][];
+  }[];
+  names?: Record<string, Record<string, string>>;
+}
+const IMPORTED = "imported_metrics.query";
+const ms = (n: number) => t("web.ms", { n: fmtCompact(Math.round(n)) });
+
+const CAP_KPIS: {
+  metric: string;
+  label: MessageKey;
+  format?: (n: number) => string;
+  higherIsBetter?: boolean;
+}[] = [
+  { metric: "cap.challenges", label: "views.cap.challenges" },
+  { metric: "cap.solve_rate", label: "views.cap.solve_rate", format: fmtRatio },
+  {
+    metric: "cap.failed_ratio",
+    label: "views.cap.failed_ratio",
+    format: fmtRatio,
+    higherIsBetter: false,
+  },
+  { metric: "cap.avg_latency", label: "views.cap.solve_time", format: ms, higherIsBetter: false },
+];
+
+/** Cap challenges of the range against the previous one. */
+function CapOverview({ title, menu, run }: Props) {
+  const now = useGroup<Imported>(run, IMPORTED, (i) => i.interval != null);
+  const before = useGroup<Imported>(run, IMPORTED, (i) => i.interval == null);
+  const of = (d: Imported | undefined, metric: string) =>
+    d?.series.find((s) => s.metric === metric);
+  return (
+    <WidgetPanel title={title} menu={menu}>
+      {now.isError ? (
+        <QueryError error={now.error} retry={() => now.refetch()} className="m-3" />
+      ) : now.data?.series.length === 0 ? (
+        <div className="flex flex-1 items-center justify-center">
+          <EmptyState variant="no-results" title={t("insights.no_data")} />
+        </div>
+      ) : (
+        <div className="grid grid-cols-2 gap-3 px-4 pb-4 md:grid-cols-4">
+          {CAP_KPIS.map(({ metric, label, ...kpi }) => {
+            const s = of(now.data, metric);
+            return (
+              <KpiCard
+                key={metric}
+                label={t(label)}
+                value={s?.value}
+                previous={before.data ? (of(before.data, metric)?.value ?? null) : undefined}
+                series={s?.points.map((p) => p[1])}
+                exact={kpi.format}
+                loading={now.isPending}
+                {...kpi}
+              />
+            );
+          })}
+        </div>
+      )}
+    </WidgetPanel>
+  );
+}
+
+function CapCountries({ title, menu, run }: Props) {
+  const q = useGroup<Imported>(run, IMPORTED);
+  return (
+    <WidgetPanel title={title} menu={menu}>
+      <Bars
+        q={q}
+        label={title}
+        empty={t("insights.no_data")}
+        rows={(q.data?.series ?? []).map((s) => ({
+          label: countryLabel(s.labels.country).name,
+          value: s.value,
+        }))}
+      />
+    </WidgetPanel>
+  );
+}
+
+/** Uptime Kuma monitors of a status page: the share of checks that were up, and the average response time. */
+function UptimeMonitors({ tile, title, menu, run }: Props) {
+  const q = useGroup<Imported>(run, IMPORTED);
+  const series = q.data?.series ?? [];
+  // the worst first: what is down matters more than what is up
+  const rows = series
+    .filter((s) => s.metric === "uptime.up")
+    .sort((a, b) => a.value - b.value)
+    .slice(0, limitOf(tile, 10));
+  const ping = new Map(
+    series.filter((s) => s.metric === "uptime.ping").map((s) => [s.labels.monitor, s]),
+  );
+  return (
+    <WidgetPanel title={title} menu={menu}>
+      <WidgetState q={q} rows={rows.length} empty={t("insights.no_data")}>
+        <ul className="@container divide-y border-t">
+          {rows.map((s) => {
+            const id = s.labels.monitor;
+            const p = ping.get(id);
+            const name = q.data?.names?.monitor?.[id] ?? id;
+            return (
+              <li key={id} className="flex min-w-0 items-center gap-3 px-4 py-2.5">
+                <span className="min-w-0 flex-1 truncate text-body" title={name}>
+                  {name}
+                </span>
+                <span className="hidden w-24 shrink-0 @md:block">
+                  {p && p.points.length > 1 && (
+                    <Sparkline
+                      values={p.points.map((x) => x[1])}
+                      label={t("views.uptime.ping_of", { name })}
+                      height={20}
+                      fluid
+                    />
+                  )}
+                </span>
+                <span className="w-16 shrink-0 text-end text-meta text-muted-foreground tabular-nums">
+                  {p ? ms(p.value) : "–"}
+                </span>
+                <span
+                  className="w-16 shrink-0 text-end text-meta tabular-nums"
+                  title={t("views.uptime.up")}
+                >
+                  {fmtRatio(s.value)}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      </WidgetState>
     </WidgetPanel>
   );
 }

@@ -32,6 +32,9 @@ const SIZE: Record<string, [number, number]> = {
   "flags.stale": [6, 2],
   "revenue.movements": [12, 4],
   "ad_spend.roas": [12, 4],
+  "cap.overview": [12, 2],
+  "cap.countries": [6, 4],
+  "uptime.monitors": [6, 4],
 };
 
 const w = (id: string, widget: string, config?: Record<string, unknown>): Tile => ({
@@ -74,6 +77,7 @@ export const VIEW_DEFAULTS: Record<
       w("devices", "web.devices", { by: "device", limit: 10 }),
       w("locations", "web.locations", { by: "country", limit: 10 }),
       w("vitals", "web.vitals"),
+      w("cap", "cap.overview"),
       w("goals", "web.goals", { limit: 10 }),
     ],
   },
@@ -337,6 +341,54 @@ const issue = (id: string, substatus: string) => ({
   times_seen: 40,
 });
 
+const daily = (values: number[]) =>
+  days(values.length).map((d, i) => [Date.parse(d), values[i]] as [number, number]);
+const one = (
+  metric: string,
+  value: number,
+  points: [number, number][] = [],
+  labels: Record<string, string> = {},
+) => ({ metric, unit: "count", labels, value, points });
+
+/** `imported_metrics.query`: Cap statistics and Uptime Kuma checks. */
+function imported(input: Record<string, unknown>) {
+  const m = (input.metrics as string[])[0];
+  const now = input.interval != null;
+  const byCountry = { US: 1840, DE: 1310, IT: 902, IN: 611, BR: 388, NL: 120 };
+  const series =
+    m === "cap.country"
+      ? Object.entries(byCountry).map(([country, n]) => one("cap.country", n, [], { country }))
+      : m === "uptime.up"
+        ? [
+            one("uptime.up", 0.9994, [], { monitor: "8" }),
+            one("uptime.up", 0.9712, [], { monitor: "7" }),
+            one("uptime.up", 1, [], { monitor: "12" }),
+            one("uptime.ping", 84, daily([70, 82, 79, 140, 90, 71, 66]), { monitor: "7" }),
+            one("uptime.ping", 31, daily([30, 33, 29, 31, 30, 34, 31]), { monitor: "8" }),
+          ]
+        : [
+            one("cap.challenges", now ? 5171 : 4630, daily([690, 720, 655, 801, 1120, 602, 583])),
+            one(
+              "cap.solve_rate",
+              now ? 0.942 : 0.961,
+              daily([0.96, 0.96, 0.95, 0.94, 0.87, 0.95, 0.96]),
+            ),
+            one(
+              "cap.failed_ratio",
+              now ? 0.058 : 0.039,
+              daily([0.04, 0.04, 0.05, 0.06, 0.13, 0.05, 0.04]),
+            ),
+            one("cap.avg_latency", now ? 812 : 804, daily([790, 801, 822, 840, 830, 798, 803])),
+          ];
+  return {
+    from: CUR,
+    to: new Date(NOW).toISOString(),
+    series,
+    names: { monitor: { "7": "Checkout API", "8": "Website", "12": "Webhook relay (eu-west)" } },
+    truncated: false,
+  };
+}
+
 /** The sample result of one planned call. */
 function result(op: string, input: Record<string, unknown>): unknown {
   switch (op) {
@@ -516,6 +568,8 @@ function result(op: string, input: Record<string, unknown>): unknown {
           { key: "legacy-onboarding", last_change_at: ago(60 * 24 * 64), exposures_30d: 12 },
         ],
       };
+    case "imported_metrics.query":
+      return imported(input);
     case "revenue.query":
       return revenue(String(input.metric));
     default:
@@ -609,6 +663,15 @@ function callsOf(tile: Tile): [string, Record<string, unknown>][] {
       return [["flags.list", { limit: 100 }]];
     case "flags.stale":
       return [["flags.stale_report", { status: "stale" }]];
+    case "cap.overview":
+      return [
+        ["imported_metrics.query", { metrics: ["cap.challenges"], interval: "day" }],
+        ["imported_metrics.query", { metrics: ["cap.challenges"] }],
+      ];
+    case "cap.countries":
+      return [["imported_metrics.query", { metrics: ["cap.country"], group_by: ["country"] }]];
+    case "uptime.monitors":
+      return [["imported_metrics.query", { metrics: ["uptime.up"], interval: "day" }]];
     case "revenue.movements":
       return [["revenue.query", { metric: "mrr" }]];
     default:
