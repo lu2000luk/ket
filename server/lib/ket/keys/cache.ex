@@ -4,7 +4,7 @@ defmodule Ket.Keys.Cache do
 
   `:ket_keys_by_hash` rows: `{hash, actor, key_id, org_id, project_id, env_id, expires_at_us, limits}`. `limits` is
   `{surfaces, cidrs}` for the R-19 restricted kinds (`pat`, `sat`, `sk`; 01 §4.3: the subset of `rest`, `mcp`, `git`,
-  `sdk` the key may be used on and its compiled IP allowlist) and `:any` for the others. The actor carries the
+  `sdk` the key may be used on and its compiled IP allowlist) and `:any` for the others; `{{:bound, binding}, cidrs}` for a bound key (28 §6.1). The actor carries the
   compiled grants (`Ket.Keys.Grants`).
   `:ket_identity` rows: `{env_id, [{kid, secret}], require_verified_identity, version}` (`environments.config_version`) for Ket user tokens (01 §4.7).
   `:ket_keys_used` collects `{key_id, last_used_us, ip}`, flushed to `api_keys.last_used_at`/`last_used_ip` every 60 s.
@@ -127,6 +127,9 @@ defmodule Ket.Keys.Cache do
 
   defp limits(key) do
     cond do
+      key.binding != nil ->
+        {{:bound, key.binding}, Grants.compile_cidrs(key.ip_allow)}
+
       key.kind in Key.restricted_kinds() ->
         {List.wrap(key.surfaces), Grants.compile_cidrs(key.ip_allow)}
 

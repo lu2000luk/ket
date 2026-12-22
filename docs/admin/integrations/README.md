@@ -45,6 +45,7 @@ what it can provide. Ket ships these today:
 | `otlp` | telemetry sink | Endpoint, protocol, compression, headers (credential), signals, sample ratio, bridge spans, AI content, service name; see [OpenTelemetry](../../guides/opentelemetry.md#exporting-to-your-own-backend) |
 | `prometheus`, `loki`, `tempo` | data source | Base URL, tenant (`X-Scope-OrgID`), bearer token or username/password (credentials); see [Prometheus, Loki and Tempo](prometheus-loki-tempo.md) |
 | `ket` | another Ket instance's data and Ops | Address, share key (credential); see [Ket to Ket](../../guides/ket-to-ket.md) |
+| `cloudflare` | telemetry source | API token (credential), account IDs; connect with `cloudflare.connect`; see [Cloudflare Workers](../../guides/cloudflare.md) |
 | `google_ads` | ad spend | OAuth client ID and secret, developer token, refresh token (credentials), manager account ID; see [Ad spend](../../guides/ad-spend-and-roas.md) |
 | `meta_ads` | ad spend | App ID, app secret and access token (credentials); connect with `integrations.oauth_start`; see [Ad spend](../../guides/ad-spend-and-roas.md) |
 | `linkedin_ads` | ad spend | Client ID, client secret, refresh or access token (credentials); see [Ad spend](../../guides/ad-spend-and-roas.md) |

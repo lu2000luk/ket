@@ -1,0 +1,102 @@
+service_name: "shop-api"
+ts: "2026-11-01 00:00:00.000"
+end_ts: "2026-11-01 00:00:00.052"
+start_ns: 1793491200000000000
+duration_ns: 52000000
+trace_id: "7b2f9c0d1e3a4b5c6d7e8f9012345678"
+span_id: "a1b2c3d4e5f60718"
+name: "fetch"
+kind: 2
+status_code: 2
+status_message: "exceededCpu"
+scope_name: "cloudflare-workers"
+scope_version: "1"
+resource_attrs: "{\"cloud.platform\":\"cloudflare.workers\",\"cloud.provider\":\"cloudflare\",\"ket.cf.destination\":\"<cfd>\",\"service.name\":\"shop-api\",\"telemetry.sdk.language\":\"javascript\",\"telemetry.sdk.name\":\"cloudflare\"}"
+attrs: "{\"cloudflare.colo\":\"AMS\",\"cloudflare.cpu_time_ms\":50,\"cloudflare.handler_type\":\"fetch\",\"cloudflare.outcome\":\"exceededCpu\",\"cloudflare.ray_id\":\"8f3a1c2d4e5f6071\",\"cloudflare.script_name\":\"shop-api\",\"cloudflare.wall_time_ms\":52,\"faas.invocation_id\":\"inv-1\",\"faas.invoked_region\":\"weur\",\"faas.name\":\"shop-api\",\"faas.trigger\":\"http\",\"faas.version\":\"v42\",\"service.name\":\"shop-api\",\"user.id\":\"user-42\"}"
+distinct_id: "user-42"
+session_id: "00000000-0000-0000-0000-000000000000"
+identity_verified: 1
+retention_days: 14
+source: "cloudflare"
+integration_id: "00000000-0000-0000-0000-000000000000"
+
+service_name: "shop-api"
+ts: "2026-11-01 00:00:00.005"
+end_ts: "2026-11-01 00:00:00.009"
+start_ns: 1793491200005000000
+duration_ns: 4000000
+trace_id: "7b2f9c0d1e3a4b5c6d7e8f9012345678"
+span_id: "a1b2c3d4e5f60719"
+parent_span_id: "a1b2c3d4e5f60718"
+name: "KV GET"
+kind: 3
+scope_name: "cloudflare-workers"
+scope_version: "1"
+resource_attrs: "{\"cloud.platform\":\"cloudflare.workers\",\"cloud.provider\":\"cloudflare\",\"ket.cf.destination\":\"<cfd>\",\"service.name\":\"shop-api\",\"telemetry.sdk.language\":\"javascript\",\"telemetry.sdk.name\":\"cloudflare\"}"
+attrs: "{\"cloudflare.binding.type\":\"KV\",\"cloudflare.ray_id\":\"8f3a1c2d4e5f6071\",\"faas.invocation_id\":\"inv-1\"}"
+session_id: "00000000-0000-0000-0000-000000000000"
+identity_verified: 1
+retention_days: 14
+source: "cloudflare"
+integration_id: "00000000-0000-0000-0000-000000000000"
+
+service_name: "shop-api"
+ts: "2026-11-01 00:00:00.010"
+end_ts: "2026-11-01 00:00:00.040"
+start_ns: 1793491200010000000
+duration_ns: 30000000
+trace_id: "7b2f9c0d1e3a4b5c6d7e8f9012345678"
+span_id: "a1b2c3d4e5f6071a"
+parent_span_id: "a1b2c3d4e5f60718"
+name: "GET api.example.com"
+kind: 3
+status_code: 2
+status_message: "bad gateway"
+scope_name: "cloudflare-workers"
+scope_version: "1"
+resource_attrs: "{\"cloud.platform\":\"cloudflare.workers\",\"cloud.provider\":\"cloudflare\",\"ket.cf.destination\":\"<cfd>\",\"service.name\":\"shop-api\",\"telemetry.sdk.language\":\"javascript\",\"telemetry.sdk.name\":\"cloudflare\"}"
+attrs: "{\"cloudflare.ray_id\":\"8f3a1c2d4e5f6071\",\"cloudflare.script_name\":\"shop-api\",\"faas.invocation_id\":\"inv-1\",\"http.request.method\":\"GET\",\"http.response.status_code\":503,\"url.full\":\"https://api.example.com/stock\"}"
+session_id: "00000000-0000-0000-0000-000000000000"
+identity_verified: 1
+retention_days: 14
+source: "cloudflare"
+integration_id: "00000000-0000-0000-0000-000000000000"
+
+service_name: "image-resizer"
+ts: "2026-11-01 00:00:00.100"
+end_ts: "2026-11-01 00:00:00.130"
+start_ns: 1793491200100000000
+duration_ns: 30000000
+trace_id: "0123456789abcdef0123456789abcdef"
+span_id: "b1b2c3d4e5f60718"
+name: "scheduled"
+kind: 1
+status_code: 1
+scope_name: "cloudflare-workers"
+scope_version: "1"
+resource_attrs: "{\"cloud.platform\":\"cloudflare.workers\",\"cloud.provider\":\"cloudflare\",\"ket.cf.destination\":\"<cfd>\",\"service.name\":\"image-resizer\",\"telemetry.sdk.language\":\"javascript\",\"telemetry.sdk.name\":\"cloudflare\"}"
+attrs: "{\"cloudflare.outcome\":\"ok\",\"cloudflare.script_name\":\"image-resizer\",\"faas.invocation_id\":\"inv-2\",\"faas.trigger\":\"cron\",\"service.name\":\"image-resizer\"}"
+session_id: "00000000-0000-0000-0000-000000000000"
+identity_verified: 1
+retention_days: 14
+source: "cloudflare"
+integration_id: "00000000-0000-0000-0000-000000000000"
+
+service_name: "cloudflare-worker"
+ts: "2026-11-01 00:00:00.200"
+end_ts: "2026-11-01 00:00:00.201"
+start_ns: 1793491200200000000
+duration_ns: 1000000
+trace_id: "fedcba9876543210fedcba9876543210"
+span_id: "c1b2c3d4e5f60718"
+name: "queue"
+kind: 5
+scope_name: "cloudflare-workers"
+scope_version: "1"
+resource_attrs: "{\"cloud.platform\":\"cloudflare.workers\",\"cloud.provider\":\"cloudflare\",\"ket.cf.destination\":\"<cfd>\",\"service.name\":\"cloudflare-worker\",\"telemetry.sdk.language\":\"javascript\",\"telemetry.sdk.name\":\"cloudflare\"}"
+attrs: "{\"cloudflare.outcome\":\"ok\"}"
+session_id: "00000000-0000-0000-0000-000000000000"
+identity_verified: 1
+retention_days: 14
+source: "cloudflare"
+integration_id: "00000000-0000-0000-0000-000000000000"

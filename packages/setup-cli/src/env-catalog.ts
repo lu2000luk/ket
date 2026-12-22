@@ -770,5 +770,70 @@ export const ENV_GROUPS: { group: string; vars: EnvVar[] }[] = [
         "help": "Railway's GraphQL endpoint"
       }
     ]
+  },
+  {
+    "group": "Cloudflare (28 §22)",
+    "vars": [
+      {
+        "name": "KET_CLOUDFLARE_API_URL",
+        "def": "https://api.cloudflare.com/client/v4",
+        "help": "base URL of Cloudflare's REST and GraphQL API"
+      },
+      {
+        "name": "KET_CLOUDFLARE_API_TIMEOUT_MS",
+        "def": "15000",
+        "help": "how long Ket waits for one Cloudflare API call, in ms (1000 to 120000)"
+      },
+      {
+        "name": "KET_CLOUDFLARE_ITEMS_PER_MIN",
+        "def": "200000",
+        "help": "spans or logs per minute one Cloudflare destination may send before Ket answers 429 (each destination can have its own)"
+      },
+      {
+        "name": "KET_CLOUDFLARE_DEDUPE_S",
+        "def": "900",
+        "help": "how long a resent Cloudflare request is recognised and not stored twice (0 = off)"
+      },
+      {
+        "name": "KET_CLOUDFLARE_MAX_DESTINATIONS",
+        "def": "50",
+        "help": "the most Cloudflare destinations of one environment"
+      },
+      {
+        "name": "KET_CLOUDFLARE_MAX_INSTALLS",
+        "def": "10",
+        "help": "the most Cloudflare connections (API tokens) of one organization"
+      },
+      {
+        "name": "KET_CLOUDFLARE_TOKEN_CHECK_TIMEOUT_MS",
+        "def": "30000",
+        "help": "how long one token check may take in all, in ms (1000 to 300000)"
+      },
+      {
+        "name": "KET_CLOUDFLARE_TOKEN_WARN_DAYS",
+        "def": "7",
+        "help": "days before a Cloudflare token expires that its connection shows as degraded"
+      },
+      {
+        "name": "KET_CLOUDFLARE_API_MAX_PAGES",
+        "def": "20",
+        "help": "the most pages (of 50) Ket reads of one Cloudflare list"
+      },
+      {
+        "name": "KET_CLOUDFLARE_MAX_ACCOUNTS",
+        "def": "20",
+        "help": "the most Cloudflare accounts one connection uses"
+      },
+      {
+        "name": "KET_CLOUDFLARE_MAX_SERVICES",
+        "def": "200",
+        "help": "the most Workers in the service_map of one destination"
+      },
+      {
+        "name": "KET_CLOUDFLARE_FLUSH_S",
+        "def": "60",
+        "help": "how often delivery counters are written to the database, in seconds (5 to 3600)"
+      }
+    ]
   }
 ];

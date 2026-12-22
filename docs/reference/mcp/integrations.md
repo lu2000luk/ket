@@ -237,6 +237,81 @@ Update alert settings. Permission `alerts:write`, risk write · REST: [`alert_se
 | `project_id` | string |  | Project id (`prj_...`): project scope; absent = org scope (instance rules) |
 | `quiet_hours` | object \| null |  | a recurring window: from/to HH:MM in tz (from > to spans midnight), days mon..sun; suppress drops notifications, defer sends one summary when it ends; except_severity (default [critical]) goes through |
 
+### `cloudflare_status`
+
+State of a Cloudflare connection. Permission `integrations:read`, risk read (read-only, idempotent) · REST: [`cloudflare.status`](../api/integrations/cloudflare.status.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `env_id` | string |  | an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install |
+| `id` | string | yes | the Cloudflare connection (`int_...` or name) |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+| `project_id` | string |  | Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope |
+
+### `cloudflare_token_check`
+
+Check a Cloudflare API token. Permission `integrations:admin`, risk read (read-only, idempotent) · REST: [`cloudflare.token_check`](../api/integrations/cloudflare.token_check.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `account_id` | string |  | the account of an account-owned token that cannot list its account |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+
+### `cloudflare_destinations_delete`
+
+Delete a Cloudflare destination. Permission `integrations:delete`, risk destructive (destructive) · REST: [`cloudflare_destinations.delete`](../api/integrations/cloudflare_destinations.delete.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `id` | string | yes | destination id (`cfd_...`) |
+
+### `cloudflare_destinations_get`
+
+Get a Cloudflare destination. Permission `integrations:read`, risk read (read-only, idempotent) · REST: [`cloudflare_destinations.get`](../api/integrations/cloudflare_destinations.get.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `id` | string | yes | destination id (`cfd_...`) |
+
+### `cloudflare_destinations_guide`
+
+Get the Cloudflare setup guide. Permission `integrations:read`, risk read (read-only, idempotent) · REST: [`cloudflare_destinations.guide`](../api/integrations/cloudflare_destinations.guide.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `head_sampling_rate` | number |  | the share of requests Cloudflare exports (default 1) |
+| `id` | string |  | one destination (default: the newest of each signal) |
+| `invocation_logs` | boolean |  | Cloudflare adds one log record per request (default true) |
+| `persist` | boolean |  | Cloudflare stores the data too (default false: it is kept in Ket only) |
+
+### `cloudflare_destinations_list`
+
+List Cloudflare destinations. Permission `integrations:read`, risk read (read-only, idempotent) · REST: [`cloudflare_destinations.list`](../api/integrations/cloudflare_destinations.list.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `after` | string |  | `next` of the previous page |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `limit` | integer |  | page size (default 50) |
+| `signal` | "traces" \| "logs" |  | only this signal |
+
+### `cloudflare_destinations_update`
+
+Update a Cloudflare destination. Permission `integrations:write`, risk write · REST: [`cloudflare_destinations.update`](../api/integrations/cloudflare_destinations.update.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `id` | string | yes | destination id (`cfd_...`) |
+| `items_per_min` | integer \| null |  | spans or logs per minute before Ket answers 429 to Cloudflare; null = the instance default (`KET_CLOUDFLARE_ITEMS_PER_MIN`, 200000) |
+| `sample_ratio` | number |  | the share of traces (and of logs outside a trace) Ket keeps, after Cloudflare's own sampling; errors are always kept. 1 keeps everything |
+| `service_map` | object |  | worker (script) name to the service name Ket shows; a worker left out keeps its own `service.name`, else its script name |
+
 ### `forges_branches`
 
 List the branches of a forge repository. Permission `integrations:read`, risk read (read-only, idempotent) · REST: [`forges.branches`](../api/integrations/forges.branches.md).

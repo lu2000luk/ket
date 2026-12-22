@@ -79,6 +79,7 @@ defmodule Ket.Ops.Keys.Schemas do
           scopes: ["all"],
           ip_allow: ["203.0.113.0/24"],
           surfaces: ["rest", "git"],
+          binding: nil,
           family_id: nil,
           rotated_from: nil,
           expires_at: nil,
@@ -111,6 +112,7 @@ defmodule Ket.Ops.Keys.Schemas do
       scopes: k.scopes,
       ip_allow: k.ip_allow,
       surfaces: k.surfaces,
+      binding: k.binding,
       family_id: k.family_id,
       rotated_from: k.rotated_from,
       expires_at: k.expires_at,
@@ -225,6 +227,20 @@ defmodule Ket.Ops.Keys.Key do
       },
       ip_allow: %Schema{type: :array, items: %Schema{type: :string}},
       surfaces: %Schema{type: :array, items: %Schema{type: :string}},
+      binding: %Schema{
+        type: :object,
+        nullable: true,
+        description:
+          "a secret key that works only on the ingest path of one resource; null = a general key",
+        properties: %{
+          kind: %Schema{
+            type: :string,
+            enum: ["cloudflare_destination", "cloudflare_logpush"],
+            description: "the kind of resource"
+          },
+          id: %Schema{type: :string, description: "the resource's id, e.g. a `cfd_` id"}
+        }
+      },
       family_id: %Schema{
         type: :string,
         nullable: true,
@@ -842,6 +858,16 @@ defmodule Ket.Ops.Keys.Rotate do
     end
   end
 
+  defp rotatable(%{binding: %{"kind" => kind, "id" => id}}),
+    do:
+      {:error,
+       Error.new(
+         :invalid_input,
+         "this key belongs to #{kind} #{id}: rotate it there (cloudflare_destinations.rotate_key), so its " <>
+           "destination follows the new key",
+         %{binding: %{kind: kind, id: id}}
+       )}
+
   defp rotatable(%{kind: kind}) when kind in [:pk, :sk, :sat, :pat], do: :ok
 
   defp rotatable(%{kind: kind}),
@@ -1008,6 +1034,9 @@ defmodule Ket.Ops.Keys.Check do
     cond do
       expires && expires <= System.os_time(:microsecond) ->
         "the key has expired"
+
+      match?({{:bound, _}, _}, limits) ->
+        "the key is bound to one ingest path and calls no Op"
 
       not surface_ok?(limits, input.surface) ->
         "the key's surfaces do not include #{input.surface}"

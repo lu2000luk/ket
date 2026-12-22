@@ -9,6 +9,7 @@ defmodule KetWeb do
       Ket.Audit,
       Ket.Authz,
       Ket.Backups,
+      Ket.Cloudflare,
       Ket.Cluster,
       Ket.Compliance,
       Ket.Computed,

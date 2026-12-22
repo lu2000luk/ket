@@ -45,6 +45,9 @@ defmodule Ket.Keys.Key do
     field :rotated_from, Ket.ID.Type, prefix: "key"
     # an OAuth access token's grant family (07 §4.10, `Ket.OAuth`)
     field :oauth_grant_id, Ket.ID.Type, prefix: "aut"
+    # 28 §6.1: a bound `sk` key works only on the ingest path of the one resource it names
+    # (`%{"kind" => "cloudflare_destination" | "cloudflare_logpush", "id" => ...}`, `Ket.Keys.authenticate_bound/2`)
+    field :binding, Ket.Types.JSON
     field :description, :string
     field :expires_at, :utc_datetime_usec
     field :last_used_at, :utc_datetime_usec
@@ -88,7 +91,8 @@ defmodule Ket.Keys.Key do
       :oauth_grant_id,
       :monitor_id,
       :krm_enroll,
-      :share_id
+      :share_id,
+      :binding
     ])
     |> validate_required([:org_id, :kind, :name])
     |> validate_length(:name, max: 200)
@@ -100,6 +104,7 @@ defmodule Ket.Keys.Key do
     |> validate_member()
     |> validate_krm()
     |> validate_share()
+    |> validate_binding()
     |> validate_expiry()
     |> foreign_key_constraint(:org_id)
     |> foreign_key_constraint(:env_id)
@@ -121,6 +126,7 @@ defmodule Ket.Keys.Key do
     |> validate_grants()
     |> validate_ip_allow()
     |> validate_surfaces()
+    |> validate_binding()
     |> put_change(:updated_at, DateTime.utc_now())
   end
 
@@ -217,6 +223,37 @@ defmodule Ket.Keys.Key do
 
       _ ->
         cs
+    end
+  end
+
+  @bindings ~w(cloudflare_destination cloudflare_logpush)
+
+  @doc "The kinds of resource a key can be bound to (28 §6.1)."
+  def bindings, do: @bindings
+
+  # a bound key is an `sk` key with surface `sdk` only and no grants: it is no general credential
+  defp validate_binding(cs) do
+    case get_field(cs, :binding) do
+      nil ->
+        cs
+
+      %{"kind" => kind, "id" => id} when kind in @bindings and is_binary(id) ->
+        cond do
+          get_field(cs, :kind) != :sk ->
+            add_error(cs, :binding, "is only for sk keys")
+
+          get_field(cs, :surfaces) != ["sdk"] ->
+            add_error(cs, :surfaces, "of a bound key must be [\"sdk\"]")
+
+          get_field(cs, :grants) != nil ->
+            add_error(cs, :grants, "are not supported for a bound key")
+
+          true ->
+            cs
+        end
+
+      _ ->
+        add_error(cs, :binding, "must be a kind (#{Enum.join(@bindings, ", ")}) and an id")
     end
   end
 
