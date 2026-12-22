@@ -152,7 +152,10 @@ KINDS.push(
       "Challenge statistics from a share link or API key, token checks in scripts, security notices as incidents.",
       {
         properties: {
-          share_link: text("Share links", "One per site key, separated by commas", SECRET),
+          share_link: text("Share links", "One per site key, separated by commas", {
+            ...SECRET,
+            "x-open": true,
+          }),
           url: {
             ...url("Cap server URL", false),
             description: "Needed with an API key; default: the share link's server",
