@@ -430,7 +430,7 @@ defmodule Ket.Cloudflare.Logpush.Mapper do
   defp subject("workers", r, uri) do
     name =
       case Regex.run(~r/\/scripts\/([^\/?]+)/, uri) do
-        [_, name] -> URI.decode(name)
+        [_, name] -> decoded(name)
         nil -> text(r["ResourceID"])
       end
 
@@ -443,6 +443,14 @@ defmodule Ket.Cloudflare.Logpush.Mapper do
 
   defp by(r) do
     if email = present(r["ActorEmail"]), do: " by " <> cap(PII.mask(email), 128), else: ""
+  end
+
+  # the sender's bytes: `%zz` is not an escape, and `%FF` or `%00` is no text a database stores
+  defp decoded(name) do
+    decoded = URI.decode(name)
+    if String.printable?(decoded), do: decoded, else: name
+  rescue
+    ArgumentError -> name
   end
 
   # --- values -------------------------------------------------------------------------------------------------------

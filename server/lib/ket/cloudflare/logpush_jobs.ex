@@ -21,7 +21,6 @@ defmodule Ket.Cloudflare.LogpushJobs do
 
   @binding "cloudflare_logpush"
   @ownership_s 600
-  @interval_s 30
   @min_upload 5_000_000
   # Cloudflare's default of max_upload_records
   @default_records 100_000
@@ -782,7 +781,7 @@ defmodule Ket.Cloudflare.LogpushJobs do
         "sample_rate" => job.sample_rate
       },
       "max_upload_bytes" => max,
-      "max_upload_interval_seconds" => @interval_s
+      "max_upload_interval_seconds" => Cloudflare.setting(:logpush_upload_interval_s)
     }
     |> then(&if(job.filter, do: Map.put(&1, "filter", job.filter), else: &1))
     |> then(&if(lines < @default_records, do: Map.put(&1, "max_upload_records", lines), else: &1))

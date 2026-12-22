@@ -5,7 +5,7 @@ defmodule Ket.Cloudflare.LogpushJobsTest do
 
   alias Ket.{Actor, Error, IngestWALMemory, Keys, Ops, Tenancy}
   alias Ket.Audit.Entry
-  alias Ket.Cloudflare.{Kind, LogpushJob, State, TokenCheck}
+  alias Ket.Cloudflare.{Kind, LogpushJob, LogpushJobs, State, TokenCheck}
   alias Ket.Ingest.RateLimit
   alias Ket.Integrations
   alias Ket.Tenancy.{Member, Membership}
@@ -188,6 +188,10 @@ defmodule Ket.Cloudflare.LogpushJobsTest do
              run(c, "create", %{dataset: "nel_reports"})
 
     assert m =~ "KET_LOGPUSH_MAX_JOBS"
+
+    assert LogpushJobs.body(job, nil)["max_upload_interval_seconds"] == 30
+    Application.put_env(:ket, :boot, Keyword.put(boot, :logpush_upload_interval_s, 120))
+    assert LogpushJobs.body(job, nil)["max_upload_interval_seconds"] == 120
   end
 
   test "through the API: the job is created after Cloudflare's test upload, changed, rotated and deleted",

@@ -149,7 +149,12 @@ defmodule Ket.Config do
     logpush_max_lines: [type: {:in, 1_000..10_000_000}, default: 500_000],
     logpush_timeout_s: [type: {:in, 10..3_600}, default: 120],
     logpush_edge_rows_per_s: [type: {:in, 1..100_000}, default: 500],
-    logpush_max_jobs: [type: {:in, 1..1_000}, default: 50]
+    logpush_max_jobs: [type: {:in, 1..1_000}, default: 50],
+    # deflate reaches 1032 to 1 at most
+    logpush_max_ratio: [type: {:in, 10..1_032}, default: 200],
+    logpush_max_annotations: [type: {:in, 1..2_000}, default: 50],
+    # what Cloudflare accepts as max_upload_interval_seconds
+    logpush_upload_interval_s: [type: {:in, 30..300}, default: 30]
   ]
 
   # {key, env var, parser, required in prod?}
@@ -343,7 +348,10 @@ defmodule Ket.Config do
     {:logpush_max_lines, "KET_LOGPUSH_MAX_LINES", :pos_int, false},
     {:logpush_timeout_s, "KET_LOGPUSH_TIMEOUT_S", :pos_int, false},
     {:logpush_edge_rows_per_s, "KET_LOGPUSH_EDGE_ROWS_PER_S", :pos_int, false},
-    {:logpush_max_jobs, "KET_LOGPUSH_MAX_JOBS", :pos_int, false}
+    {:logpush_max_jobs, "KET_LOGPUSH_MAX_JOBS", :pos_int, false},
+    {:logpush_max_ratio, "KET_LOGPUSH_MAX_RATIO", :pos_int, false},
+    {:logpush_max_annotations, "KET_LOGPUSH_MAX_ANNOTATIONS", :pos_int, false},
+    {:logpush_upload_interval_s, "KET_LOGPUSH_UPLOAD_INTERVAL_S", :pos_int, false}
   ]
 
   # boot settings an instance admin may also store in the app DB (`Ket.Config.Instance`): a set env var wins, then the
@@ -392,7 +400,10 @@ defmodule Ket.Config do
     logpush_max_lines: :live,
     logpush_timeout_s: :live,
     logpush_edge_rows_per_s: :live,
-    logpush_max_jobs: :live
+    logpush_max_jobs: :live,
+    logpush_max_ratio: :live,
+    logpush_max_annotations: :live,
+    logpush_upload_interval_s: :live
   ]
 
   # KET_TRUSTED_PROXIES presets (Ket.Proxy.Presets.names/0, kept equal by Ket.ProxyTest)

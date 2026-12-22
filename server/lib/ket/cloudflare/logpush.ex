@@ -4,14 +4,16 @@ defmodule Ket.Cloudflare.Logpush do
   the job (`Ket.Cloudflare.LogpushJob`); `open/1`, `feed/2` and `finish/1` take the body as it arrives, so a body of
   any size needs a few MiB:
 
-  1. gzip (or plain) bytes are inflated piece by piece, up to `KET_LOGPUSH_MAX_BODY_MB` and a ratio of 200 to 1;
+  1. gzip (or plain) bytes are inflated piece by piece, up to `KET_LOGPUSH_MAX_BODY_MB` and a ratio of
+     `KET_LOGPUSH_MAX_RATIO` to 1;
   2. lines (NDJSON, at most 1 MiB each, `KET_LOGPUSH_MAX_LINES`) fill a chunk of 2,000 lines or 2 MiB;
   3. a chunk is mapped (`Ket.Cloudflare.Logpush.Mapper`), its rows are appended to the edge WAL, then its digest is
      remembered and its annotations are written.
 
   **Dedupe** is per chunk (its number and its lines), not per compressed body as 28 §10.3 had it: a body is stored
   while it streams, so its hash is only known at the end. Chunks are cut by lines alone, so Cloudflare's retry of a body
-  Ket stored completely or half gives the same chunks and writes only what is missing.
+  Ket stored completely or half gives the same chunks and writes only what is missing. A chunk of several WAL records
+  that stops half-way writes its edge rows again (their tables replace by ray id) and of its logs the missing records.
 
   **Answers**: Cloudflare drops what a failing job could not deliver, so a line Ket cannot read is counted on the job
   (`rejected`, `last_error`), not refused. `unavailable` comes only from a WAL that sheds (`admit/0`, before the body
@@ -46,12 +48,10 @@ defmodule Ket.Cloudflare.Logpush do
   @chunk_bytes 2 * 1_048_576
   # one WAL record stays far below the log's 16 MiB: a line of many small logs grows when it is mapped
   @max_append 8 * 1_048_576
-  @max_ratio 200
   # small bodies of repeated lines compress well; the ratio is only a sign of a bomb once it costs something
   @ratio_from 8 * 1_048_576
   # a kept trace starts within this of the request Cloudflare saw
   @match_slack_ms 600_000
-  @max_annotations 50
   @zero <<0::128>>
   @token ~r/\A[A-Za-z0-9_\-.=+\/]{20,8192}\z/
 
@@ -144,7 +144,8 @@ defmodule Ket.Cloudflare.Logpush do
            index: 0,
            lines: 0,
            stats: %{},
-           bad: %{}
+           bad: %{},
+           unmarked: %{}
          }}
 
       {:error, _} ->
@@ -205,6 +206,7 @@ defmodule Ket.Cloudflare.Logpush do
   defp inflated(st, bin) do
     st = %{st | bytes_out: st.bytes_out + byte_size(bin)}
     max = Cloudflare.setting(:logpush_max_body_mb)
+    ratio = Cloudflare.setting(:logpush_max_ratio)
 
     cond do
       st.bytes_out > max * 1_048_576 ->
@@ -216,10 +218,13 @@ defmodule Ket.Cloudflare.Logpush do
           )
         )
 
-      st.bytes_out > @ratio_from and st.bytes_out > st.bytes_in * @max_ratio ->
+      st.bytes_out > @ratio_from and st.bytes_out > st.bytes_in * ratio ->
         failed(
           st,
-          too_large("The body expands more than #{@max_ratio} times, which log lines do not.")
+          too_large(
+            "The body expands more than #{ratio} times, which log lines rarely do. If it is really Cloudflare's, " <>
+              "raise KET_LOGPUSH_MAX_RATIO."
+          )
         )
 
       true ->
@@ -378,7 +383,7 @@ defmodule Ket.Cloudflare.Logpush do
 
   defp data(st) do
     with {:ok, st} <- store(st) do
-      if st.bad != %{}, do: State.error(st.job.id, bad_message(st))
+      if message = left_out(st), do: State.error(st.job.id, message)
       count(st)
       State.delivered(st.job.id)
       LogpushJobs.verified(st.job)
@@ -413,11 +418,36 @@ defmodule Ket.Cloudflare.Logpush do
   @bad_text %{
     long_line: "longer than 1 MiB",
     bad_line: "not JSON (the job's output type must be ndjson)",
+    unmapped: "in a shape Ket cannot read",
     no_time: "without a usable timestamp",
     no_ray_id: "without a ray id",
     pii_dropped: "dropped by the PII policy",
     dsr_suppressed: "of erased subjects"
   }
+
+  defp left_out(st) do
+    case Enum.reject([bad_message(st), unmarked_message(st.unmarked)], &is_nil/1) do
+      [] -> nil
+      parts -> Enum.join(parts, " ")
+    end
+  end
+
+  defp unmarked_message(unmarked) do
+    parts =
+      for {k, n} <- Enum.sort(unmarked), n > 0 do
+        case k do
+          :failed ->
+            "#{n} annotations could not be written; the reason is in Ket's log."
+
+          :over ->
+            "#{n} changes got no annotation (their logs are stored): raise KET_LOGPUSH_MAX_ANNOTATIONS."
+        end
+      end
+
+    if parts != [], do: Enum.join(parts, " ")
+  end
+
+  defp bad_message(%{bad: bad}) when bad == %{}, do: nil
 
   defp bad_message(st) do
     reasons =
@@ -448,19 +478,21 @@ defmodule Ket.Cloudflare.Logpush do
       {:ok, stat(st, :deduped, 1)}
     else
       {records, st} = decode(lines, st)
-      {rows, changes, st} = rows(records, st)
+      {logs, edge, changes, st} = rows(records, st)
 
-      case append_all(rows) do
-        :ok ->
-          Dedupe.remember(st.job.id, digest)
-          annotate(changes, st)
-          {:ok, stat(st, :items, Enum.sum_by(rows, fn {_, entries} -> length(entries) end))}
-
-        {:error, _} ->
-          failed(st, overloaded())
+      # logs last and part by part: no table replaces a log written twice
+      with :ok <- append_edge(edge),
+           :ok <- append_logs(logs, st.job, digest) do
+        Dedupe.remember(st.job.id, digest)
+        st = annotate(changes, st)
+        {:ok, stat(st, :items, length(logs) + edge_count(edge))}
+      else
+        {:error, _} -> failed(st, overloaded())
       end
     end
   end
+
+  defp edge_count(edge), do: Enum.sum_by(edge, fn {_, entries} -> length(entries) end)
 
   defp stat(st, key, n), do: %{st | stats: Map.update(st.stats, key, n, &(&1 + n))}
 
@@ -468,7 +500,7 @@ defmodule Ket.Cloudflare.Logpush do
     {records, st} =
       Enum.reduce(lines, {[], st}, fn line, {acc, st} ->
         with {:ok, %{} = record} <- Jason.decode(line),
-             {:ok, mapped} <- Mapper.record(st.dataset, record, st.cfg.privacy) do
+             {:ok, mapped} <- map(record, st) do
           {[mapped | acc], st}
         else
           {:error, reason} when is_atom(reason) -> {acc, bad(st, reason)}
@@ -479,39 +511,78 @@ defmodule Ket.Cloudflare.Logpush do
     {Enum.reverse(records), st}
   end
 
-  # `[{env_id, entries}]`, the annotations to write, and the state with what was left out
+  # one record must not fail the upload: Cloudflare would send the same bytes again and then drop them all
+  defp map(record, st) do
+    Mapper.record(st.dataset, record, st.cfg.privacy)
+  rescue
+    # the message may quote the record
+    e ->
+      Logger.warning("Logpush #{st.job.id}: a record was not read: #{inspect(e.__struct__)}")
+      {:error, :unmapped}
+  end
+
+  # the logs, the edge rows as `[{env_id, entries}]`, the annotations to write, and the state with what was left out
   defp rows(records, st) do
     {logs, st} = records |> Enum.flat_map(& &1.logs) |> logs(st)
     {edge, st} = for(%{edge: %{} = e} <- records, do: e) |> edge(st)
     groups = st.job.annotate
     changes = for %{change: %{group: g} = c} <- records, g in groups, do: c
 
-    rows =
-      if(logs == [], do: [], else: [{st.job.env_id, logs}]) ++
-        (edge |> Enum.group_by(&elem(&1, 0), &elem(&1, 1)) |> Map.to_list())
-
-    {rows, changes, st}
+    {logs, edge |> Enum.group_by(&elem(&1, 0), &elem(&1, 1)) |> Map.to_list(), changes, st}
   end
 
-  defp append_all(rows) do
-    Enum.reduce_while(rows, :ok, fn {env, entries}, :ok ->
-      case append(env, entries) do
+  defp append_edge(edge) do
+    parts = for {env, entries} <- edge, part <- parts(entries), do: {env, part}
+    each_ok(parts, fn {env, part} -> WAL.append(env, part) end)
+  end
+
+  defp append_logs([], _job, _digest), do: :ok
+
+  defp append_logs(logs, job, digest) do
+    case parts(logs) do
+      # the chunk's own digest is enough
+      [_] ->
+        WAL.append(job.env_id, logs)
+
+      parts ->
+        parts
+        |> Enum.map_reduce(0, fn part, from ->
+          n = length(part)
+          {{:crypto.hash(:sha256, [digest, <<from::32, n::32>>]), part}, from + n}
+        end)
+        |> elem(0)
+        |> each_ok(&append_part(&1, job))
+    end
+  end
+
+  defp append_part({digest, part}, job) do
+    if Dedupe.seen?(job.id, digest) do
+      :ok
+    else
+      with :ok <- WAL.append(job.env_id, part), do: Dedupe.remember(job.id, digest)
+    end
+  end
+
+  defp each_ok(list, fun) do
+    Enum.reduce_while(list, :ok, fn item, :ok ->
+      case fun.(item) do
         :ok -> {:cont, :ok}
         error -> {:halt, error}
       end
     end)
   end
 
-  defp append(env, [_, _ | _] = entries) do
+  # the entries of one WAL record each
+  defp parts([_, _ | _] = entries) do
     if :erlang.external_size(entries) > @max_append do
       {a, b} = Enum.split(entries, div(length(entries), 2))
-      with :ok <- append(env, a), do: append(env, b)
+      parts(a) ++ parts(b)
     else
-      WAL.append(env, entries)
+      [entries]
     end
   end
 
-  defp append(env, entries), do: WAL.append(env, entries)
+  defp parts(entries), do: [entries]
 
   # --- logs ---------------------------------------------------------------------------------------------------------
 
@@ -692,28 +763,49 @@ defmodule Ket.Cloudflare.Logpush do
 
   # --- annotations --------------------------------------------------------------------------------------------------
 
-  # shortcut: at most 50 per chunk, so a bulk change of a zone does not fill the charts; the logs have them all
-  defp annotate([], _st), do: :ok
+  # at most KET_LOGPUSH_MAX_ANNOTATIONS per chunk, so a bulk change of a zone does not fill the charts; the logs have
+  # them all, and the job's last_error says how many were left out
+  defp annotate([], st), do: st
 
   defp annotate(changes, st) do
-    %{project_id: project_id} = Tenancy.get_environment(st.job.env_id)
+    {take, over} = Enum.split(changes, Cloudflare.setting(:logpush_max_annotations))
+    project_id = project_id(st)
+    failed = Enum.count(take, &(mark(&1, project_id, st) != :ok))
+    counts = %{over: length(over), failed: failed}
+    %{st | unmarked: Map.merge(st.unmarked, counts, fn _, a, b -> a + b end)}
+  end
 
-    for c <- Enum.take(changes, @max_annotations) do
-      Annotations.upsert_auto(project_id, %{
-        kind: c.kind,
-        source_ref: c.source_ref,
-        env_id: st.job.env_id,
-        starts_at: DateTime.from_unix!(c.ms * 1000, :microsecond),
-        text: c.text,
-        tags: c.tags
-      })
+  defp project_id(st) do
+    case Tenancy.get_environment(st.job.env_id) do
+      %{project_id: id} -> id
+      nil -> nil
     end
-
-    :ok
   rescue
-    # the audit log itself is stored
-    e ->
-      Logger.warning("Logpush #{st.job.id}: annotations not written: #{Exception.message(e)}")
-      :ok
+    # the app DB is away: every annotation fails and is counted
+    _ -> nil
+  end
+
+  # the audit log itself is stored: an annotation that fails takes neither the others nor the upload with it
+  defp mark(c, project_id, st) do
+    attrs = %{
+      kind: c.kind,
+      source_ref: c.source_ref,
+      env_id: st.job.env_id,
+      starts_at: DateTime.from_unix!(c.ms * 1000, :microsecond),
+      text: c.text,
+      tags: c.tags
+    }
+
+    case Annotations.upsert_auto(project_id, attrs) do
+      {:ok, _} -> :ok
+      {:error, reason} -> unmarked(st, inspect(reason))
+    end
+  rescue
+    e -> unmarked(st, Exception.message(e))
+  end
+
+  defp unmarked(st, why) do
+    Logger.warning("Logpush #{st.job.id}: annotation not written: #{why}")
+    :error
   end
 end

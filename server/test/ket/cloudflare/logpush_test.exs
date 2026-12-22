@@ -326,6 +326,72 @@ defmodule Ket.Cloudflare.LogpushTest do
     assert Dedupe.seen?(job.id, "other") == false
   end
 
+  test "a chunk stored half-way writes each log once when it is sent again", c do
+    # an edge row and logs: the edge row is in, the logs are not
+    {job, key} = job!(c, "firewall_events")
+    lines = Fixtures.logpush("firewall_events")
+    body = Enum.map_join(lines, "\n", &Jason.encode!/1)
+    IngestWALMemory.fail(1)
+    assert request("firewall_events", key, body).status == 503
+    assert [{:edge_http_log, _}] = entries()
+    assert %{items: 0, last_delivery_at: nil} = reload(job)
+    IngestWALMemory.fail(false)
+    assert %{"stored" => 3} = send!("firewall_events", key, lines)
+    # the edge row is written again: its table replaces by ray id
+    assert %{otel_log: 2, edge_http_log: 2} = Enum.frequencies_by(entries(), &elem(&1, 0))
+
+    # logs over one WAL record: the first part is in, the second is not
+    IngestWALMemory.reset()
+    {job, key} = job!(c, "workers_trace_events")
+
+    lines =
+      for i <- 1..20 do
+        logs = for n <- 1..1000, do: %{"Level" => "log", "Message" => ["#{i}-#{n}"]}
+        %{"EventTimestampMs" => 1_793_491_200_000 + i, "ScriptName" => "w", "Logs" => logs}
+      end
+
+    body = Enum.map_join(lines, "\n", &Jason.encode!/1)
+    IngestWALMemory.fail(1)
+    assert request("workers_trace_events", key, body).status == 503
+    stored = length(entries())
+    assert stored > 0 and stored < 20_020
+    IngestWALMemory.fail(false)
+    assert %{"stored" => 20_020} = send!("workers_trace_events", key, lines)
+    assert length(entries()) == 20_020
+    bodies = for %{body: b} <- columns(), b =~ ~r/\A\d+-\d+\z/, do: b
+    assert length(Enum.uniq(bodies)) == 20_000
+    assert %{items: 20_020} = reload(job)
+  end
+
+  test "a script name that is no text, and more changes than KET_LOGPUSH_MAX_ANNOTATIONS", c do
+    {job, key} = job!(c, "audit_logs_v2")
+    [deploy | _] = Fixtures.logpush("audit_logs_v2")
+
+    lines =
+      for {name, i} <- Enum.with_index(~w(%zz %FF %00 my%20api)) do
+        deploy
+        |> Map.put("AuditLogID", "bad-#{i}")
+        |> put_in(["Raw", "uri"], "/accounts/a/workers/scripts/" <> name)
+      end
+
+    assert %{"stored" => 4, "rejected" => 0} = send!("audit_logs_v2", key, lines)
+    texts = Annotations.Annotation |> Repo.all() |> Enum.sort_by(& &1.source_ref)
+
+    for {a, name} <- Enum.zip_with(texts, ["%zz", "%FF", "%00", "my api"], &{&1, &2}),
+        do: assert(a.text =~ "worker #{name} by", a.text)
+
+    assert length(texts) == 4
+    assert reload(job).last_error == nil
+
+    put_boot(logpush_max_annotations: 1)
+    more = for i <- 1..3, do: Map.put(deploy, "AuditLogID", "more-#{i}")
+    assert %{"stored" => 3} = send!("audit_logs_v2", key, more)
+    assert Repo.aggregate(Annotations.Annotation, :count) == 5
+
+    assert reload(job).last_error ==
+             "2 changes got no annotation (their logs are stored): raise KET_LOGPUSH_MAX_ANNOTATIONS."
+  end
+
   test "a WAL that sheds answers 503 before the body is read; one that fails, 503 and a retry",
        c do
     {job, key} = job!(c, "nel_reports")
@@ -418,6 +484,7 @@ defmodule Ket.Cloudflare.LogpushTest do
     put_boot(logpush_max_body_mb: 100)
     bomb = request("nel_reports", key, :zlib.gzip(String.duplicate(" ", 40_000_000)))
     assert {bomb.status, bomb.resp_body =~ "200 times"} == {413, true}
+    assert bomb.resp_body =~ "KET_LOGPUSH_MAX_RATIO"
   end
 
   @tag timeout: 300_000
