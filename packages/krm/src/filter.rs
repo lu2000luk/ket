@@ -51,6 +51,17 @@ impl Filter {
         Self::default()
     }
 
+    /// Whether it accepts everything, so callers can skip reading what it would filter on.
+    pub fn is_all(&self) -> bool {
+        self.include.is_empty() && self.exclude.is_empty()
+    }
+
+    /// One thing with several values (a container's labels): any excluded value drops it, any included one keeps it.
+    pub fn allows_any(&self, values: &[String]) -> bool {
+        let hit = |v: &[Pattern]| values.iter().any(|s| v.iter().any(|p| p.is_match(s)));
+        !hit(&self.exclude) && (self.include.is_empty() || hit(&self.include))
+    }
+
     pub fn allows(&self, s: &str) -> bool {
         if self.exclude.iter().any(|p| p.is_match(s)) {
             return false;

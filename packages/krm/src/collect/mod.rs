@@ -1,20 +1,34 @@
 //! Collectors (26 §4.3). Each one reads a source and pushes [`Sample`]s; the scheduler adds labels, applies the caps
 //! and aggregation, and times it.
 
+pub mod containerd;
+pub mod containers;
 pub mod cpu;
 pub mod disk;
+pub mod docker;
 pub mod fds;
 pub mod freebsd;
+pub mod gpu;
 pub mod host;
+pub mod ioreg;
 pub mod linux;
 pub mod memory;
 pub mod network;
+#[cfg(any(windows, all(target_os = "linux", target_env = "gnu")))]
+pub mod nvml;
+pub mod power;
+pub mod processes;
+pub mod procfs;
+pub mod redact;
 pub mod selfmon;
+pub mod services;
 pub mod sys;
+pub mod tcp;
 pub mod temperature;
 pub mod uptime;
+pub mod watch;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::sync::Arc;
 
@@ -112,6 +126,14 @@ pub fn build(rc: &ResolvedCollector, host: Arc<dyn Host>, stats: Arc<Stats>) -> 
         "uptime" => Box::new(uptime::UptimeCollector::new(host)),
         "temperature" => Box::new(temperature::TemperatureCollector::new(host, rc)),
         "fds" => Box::new(fds::FdsCollector::new(host)),
+        "processes" => Box::new(processes::ProcessesCollector::new(host, rc)),
+        "process_watch" => Box::new(watch::WatchCollector::new(host, rc, stats)),
+        "containers" => Box::new(containers::ContainersCollector::new(host, rc, stats)),
+        "gpu" => Box::new(gpu::GpuCollector::new(host, rc)),
+        "battery" => Box::new(power::BatteryCollector::new(host)),
+        "systemd" => Box::new(services::SystemdCollector::new(host, rc)),
+        "windows_services" => Box::new(services::WindowsServicesCollector::new(host, rc)),
+        "tcp" => Box::new(tcp::TcpCollector::new(host, rc)),
         "self" => Box::new(selfmon::SelfCollector::new(stats)),
         other => unreachable!("collector {other} is in the catalog without an implementation"),
     }
@@ -125,4 +147,38 @@ pub(crate) fn cap<T>(items: &mut Vec<T>, max: usize) -> usize {
     let cut = items.len() - max;
     items.truncate(max);
     cut
+}
+
+/// State series (`…state{state}` = 1): when a thing changes state, the state it left is sent once as 0, so the old
+/// series does not read 1 until it ages out.
+#[derive(Debug, Default)]
+pub(crate) struct States {
+    /// key → state, and whether it was seen since the last [`States::forget_unseen`]
+    seen: HashMap<String, (Vec<String>, bool)>,
+}
+
+impl States {
+    /// Pushes `sample` (value 1) with `values` for the labels `names`, and a 0 for the values it replaces.
+    pub fn emit_all(&mut self, sample: Sample, key: &str, names: &[&str], values: &[&str], out: &mut Vec<Sample>) {
+        let with = |v: f64, values: &[String]| {
+            let s = Sample { value: v, ..sample.clone() };
+            names.iter().zip(values).fold(s, |s, (n, v)| s.label(n, v.clone()))
+        };
+        let now: Vec<String> = values.iter().map(|v| v.to_string()).collect();
+        out.push(with(1.0, &now));
+        if let Some((old, _)) = self.seen.insert(key.to_string(), (now.clone(), true))
+            && old != now
+        {
+            out.push(with(0.0, &old));
+        }
+    }
+
+    pub fn emit(&mut self, sample: Sample, key: &str, state: &str, out: &mut Vec<Sample>) {
+        self.emit_all(sample, key, &["state"], &[state], out);
+    }
+
+    /// Drops the things not emitted since the last call.
+    pub fn forget_unseen(&mut self) {
+        self.seen.retain(|_, (_, seen)| std::mem::take(seen));
+    }
 }

@@ -6,24 +6,46 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use super::CollectError;
-use super::host::{CpuStat, CpuTimes, DiskIo, Fds, FsUsage, Host, MemStat, Mount, NetIo, Psi, R, Temp, Uptime};
+use super::host::{
+    Battery, CpuStat, CpuTimes, DiskIo, Fds, FsUsage, Gpu, Host, MemStat, Mount, NetIo, Proc, ProcTable, ProcWant, Psi,
+    R, TcpTable, Temp, Uptime, run_command,
+};
+use super::{gpu, power, procfs};
 
 type StatFs = Box<dyn Fn(&Path) -> R<FsUsage> + Send + Sync>;
+
+type Command = Box<dyn Fn(&[&str]) -> R<String> + Send + Sync>;
 
 pub struct LinuxHost {
     root: PathBuf,
     statfs: StatFs,
+    command: Command,
 }
 
 impl LinuxHost {
     /// Reads the files under `root`; `statfs` measures a mount (given as the path under `root`).
     pub fn new(root: impl Into<PathBuf>, statfs: StatFs) -> Self {
-        Self { root: root.into(), statfs }
+        Self { root: root.into(), statfs, command: Box::new(|_| Err(CollectError::Unavailable("not recorded".into()))) }
+    }
+
+    /// Replaces how commands run (`systemctl`).
+    pub fn with_command(mut self, command: Command) -> Self {
+        self.command = command;
+        self
     }
 
     /// The running system (or `host_root`), with `statvfs(2)`.
     pub fn system(root: &Path) -> Self {
-        Self::new(root, Box::new(statvfs))
+        let host = Self::new(root, Box::new(statvfs));
+        if root == Path::new("/") {
+            return host.with_command(Box::new(run_command));
+        }
+        host.with_command(Box::new(|argv| {
+            Err(CollectError::Unavailable(format!(
+                "{} runs on the host, not in KRM's container: install KRM as a service (`krm service install`)",
+                argv[0]
+            )))
+        }))
     }
 
     fn path(&self, rel: &str) -> PathBuf {
@@ -68,7 +90,7 @@ fn statvfs(_: &Path) -> R<FsUsage> {
     Err(CollectError::Unavailable("statvfs needs a Unix host".into()))
 }
 
-fn num<T: std::str::FromStr>(s: &str) -> Option<T> {
+pub(super) fn num<T: std::str::FromStr>(s: &str) -> Option<T> {
     s.trim().parse().ok()
 }
 
@@ -267,6 +289,34 @@ impl LinuxHost {
 }
 
 impl Host for LinuxHost {
+    fn root(&self) -> Option<&Path> {
+        Some(&self.root)
+    }
+
+    fn processes(&self, want: ProcWant) -> R<ProcTable> {
+        procfs::processes(&self.root, want)
+    }
+
+    fn process_detail(&self, p: &mut Proc) -> R<()> {
+        procfs::detail(&self.root, p)
+    }
+
+    fn tcp(&self) -> R<TcpTable> {
+        procfs::tcp(&self.root)
+    }
+
+    fn batteries(&self) -> R<Vec<Battery>> {
+        Ok(power::sysfs(&self.root))
+    }
+
+    fn gpus(&self) -> (Vec<Gpu>, Option<CollectError>) {
+        gpu::linux(&self.root)
+    }
+
+    fn command(&self, argv: &[&str]) -> R<String> {
+        (self.command)(argv)
+    }
+
     fn cpu(&self) -> R<CpuStat> {
         let (times, core_times, context_switches, interrupts, _) = parse_stat(&self.read("proc/stat")?);
         Ok(CpuStat {
@@ -368,11 +418,11 @@ impl Host for LinuxHost {
     }
 }
 
-fn file_name(p: &Path) -> String {
+pub(super) fn file_name(p: &Path) -> String {
     p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
 }
 
-fn sorted_dir(p: &Path) -> Vec<PathBuf> {
+pub(super) fn sorted_dir(p: &Path) -> Vec<PathBuf> {
     let mut v: Vec<PathBuf> =
         fs::read_dir(p).map(|rd| rd.filter_map(|e| e.ok().map(|e| e.path())).collect()).unwrap_or_default();
     v.sort();

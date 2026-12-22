@@ -1,0 +1,52 @@
+{
+ "/version": {
+  "Platform": {
+   "Name": "linux/amd64/fedora-43"
+  },
+  "Components": [
+   {
+    "Name": "Podman Engine",
+    "Version": "5.7.0"
+   },
+   {
+    "Name": "Conmon",
+    "Version": "2.1.13"
+   }
+  ],
+  "Version": "5.7.0",
+  "ApiVersion": "1.41"
+ },
+ "/containers/json?all=true": [
+  {
+   "Id": "9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a",
+   "Names": [
+    "/worker"
+   ],
+   "Image": "quay.io/acme/worker:latest",
+   "State": "paused",
+   "Status": "",
+   "Labels": null
+  },
+  {
+   "Id": "9b9b9b9b9b9b9b9b9b9b9b9b9b9b9b9b9b9b9b9b9b9b9b9b9b9b9b9b9b9b9b9b",
+   "Names": [
+    "/infra"
+   ],
+   "Image": "localhost/podman-pause",
+   "State": "running",
+   "IsInfra": true
+  }
+ ],
+ "/containers/9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a/json": {
+  "Id": "9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a",
+  "RestartCount": 0,
+  "State": {
+   "Status": "paused",
+   "StartedAt": "2026-12-22T11:00:00.5+01:00"
+  },
+  "HostConfig": {
+   "Memory": 1048576,
+   "CpuQuota": -1
+  }
+ }
+}

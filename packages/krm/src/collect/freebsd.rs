@@ -5,7 +5,10 @@ use std::collections::BTreeMap;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::CollectError;
-use super::host::{CpuStat, CpuTimes, DiskIo, Fds, FsUsage, Host, MemStat, Mount, NetIo, R, Temp, Uptime};
+use super::host::{
+    Battery, CpuStat, CpuTimes, DiskIo, Fds, FsUsage, Host, MemStat, Mount, NetIo, Proc, ProcTable, ProcWant, R,
+    TcpTable, Temp, Uptime,
+};
 
 /// Parsed `name=value` (or `name: value`) lines.
 #[derive(Debug, Clone, Default)]
@@ -155,6 +158,22 @@ impl Host for FreeBsdHost {
             m.swap_free = s.swap_free;
         }
         Ok(m)
+    }
+
+    fn processes(&self, want: ProcWant) -> R<ProcTable> {
+        self.rest()?.processes(want)
+    }
+
+    fn process_detail(&self, p: &mut Proc) -> R<()> {
+        self.rest()?.process_detail(p)
+    }
+
+    fn tcp(&self) -> R<TcpTable> {
+        self.rest()?.tcp()
+    }
+
+    fn batteries(&self) -> R<Vec<Battery>> {
+        self.rest()?.batteries()
     }
 
     fn mounts(&self) -> R<Vec<Mount>> {

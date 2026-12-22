@@ -42,6 +42,12 @@ const INVENTORY_DIMS: &[(&str, &str)] = &[
     ("device", "devices"),
     ("interface", "interfaces"),
     ("sensor", "sensors"),
+    ("process.name", "processes"),
+    ("container.name", "containers"),
+    ("container.image.name", "images"),
+    ("gpu", "gpus"),
+    ("unit", "units"),
+    ("service", "services"),
 ];
 const INVENTORY_CAP: usize = 256;
 

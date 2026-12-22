@@ -15,6 +15,7 @@ use crate::collect::selfmon::{CollectorStatus, Stats};
 use crate::collect::{self, CollectError, Collector, Due, Host, Sample};
 use crate::config::Dur;
 use crate::config::server::{MAX_INTERVAL, ResolvedCollector, ResolvedMetric, ServerConfig, Stat};
+use crate::semconv;
 use crate::series::{Point, SeriesDef, SeriesGuard};
 
 pub fn now_ms() -> i64 {
@@ -183,6 +184,11 @@ impl Pipeline {
 
 // ---------------------------------------------------------------------------------------------------------------
 
+/// Whether the collector can produce anything on this OS.
+fn runs_here(rc: &ResolvedCollector) -> bool {
+    semconv::collector(rc.name).is_none_or(|c| c.platforms.contains(&std::env::consts::OS))
+}
+
 fn status_of(r: &Result<(), CollectError>, backoff: &Backoff) -> (&'static str, Option<String>) {
     match r {
         Ok(()) if backoff.is_slow() => ("slow", None),
@@ -206,7 +212,7 @@ pub async fn run(
     let resolved = cfg.resolve();
     let pipeline = Arc::new(Mutex::new(Pipeline::new(&monitor, &host_name, &cfg, &resolved, stats.clone())));
     let mut tasks = tokio::task::JoinSet::new();
-    for rc in resolved.into_iter().filter(|c| c.enabled) {
+    for rc in resolved.into_iter().filter(|c| c.enabled && runs_here(c)) {
         let collector = Arc::new(Mutex::new(collect::build(&rc, host.clone(), stats.clone())));
         tasks.spawn(collector_loop(rc, collector, pipeline.clone(), stats.clone(), tx.clone(), shutdown.clone()));
     }
@@ -326,7 +332,7 @@ pub fn run_once(
 ) -> (Vec<Point>, Vec<RunResult>) {
     let stats = Arc::new(Stats::default());
     let resolved: Vec<ResolvedCollector> =
-        cfg.resolve().into_iter().filter(|c| only.map_or(c.enabled, |o| o == c.name)).collect();
+        cfg.resolve().into_iter().filter(|c| only.map_or(c.enabled && runs_here(c), |o| o == c.name)).collect();
     let mut pipeline = Pipeline::new("test", "test", cfg, &resolved, stats.clone());
     let mut collectors: Vec<(ResolvedCollector, Box<dyn Collector>)> = resolved
         .into_iter()

@@ -32,6 +32,9 @@ pub enum Stability {
 pub const ALL: &[&str] = &["linux", "macos", "windows", "freebsd"];
 const UNIX: &[&str] = &["linux", "macos", "freebsd"];
 const LINUX: &[&str] = &["linux"];
+const WINDOWS: &[&str] = &["windows"];
+const GPU_OS: &[&str] = &["linux", "macos", "windows"];
+const LINUX_WINDOWS: &[&str] = &["linux", "windows"];
 const LINUX_FREEBSD: &[&str] = &["linux", "freebsd"];
 
 #[derive(Debug, Clone, Serialize)]
@@ -71,6 +74,7 @@ pub struct CollectorDef {
 }
 
 const S10: u64 = 10_000;
+const S15: u64 = 15_000;
 const S30: u64 = 30_000;
 const S60: u64 = 60_000;
 
@@ -174,6 +178,82 @@ pub static COLLECTORS: &[CollectorDef] = &[
         filters: &[],
         max_items: 0,
         description: "System open files and the limit (Windows: handle count)",
+    },
+    CollectorDef {
+        name: "processes",
+        default_enabled: true,
+        platforms: ALL,
+        filters: &[
+            FilterDef { dimension: "processes", label: "process.name", include: &[], exclude: &["krm", "krm.exe"] },
+            FilterDef { dimension: "exes", label: "process.executable.path", include: &[], exclude: &[] },
+            FilterDef { dimension: "cmdlines", label: "process.command_line", include: &[], exclude: &[] },
+            FilterDef { dimension: "users", label: "process.owner", include: &[], exclude: &[] },
+        ],
+        max_items: 200,
+        description: "Top processes by CPU and by memory (top_n of each), and process counts by state",
+    },
+    CollectorDef {
+        name: "process_watch",
+        default_enabled: true,
+        platforms: ALL,
+        filters: &[],
+        max_items: 100,
+        description: "Named watches of processes: found or not, how many, restarts, CPU, memory, open files and IO",
+    },
+    CollectorDef {
+        name: "containers",
+        default_enabled: true,
+        platforms: ALL,
+        filters: &[
+            FilterDef { dimension: "containers", label: "container.name", include: &[], exclude: &[] },
+            FilterDef { dimension: "images", label: "container.image.name", include: &[], exclude: &[] },
+            FilterDef { dimension: "labels", label: "container.label", include: &[], exclude: &[] },
+        ],
+        max_items: 500,
+        description: "Docker, Podman and containerd containers: CPU, memory, IO, network, restarts, health and state",
+    },
+    CollectorDef {
+        name: "gpu",
+        default_enabled: true,
+        platforms: GPU_OS,
+        filters: &[
+            FilterDef { dimension: "gpus", label: "gpu", include: &[], exclude: &[] },
+            FilterDef { dimension: "models", label: "hw.name", include: &[], exclude: &[] },
+        ],
+        max_items: 64,
+        description: "GPU utilization, memory, temperature, power, fan, clocks and memory per process (NVIDIA through NVML, AMD on Linux, macOS GPUs)",
+    },
+    CollectorDef {
+        name: "battery",
+        default_enabled: true,
+        platforms: ALL,
+        filters: &[],
+        max_items: 16,
+        description: "Battery charge, state, health, cycles and time left",
+    },
+    CollectorDef {
+        name: "systemd",
+        default_enabled: true,
+        platforms: LINUX,
+        filters: &[FilterDef { dimension: "units", label: "unit", include: &["*.service"], exclude: &[] }],
+        max_items: 500,
+        description: "systemd unit states, restarts and failed units",
+    },
+    CollectorDef {
+        name: "windows_services",
+        default_enabled: true,
+        platforms: WINDOWS,
+        filters: &[FilterDef { dimension: "services", label: "service", include: &[], exclude: &[] }],
+        max_items: 512,
+        description: "Windows service states, and whether services that start with Windows run",
+    },
+    CollectorDef {
+        name: "tcp",
+        default_enabled: true,
+        platforms: ALL,
+        filters: &[],
+        max_items: 64,
+        description: "TCP connections by state and by local port, retransmits and listen drops",
     },
     CollectorDef {
         name: "self",
@@ -435,6 +515,560 @@ pub static METRICS: &[MetricDef] = &[
     // fds
     m!("krm.fds.open", "fds", Gauge, "{file}", [], S60, ALL, Ket, "Open files system wide (Windows: open handles)"),
     m!("krm.fds.max", "fds", Gauge, "{file}", [], S60, LINUX_FREEBSD, Ket, "System open file limit"),
+    // processes
+    m!(
+        "process.cpu.utilization",
+        "processes",
+        Gauge,
+        "1",
+        ["process.pid", "process.name", "process.owner"],
+        S15,
+        ALL,
+        Development,
+        "CPU time the process used, as a share of all logical CPUs"
+    ),
+    m!(
+        "process.cpu.time",
+        "processes",
+        Counter,
+        "s",
+        ["process.pid", "process.name", "process.owner"],
+        S15,
+        ALL,
+        Development,
+        "CPU time the process used since it started"
+    ),
+    m!(
+        "process.memory.usage",
+        "processes",
+        Gauge,
+        "By",
+        ["process.pid", "process.name", "process.owner"],
+        S15,
+        ALL,
+        Development,
+        "Resident memory"
+    ),
+    m!(
+        "process.memory.virtual",
+        "processes",
+        Gauge,
+        "By",
+        ["process.pid", "process.name", "process.owner"],
+        S15,
+        ALL,
+        Development,
+        "Virtual memory"
+    ),
+    m!(
+        "process.thread.count",
+        "processes",
+        Gauge,
+        "{thread}",
+        ["process.pid", "process.name", "process.owner"],
+        S15,
+        ALL,
+        Development,
+        "Threads"
+    ),
+    m!(
+        "process.open_file_descriptor.count",
+        "processes",
+        Gauge,
+        "{file_descriptor}",
+        ["process.pid", "process.name", "process.owner"],
+        S15,
+        ALL,
+        Development,
+        "Open file descriptors (Windows: handles)"
+    ),
+    m!(
+        "process.disk.io",
+        "processes",
+        Counter,
+        "By",
+        ["process.pid", "process.name", "process.owner", "direction"],
+        S15,
+        ALL,
+        Development,
+        "Bytes the process read from and wrote to storage"
+    ),
+    m!(
+        "process.uptime",
+        "processes",
+        Gauge,
+        "s",
+        ["process.pid", "process.name", "process.owner"],
+        S15,
+        ALL,
+        Development,
+        "Time since the process started"
+    ),
+    m!(
+        "process.info",
+        "processes",
+        Gauge,
+        "1",
+        ["process.pid", "process.name", "process.owner", "process.executable.path", "process.command_line"],
+        S15,
+        ALL,
+        Ket,
+        "Always 1: the executable path and, when cmdline is on, the command line"
+    ),
+    m!(
+        "krm.process.state",
+        "processes",
+        Gauge,
+        "1",
+        ["process.pid", "process.name", "process.owner", "state"],
+        S15,
+        ALL,
+        Ket,
+        "1 for the process's current state, 0 once for the state it left"
+    ),
+    m!(
+        "system.process.count",
+        "processes",
+        Gauge,
+        "{process}",
+        ["state"],
+        S15,
+        ALL,
+        Development,
+        "Processes by state (running, sleeping, blocked, idle, stopped, zombie)"
+    ),
+    // process watches: aggregate = "each" adds process.pid and process.name
+    m!(
+        "krm.watch.up",
+        "process_watch",
+        Gauge,
+        "1",
+        ["watch", "alert_if_absent"],
+        S15,
+        ALL,
+        Ket,
+        "1 when at least one process matches the watch, 0 when none does"
+    ),
+    m!(
+        "krm.watch.processes",
+        "process_watch",
+        Gauge,
+        "{process}",
+        ["watch"],
+        S15,
+        ALL,
+        Ket,
+        "Processes matching the watch"
+    ),
+    m!(
+        "krm.watch.restarts",
+        "process_watch",
+        Counter,
+        "{restart}",
+        ["watch"],
+        S15,
+        ALL,
+        Ket,
+        "Times a matching process ended and another took its place"
+    ),
+    m!(
+        "krm.watch.cpu.utilization",
+        "process_watch",
+        Gauge,
+        "1",
+        ["watch", "process.pid", "process.name"],
+        S15,
+        ALL,
+        Ket,
+        "CPU time the matching processes used, as a share of all logical CPUs"
+    ),
+    m!(
+        "krm.watch.memory.usage",
+        "process_watch",
+        Gauge,
+        "By",
+        ["watch", "process.pid", "process.name"],
+        S15,
+        ALL,
+        Ket,
+        "Resident memory of the matching processes"
+    ),
+    m!(
+        "krm.watch.thread.count",
+        "process_watch",
+        Gauge,
+        "{thread}",
+        ["watch", "process.pid", "process.name"],
+        S15,
+        ALL,
+        Ket,
+        "Threads of the matching processes"
+    ),
+    m!(
+        "krm.watch.open_file_descriptor.count",
+        "process_watch",
+        Gauge,
+        "{file_descriptor}",
+        ["watch", "process.pid", "process.name"],
+        S15,
+        ALL,
+        Ket,
+        "Open file descriptors of the matching processes (Windows: handles)"
+    ),
+    m!(
+        "krm.watch.disk.io",
+        "process_watch",
+        Counter,
+        "By",
+        ["watch", "process.pid", "process.name", "direction"],
+        S15,
+        ALL,
+        Ket,
+        "Bytes the matching processes read from and wrote to storage"
+    ),
+    m!(
+        "krm.watch.uptime",
+        "process_watch",
+        Gauge,
+        "s",
+        ["watch", "process.pid", "process.name"],
+        S15,
+        ALL,
+        Ket,
+        "Time since the (oldest) matching process started"
+    ),
+    // containers: plus k8s.pod.name and k8s.namespace.name in Kubernetes, and container.label.<key> for the `labels` option
+    m!(
+        "container.cpu.time",
+        "containers",
+        Counter,
+        "s",
+        ["container.name", "container.id", "container.image.name", "container.runtime"],
+        S10,
+        ALL,
+        Development,
+        "CPU time the container used"
+    ),
+    m!(
+        "container.cpu.usage",
+        "containers",
+        Gauge,
+        "{cpu}",
+        ["container.name", "container.id", "container.image.name", "container.runtime"],
+        S10,
+        ALL,
+        Development,
+        "CPUs the container used"
+    ),
+    m!(
+        "container.cpu.utilization",
+        "containers",
+        Gauge,
+        "1",
+        ["container.name", "container.id", "container.image.name", "container.runtime"],
+        S10,
+        ALL,
+        Ket,
+        "CPU used as a share of the container's CPU limit, or of all logical CPUs without one"
+    ),
+    m!(
+        "container.memory.usage",
+        "containers",
+        Gauge,
+        "By",
+        ["container.name", "container.id", "container.image.name", "container.runtime"],
+        S10,
+        ALL,
+        Development,
+        "Memory used, without the page cache the kernel can drop"
+    ),
+    m!(
+        "container.memory.limit",
+        "containers",
+        Gauge,
+        "By",
+        ["container.name", "container.id", "container.image.name", "container.runtime"],
+        S10,
+        ALL,
+        Ket,
+        "Memory limit; absent when unlimited"
+    ),
+    m!(
+        "container.memory.cache",
+        "containers",
+        Gauge,
+        "By",
+        ["container.name", "container.id", "container.image.name", "container.runtime"],
+        S10,
+        ALL,
+        Ket,
+        "Page cache"
+    ),
+    m!(
+        "container.disk.io",
+        "containers",
+        Counter,
+        "By",
+        ["container.name", "container.id", "container.image.name", "container.runtime", "direction"],
+        S10,
+        ALL,
+        Development,
+        "Bytes read from and written to storage"
+    ),
+    m!(
+        "container.network.io",
+        "containers",
+        Counter,
+        "By",
+        ["container.name", "container.id", "container.image.name", "container.runtime", "direction"],
+        S10,
+        ALL,
+        Development,
+        "Bytes received and transmitted (absent on the host network)"
+    ),
+    m!(
+        "container.uptime",
+        "containers",
+        Gauge,
+        "s",
+        ["container.name", "container.id", "container.image.name", "container.runtime"],
+        S10,
+        ALL,
+        Development,
+        "Time since the container started"
+    ),
+    m!(
+        "container.restarts",
+        "containers",
+        Counter,
+        "{restart}",
+        ["container.name", "container.id", "container.image.name", "container.runtime"],
+        S30,
+        ALL,
+        Ket,
+        "Restarts of the container"
+    ),
+    m!(
+        "container.healthy",
+        "containers",
+        Gauge,
+        "1",
+        ["container.name", "container.id", "container.image.name", "container.runtime"],
+        S30,
+        ALL,
+        Ket,
+        "1 when the health check passes, 0 when it fails; absent without a check"
+    ),
+    m!(
+        "krm.container.state",
+        "containers",
+        Gauge,
+        "1",
+        ["container.name", "container.id", "container.image.name", "container.runtime", "state"],
+        S30,
+        ALL,
+        Ket,
+        "1 for the container's current state (running, paused, exited, …), 0 once for the state it left"
+    ),
+    // gpu
+    m!(
+        "hw.gpu.utilization",
+        "gpu",
+        Gauge,
+        "1",
+        ["gpu", "hw.name"],
+        S10,
+        GPU_OS,
+        Development,
+        "Share of time the GPU was busy"
+    ),
+    m!("hw.gpu.memory.usage", "gpu", Gauge, "By", ["gpu", "hw.name"], S10, GPU_OS, Development, "GPU memory used"),
+    m!(
+        "hw.gpu.memory.limit",
+        "gpu",
+        Gauge,
+        "By",
+        ["gpu", "hw.name"],
+        S10,
+        LINUX_WINDOWS,
+        Development,
+        "GPU memory size"
+    ),
+    m!(
+        "hw.gpu.memory.utilization",
+        "gpu",
+        Gauge,
+        "1",
+        ["gpu", "hw.name"],
+        S10,
+        LINUX_WINDOWS,
+        Development,
+        "Used share of GPU memory"
+    ),
+    m!("hw.gpu.temperature", "gpu", Gauge, "Cel", ["gpu", "hw.name"], S10, LINUX_WINDOWS, Ket, "GPU temperature"),
+    m!("hw.gpu.power", "gpu", Gauge, "W", ["gpu", "hw.name"], S10, LINUX_WINDOWS, Ket, "Power the GPU draws"),
+    m!("hw.gpu.power.limit", "gpu", Gauge, "W", ["gpu", "hw.name"], S10, LINUX_WINDOWS, Ket, "Power limit"),
+    m!(
+        "hw.gpu.fan.speed",
+        "gpu",
+        Gauge,
+        "1",
+        ["gpu", "hw.name"],
+        S10,
+        LINUX_WINDOWS,
+        Ket,
+        "Fan speed as a share of its maximum"
+    ),
+    m!(
+        "hw.gpu.clock",
+        "gpu",
+        Gauge,
+        "Hz",
+        ["gpu", "hw.name", "clock"],
+        S10,
+        LINUX_WINDOWS,
+        Ket,
+        "Core and memory clocks"
+    ),
+    m!(
+        "krm.gpu.process.memory.usage",
+        "gpu",
+        Gauge,
+        "By",
+        ["gpu", "process.pid", "process.name"],
+        S10,
+        LINUX_WINDOWS,
+        Ket,
+        "GPU memory per process (NVIDIA)"
+    ),
+    // battery
+    m!(
+        "hw.battery.charge",
+        "battery",
+        Gauge,
+        "1",
+        ["battery"],
+        S60,
+        ALL,
+        Development,
+        "Charge left as a share of a full battery"
+    ),
+    m!(
+        "hw.battery.time_left",
+        "battery",
+        Gauge,
+        "s",
+        ["battery", "state"],
+        S60,
+        ALL,
+        Development,
+        "Time until the battery is empty (discharging) or full (charging)"
+    ),
+    m!(
+        "krm.battery.health",
+        "battery",
+        Gauge,
+        "1",
+        ["battery"],
+        S60,
+        ALL,
+        Ket,
+        "Full charge now as a share of the design capacity"
+    ),
+    m!("krm.battery.cycles", "battery", Gauge, "{cycle}", ["battery"], S60, ALL, Ket, "Charge cycles"),
+    m!(
+        "krm.battery.state",
+        "battery",
+        Gauge,
+        "1",
+        ["battery", "state"],
+        S60,
+        ALL,
+        Ket,
+        "1 for the battery's current state, 0 once for the state it left"
+    ),
+    // systemd
+    m!(
+        "krm.systemd.unit.state",
+        "systemd",
+        Gauge,
+        "1",
+        ["unit", "state", "sub_state"],
+        S60,
+        LINUX,
+        Ket,
+        "1 for the unit's current state, 0 once for the state it left"
+    ),
+    m!(
+        "krm.systemd.unit.restarts",
+        "systemd",
+        Counter,
+        "{restart}",
+        ["unit"],
+        S60,
+        LINUX,
+        Ket,
+        "Automatic restarts of the unit"
+    ),
+    m!("krm.systemd.units.failed", "systemd", Gauge, "{unit}", [], S60, LINUX, Ket, "Failed units"),
+    // windows_services
+    m!(
+        "krm.windows.service.state",
+        "windows_services",
+        Gauge,
+        "1",
+        ["service", "state"],
+        S60,
+        WINDOWS,
+        Ket,
+        "1 for the service's current state, 0 once for the state it left"
+    ),
+    m!(
+        "krm.windows.service.up",
+        "windows_services",
+        Gauge,
+        "1",
+        ["service"],
+        S60,
+        WINDOWS,
+        Ket,
+        "1 when a service that starts with Windows runs, 0 when it does not"
+    ),
+    // tcp
+    m!(
+        "system.network.connection.count",
+        "tcp",
+        Gauge,
+        "{connection}",
+        ["state"],
+        S30,
+        ALL,
+        Development,
+        "TCP connections by state"
+    ),
+    m!(
+        "krm.tcp.port.connections",
+        "tcp",
+        Gauge,
+        "{connection}",
+        ["port", "state"],
+        S30,
+        ALL,
+        Ket,
+        "TCP connections of the local ports named in `ports`, by state"
+    ),
+    m!("krm.tcp.retransmits", "tcp", Counter, "{segment}", [], S30, ALL, Ket, "TCP segments sent again"),
+    m!(
+        "krm.tcp.listen.drops",
+        "tcp",
+        Counter,
+        "{connection}",
+        [],
+        S30,
+        UNIX,
+        Ket,
+        "Incoming connections dropped at a full listen queue"
+    ),
     // self
     m!("krm.self.cpu.utilization", "self", Gauge, "1", [], S30, ALL, Ket, "KRM's CPU use (share of one core)"),
     m!("krm.self.memory.rss", "self", Gauge, "By", [], S30, ALL, Ket, "KRM's resident memory"),
@@ -514,6 +1148,7 @@ pub fn prom_name(name: &str, kind: Kind, unit: &str) -> String {
         "ms" => Some("milliseconds"),
         "Cel" => Some("celsius"),
         "Hz" => Some("hertz"),
+        "W" => Some("watts"),
         "%" => Some("percent"),
         "1" if kind == Kind::Gauge => Some("ratio"),
         _ => None, // `{annotation}` units carry no suffix
@@ -579,7 +1214,8 @@ mod tests {
             assert!(metrics_of(c.name).next().is_some(), "collector {} has no metrics", c.name);
             for f in c.filters {
                 assert!(
-                    metrics_of(c.name).any(|m| m.labels.contains(&f.label)),
+                    // containers carry the labels named by the `labels` option as container.label.<key>
+                    f.label == "container.label" || metrics_of(c.name).any(|m| m.labels.contains(&f.label)),
                     "filter {} of {} names a label no metric has",
                     f.dimension,
                     c.name

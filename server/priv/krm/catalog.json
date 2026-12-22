@@ -175,6 +175,179 @@
     },
     {
       "default_enabled": true,
+      "description": "Top processes by CPU and by memory (top_n of each), and process counts by state",
+      "filters": [
+        {
+          "dimension": "processes",
+          "exclude": [
+            "krm",
+            "krm.exe"
+          ],
+          "include": [],
+          "label": "process.name"
+        },
+        {
+          "dimension": "exes",
+          "exclude": [],
+          "include": [],
+          "label": "process.executable.path"
+        },
+        {
+          "dimension": "cmdlines",
+          "exclude": [],
+          "include": [],
+          "label": "process.command_line"
+        },
+        {
+          "dimension": "users",
+          "exclude": [],
+          "include": [],
+          "label": "process.owner"
+        }
+      ],
+      "max_items": 200,
+      "name": "processes",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ]
+    },
+    {
+      "default_enabled": true,
+      "description": "Named watches of processes: found or not, how many, restarts, CPU, memory, open files and IO",
+      "filters": [],
+      "max_items": 100,
+      "name": "process_watch",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ]
+    },
+    {
+      "default_enabled": true,
+      "description": "Docker, Podman and containerd containers: CPU, memory, IO, network, restarts, health and state",
+      "filters": [
+        {
+          "dimension": "containers",
+          "exclude": [],
+          "include": [],
+          "label": "container.name"
+        },
+        {
+          "dimension": "images",
+          "exclude": [],
+          "include": [],
+          "label": "container.image.name"
+        },
+        {
+          "dimension": "labels",
+          "exclude": [],
+          "include": [],
+          "label": "container.label"
+        }
+      ],
+      "max_items": 500,
+      "name": "containers",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ]
+    },
+    {
+      "default_enabled": true,
+      "description": "GPU utilization, memory, temperature, power, fan, clocks and memory per process (NVIDIA through NVML, AMD on Linux, macOS GPUs)",
+      "filters": [
+        {
+          "dimension": "gpus",
+          "exclude": [],
+          "include": [],
+          "label": "gpu"
+        },
+        {
+          "dimension": "models",
+          "exclude": [],
+          "include": [],
+          "label": "hw.name"
+        }
+      ],
+      "max_items": 64,
+      "name": "gpu",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows"
+      ]
+    },
+    {
+      "default_enabled": true,
+      "description": "Battery charge, state, health, cycles and time left",
+      "filters": [],
+      "max_items": 16,
+      "name": "battery",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ]
+    },
+    {
+      "default_enabled": true,
+      "description": "systemd unit states, restarts and failed units",
+      "filters": [
+        {
+          "dimension": "units",
+          "exclude": [],
+          "include": [
+            "*.service"
+          ],
+          "label": "unit"
+        }
+      ],
+      "max_items": 500,
+      "name": "systemd",
+      "platforms": [
+        "linux"
+      ]
+    },
+    {
+      "default_enabled": true,
+      "description": "Windows service states, and whether services that start with Windows run",
+      "filters": [
+        {
+          "dimension": "services",
+          "exclude": [],
+          "include": [],
+          "label": "service"
+        }
+      ],
+      "max_items": 512,
+      "name": "windows_services",
+      "platforms": [
+        "windows"
+      ]
+    },
+    {
+      "default_enabled": true,
+      "description": "TCP connections by state and by local port, retransmits and listen drops",
+      "filters": [],
+      "max_items": 64,
+      "name": "tcp",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ]
+    },
+    {
+      "default_enabled": true,
       "description": "KRM's own CPU, RSS, collector durations and series counts",
       "filters": [],
       "max_items": 0,
@@ -818,6 +991,1125 @@
       "prometheus": "krm_fds_max",
       "stability": "ket",
       "unit": "{file}"
+    },
+    {
+      "collector": "processes",
+      "default_interval_ms": 15000,
+      "description": "CPU time the process used, as a share of all logical CPUs",
+      "kind": "gauge",
+      "labels": [
+        "process.pid",
+        "process.name",
+        "process.owner"
+      ],
+      "name": "process.cpu.utilization",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "process_cpu_utilization_ratio",
+      "stability": "development",
+      "unit": "1"
+    },
+    {
+      "collector": "processes",
+      "default_interval_ms": 15000,
+      "description": "CPU time the process used since it started",
+      "kind": "counter",
+      "labels": [
+        "process.pid",
+        "process.name",
+        "process.owner"
+      ],
+      "name": "process.cpu.time",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "process_cpu_time_seconds_total",
+      "stability": "development",
+      "unit": "s"
+    },
+    {
+      "collector": "processes",
+      "default_interval_ms": 15000,
+      "description": "Resident memory",
+      "kind": "gauge",
+      "labels": [
+        "process.pid",
+        "process.name",
+        "process.owner"
+      ],
+      "name": "process.memory.usage",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "process_memory_usage_bytes",
+      "stability": "development",
+      "unit": "By"
+    },
+    {
+      "collector": "processes",
+      "default_interval_ms": 15000,
+      "description": "Virtual memory",
+      "kind": "gauge",
+      "labels": [
+        "process.pid",
+        "process.name",
+        "process.owner"
+      ],
+      "name": "process.memory.virtual",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "process_memory_virtual_bytes",
+      "stability": "development",
+      "unit": "By"
+    },
+    {
+      "collector": "processes",
+      "default_interval_ms": 15000,
+      "description": "Threads",
+      "kind": "gauge",
+      "labels": [
+        "process.pid",
+        "process.name",
+        "process.owner"
+      ],
+      "name": "process.thread.count",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "process_thread_count",
+      "stability": "development",
+      "unit": "{thread}"
+    },
+    {
+      "collector": "processes",
+      "default_interval_ms": 15000,
+      "description": "Open file descriptors (Windows: handles)",
+      "kind": "gauge",
+      "labels": [
+        "process.pid",
+        "process.name",
+        "process.owner"
+      ],
+      "name": "process.open_file_descriptor.count",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "process_open_file_descriptor_count",
+      "stability": "development",
+      "unit": "{file_descriptor}"
+    },
+    {
+      "collector": "processes",
+      "default_interval_ms": 15000,
+      "description": "Bytes the process read from and wrote to storage",
+      "kind": "counter",
+      "labels": [
+        "process.pid",
+        "process.name",
+        "process.owner",
+        "direction"
+      ],
+      "name": "process.disk.io",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "process_disk_io_bytes_total",
+      "stability": "development",
+      "unit": "By"
+    },
+    {
+      "collector": "processes",
+      "default_interval_ms": 15000,
+      "description": "Time since the process started",
+      "kind": "gauge",
+      "labels": [
+        "process.pid",
+        "process.name",
+        "process.owner"
+      ],
+      "name": "process.uptime",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "process_uptime_seconds",
+      "stability": "development",
+      "unit": "s"
+    },
+    {
+      "collector": "processes",
+      "default_interval_ms": 15000,
+      "description": "Always 1: the executable path and, when cmdline is on, the command line",
+      "kind": "gauge",
+      "labels": [
+        "process.pid",
+        "process.name",
+        "process.owner",
+        "process.executable.path",
+        "process.command_line"
+      ],
+      "name": "process.info",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "process_info_ratio",
+      "stability": "ket",
+      "unit": "1"
+    },
+    {
+      "collector": "processes",
+      "default_interval_ms": 15000,
+      "description": "1 for the process's current state, 0 once for the state it left",
+      "kind": "gauge",
+      "labels": [
+        "process.pid",
+        "process.name",
+        "process.owner",
+        "state"
+      ],
+      "name": "krm.process.state",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "krm_process_state_ratio",
+      "stability": "ket",
+      "unit": "1"
+    },
+    {
+      "collector": "processes",
+      "default_interval_ms": 15000,
+      "description": "Processes by state (running, sleeping, blocked, idle, stopped, zombie)",
+      "kind": "gauge",
+      "labels": [
+        "state"
+      ],
+      "name": "system.process.count",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "system_process_count",
+      "stability": "development",
+      "unit": "{process}"
+    },
+    {
+      "collector": "process_watch",
+      "default_interval_ms": 15000,
+      "description": "1 when at least one process matches the watch, 0 when none does",
+      "kind": "gauge",
+      "labels": [
+        "watch",
+        "alert_if_absent"
+      ],
+      "name": "krm.watch.up",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "krm_watch_up_ratio",
+      "stability": "ket",
+      "unit": "1"
+    },
+    {
+      "collector": "process_watch",
+      "default_interval_ms": 15000,
+      "description": "Processes matching the watch",
+      "kind": "gauge",
+      "labels": [
+        "watch"
+      ],
+      "name": "krm.watch.processes",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "krm_watch_processes",
+      "stability": "ket",
+      "unit": "{process}"
+    },
+    {
+      "collector": "process_watch",
+      "default_interval_ms": 15000,
+      "description": "Times a matching process ended and another took its place",
+      "kind": "counter",
+      "labels": [
+        "watch"
+      ],
+      "name": "krm.watch.restarts",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "krm_watch_restarts_total",
+      "stability": "ket",
+      "unit": "{restart}"
+    },
+    {
+      "collector": "process_watch",
+      "default_interval_ms": 15000,
+      "description": "CPU time the matching processes used, as a share of all logical CPUs",
+      "kind": "gauge",
+      "labels": [
+        "watch",
+        "process.pid",
+        "process.name"
+      ],
+      "name": "krm.watch.cpu.utilization",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "krm_watch_cpu_utilization_ratio",
+      "stability": "ket",
+      "unit": "1"
+    },
+    {
+      "collector": "process_watch",
+      "default_interval_ms": 15000,
+      "description": "Resident memory of the matching processes",
+      "kind": "gauge",
+      "labels": [
+        "watch",
+        "process.pid",
+        "process.name"
+      ],
+      "name": "krm.watch.memory.usage",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "krm_watch_memory_usage_bytes",
+      "stability": "ket",
+      "unit": "By"
+    },
+    {
+      "collector": "process_watch",
+      "default_interval_ms": 15000,
+      "description": "Threads of the matching processes",
+      "kind": "gauge",
+      "labels": [
+        "watch",
+        "process.pid",
+        "process.name"
+      ],
+      "name": "krm.watch.thread.count",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "krm_watch_thread_count",
+      "stability": "ket",
+      "unit": "{thread}"
+    },
+    {
+      "collector": "process_watch",
+      "default_interval_ms": 15000,
+      "description": "Open file descriptors of the matching processes (Windows: handles)",
+      "kind": "gauge",
+      "labels": [
+        "watch",
+        "process.pid",
+        "process.name"
+      ],
+      "name": "krm.watch.open_file_descriptor.count",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "krm_watch_open_file_descriptor_count",
+      "stability": "ket",
+      "unit": "{file_descriptor}"
+    },
+    {
+      "collector": "process_watch",
+      "default_interval_ms": 15000,
+      "description": "Bytes the matching processes read from and wrote to storage",
+      "kind": "counter",
+      "labels": [
+        "watch",
+        "process.pid",
+        "process.name",
+        "direction"
+      ],
+      "name": "krm.watch.disk.io",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "krm_watch_disk_io_bytes_total",
+      "stability": "ket",
+      "unit": "By"
+    },
+    {
+      "collector": "process_watch",
+      "default_interval_ms": 15000,
+      "description": "Time since the (oldest) matching process started",
+      "kind": "gauge",
+      "labels": [
+        "watch",
+        "process.pid",
+        "process.name"
+      ],
+      "name": "krm.watch.uptime",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "krm_watch_uptime_seconds",
+      "stability": "ket",
+      "unit": "s"
+    },
+    {
+      "collector": "containers",
+      "default_interval_ms": 10000,
+      "description": "CPU time the container used",
+      "kind": "counter",
+      "labels": [
+        "container.name",
+        "container.id",
+        "container.image.name",
+        "container.runtime"
+      ],
+      "name": "container.cpu.time",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "container_cpu_time_seconds_total",
+      "stability": "development",
+      "unit": "s"
+    },
+    {
+      "collector": "containers",
+      "default_interval_ms": 10000,
+      "description": "CPUs the container used",
+      "kind": "gauge",
+      "labels": [
+        "container.name",
+        "container.id",
+        "container.image.name",
+        "container.runtime"
+      ],
+      "name": "container.cpu.usage",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "container_cpu_usage",
+      "stability": "development",
+      "unit": "{cpu}"
+    },
+    {
+      "collector": "containers",
+      "default_interval_ms": 10000,
+      "description": "CPU used as a share of the container's CPU limit, or of all logical CPUs without one",
+      "kind": "gauge",
+      "labels": [
+        "container.name",
+        "container.id",
+        "container.image.name",
+        "container.runtime"
+      ],
+      "name": "container.cpu.utilization",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "container_cpu_utilization_ratio",
+      "stability": "ket",
+      "unit": "1"
+    },
+    {
+      "collector": "containers",
+      "default_interval_ms": 10000,
+      "description": "Memory used, without the page cache the kernel can drop",
+      "kind": "gauge",
+      "labels": [
+        "container.name",
+        "container.id",
+        "container.image.name",
+        "container.runtime"
+      ],
+      "name": "container.memory.usage",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "container_memory_usage_bytes",
+      "stability": "development",
+      "unit": "By"
+    },
+    {
+      "collector": "containers",
+      "default_interval_ms": 10000,
+      "description": "Memory limit; absent when unlimited",
+      "kind": "gauge",
+      "labels": [
+        "container.name",
+        "container.id",
+        "container.image.name",
+        "container.runtime"
+      ],
+      "name": "container.memory.limit",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "container_memory_limit_bytes",
+      "stability": "ket",
+      "unit": "By"
+    },
+    {
+      "collector": "containers",
+      "default_interval_ms": 10000,
+      "description": "Page cache",
+      "kind": "gauge",
+      "labels": [
+        "container.name",
+        "container.id",
+        "container.image.name",
+        "container.runtime"
+      ],
+      "name": "container.memory.cache",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "container_memory_cache_bytes",
+      "stability": "ket",
+      "unit": "By"
+    },
+    {
+      "collector": "containers",
+      "default_interval_ms": 10000,
+      "description": "Bytes read from and written to storage",
+      "kind": "counter",
+      "labels": [
+        "container.name",
+        "container.id",
+        "container.image.name",
+        "container.runtime",
+        "direction"
+      ],
+      "name": "container.disk.io",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "container_disk_io_bytes_total",
+      "stability": "development",
+      "unit": "By"
+    },
+    {
+      "collector": "containers",
+      "default_interval_ms": 10000,
+      "description": "Bytes received and transmitted (absent on the host network)",
+      "kind": "counter",
+      "labels": [
+        "container.name",
+        "container.id",
+        "container.image.name",
+        "container.runtime",
+        "direction"
+      ],
+      "name": "container.network.io",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "container_network_io_bytes_total",
+      "stability": "development",
+      "unit": "By"
+    },
+    {
+      "collector": "containers",
+      "default_interval_ms": 10000,
+      "description": "Time since the container started",
+      "kind": "gauge",
+      "labels": [
+        "container.name",
+        "container.id",
+        "container.image.name",
+        "container.runtime"
+      ],
+      "name": "container.uptime",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "container_uptime_seconds",
+      "stability": "development",
+      "unit": "s"
+    },
+    {
+      "collector": "containers",
+      "default_interval_ms": 30000,
+      "description": "Restarts of the container",
+      "kind": "counter",
+      "labels": [
+        "container.name",
+        "container.id",
+        "container.image.name",
+        "container.runtime"
+      ],
+      "name": "container.restarts",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "container_restarts_total",
+      "stability": "ket",
+      "unit": "{restart}"
+    },
+    {
+      "collector": "containers",
+      "default_interval_ms": 30000,
+      "description": "1 when the health check passes, 0 when it fails; absent without a check",
+      "kind": "gauge",
+      "labels": [
+        "container.name",
+        "container.id",
+        "container.image.name",
+        "container.runtime"
+      ],
+      "name": "container.healthy",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "container_healthy_ratio",
+      "stability": "ket",
+      "unit": "1"
+    },
+    {
+      "collector": "containers",
+      "default_interval_ms": 30000,
+      "description": "1 for the container's current state (running, paused, exited, …), 0 once for the state it left",
+      "kind": "gauge",
+      "labels": [
+        "container.name",
+        "container.id",
+        "container.image.name",
+        "container.runtime",
+        "state"
+      ],
+      "name": "krm.container.state",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "krm_container_state_ratio",
+      "stability": "ket",
+      "unit": "1"
+    },
+    {
+      "collector": "gpu",
+      "default_interval_ms": 10000,
+      "description": "Share of time the GPU was busy",
+      "kind": "gauge",
+      "labels": [
+        "gpu",
+        "hw.name"
+      ],
+      "name": "hw.gpu.utilization",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows"
+      ],
+      "prometheus": "hw_gpu_utilization_ratio",
+      "stability": "development",
+      "unit": "1"
+    },
+    {
+      "collector": "gpu",
+      "default_interval_ms": 10000,
+      "description": "GPU memory used",
+      "kind": "gauge",
+      "labels": [
+        "gpu",
+        "hw.name"
+      ],
+      "name": "hw.gpu.memory.usage",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows"
+      ],
+      "prometheus": "hw_gpu_memory_usage_bytes",
+      "stability": "development",
+      "unit": "By"
+    },
+    {
+      "collector": "gpu",
+      "default_interval_ms": 10000,
+      "description": "GPU memory size",
+      "kind": "gauge",
+      "labels": [
+        "gpu",
+        "hw.name"
+      ],
+      "name": "hw.gpu.memory.limit",
+      "platforms": [
+        "linux",
+        "windows"
+      ],
+      "prometheus": "hw_gpu_memory_limit_bytes",
+      "stability": "development",
+      "unit": "By"
+    },
+    {
+      "collector": "gpu",
+      "default_interval_ms": 10000,
+      "description": "Used share of GPU memory",
+      "kind": "gauge",
+      "labels": [
+        "gpu",
+        "hw.name"
+      ],
+      "name": "hw.gpu.memory.utilization",
+      "platforms": [
+        "linux",
+        "windows"
+      ],
+      "prometheus": "hw_gpu_memory_utilization_ratio",
+      "stability": "development",
+      "unit": "1"
+    },
+    {
+      "collector": "gpu",
+      "default_interval_ms": 10000,
+      "description": "GPU temperature",
+      "kind": "gauge",
+      "labels": [
+        "gpu",
+        "hw.name"
+      ],
+      "name": "hw.gpu.temperature",
+      "platforms": [
+        "linux",
+        "windows"
+      ],
+      "prometheus": "hw_gpu_temperature_celsius",
+      "stability": "ket",
+      "unit": "Cel"
+    },
+    {
+      "collector": "gpu",
+      "default_interval_ms": 10000,
+      "description": "Power the GPU draws",
+      "kind": "gauge",
+      "labels": [
+        "gpu",
+        "hw.name"
+      ],
+      "name": "hw.gpu.power",
+      "platforms": [
+        "linux",
+        "windows"
+      ],
+      "prometheus": "hw_gpu_power_watts",
+      "stability": "ket",
+      "unit": "W"
+    },
+    {
+      "collector": "gpu",
+      "default_interval_ms": 10000,
+      "description": "Power limit",
+      "kind": "gauge",
+      "labels": [
+        "gpu",
+        "hw.name"
+      ],
+      "name": "hw.gpu.power.limit",
+      "platforms": [
+        "linux",
+        "windows"
+      ],
+      "prometheus": "hw_gpu_power_limit_watts",
+      "stability": "ket",
+      "unit": "W"
+    },
+    {
+      "collector": "gpu",
+      "default_interval_ms": 10000,
+      "description": "Fan speed as a share of its maximum",
+      "kind": "gauge",
+      "labels": [
+        "gpu",
+        "hw.name"
+      ],
+      "name": "hw.gpu.fan.speed",
+      "platforms": [
+        "linux",
+        "windows"
+      ],
+      "prometheus": "hw_gpu_fan_speed_ratio",
+      "stability": "ket",
+      "unit": "1"
+    },
+    {
+      "collector": "gpu",
+      "default_interval_ms": 10000,
+      "description": "Core and memory clocks",
+      "kind": "gauge",
+      "labels": [
+        "gpu",
+        "hw.name",
+        "clock"
+      ],
+      "name": "hw.gpu.clock",
+      "platforms": [
+        "linux",
+        "windows"
+      ],
+      "prometheus": "hw_gpu_clock_hertz",
+      "stability": "ket",
+      "unit": "Hz"
+    },
+    {
+      "collector": "gpu",
+      "default_interval_ms": 10000,
+      "description": "GPU memory per process (NVIDIA)",
+      "kind": "gauge",
+      "labels": [
+        "gpu",
+        "process.pid",
+        "process.name"
+      ],
+      "name": "krm.gpu.process.memory.usage",
+      "platforms": [
+        "linux",
+        "windows"
+      ],
+      "prometheus": "krm_gpu_process_memory_usage_bytes",
+      "stability": "ket",
+      "unit": "By"
+    },
+    {
+      "collector": "battery",
+      "default_interval_ms": 60000,
+      "description": "Charge left as a share of a full battery",
+      "kind": "gauge",
+      "labels": [
+        "battery"
+      ],
+      "name": "hw.battery.charge",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "hw_battery_charge_ratio",
+      "stability": "development",
+      "unit": "1"
+    },
+    {
+      "collector": "battery",
+      "default_interval_ms": 60000,
+      "description": "Time until the battery is empty (discharging) or full (charging)",
+      "kind": "gauge",
+      "labels": [
+        "battery",
+        "state"
+      ],
+      "name": "hw.battery.time_left",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "hw_battery_time_left_seconds",
+      "stability": "development",
+      "unit": "s"
+    },
+    {
+      "collector": "battery",
+      "default_interval_ms": 60000,
+      "description": "Full charge now as a share of the design capacity",
+      "kind": "gauge",
+      "labels": [
+        "battery"
+      ],
+      "name": "krm.battery.health",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "krm_battery_health_ratio",
+      "stability": "ket",
+      "unit": "1"
+    },
+    {
+      "collector": "battery",
+      "default_interval_ms": 60000,
+      "description": "Charge cycles",
+      "kind": "gauge",
+      "labels": [
+        "battery"
+      ],
+      "name": "krm.battery.cycles",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "krm_battery_cycles",
+      "stability": "ket",
+      "unit": "{cycle}"
+    },
+    {
+      "collector": "battery",
+      "default_interval_ms": 60000,
+      "description": "1 for the battery's current state, 0 once for the state it left",
+      "kind": "gauge",
+      "labels": [
+        "battery",
+        "state"
+      ],
+      "name": "krm.battery.state",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "krm_battery_state_ratio",
+      "stability": "ket",
+      "unit": "1"
+    },
+    {
+      "collector": "systemd",
+      "default_interval_ms": 60000,
+      "description": "1 for the unit's current state, 0 once for the state it left",
+      "kind": "gauge",
+      "labels": [
+        "unit",
+        "state",
+        "sub_state"
+      ],
+      "name": "krm.systemd.unit.state",
+      "platforms": [
+        "linux"
+      ],
+      "prometheus": "krm_systemd_unit_state_ratio",
+      "stability": "ket",
+      "unit": "1"
+    },
+    {
+      "collector": "systemd",
+      "default_interval_ms": 60000,
+      "description": "Automatic restarts of the unit",
+      "kind": "counter",
+      "labels": [
+        "unit"
+      ],
+      "name": "krm.systemd.unit.restarts",
+      "platforms": [
+        "linux"
+      ],
+      "prometheus": "krm_systemd_unit_restarts_total",
+      "stability": "ket",
+      "unit": "{restart}"
+    },
+    {
+      "collector": "systemd",
+      "default_interval_ms": 60000,
+      "description": "Failed units",
+      "kind": "gauge",
+      "labels": [],
+      "name": "krm.systemd.units.failed",
+      "platforms": [
+        "linux"
+      ],
+      "prometheus": "krm_systemd_units_failed",
+      "stability": "ket",
+      "unit": "{unit}"
+    },
+    {
+      "collector": "windows_services",
+      "default_interval_ms": 60000,
+      "description": "1 for the service's current state, 0 once for the state it left",
+      "kind": "gauge",
+      "labels": [
+        "service",
+        "state"
+      ],
+      "name": "krm.windows.service.state",
+      "platforms": [
+        "windows"
+      ],
+      "prometheus": "krm_windows_service_state_ratio",
+      "stability": "ket",
+      "unit": "1"
+    },
+    {
+      "collector": "windows_services",
+      "default_interval_ms": 60000,
+      "description": "1 when a service that starts with Windows runs, 0 when it does not",
+      "kind": "gauge",
+      "labels": [
+        "service"
+      ],
+      "name": "krm.windows.service.up",
+      "platforms": [
+        "windows"
+      ],
+      "prometheus": "krm_windows_service_up_ratio",
+      "stability": "ket",
+      "unit": "1"
+    },
+    {
+      "collector": "tcp",
+      "default_interval_ms": 30000,
+      "description": "TCP connections by state",
+      "kind": "gauge",
+      "labels": [
+        "state"
+      ],
+      "name": "system.network.connection.count",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "system_network_connection_count",
+      "stability": "development",
+      "unit": "{connection}"
+    },
+    {
+      "collector": "tcp",
+      "default_interval_ms": 30000,
+      "description": "TCP connections of the local ports named in `ports`, by state",
+      "kind": "gauge",
+      "labels": [
+        "port",
+        "state"
+      ],
+      "name": "krm.tcp.port.connections",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "krm_tcp_port_connections",
+      "stability": "ket",
+      "unit": "{connection}"
+    },
+    {
+      "collector": "tcp",
+      "default_interval_ms": 30000,
+      "description": "TCP segments sent again",
+      "kind": "counter",
+      "labels": [],
+      "name": "krm.tcp.retransmits",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "krm_tcp_retransmits_total",
+      "stability": "ket",
+      "unit": "{segment}"
+    },
+    {
+      "collector": "tcp",
+      "default_interval_ms": 30000,
+      "description": "Incoming connections dropped at a full listen queue",
+      "kind": "counter",
+      "labels": [],
+      "name": "krm.tcp.listen.drops",
+      "platforms": [
+        "linux",
+        "macos",
+        "freebsd"
+      ],
+      "prometheus": "krm_tcp_listen_drops_total",
+      "stability": "ket",
+      "unit": "{connection}"
     },
     {
       "collector": "self",
