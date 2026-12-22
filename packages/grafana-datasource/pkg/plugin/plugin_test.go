@@ -192,6 +192,21 @@ func TestKetQLTimeSeriesAndTable(t *testing.T) {
 	}
 }
 
+// An alert rule reads a frame without fields as No Data; a long frame without rows fails the rule.
+func TestNoRows(t *testing.T) {
+	srv, _ := fakeKet(t, map[string]http.HandlerFunc{
+		"POST " + envFrame: reply(200, `{"fields":[{"name":"time","type":"time"},{"name":"script","type":"string"},{"name":"n","type":"number"}],"rows":[],"meta":{}}`),
+	})
+	res := ask(t, source(t, srv.URL, `{"envId":"env_1"}`),
+		`{"queryType":"ketql","ketql":"SELECT 1"}`, `{"queryType":"ketql","ketql":"SELECT 1","format":"table"}`)
+	if r := res["A"]; r.Error != nil || len(r.Frames) != 1 || len(r.Frames[0].Fields) != 0 {
+		t.Errorf("time series: %v %v", r.Error, r.Frames)
+	}
+	if r := res["B"]; r.Error != nil || len(r.Frames[0].Fields) != 3 {
+		t.Errorf("the table keeps its columns: %v %v", r.Error, r.Frames)
+	}
+}
+
 func TestTimeSeriesNeedsTimes(t *testing.T) {
 	srv, _ := fakeKet(t, map[string]http.HandlerFunc{
 		"POST " + envFrame: reply(200, `{"fields":[{"name":"time","type":"time"},{"name":"n","type":"number"}],"rows":[[null,1]],"meta":{}}`),
@@ -215,7 +230,10 @@ func TestErrorsSayHowToFixThem(t *testing.T) {
 			w.Header().Set("Retry-After", "7")
 			reply(429, `{"title":"rate limited","code":"rate_limited"}`)(w, r)
 		}, 429, []string{"7 s"}},
-		"server":   {reply(503, `{"title":"analytics unavailable","code":"unavailable","request_id":"req_9"}`), 503, []string{"req_9"}},
+		"server": {reply(503, `{"title":"analytics unavailable","code":"unavailable","request_id":"req_9"}`), 503, []string{"req_9"}},
+		"redirect": {func(w http.ResponseWriter, r *http.Request) {
+			http.Redirect(w, r, "https://ket.example.com"+r.URL.Path, http.StatusMovedPermanently)
+		}, 502, []string{"redirects to https://ket.example.com:"}},
 		"not ket":  {reply(200, `<html>`), 502, []string{"did not answer with Ket's JSON"}},
 		"no route": {reply(404, `nope`), 404, []string{"no Ket API"}},
 		"too big":  {reply(200, `"`+strings.Repeat("x", 1<<20)+`"`), 413, []string{"1 MB", "Maximum response"}},

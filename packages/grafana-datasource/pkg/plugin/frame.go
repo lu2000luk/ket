@@ -32,7 +32,8 @@ type ketFrame struct {
 }
 
 // toFrame builds the Grafana frame. As a time series, rows are sorted by time and text columns become labels (what
-// graphs and alert rules read); a result without a time or a number column stays a table.
+// graphs and alert rules read) and an answer without rows has no fields; a result without a time or a number column
+// stays a table.
 func toFrame(name string, k ketFrame, format string) (*data.Frame, error) {
 	timeCol, hasNumber, hasText := -1, false, false
 	for i, f := range k.Fields {
@@ -66,6 +67,10 @@ func toFrame(name string, k ketFrame, format string) (*data.Frame, error) {
 	}
 
 	frame := data.NewFrame(name)
+	// as Grafana's SQL sources do: a long frame without rows is an error to an alert rule, one without fields is No Data
+	if series && len(k.Rows) == 0 {
+		return frame, nil
+	}
 	for col, f := range k.Fields {
 		field, err := column(f.Name, f.Type, col, k.Rows)
 		if err != nil {
@@ -74,7 +79,7 @@ func toFrame(name string, k ketFrame, format string) (*data.Frame, error) {
 		frame.Fields = append(frame.Fields, field)
 	}
 
-	if series && len(k.Rows) > 0 {
+	if series {
 		if hasText {
 			wide, err := data.LongToWide(frame, nil)
 			if err != nil {

@@ -54,6 +54,14 @@ describe("dashboard variables", () => {
     });
   });
 
+  it("takes numbers and booleans of a provisioned dashboard as text", () => {
+    const params = { n: 5, on: false } as unknown as KetQuery["params"];
+    expect(run({ queryType: "insight", insightId: "i", params }).params).toEqual({
+      n: "5",
+      on: "false",
+    });
+  });
+
   it("uses panel-scoped values and expands lists of kinds and tags", () => {
     expect(run({ ketql: "$plan" }, { plan: { value: "row" } }).ketql).toBe("row");
     expect(

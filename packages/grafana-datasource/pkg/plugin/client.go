@@ -170,10 +170,15 @@ func problem(res *http.Response, raw []byte) error {
 		p.Title = http.StatusText(res.StatusCode)
 	}
 
-	fix := ""
+	fix, status := "", res.StatusCode
 	switch s := res.StatusCode; {
 	case s < 400:
-		fix = "The address redirects: use the URL it redirects to in the data source settings"
+		status = http.StatusBadGateway // a redirect status would reach Grafana's page
+		to := ""
+		if u, err := res.Location(); err == nil {
+			to = " to " + u.Scheme + "://" + u.Host
+		}
+		fix = "The address redirects" + to + ": put the address it redirects to in the data source settings"
 	case s == http.StatusUnauthorized:
 		fix = "Put a valid Ket API key in the data source settings (the key may be revoked or expired)"
 	case s == http.StatusForbidden:
@@ -203,5 +208,5 @@ func problem(res *http.Response, raw []byte) error {
 	if fix != "" {
 		msg += ". " + fix
 	}
-	return &ketError{res.StatusCode, msg}
+	return &ketError{status, msg}
 }

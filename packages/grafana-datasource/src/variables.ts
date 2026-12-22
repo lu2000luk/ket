@@ -34,7 +34,8 @@ function params(q: KetQuery, scoped: ScopedVars): Record<string, ParamValue> | u
   const out: Record<string, ParamValue> = {};
   for (const [name, value] of Object.entries(q.params ?? {})) {
     if (Array.isArray(value)) out[name] = value;
-    else if (value.trim() !== "") out[name] = bound(value, scoped);
+    // a provisioned dashboard may hold a number or boolean
+    else if (String(value).trim() !== "") out[name] = bound(String(value), scoped);
   }
   // `{plan:String}` with no value of its own takes the dashboard variable `plan`
   for (const name of q.queryType === "ketql" ? declaredParams(q.ketql ?? "") : []) {

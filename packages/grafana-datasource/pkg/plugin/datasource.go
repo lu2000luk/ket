@@ -73,6 +73,8 @@ func New(ctx context.Context, s backend.DataSourceInstanceSettings) (instancemgm
 		d.broken = err
 		return d, nil
 	}
+	// followed, a POST becomes a GET and ends in a puzzling 404: `problem` names the address to use instead
+	hc.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	d.client = &client{http: hc, s: settings}
 	return d, nil
 }
