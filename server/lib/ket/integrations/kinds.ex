@@ -7,7 +7,15 @@ defmodule Ket.Integrations.Kinds do
   R-41 ad spend: `google_ads`, `meta_ads`, `linkedin_ads`; R-46 `railway`). `config :ket, Ket.Integrations,
   kinds: %{"key" => Module}` adds kinds (tests).
   """
-  alias Ket.Integrations.Kinds.{BackupTargets, Channels, DataSources, Forms, ScriptJob}
+  alias Ket.Integrations.Kinds.{
+    BackupTargets,
+    Channels,
+    DataSources,
+    Forms,
+    ScriptJob,
+    ScriptSources
+  }
+
   alias Ket.Integrations.Obs
 
   @builtin %{
@@ -25,6 +33,12 @@ defmodule Ket.Integrations.Kinds do
     "grafana_irm" => Channels.GrafanaIRM,
     "alertmanager" => Channels.Alertmanager,
     "script_job" => ScriptJob,
+    # 12 §5: external script sources (#233)
+    "n8n" => ScriptSources.N8n,
+    "node_red" => ScriptSources.NodeRed,
+    "activepieces" => ScriptSources.Activepieces,
+    "windmill" => ScriptSources.Windmill,
+    "workflow" => ScriptSources.Workflow,
     "otlp" => Ket.Integrations.Kinds.Otlp,
     "grafana" => Ket.Integrations.Kinds.Grafana,
     "prometheus" => DataSources.Prometheus,
