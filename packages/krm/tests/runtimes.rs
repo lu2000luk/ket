@@ -47,7 +47,7 @@ fn checked(r: Reading) -> Vec<Sample> {
 }
 
 fn exporter(runtime: Runtime, rel: &str) -> Vec<Sample> {
-    checked(exporters::map(runtime, &prom::parse(&text(rel))).unwrap())
+    checked(exporters::map(runtime, prom::parse(&text(rel))).unwrap())
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -234,7 +234,7 @@ fn go_expvar_and_pprof() {
     let s = checked(
         exporters::map(
             Runtime::Go,
-            &prom::parse(
+            prom::parse(
                 "go_goroutines 7\ngo_gc_duration_seconds{quantile=\"0.5\"} 0.0001\ngo_gc_duration_seconds_sum 0.5\n\
                  go_gc_duration_seconds_count 12\ngo_memstats_heap_alloc_bytes 1000\ngo_memstats_sys_bytes 9000\n\
                  go_memstats_heap_released_bytes 2000\ngo_memstats_stack_inuse_bytes 500\ngo_sched_gomaxprocs_threads 8\n",
@@ -256,7 +256,7 @@ fn beam_ruby_and_php_exporters() {
     let s = checked(
         exporters::map(
             Runtime::Beam,
-            &prom::parse(
+            prom::parse(
                 "erlang_vm_memory_bytes_total{kind=\"system\"} 60\nerlang_vm_memory_bytes_total{kind=\"processes\"} 40\n\
                  erlang_vm_process_count 50\nerlang_vm_statistics_bytes_received_total 9\n",
             ),
@@ -287,7 +287,7 @@ fn beam_ruby_and_php_exporters() {
 
 #[test]
 fn an_unknown_endpoint_says_so() {
-    let e = exporters::map(Runtime::Java, &prom::parse("node_load1 0.5\n")).unwrap_err();
+    let e = exporters::map(Runtime::Java, prom::parse("node_load1 0.5\n")).unwrap_err();
     assert!(e.to_string().contains("java runtime metric"), "{e}");
 }
 
@@ -538,6 +538,61 @@ async fn a_secret_that_is_not_set_stops_the_request() {
     let e = r.unwrap_err().to_string();
     assert!(e.contains("\"go-metrics\" is not set"), "{e}");
     assert!(seen.lock().unwrap().is_empty(), "the reference is never sent");
+}
+
+#[tokio::test]
+async fn a_slow_target_holds_up_nobody() {
+    let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", l.local_addr().unwrap());
+    let (answer, told) = tokio::sync::oneshot::channel::<()>();
+    tokio::spawn(async move {
+        let (mut s, _) = l.accept().await.unwrap();
+        request(&mut s).await;
+        told.await.unwrap();
+        let body = load("go/expvar.json");
+        let head = format!("HTTP/1.1 200 X\r\nContent-Length: {}\r\n\r\n", body.len());
+        s.write_all(head.as_bytes()).await.unwrap();
+        s.write_all(&body).await.unwrap();
+    });
+    // the 1 s target gives every run less time than the other one's timeout
+    let t = json!([
+        {"name": "slow", "runtime": "go", "method": "expvar", "endpoint": url, "interval": "30s", "timeout": "30s"},
+        {"name": "fast", "runtime": "python", "pid": 5, "interval": "1s"},
+    ]);
+    let (mut run, s, r) = collector(t, vec![proc(5, None, "/usr/bin/python3")]).collect().await;
+    r.unwrap();
+    assert_eq!(value(&s, "krm.runtime.up", &[("target", "fast")]), 1.0);
+    assert_eq!(count(&s, "krm.runtime.up", &[("target", "slow")]), 0, "still reading, not down");
+
+    answer.send(()).unwrap();
+    let all = std::mem::replace(&mut run.due, Due::from_names(["krm.runtime.up"]));
+    let mut up = None;
+    for _ in 0..200 {
+        let (next, s, r) = run.collect().await;
+        r.unwrap();
+        run = next;
+        up = s.iter().find(|s| s.labels.contains(&("target".into(), "slow".into()))).map(|s| s.value);
+        if up.is_some() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert_eq!(up, Some(1.0));
+    // what was not due when the answer came goes out when it is, once
+    run.due = all;
+    let (run, s, _) = run.collect().await;
+    assert!(value(&s, "go.memory.heap", &[("target", "slow"), ("state", "alloc")]) > 0.0);
+    let (_, s, _) = run.collect().await;
+    assert_eq!(count(&s, "go.memory.heap", &[]), 0);
+}
+
+#[tokio::test]
+async fn an_answer_over_the_limit_names_the_option() {
+    let (url, _) = http_fake(HashMap::from([("/metrics", (200, vec![b'#'; 2000]))])).await;
+    let t = json!([{"name": "a", "runtime": "python", "endpoint": url, "options": {"max_body_bytes": 1024}}]);
+    let (_, _, r) = collector(t, vec![]).collect().await;
+    let e = r.unwrap_err().to_string();
+    assert!(e.contains("more than 1024 bytes: raise options.max_body_bytes"), "{e}");
 }
 
 #[tokio::test]
@@ -842,6 +897,7 @@ async fn epmd_fake(port: u16) -> u16 {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn beam_attach_uses_only_the_allowlist() {
     let Some((_node, port, lines)) = tokio::task::spawn_blocking(|| erl("krm-cookie")).await.unwrap() else {
+        assert!(std::env::var_os("KRM_ERL").is_none(), "KRM_ERL does not start: is it the path of erl?");
         eprintln!("skipped: erl is not installed (set KRM_ERL to its path)");
         return;
     };

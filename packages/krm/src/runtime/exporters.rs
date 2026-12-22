@@ -248,15 +248,20 @@ fn pool_type(pool: &str) -> &'static str {
 
 pub async fn read(client: &http::Client, runtime: Runtime) -> Result<Reading, CollectError> {
     let body = client.get(client.url("/metrics"), prom::ACCEPT).await?;
-    map(runtime, &prom::parse(&String::from_utf8_lossy(&body)))
+    map(runtime, prom::parse(&String::from_utf8_lossy(&body)))
 }
 
 /// The runtime's metrics among `lines`. Lines that map to one series (a GC pause per cause, a worker per pid) are
 /// summed.
-pub fn map(runtime: Runtime, lines: &[Line]) -> Result<Reading, CollectError> {
+pub fn map(runtime: Runtime, lines: impl Iterator<Item = Line>) -> Result<Reading, CollectError> {
     type Labels = Vec<(&'static str, String)>;
     let mut acc: BTreeMap<(&'static str, Labels), f64> = BTreeMap::new();
-    for l in lines.iter().filter(|l| l.value.is_finite()) {
+    // the one input of a computed metric that is none itself
+    let mut go_sys = None;
+    for l in lines.filter(|l| l.value.is_finite()) {
+        if l.name == "go_memstats_sys_bytes" {
+            go_sys = Some(l.value);
+        }
         let Some(rule) = rules(runtime).iter().find(|r| r.matches(&l.name)) else { continue };
         let mut labels: Labels = [rule.label, rule.also]
             .into_iter()
@@ -301,11 +306,10 @@ pub fn map(runtime: Runtime, lines: &[Line]) -> Result<Reading, CollectError> {
             }
         }
         Runtime::Go => {
-            let raw = |n: &str| lines.iter().find(|l| l.name == n).map(|l| l.value);
             if let (Some(sys), Some(released), Some(stack)) = (
-                raw("go_memstats_sys_bytes"),
-                raw("go_memstats_heap_released_bytes"),
-                raw("go_memstats_stack_inuse_bytes"),
+                go_sys,
+                get(&acc, "go.memory.heap", &[("state", "released")]),
+                get(&acc, "go.memory.used", &[("go.memory.type", "stack")]),
             ) {
                 let other = (sys - released - stack).max(0.0);
                 acc.insert(("go.memory.used", vec![("go.memory.type", "other".into())]), other);

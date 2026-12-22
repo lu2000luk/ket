@@ -5,7 +5,8 @@ Go, .NET, BEAM, Ruby and PHP-FPM, mostly without a change to the application.
 
 Every 60 seconds the agent lists the runtimes on the machine. They appear on the node's **Runtimes** tab under
 **Detected**. Detection reads the process list and touches no process: the agent measures a runtime only after you add a
-target for it. **Add watch** does that for one executable.
+target for it. **Add watch** does that for one executable. A report holds about 500 runtimes: on a machine with more, the
+list has at least one of every program, and the total below it.
 
 | Runtime | Works without a change | Needs a change in the application |
 |---|---|---|
@@ -46,10 +47,13 @@ profile's targets into the node and appends to them.
 | `pid` | one process, instead of `match` |
 | `endpoint` | a URL to read; may be on another machine |
 | `method` | one of the methods below; `auto` (default) takes the first that answers; `process` reads the operating system's values only |
-| `interval`, `timeout` | how often (default 15 s) and how long one read may take (default 5 s) |
+| `interval`, `timeout` | how often (default 15 s) and how long one read may take (default 5 s, up to 1 min). A read that outlasts the interval delays only its own target |
 | `service_name` | the `service.name` label, which links the series to the service's traces and logs; default the process's `OTEL_SERVICE_NAME` |
 | `auth`, `headers` | credentials of the endpoint |
-| `options` | settings of single methods |
+| `options` | settings of single methods, and `max_body_bytes`, the largest answer read from an HTTP endpoint (32 MiB) |
+
+An agent that does not run as root cannot see the path of another user's program. It then knows the program by the name
+it was started with, so write `"exe": "java"`, not the path.
 
 `collectors.runtimes` sets the interval for all targets, `detect: false` stops the detection, and `detect_interval`
 changes how often it runs.
@@ -59,7 +63,7 @@ To see what a node would send, without sending it: `krm test --collector runtime
 ### Credentials
 
 Configurations are readable by everyone who may see the node, so a password, token, cookie or header value is refused
-there. Store it as a [secret](../../scripts/config-and-secrets.md) and name it:
+there, also inside a URL (`http://user:password@…`). Store it as a [secret](../../scripts/config-and-secrets.md) and name it:
 
 ```json
 {"name": "web", "runtime": "node", "endpoint": "https://10.0.0.7/metrics",
@@ -68,6 +72,10 @@ there. Store it as a [secret](../../scripts/config-and-secrets.md) and name it:
 
 Ket sends the value only to the agents whose configuration names it. A new value reaches them within seconds. The same
 works in `transport.otlp.headers`.
+
+Whoever writes such a reference decides where the secret goes. Adding one, or changing a target that has one other than
+its name, `labels`, `interval` or `timeout`, therefore needs the permission `secrets:reveal` besides `monitors:write`, in
+a node's configuration, a profile and the environment's defaults alike. A model can never do it.
 
 ## JVM
 
@@ -210,6 +218,8 @@ problem and what to do:
 | `cannot read …hsperfdata…: run krm as the JVM's user, or as root` | `krm service install --run-as root` |
 | `the vault secret "…" is not set` | add the secret to the node's environment |
 | `… answered 401: set the target's auth or headers` | see [Credentials](#credentials) |
+| `no answer within …: raise the target's timeout` | set `timeout`, up to `1m` |
+| `… answered more than … bytes` | raise `options.max_body_bytes`, or name a smaller page |
 | `cannot connect to …` | check the address, and that the application listens where the agent runs |
 | `no inspector at …` | start Node.js with `--inspect`, or set `allow_inspector_signal` |
 | `the BEAM node refused the cookie` | store the value of `erlang:get_cookie()` of that node |

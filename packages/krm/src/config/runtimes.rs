@@ -133,7 +133,8 @@ pub struct RuntimeTarget {
     /// How often the target is read (1s..1h) [`collectors.runtimes.interval`, or 15s].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub interval: Option<Dur>,
-    /// Longest one read may take (100ms..1m) [5s, at most the collector's deadline].
+    /// Longest one read may take (100ms..1m) [5s]. One that outlasts the interval delays the target's next read, not
+    /// the other targets.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub timeout: Option<Dur>,
     /// `service.name` of the series, linking them to the service's traces and logs [the process's
@@ -250,6 +251,9 @@ pub struct RuntimeOptions {
     pub ets_top: u32,
     /// PHP-FPM: the pool's `pm.status_path`, for endpoints that name no path.
     pub status_path: String,
+    /// Largest HTTP answer read from the endpoint (1 KiB..256 MiB).
+    #[schemars(range(min = 1024, max = 268_435_456))]
+    pub max_body_bytes: u64,
 }
 
 impl Default for RuntimeOptions {
@@ -270,6 +274,7 @@ impl Default for RuntimeOptions {
             allow_scheduler_wall_time: false,
             ets_top: 20,
             status_path: "/status".into(),
+            max_body_bytes: 32 << 20,
         }
     }
 }
@@ -345,6 +350,13 @@ fn method_checks(t: &RuntimeTarget, p: &str, err: &mut impl FnMut(String, String
                 "must be an http(s) URL (PHP-FPM also takes fcgi://host:port and unix:///path/to.sock)".into(),
             );
         }
+        if has_userinfo(ep) {
+            err(
+                format!("{p}.endpoint"),
+                "holds a user name or password: put them in auth (`password: vault:<secret name>`), not in the URL"
+                    .into(),
+            );
+        }
     } else if t.method.needs_endpoint() {
         err(format!("{p}.endpoint"), format!("the {} method needs the endpoint to read", t.method.as_str()));
     }
@@ -381,6 +393,9 @@ fn method_checks(t: &RuntimeTarget, p: &str, err: &mut impl FnMut(String, String
     if o.ets_top > 200 {
         err(format!("{p}.options.ets_top"), "must be between 0 and 200".into());
     }
+    if !(1024..=256 << 20).contains(&o.max_body_bytes) {
+        err(format!("{p}.options.max_body_bytes"), "must be between 1024 (1 KiB) and 268435456 (256 MiB)".into());
+    }
     if !o.status_path.starts_with('/') {
         err(format!("{p}.options.status_path"), "must start with /".into());
     }
@@ -390,6 +405,11 @@ fn method_checks(t: &RuntimeTarget, p: &str, err: &mut impl FnMut(String, String
     {
         err(format!("{p}.auth"), "set username and password, or bearer_token, not both".into());
     }
+}
+
+/// Whether a URL carries `user:password@`.
+fn has_userinfo(url: &str) -> bool {
+    reqwest::Url::parse(url).is_ok_and(|u| !u.username().is_empty() || u.password().is_some())
 }
 
 /// Keys whose values are secrets wherever they appear in a config.
@@ -411,6 +431,7 @@ pub fn mask_secrets(v: &mut serde_json::Value) {
                     v if SECRET_KEYS.contains(&k.rsplit('.').next().unwrap_or(k)) => hide(v),
                     Value::Object(h) if k == "headers" || k.ends_with(".headers") => h.values_mut().for_each(hide),
                     v if k.contains(".headers.") => hide(v),
+                    v if v.as_str().is_some_and(has_userinfo) => hide(v),
                     v => mask_secrets(v),
                 }
             }
@@ -455,6 +476,7 @@ mod tests {
             {"name": "c", "runtime": "python", "method": "py-spy", "pid": 1, "endpoint": "unix:///x"},
             {"name": "d", "runtime": "beam", "options": {"node": "app", "ets_top": 900, "sampler_interval": "5s"}},
             {"name": "e", "runtime": "go", "endpoint": "http://x", "auth": {"username": "u", "bearer_token": "t"}},
+            {"name": "f", "runtime": "go", "endpoint": "http://u:hunter2@x", "options": {"max_body_bytes": 10}},
         ]));
         for want in [
             "runtimes.0: set match, pid or endpoint",
@@ -470,6 +492,8 @@ mod tests {
             "runtimes.4.options.ets_top",
             "runtimes.4.options.sampler_interval",
             "runtimes.5.auth",
+            "runtimes.6.endpoint: holds a user name or password",
+            "runtimes.6.options.max_body_bytes",
         ] {
             assert!(errs.contains(want), "missing {want} in\n{errs}");
         }
@@ -482,10 +506,12 @@ mod tests {
                           "options": {"cookie": "vault:beam"}}],
             "transport.otlp.headers": {"a": "s3"},
             "transport.otlp.headers.b": "s4",
+            "transport.otlp.endpoint": "https://u:s5@otel.example",
         });
         mask_secrets(&mut v);
         let s = v.to_string();
         assert!(!s.contains("s1") && !s.contains("s2") && !s.contains("s3") && !s.contains("s4"), "{s}");
+        assert!(!s.contains("s5"), "{s}");
         assert!(s.contains("vault:beam") && s.contains("\"u\""));
         let t: RuntimeTarget = serde_json::from_value(json!({"name": "a", "runtime": "beam", "pid": 1,
             "auth": {"password": "hunter2"}, "options": {"cookie": "monster"}}))

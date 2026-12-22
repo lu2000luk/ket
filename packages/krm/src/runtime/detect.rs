@@ -1,7 +1,7 @@
 //! Which processes are language runtimes (26 §6.1). Detection only looks at names, markers and executable files; it
 //! never attaches to a process.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
@@ -101,7 +101,7 @@ impl Detector {
             let mut v = json!({
                 "runtime": runtime.as_str(),
                 "process.pid": p.pid,
-                "exe": p.exe.as_deref().unwrap_or(&p.name),
+                "exe": p.exe.as_deref().unwrap_or(program),
                 "methods": methods,
             });
             if let Some(ver) = version {
@@ -114,9 +114,33 @@ impl Detector {
     }
 }
 
+/// Largest list a report carries: the server takes 256 KiB with the rest of the inventory.
+pub const MAX_LIST: usize = 64 << 10;
+
+/// As much of `found` as fits `max` bytes, one of every program first, so a pool of workers hides nothing else.
+pub fn limit(found: Vec<Value>, max: usize) -> Vec<Value> {
+    let size = |r: &Value| r.to_string().len() + 1;
+    if found.iter().map(size).sum::<usize>() <= max {
+        return found;
+    }
+    let mut seen = HashSet::new();
+    let (mut out, rest): (Vec<_>, Vec<_>) =
+        found.into_iter().partition(|r| seen.insert((r["runtime"].to_string(), r["exe"].to_string())));
+    out.extend(rest);
+    let mut left = max;
+    out.retain(|r| {
+        let fits = size(r) <= left;
+        left -= if fits { size(r) } else { 0 };
+        fits
+    });
+    out
+}
+
 const GO_MAGIC: &[u8] = b"\xff Go buildinf:";
 /// How much of the first data section is searched for the build info (what Go's own `debug/buildinfo` reads).
 const GO_SEARCH: u64 = 1 << 20;
+/// Largest table read from an executable's header: its sizes are whatever the file says.
+const MAX_TABLE: u64 = 1 << 20;
 
 fn read_at(f: &mut (impl Read + Seek), at: u64, len: usize) -> io::Result<Vec<u8>> {
     f.seek(SeekFrom::Start(at))?;
@@ -199,7 +223,7 @@ fn elf_section(f: &mut (impl Read + Seek), head: &[u8]) -> io::Result<Option<(u6
     if shoff == 0 || entsize < 40 || names >= count {
         return Ok(None);
     }
-    let table = read_at(f, shoff, (entsize * count) as usize)?;
+    let table = read_at(f, shoff, (entsize * count).min(MAX_TABLE) as usize)?;
     let section = |i: usize| {
         let s = Hdr(table.get(i * entsize as usize..)?, big);
         let at = if wide { 24 } else { 16 };
@@ -353,6 +377,32 @@ mod tests {
                 let _ = go_buildinfo(&mut Cursor::new(&whole[..n]));
             }
         }
+        // a header that claims gigabytes of sections
+        struct Zeros(Vec<u8>, u64, u64);
+        impl Read for Zeros {
+            fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+                for (i, b) in buf.iter_mut().enumerate() {
+                    *b = self.0.get(self.1 as usize + i).copied().unwrap_or(0);
+                }
+                self.1 += buf.len() as u64;
+                self.2 += buf.len() as u64;
+                Ok(buf.len())
+            }
+        }
+        impl Seek for Zeros {
+            fn seek(&mut self, to: SeekFrom) -> io::Result<u64> {
+                if let SeekFrom::Start(n) = to {
+                    self.1 = n;
+                }
+                Ok(self.1)
+            }
+        }
+        let mut huge = elf();
+        put(&mut huge, 58, &u16::MAX.to_le_bytes());
+        put(&mut huge, 60, &u16::MAX.to_le_bytes());
+        let mut huge = Zeros(huge, 0, 0);
+        assert_eq!(go_buildinfo(&mut huge).unwrap(), None);
+        assert!(huge.2 < 8 << 20, "read {} bytes", huge.2);
         // this test binary is not a Go program
         let me = std::env::current_exe().unwrap();
         assert_eq!(go_buildinfo(&mut File::open(me).unwrap()).unwrap(), None);
@@ -367,6 +417,18 @@ mod tests {
         assert_eq!(at("--inspect=10.0.0.5:9302").as_deref(), Some("10.0.0.5:9302"));
         assert_eq!(at("--inspect=0"), None);
         assert_eq!(at("--max-old-space-size=100"), None);
+    }
+
+    #[test]
+    fn a_long_list_keeps_one_of_every_program() {
+        let r = |pid: u32, exe: &str| json!({"runtime": "python", "process.pid": pid, "exe": exe});
+        let mut found: Vec<Value> = (0..5000).map(|i| r(i, "/usr/bin/python3")).collect();
+        found.push(r(9000, "/opt/venv/bin/python3"));
+        assert_eq!(limit(found[..3].to_vec(), MAX_LIST), found[..3]);
+        let cut = limit(found, MAX_LIST);
+        assert!((500..5000).contains(&cut.len()), "{}", cut.len());
+        assert_eq!(cut[1]["process.pid"], 9000);
+        assert!(Value::Array(cut).to_string().len() <= MAX_LIST + 1);
     }
 
     #[test]

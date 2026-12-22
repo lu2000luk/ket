@@ -162,7 +162,10 @@ defmodule Ket.Krm.MetricsTest do
     {ts, v} = List.last(c.fx_data[{"db-1", "user"}])
     assert %{monitor: "db-1", labels: %{"state" => "user"}, ts: ^ts} = p
     assert_in_delta p.value, v, 1.0e-9
-    parity(Enum.map(web.points, fn [t, x] -> [t - c.base, x] end), :group_max)
+    # each backend's fixture ends at its own wall clock, so only the thirty whole minutes compare
+    assert length(web.points) == length(c.fx_data[{"web-1", "user"}])
+    whole = Enum.take(web.points, 180)
+    parity(Enum.map(whole, fn [t, x] -> [t - c.base, x] end), :group_max)
   end
 
   test "the series catalog: names, label keys and values, series pages", c do

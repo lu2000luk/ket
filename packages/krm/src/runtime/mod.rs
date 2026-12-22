@@ -31,13 +31,13 @@ pub mod procs;
 pub mod prom;
 pub mod spy;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
-use tokio::task::JoinSet;
+use tokio::task::{Id, JoinError, JoinSet};
 
 use crate::collect::selfmon::Stats;
 use crate::collect::{CollectError, Collector, Due, Sample};
@@ -114,9 +114,8 @@ type Outcome = Result<Reading, CollectError>;
 type Readings = Vec<(Option<u32>, Reading)>;
 
 impl Target {
-    fn new(cfg: Arc<RuntimeTarget>, root: &Path, default_interval: Duration, deadline: Duration) -> Self {
-        // the whole collector has one deadline; leave room to hand the samples over
-        let timeout = cfg.timeout.map_or(DEFAULT_TIMEOUT, |d| d.duration()).min(deadline * 9 / 10);
+    fn new(cfg: Arc<RuntimeTarget>, root: &Path, default_interval: Duration) -> Self {
+        let timeout = cfg.timeout.map_or(DEFAULT_TIMEOUT, |d| d.duration());
         let web = |e: &&String| e.starts_with("http://") || e.starts_with("https://");
         let client = cfg.endpoint.as_ref().filter(web).map(|e| http::Client::new(&cfg, e, timeout));
         Self {
@@ -435,11 +434,20 @@ impl Attached {
     }
 }
 
+/// A target after its read.
+type Done = (Target, Vec<Sample>, Result<(), CollectError>);
+
 pub struct RuntimesCollector {
     /// Its own runtime: sessions and connections live between runs, and `collect` is called on a blocking thread.
     rt: Option<tokio::runtime::Runtime>,
+    /// The targets no read is running for.
     targets: Vec<Target>,
     configs: Vec<Arc<RuntimeTarget>>,
+    /// Running reads. One may outlast a run of the collector: its samples go out with a later one.
+    jobs: JoinSet<Done>,
+    running: HashMap<Id, Arc<RuntimeTarget>>,
+    /// The newest samples of each target that did not go out yet.
+    held: BTreeMap<String, Vec<Sample>>,
     default_interval: Duration,
     deadline: Duration,
     root: PathBuf,
@@ -462,8 +470,11 @@ impl RuntimesCollector {
         let (default_interval, deadline) = (rc.runtimes.interval.duration(), rc.deadline.duration());
         Self {
             rt: tokio::runtime::Builder::new_multi_thread().worker_threads(1).enable_all().build().ok(),
-            targets: configs.iter().map(|c| Target::new(c.clone(), root, default_interval, deadline)).collect(),
+            targets: configs.iter().map(|c| Target::new(c.clone(), root, default_interval)).collect(),
             configs,
+            jobs: JoinSet::new(),
+            running: HashMap::new(),
+            held: BTreeMap::new(),
             default_interval,
             deadline,
             root: root.into(),
@@ -474,6 +485,29 @@ impl RuntimesCollector {
             problems: HashMap::new(),
             stats,
         }
+    }
+
+    /// Takes a finished read back.
+    fn finish(&mut self, done: Result<(Id, Done), JoinError>) -> Id {
+        let id = match &done {
+            Ok((id, _)) => *id,
+            Err(e) => e.id(),
+        };
+        let cfg = self.running.remove(&id);
+        match (done, cfg) {
+            (Ok((_, (t, samples, r))), _) => {
+                self.held.insert(t.cfg.name.clone(), samples);
+                match r {
+                    Ok(()) => self.problems.remove(&t.cfg.name),
+                    Err(e) => self.problems.insert(t.cfg.name.clone(), e),
+                };
+                self.targets.push(t);
+            }
+            // a target whose read panicked starts over
+            (Err(_), Some(cfg)) => self.targets.push(Target::new(cfg, &self.root, self.default_interval)),
+            (Err(_), None) => {}
+        }
+        id
     }
 }
 
@@ -493,6 +527,9 @@ impl Collector for RuntimesCollector {
 
     fn collect(&mut self, due: &Due, out: &mut Vec<Sample>) -> Result<(), CollectError> {
         let now = Instant::now();
+        while let Some(done) = self.jobs.try_join_next_with_id() {
+            self.finish(done);
+        }
         let detect = self
             .detect_every
             .is_some_and(|every| self.detected.is_none_or(|t| now.duration_since(t) >= every - every / 10));
@@ -504,16 +541,17 @@ impl Collector for RuntimesCollector {
             let found = self.detector.detect(&procs, &self.root);
             self.stats.set_runtimes(found);
         }
-        let Some(rt) = &self.rt else {
+        let Some(rt) = self.rt.as_ref().map(|rt| rt.handle().clone()) else {
             return Err(CollectError::Failed("cannot start the runtime reader".into()));
         };
         let (go, stay): (Vec<Target>, Vec<Target>) = std::mem::take(&mut self.targets).into_iter().partition(ready);
         self.targets = stay;
-        let mut jobs = JoinSet::new();
+        let mut started = HashSet::new();
         for mut t in go {
+            let cfg = t.cfg.clone();
             let found = t.find(&procs, self.source.as_mut());
             t.last = Some(now);
-            jobs.spawn_on(
+            let job = self.jobs.spawn_on(
                 async move {
                     let (samples, r) = match found {
                         Ok(instances) => t.read(instances).await,
@@ -521,25 +559,28 @@ impl Collector for RuntimesCollector {
                     };
                     (t, samples, r)
                 },
-                rt.handle(),
+                &rt,
             );
+            started.insert(job.id());
+            self.running.insert(job.id(), cfg);
         }
-        rt.block_on(async {
-            while let Some(done) = jobs.join_next().await {
-                let Ok((t, samples, r)) = done else { continue };
-                out.extend(samples.into_iter().filter(|s| due.has(s.metric)));
-                match r {
-                    Ok(()) => self.problems.remove(&t.cfg.name),
-                    Err(e) => self.problems.insert(t.cfg.name.clone(), e),
-                };
-                self.targets.push(t);
-            }
-        });
-        // a target whose read panicked starts over
-        for c in &self.configs {
-            if !self.targets.iter().any(|t| t.cfg.name == c.name) {
-                self.targets.push(Target::new(c.clone(), &self.root, self.default_interval, self.deadline));
-            }
+        // Waits for this run's reads as long as the collector's deadline allows, leaving room to hand the samples over.
+        // A read that is still going then holds up neither the other targets nor the next run.
+        let until = (!due.is_now()).then(|| tokio::time::Instant::from_std(now + self.deadline * 9 / 10));
+        while !started.is_empty() {
+            let next = self.jobs.join_next_with_id();
+            let done = rt.block_on(async {
+                match until {
+                    Some(until) => tokio::time::timeout_at(until, next).await.ok().flatten(),
+                    None => next.await,
+                }
+            });
+            let Some(done) = done else { break };
+            let id = self.finish(done);
+            started.remove(&id);
+        }
+        for samples in self.held.values_mut() {
+            out.extend(samples.extract_if(.., |s| due.has(s.metric)));
         }
         // in the order of the config, so the status names the same target every time
         self.configs.iter().find_map(|c| self.problems.get(&c.name)).map_or(Ok(()), |e| Err(e.clone()))

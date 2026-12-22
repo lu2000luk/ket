@@ -42481,6 +42481,12 @@
             "type": "array",
             "x-struct": null,
             "x-validate": null
+          },
+          "total": {
+            "description": "how many were found; more than listed when a host runs too many for one report",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
           }
         },
         "title": "KrmRuntimesDetectedOutput",
@@ -107009,7 +107015,7 @@
       },
       "patch": {
         "callbacks": {},
-        "description": "Changes the environment's KRM settings; omitted fields are kept, null clears offline_after_s. defaults replaces\nthe env's partial default config (level 2, below profiles and monitor overrides), e.g.\n{\"retention\": {\"raw\": \"48h\"}, \"flush_interval\": \"15s\"}; every monitor whose resolved config changes gets a new\nversion, pushed live, and the change is refused when one would turn invalid. Caps: max_monitors,\nmax_profiles, max_series_per_env.\n",
+        "description": "Changes the environment's KRM settings; omitted fields are kept, null clears offline_after_s. defaults replaces\nthe env's partial default config (level 2, below profiles and monitor overrides), e.g.\n{\"retention\": {\"raw\": \"48h\"}, \"flush_interval\": \"15s\"}; every monitor whose resolved config changes gets a new\nversion, pushed live, and the change is refused when one would turn invalid. Caps: max_monitors,\nmax_profiles, max_series_per_env. Adding a vault:<secret name> reference to defaults, or changing where a target\nwith one connects, needs secrets:reveal (never a model).\n",
         "operationId": "krm_settings.update",
         "parameters": [
           {
@@ -110577,7 +110583,7 @@
     "/api/v1/environments/{env_id}/krm-monitors/{monitor}/config/rollback": {
       "post": {
         "callbacks": {},
-        "description": "Restores the monitor's own settings (overrides and profile order) of an earlier version (`krv_` id or number)\nand pushes the result as a new version; profiles and env defaults are read as they are now (a deleted profile\nis skipped). The agent receives it within about a second.\n",
+        "description": "Restores the monitor's own settings (overrides and profile order) of an earlier version (`krv_` id or number)\nand pushes the result as a new version; profiles and env defaults are read as they are now (a deleted profile\nis skipped). The agent receives it within about a second. Bringing back a vault: reference that is no longer in\nuse needs secrets:reveal (never a model).\n",
         "operationId": "krm_config.rollback",
         "parameters": [
           {
@@ -152751,7 +152757,7 @@
       },
       "post": {
         "callbacks": {},
-        "description": "Creates a KRM config profile, last in the list: name (unique per env), description and config, a partial\nmonitor config validated against krm_config.schema (e.g. {\"collectors\": {\"disk\": {\"interval\": \"60s\"}},\n\"labels\": {\"role\": \"web\"}}). Assign it with krm_monitors.update profile_ids.\n",
+        "description": "Creates a KRM config profile, last in the list: name (unique per env), description and config, a partial\nmonitor config validated against krm_config.schema (e.g. {\"collectors\": {\"disk\": {\"interval\": \"60s\"}},\n\"labels\": {\"role\": \"web\"}}). Assign it with krm_monitors.update profile_ids. A vault:<secret name> reference in it\nneeds secrets:reveal (never a model).\n",
         "operationId": "krm_profiles.create",
         "parameters": [
           {
@@ -170191,7 +170197,7 @@
     "/api/v1/environments/{env_id}/krm-runtimes": {
       "get": {
         "callbacks": {},
-        "description": "The language runtimes (java, node, python, beam, dotnet, go, ruby, php, bun, deno) the KRM agents of the\nenvironment detected on their hosts in their newest status report, optionally of one monitor (`krm_` id or\nname). Nothing is attached without configuration: add a runtimes[] target ({\"name\": \"api\", \"runtime\": \"node\",\n\"match\": {\"exe\": \"/usr/bin/node\"}}) to a profile or the monitor's overrides (krm_config.update) to collect its\nmetrics.\n",
+        "description": "The language runtimes (java, node, python, beam, dotnet, go, ruby, php, bun, deno) the KRM agents of the\nenvironment detected on their hosts in their newest status report, optionally of one monitor (`krm_` id or\nname). Nothing is attached without configuration: add a runtimes[] target ({\"name\": \"api\", \"runtime\": \"node\",\n\"match\": {\"exe\": \"/usr/bin/node\"}}) to a profile or the monitor's overrides (krm_config.update) to collect its\nmetrics. An agent lists about 500 at most, every program at least once; total counts all.\n",
         "operationId": "krm_runtimes.detected",
         "parameters": [
           {
@@ -170242,7 +170248,8 @@
                             "version": "24.2.0"
                           }
                         }
-                      ]
+                      ],
+                      "total": 1
                     }
                   }
                 },
@@ -181283,6 +181290,13 @@
                       "x-validate": null
                     },
                     "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "runtimes_total": {
+                    "description": "how many runtimes were found; runtimes may be cut",
+                    "minimum": 0,
+                    "type": "integer",
                     "x-struct": null,
                     "x-validate": null
                   },
@@ -203623,6 +203637,13 @@
                     "x-struct": null,
                     "x-validate": null
                   },
+                  "runtimes_total": {
+                    "description": "how many runtimes were found; runtimes may be cut",
+                    "minimum": 0,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "sent_at_ms": {
                     "description": "the agent clock (Unix ms) when it sent the hello",
                     "type": "integer",
@@ -203991,7 +204012,7 @@
       },
       "patch": {
         "callbacks": {},
-        "description": "Changes a KRM monitor's (`krm_` id or name) own overrides, the top server level: overrides replaces them,\npatch deep-merges (null removes a key), e.g. {\"collectors\": {\"cpu\": {\"interval\": \"5s\"}}, \"lock\": [\"retention\"]}.\nValidated against krm_config.schema and the resolved config's rules (flush 1s..10m, labels ≤ 32, …); invalid\nchanges answer invalid_input with details.errors [{path, message}]. A changed config is pushed as a new version\nand reaches the agent within about a second; see krm_config.versions, krm_config.diff, krm_config.rollback.\n",
+        "description": "Changes a KRM monitor's (`krm_` id or name) own overrides, the top server level: overrides replaces them,\npatch deep-merges (null removes a key), e.g. {\"collectors\": {\"cpu\": {\"interval\": \"5s\"}}, \"lock\": [\"retention\"]}.\nValidated against krm_config.schema and the resolved config's rules (flush 1s..10m, labels ≤ 32, …); invalid\nchanges answer invalid_input with details.errors [{path, message}]. A changed config is pushed as a new version\nand reaches the agent within about a second; see krm_config.versions, krm_config.diff, krm_config.rollback.\nA value vault:<secret name> is replaced by that secret for the agent: adding one, or changing where a target with\none connects, needs secrets:reveal (never a model).\n",
         "operationId": "krm_config.update",
         "parameters": [
           {
@@ -239261,7 +239282,7 @@
       },
       "patch": {
         "callbacks": {},
-        "description": "Changes a KRM config profile (`krp_` id or name): name, description (null clears), config (replaces it whole).\nEvery monitor using it whose resolved config changes gets a new config version, pushed live; refused when a\nmonitor's config would turn invalid.\n",
+        "description": "Changes a KRM config profile (`krp_` id or name): name, description (null clears), config (replaces it whole).\nEvery monitor using it whose resolved config changes gets a new config version, pushed live; refused when a\nmonitor's config would turn invalid. Adding a vault:<secret name> reference, or changing where a target with one\nconnects, needs secrets:reveal (never a model).\n",
         "operationId": "krm_profiles.update",
         "parameters": [
           {

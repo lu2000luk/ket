@@ -32,6 +32,7 @@ or clock skew over 30 s turn the monitor degraded; a clean report turns it onlin
 | `inventory` | body | object |  | CPUs, mounts, interfaces, containers, GPUs, checks (≤ 256 KiB) |
 | `last_seq` | body | integer |  |  |
 | `runtimes` | body | object[] |  |  |
+| `runtimes_total` | body | integer |  | how many runtimes were found; runtimes may be cut |
 | `transport` | body | object |  | mode, state, last_error, last_success (shown on the monitor) |
 
 ## Example

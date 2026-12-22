@@ -27,9 +27,13 @@ pub struct Proc {
 }
 
 impl Proc {
-    /// File name of the executable, or the process name when the path may not be read.
+    /// File name of the executable. Only root may read the path of another user's process on Linux: without it, the
+    /// program the command line starts with, or the process name. The name alone is not enough, because it is that of
+    /// the main thread (`MainThread` in Node.js) or of the script. A title such as `php-fpm: master process (…)` is no
+    /// program.
     pub fn program(&self) -> &str {
-        self.exe.as_deref().map(basename).filter(|n| !n.is_empty()).unwrap_or(&self.name)
+        let started = || self.cmdline.first().filter(|a| !a.contains(char::is_whitespace)).map(|a| basename(a));
+        self.exe.as_deref().map(basename).or_else(started).filter(|n| !n.is_empty()).unwrap_or(&self.name)
     }
 }
 
@@ -74,6 +78,8 @@ impl ProcSource for SystemProcs {
         }
         let users = self.users.as_ref();
         let once = UpdateKind::OnlyIfNotSet;
+        // `exec` (a start script, a container entrypoint) gives a running process another program; Windows has no exec
+        let again = if cfg!(windows) { once } else { UpdateKind::Always };
         sys.refresh_processes_specifics(
             ProcessesToUpdate::All,
             true,
@@ -82,8 +88,8 @@ impl ProcSource for SystemProcs {
                 .with_cpu()
                 .with_memory()
                 .with_user(once)
-                .with_exe(once)
-                .with_cmd(once),
+                .with_exe(again)
+                .with_cmd(again),
         );
         let lossy = |s: &std::ffi::OsStr| s.to_string_lossy().into_owned();
         let mut out: Vec<Proc> = sys
@@ -111,11 +117,12 @@ impl ProcSource for SystemProcs {
 
     fn details(&mut self, pids: &[u32]) -> HashMap<u32, Detail> {
         let Some(sys) = &mut self.sys else { return HashMap::new() };
+        let again = if cfg!(windows) { UpdateKind::OnlyIfNotSet } else { UpdateKind::Always };
         let ids: Vec<Pid> = pids.iter().copied().map(Pid::from_u32).collect();
         sys.refresh_processes_specifics(
             ProcessesToUpdate::Some(&ids),
             false,
-            ProcessRefreshKind::nothing().without_tasks().with_environ(UpdateKind::OnlyIfNotSet),
+            ProcessRefreshKind::nothing().without_tasks().with_environ(again),
         );
         let threads = thread_counts(pids);
         let read = |pid: &u32| {
@@ -314,7 +321,7 @@ impl Matcher {
             .filter(|p| {
                 pid.is_none_or(|id| id == p.pid)
                     && is(&self.name, &|f| f.allows(&p.name))
-                    && is(&self.exe, &|f| p.exe.as_deref().is_some_and(|e| f.allows(e) || f.allows(basename(e))))
+                    && is(&self.exe, &|f| p.exe.as_deref().is_some_and(|e| f.allows(e)) || f.allows(p.program()))
                     && is(&self.cmdline, &|f| f.allows(&p.cmdline.join(" ")))
                     && is(&self.user, &|f| p.user.as_deref().is_some_and(|u| f.allows(u)))
             })
@@ -380,6 +387,59 @@ mod tests {
         assert_eq!(find(RuntimeMatch { exe: s("/usr/bin/*"), cmdline: s("*worker*"), ..Default::default() }), [11]);
         assert_eq!(find(RuntimeMatch { name: s("api"), user: s("root"), ..Default::default() }), Vec::<u32>::new());
         assert_eq!(find(RuntimeMatch { pidfile: s("/no/such/file"), ..Default::default() }), Vec::<u32>::new());
+    }
+
+    #[test]
+    fn a_process_whose_path_is_hidden_matches_by_its_program() {
+        let hidden = |pid, name: &str, cmd: &[&str]| Proc {
+            pid,
+            name: name.into(),
+            cmdline: cmd.iter().map(|a| a.to_string()).collect(),
+            ..Proc::default()
+        };
+        let all = [
+            hidden(1, "java", &["/opt/jdk/bin/java", "-jar", "api.jar"]),
+            hidden(2, "MainThread", &["node", "server.js"]),
+            hidden(3, "php-fpm8.4", &["php-fpm: master process (/etc/php-fpm.conf)"]),
+            hidden(4, "java", &[]),
+        ];
+        let find = |exe: &str| {
+            let m = Matcher::new(&RuntimeMatch { exe: Some(exe.into()), ..Default::default() }, Path::new("/"));
+            m.find(&all, &mut Recorded(vec![])).unwrap().iter().map(|p| p.pid).collect::<Vec<_>>()
+        };
+        assert_eq!(find("java"), [1, 4]);
+        assert_eq!(find("node"), [2]);
+        assert_eq!(find("php-fpm*"), [3]);
+        assert_eq!(find("/usr/bin/node"), Vec::<u32>::new());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_start_script_that_execs_becomes_its_program() {
+        use std::io::{BufRead, BufReader, Write};
+        let mut child = std::process::Command::new("sh")
+            .args(["-c", "echo up; read go; exec cat"])
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let (mut stdin, mut out) = (child.stdin.take().unwrap(), BufReader::new(child.stdout.take().unwrap()));
+        let mut line = String::new();
+        out.read_line(&mut line).unwrap();
+        let mut s = SystemProcs::default();
+        let mut find = || s.list().unwrap().into_iter().find(|p| p.pid == child.id()).unwrap();
+        let before = find();
+        // `cat` answers once it runs
+        stdin.write_all(b"go\nhi\n").unwrap();
+        line.clear();
+        out.read_line(&mut line).unwrap();
+        let after = find();
+        drop(stdin);
+        child.wait().unwrap();
+        assert_eq!((line.as_str(), before.start), ("hi\n", after.start));
+        assert!(before.cmdline.concat().contains("exec cat"), "{before:?}");
+        assert_eq!(after.cmdline, ["cat"]);
+        assert_ne!(before.exe, after.exe);
     }
 
     #[test]

@@ -83,12 +83,12 @@ fn full_config() -> Value {
                 "py_spy_path": "/usr/bin/py-spy", "rbspy_path": "/usr/bin/rbspy", "sampler_interval": "1m",
                 "dotnet_counters_path": "/usr/bin/dotnet-counters", "command_timeout": "30s", "node": "api@web-1",
                 "cookie": "vault:beam-cookie", "epmd_port": 4369, "dist_port": 9100, "allow_scheduler_wall_time": true,
-                "ets_top": 20, "status_path": "/status"}
+                "ets_top": 20, "status_path": "/status", "max_body_bytes": 33554432}
         }, {
             "name": "one", "runtime": "go", "pid": 12, "method": "expvar", "endpoint": "http://127.0.0.1:6060",
             "auth": {"bearer_token": "vault:go"}, "options": {"max_processes": 1, "allow_inspector_signal": true,
                 "event_loop_delay": true, "sampler_interval": "2m", "command_timeout": "10s", "epmd_port": 4369,
-                "allow_scheduler_wall_time": false, "ets_top": 0, "status_path": "/fpm"}
+                "allow_scheduler_wall_time": false, "ets_top": 0, "status_path": "/fpm", "max_body_bytes": 1024}
         }],
         "flush_interval": "10s",
         "max_batch_series": 2000,

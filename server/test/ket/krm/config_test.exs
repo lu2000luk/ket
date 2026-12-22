@@ -229,18 +229,22 @@ defmodule Ket.Krm.ConfigTest do
     target = %{
       "name" => "a",
       "runtime" => "go",
-      "endpoint" => "http://x",
+      "endpoint" => "http://u:hunter2@x/metrics?a=b@c",
       "auth" => %{"username" => "u", "password" => "hunter2"},
       "headers" => %{"x-key" => "k"}
     }
 
     assert [
              %{path: "runtimes.0.auth.password", message: msg},
-             %{path: "runtimes.0.headers.x-key"}
+             %{path: "runtimes.0.headers.x-key"},
+             %{path: "runtimes.0.endpoint", message: url}
            ] =
              Config.check_partial(%{"runtimes" => [target]})
 
     assert msg =~ "vault:" and not String.contains?(msg, "hunter2")
+    assert url =~ "auth" and not String.contains?(url, "hunter2")
+    fine = %{"name" => "a", "runtime" => "go", "endpoint" => "http://x/metrics?a=b@c"}
+    assert Config.check_partial(%{"runtimes" => [fine]}) == []
 
     config = %{
       "labels" => %{"password" => "vault:one"},
@@ -261,6 +265,24 @@ defmodule Ket.Krm.ConfigTest do
            }
 
     assert values == %{"one" => "1", "two" => "2", "missing" => nil}
+  end
+
+  test "secret_uses: what a target sends where, without what does not matter for it" do
+    target = %{
+      "name" => "a",
+      "interval" => "5s",
+      "endpoint" => "http://x",
+      "auth" => %{"password" => "vault:two"}
+    }
+
+    config = %{
+      "labels" => %{"a" => "vault:one"},
+      "transport" => %{"otlp" => %{"headers" => %{"x" => "vault:one"}, "endpoint" => "https://o"}},
+      "runtimes" => [target, %{"name" => "b", "pid" => 1}]
+    }
+
+    assert Enum.sort(Config.secret_uses(config)) ==
+             Enum.sort([{"https://o", "vault:one"}, Map.drop(target, ["name", "interval"])])
   end
 
   test "sha256 ignores key order; diff lists changed leaves" do

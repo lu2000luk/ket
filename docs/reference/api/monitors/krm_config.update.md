@@ -23,6 +23,8 @@ patch deep-merges (null removes a key), e.g. {"collectors": {"cpu": {"interval":
 Validated against krm_config.schema and the resolved config's rules (flush 1s..10m, labels ≤ 32, …); invalid
 changes answer invalid_input with details.errors [{path, message}]. A changed config is pushed as a new version
 and reaches the agent within about a second; see krm_config.versions, krm_config.diff, krm_config.rollback.
+A value vault:<secret name> is replaced by that secret for the agent: adding one, or changing where a target with
+one connects, needs secrets:reveal (never a model).
 
 ## Parameters
 

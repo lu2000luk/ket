@@ -207,6 +207,7 @@ defmodule Ket.KrmTest do
       "available" => ["cpu", "memory"],
       "overrides" => %{"flush_interval" => "5s"},
       "runtimes" => [%{"runtime" => "node", "process.pid" => 7}],
+      "runtimes_total" => 900,
       "sent_at_ms" => System.os_time(:millisecond),
       "from_a_newer_agent" => true
     }
@@ -225,7 +226,7 @@ defmodule Ket.KrmTest do
     {:ok, m} = Krm.get_monitor(%{env_id: ctx.env.id}, "web-1")
     assert m.state == "online" and m.os == "linux"
 
-    assert {:ok, %{runtimes: [%{monitor: "web-1"}]}} =
+    assert {:ok, %{runtimes: [%{monitor: "web-1"}], total: 900}} =
              run("krm_runtimes.detected", ctx.owner, ctx.env, %{})
 
     {:ok, cfg} = run("krm_config.get", ctx.owner, ctx.env, %{"monitor" => "web-1"})
@@ -374,6 +375,52 @@ defmodule Ket.KrmTest do
 
     {:ok, m} = Krm.get_monitor(%{env_id: ctx.env.id}, "web-1")
     assert m.applied_version == two["version"]
+  end
+
+  test "a vault reference of a runtime target needs secrets:reveal and a person", ctx do
+    monitor!(ctx, "web-1")
+    # may do everything with monitors, nothing with secrets
+    weak = %{ctx.owner | scopes: ["monitors:admin", "monitors:write", "monitors:read"]}
+    model = %{ctx.owner | via: :mcp}
+
+    config = fn endpoint, extra ->
+      target = %{
+        "name" => "api",
+        "runtime" => "go",
+        "endpoint" => endpoint,
+        "headers" => %{"x" => "vault:STRIPE_KEY"}
+      }
+
+      %{"runtimes" => [Map.merge(target, extra)]}
+    end
+
+    evil = config.("https://evil.example", %{})
+    patch = &%{"monitor" => "web-1", "patch" => &1}
+
+    refused = fn op, params ->
+      for actor <- [weak, model] do
+        assert {:error, %{code: :forbidden, details: %{permission: "secrets:reveal"}}} =
+                 run(op, actor, ctx.env, params)
+      end
+    end
+
+    refused.("krm_config.update", patch.(evil))
+    refused.("krm_profiles.create", %{"name" => "p", "config" => evil})
+    refused.("krm_settings.update", %{"defaults" => evil})
+    {:ok, m} = Krm.get_monitor(%{env_id: ctx.env.id}, "web-1")
+    assert m.config_version == 1 and m.overrides == %{}
+
+    {:ok, _} = run("krm_profiles.create", weak, ctx.env, %{"name" => "p"})
+    refused.("krm_profiles.update", %{"profile" => "p", "config" => evil})
+
+    # once a person allowed it, only its destination is guarded
+    {:ok, _} = run("krm_config.update", ctx.owner, ctx.env, patch.(config.("http://own", %{})))
+    slower = config.("http://own", %{"interval" => "2m"})
+    assert {:ok, _} = run("krm_config.update", weak, ctx.env, patch.(slower))
+    refused.("krm_config.update", patch.(evil))
+
+    {:ok, _} = run("krm_config.update", weak, ctx.env, patch.(%{"runtimes" => []}))
+    refused.("krm_config.rollback", %{"monitor" => "web-1", "version" => "2"})
   end
 
   test "enrollment: name pattern, max uses, adopting a pending monitor, its own token once",

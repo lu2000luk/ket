@@ -7,14 +7,12 @@ use reqwest::header::{ACCEPT, HeaderMap, HeaderName, HeaderValue};
 use crate::collect::CollectError;
 use crate::config::runtimes::{RuntimeAuth, RuntimeTarget};
 
-/// Largest answer read from an endpoint.
-const MAX_BODY: usize = 32 << 20;
-
 pub struct Client {
     http: reqwest::Client,
     base: reqwest::Url,
     headers: HeaderMap,
     auth: RuntimeAuth,
+    max_body: u64,
     /// Secrets that did not resolve: nothing is sent without them.
     missing: Option<String>,
 }
@@ -55,7 +53,7 @@ impl Client {
         let auth = t.auth.clone().unwrap_or_default();
         let secrets = t.headers.values().chain(&auth.password).chain(&auth.bearer_token).chain(&auth.username);
         let missing = unresolved(secrets.map(String::as_str));
-        Ok(Self { http, base, headers, auth, missing })
+        Ok(Self { http, base, headers, auth, max_body: t.options.max_body_bytes, missing })
     }
 
     /// The endpoint, or `default` on it when the target names no path.
@@ -114,8 +112,9 @@ impl Client {
         let mut body = Vec::new();
         while let Some(chunk) = resp.chunk().await.map_err(|e| failed(format!("{shown}: {}", e.without_url())))? {
             body.extend_from_slice(&chunk);
-            if body.len() > MAX_BODY {
-                return Err(failed(format!("{shown} answered more than {} MiB", MAX_BODY >> 20)));
+            if body.len() as u64 > self.max_body {
+                let max = self.max_body;
+                return Err(failed(format!("{shown} answered more than {max} bytes: raise options.max_body_bytes")));
             }
         }
         Ok(body)

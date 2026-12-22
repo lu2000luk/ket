@@ -22,7 +22,7 @@ The language runtimes (java, node, python, beam, dotnet, go, ruby, php, bun, den
 environment detected on their hosts in their newest status report, optionally of one monitor (`krm_` id or
 name). Nothing is attached without configuration: add a runtimes[] target ({"name": "api", "runtime": "node",
 "match": {"exe": "/usr/bin/node"}}) to a profile or the monitor's overrides (krm_config.update) to collect its
-metrics.
+metrics. An agent lists about 500 at most, every program at least once; total counts all.
 
 ## Parameters
 
@@ -60,7 +60,8 @@ Response `200`:
         "version": "24.2.0"
       }
     }
-  ]
+  ],
+  "total": 1
 }
 ```
 

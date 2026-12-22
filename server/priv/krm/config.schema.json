@@ -632,6 +632,14 @@
           "description": "Node.js: keep an event loop delay histogram inside the process (`perf_hooks.monitorEventLoopDelay`), needed for\n`nodejs.eventloop.delay.*` over the inspector.",
           "type": "boolean"
         },
+        "max_body_bytes": {
+          "default": 33554432,
+          "description": "Largest HTTP answer read from the endpoint (1 KiB..256 MiB).",
+          "format": "uint64",
+          "maximum": 268435456,
+          "minimum": 1024,
+          "type": "integer"
+        },
         "max_processes": {
           "default": 16,
           "description": "Most processes one target reads (the lowest pids win).",
@@ -743,6 +751,7 @@
             "epmd_port": 4369,
             "ets_top": 20,
             "event_loop_delay": false,
+            "max_body_bytes": 33554432,
             "max_processes": 16,
             "sampler_interval": "1m",
             "status_path": "/status"
@@ -777,7 +786,7 @@
               "type": "null"
             }
           ],
-          "description": "Longest one read may take (100ms..1m) [5s, at most the collector's deadline]."
+          "description": "Longest one read may take (100ms..1m) [5s]. One that outlasts the interval delays the target's next read, not\nthe other targets."
         }
       },
       "required": [

@@ -53,12 +53,37 @@ pub fn endpoints(root: &Path) -> HashMap<u32, PathBuf> {
     temp_dirs(root, 0, None).iter().flat_map(|d| list(d)).collect()
 }
 
-fn endpoint(root: &Path, pid: u32, tmpdir: Option<&Path>) -> Option<PathBuf> {
+/// The endpoints that may be the process's, best first. .NET removes its socket only on a clean exit, so one of a
+/// killed process with the same pid (1 in a container) can still be there: the newest is the running one's.
+fn candidates(root: &Path, pid: u32, tmpdir: Option<&Path>) -> Vec<PathBuf> {
     if cfg!(windows) {
-        return endpoints(root).remove(&pid);
+        return endpoints(root).remove(&pid).into_iter().collect();
     }
     let inner = inner_pid(pid);
-    temp_dirs(root, pid, tmpdir).iter().find_map(|d| list(d).find(|(p, _)| *p == inner || *p == pid)).map(|(_, f)| f)
+    let made = |f: &PathBuf| std::fs::metadata(f).and_then(|m| m.modified()).ok();
+    temp_dirs(root, pid, tmpdir)
+        .iter()
+        .map(|d| {
+            let mut found: Vec<PathBuf> = list(d).filter(|(p, _)| *p == inner || *p == pid).map(|(_, f)| f).collect();
+            found.sort_by_cached_key(|f| std::cmp::Reverse(made(f)));
+            found
+        })
+        .find(|found| !found.is_empty())
+        .unwrap_or_default()
+}
+
+/// Connects to the first of `paths` a process listens on.
+async fn connect(paths: &[PathBuf]) -> std::io::Result<Box<dyn Stream>> {
+    let mut last = std::io::Error::from(std::io::ErrorKind::NotFound);
+    for p in paths {
+        match open(p).await {
+            Err(e) if matches!(e.kind(), std::io::ErrorKind::ConnectionRefused | std::io::ErrorKind::NotFound) => {
+                last = e;
+            }
+            r => return r,
+        }
+    }
+    Err(last)
 }
 
 async fn open(path: &Path) -> std::io::Result<Box<dyn Stream>> {
@@ -181,13 +206,11 @@ pub struct Session {
 
 impl Session {
     pub async fn open(root: &Path, pid: u32, tmpdir: Option<&Path>) -> Result<Self, CollectError> {
-        let path = endpoint(root, pid, tmpdir).ok_or_else(|| {
-            CollectError::Unavailable(format!(
+        let s = connect(&candidates(root, pid, tmpdir)).await.map_err(|e| match e.kind() {
+            std::io::ErrorKind::ConnectionRefused | std::io::ErrorKind::NotFound => CollectError::Unavailable(format!(
                 "process {pid} has no .NET diagnostics port: it needs .NET Core 3.0 or later without \
                  DOTNET_EnableDiagnostics=0 (set options.dotnet_counters_path for the fallback)"
-            ))
-        })?;
-        let s = open(&path).await.map_err(|e| match e.kind() {
+            )),
             std::io::ErrorKind::PermissionDenied => CollectError::PermissionDenied(format!(
                 "cannot open the .NET diagnostics port of process {pid}: run krm as its user, or as root \
                  (`krm service install --run-as root`)"
@@ -344,4 +367,33 @@ pub fn from_dotnet_counters(v: &Value) -> Result<Reading, CollectError> {
         }
     }
     r.non_empty("dotnet-counters printed no System.Runtime counters")
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use std::os::unix::net::UnixListener;
+
+    #[tokio::test]
+    async fn a_socket_left_by_a_killed_process_is_passed_over() {
+        let root = std::env::temp_dir().join(format!("krm-dotnet-{:x}", crate::proto::random_u64() as u32));
+        std::fs::create_dir_all(root.join("tmp")).unwrap();
+        // no process has this id, so only `root` is searched
+        let pid = 4_000_000_001;
+        let at = |start: u32| root.join(format!("tmp/dotnet-diagnostic-{pid}-{start}-socket"));
+        let live = UnixListener::bind(at(1)).unwrap();
+        live.set_nonblocking(true).unwrap();
+        assert_eq!(connect(&candidates(&root, pid, None)).await.map(|_| ()).map_err(|e| e.kind()), Ok(()));
+        // file times are as coarse as the kernel's tick
+        std::thread::sleep(Duration::from_millis(50));
+        // dropping the listener leaves its file, as a kill does
+        drop(UnixListener::bind(at(2)).unwrap());
+        let found = candidates(&root, pid, None);
+        assert_eq!(found, [at(2), at(1)], "newest first");
+        assert!(connect(&found).await.is_ok(), "nobody listens on the newest");
+        drop(live);
+        let e = Session::open(&root, pid, None).await.err().unwrap();
+        std::fs::remove_dir_all(&root).unwrap();
+        assert!(matches!(&e, CollectError::Unavailable(m) if m.contains("no .NET diagnostics port")), "{e}");
+    }
 }

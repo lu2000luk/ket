@@ -197,6 +197,7 @@ describe("node runtimes", () => {
       "krm_config.get": () => ({ ...CONFIG, config: { runtimes: targets } }),
       "krm_runtimes.detected": () => ({
         runtimes: [detected("java", 7, "/opt/jdk/bin/java"), detected("node", 9, "/usr/bin/node")],
+        total: 812,
       }),
       "krm_metrics.runtimes": () => ({
         rows: [
@@ -213,6 +214,7 @@ describe("node runtimes", () => {
     });
     expect(await findByText("Down")).toBeTruthy();
     expect(await findByText("Watched")).toBeTruthy();
+    expect(await findByText("2 of 812 shown")).toBeTruthy();
     await user.click(await findByRole("button", { name: "Add watch" }));
     await waitFor(() =>
       expect(callOf(a, "krm_config.update")).toMatchObject({

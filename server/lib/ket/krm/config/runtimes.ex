@@ -126,16 +126,33 @@ defmodule Ket.Krm.Config.Runtimes do
     ms == nil or ms < lo or ms > hi
   end
 
-  @doc "The credentials written into `runtimes` as plain values instead of `vault:<name>`: `[{path, message}]`."
+  @doc """
+  The credentials written into `runtimes` as plain values instead of `vault:<name>`, or into the URL:
+  `[{path, message}]`.
+  """
   @spec literal_secrets(map()) :: [{String.t(), String.t()}]
   def literal_secrets(config) do
     for {t, i} <- Enum.with_index(List.wrap(config["runtimes"])),
-        path <- ["auth.password", "auth.bearer_token", "options.cookie", "headers"],
+        {path, message} <- literal_values(t) ++ userinfo(t["endpoint"]),
+        do: {"runtimes.#{i}.#{path}", message}
+  end
+
+  defp literal_values(t) do
+    for path <- ["auth.password", "auth.bearer_token", "options.cookie", "headers"],
         {path, v} <- secrets_at(t, path),
-        not String.starts_with?(v, "vault:") do
-      {"runtimes.#{i}.#{path}",
-       "is a secret and configs are readable: store it with secrets.create and write vault:<secret name> here"}
-    end
+        not String.starts_with?(v, "vault:"),
+        do:
+          {path,
+           "is a secret and configs are readable: store it with secrets.create and write vault:<secret name> here"}
+  end
+
+  defp userinfo(endpoint) do
+    if is_binary(endpoint) and Regex.match?(~r"\A[^:/?#]+://[^/?#]*@", endpoint),
+      do: [
+        {"endpoint",
+         "holds a user name or password and configs are readable: put them in auth (password: vault:<secret name>), not in the URL"}
+      ],
+      else: []
   end
 
   defp secrets_at(t, "headers"),

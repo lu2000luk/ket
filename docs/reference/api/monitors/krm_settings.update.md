@@ -23,7 +23,8 @@ Changes the environment's KRM settings; omitted fields are kept, null clears off
 the env's partial default config (level 2, below profiles and monitor overrides), e.g.
 {"retention": {"raw": "48h"}, "flush_interval": "15s"}; every monitor whose resolved config changes gets a new
 version, pushed live, and the change is refused when one would turn invalid. Caps: max_monitors,
-max_profiles, max_series_per_env.
+max_profiles, max_series_per_env. Adding a vault:<secret name> reference to defaults, or changing where a target
+with one connects, needs secrets:reveal (never a model).
 
 ## Parameters
 

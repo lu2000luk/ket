@@ -139,6 +139,7 @@ export const nodesEn = {
   "nodes.no_gpus": "No GPU metrics in the last 5 minutes",
   "nodes.attached": "Measured",
   "nodes.detected": "Detected",
+  "nodes.detected_of": "{shown} of {total} shown",
   "nodes.service": "Service",
   "nodes.heap": "Heap",
   "nodes.executable": "Executable",

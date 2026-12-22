@@ -375,6 +375,7 @@ impl Control {
             "available": available,
             "overrides": overrides,
             "runtimes": crate::runtime::inventory(&self.shared.stats),
+            "runtimes_total": self.shared.stats.runtimes_total.load(Ordering::Relaxed),
             "sent_at_ms": now_ms(),
         })
     }
@@ -504,6 +505,7 @@ fn status_body(shared: &Shared) -> Value {
         },
         "inventory": inventory,
         "runtimes": crate::runtime::inventory(&shared.stats),
+        "runtimes_total": shared.stats.runtimes_total.load(Ordering::Relaxed),
         "clock_skew_ms": shared.clock_offset_ms.load(Ordering::Relaxed),
         "last_seq": shared.last_seq.load(Ordering::Relaxed),
         "transport": transport,

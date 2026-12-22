@@ -16,8 +16,9 @@ impl Line {
 
 pub const ACCEPT: &str = "text/plain;version=0.0.4, application/openmetrics-text;version=1.0.0;q=0.5, */*;q=0.1";
 
-pub fn parse(text: &str) -> Vec<Line> {
-    text.lines().filter_map(line).collect()
+/// One line at a time: an endpoint may answer with millions, and few of them are kept.
+pub fn parse(text: &str) -> impl Iterator<Item = Line> {
+    text.lines().filter_map(line)
 }
 
 fn line(l: &str) -> Option<Line> {
@@ -75,11 +76,12 @@ mod tests {
 
     #[test]
     fn lines_with_everything_the_formats_allow() {
-        let got = parse(
+        let got: Vec<Line> = parse(
             "# HELP a b\n# TYPE a gauge\na 1\nb{} 2 1700000000\n\
              c{x=\"1\",y=\"a \\\"q\\\" \\\\ {b}, c=d\\n\",} 3e3\n\
              d_bucket{le=\"+Inf\"} 5 # {trace_id=\"x\"} 0.67 1.5\ne NaN\nf{x=\"open\ng{x} 1\nbad-name 1\nh +Inf\n# EOF\n",
-        );
+        )
+        .collect();
         let show = |l: &Line| (l.name.clone(), l.labels.clone(), l.value);
         let s = |k: &str, v: &str| (k.to_string(), v.to_string());
         assert_eq!(show(&got[0]), ("a".into(), vec![], 1.0));

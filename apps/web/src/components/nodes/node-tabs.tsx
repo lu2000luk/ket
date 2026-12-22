@@ -213,7 +213,7 @@ type Detected = { monitor_id?: string; runtime?: Obj };
 export function NodeRuntimes({ monitorId }: { monitorId: string }) {
   const { project, env } = useScope();
   const write = can(project, "monitors:write");
-  const detected = useOpQuery<{ runtimes?: Detected[] }>("krm_runtimes.detected", {
+  const detected = useOpQuery<{ runtimes?: Detected[]; total?: number }>("krm_runtimes.detected", {
     env_id: env.id,
     monitor: monitorId,
   });
@@ -225,6 +225,7 @@ export function NodeRuntimes({ monitorId }: { monitorId: string }) {
     onSuccess: () => toast.success(t("nodes.watch_added")),
     onError: (e) => toast.error(e),
   });
+  const shown = detected.data?.runtimes?.length ?? 0;
   const targets = (cfg.data?.config?.runtimes as Obj[] | undefined) ?? [];
   const isWatched = (r: Obj) => {
     const exe = String(r.exe ?? "");
@@ -341,6 +342,11 @@ export function NodeRuntimes({ monitorId }: { monitorId: string }) {
             rowKey={(d) => `${d.runtime?.runtime}/${d.runtime?.["process.pid"]}`}
             empty={<EmptyState variant="no-results" title={t("nodes.no_detected")} />}
           />
+        )}
+        {shown < (detected.data?.total ?? 0) && (
+          <p className="text-meta text-muted-foreground tabular-nums">
+            {t("nodes.detected_of", { shown, total: detected.data?.total ?? 0 })}
+          </p>
         )}
       </Section>
     </div>

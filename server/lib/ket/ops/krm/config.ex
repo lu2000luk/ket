@@ -43,7 +43,7 @@ end
 
 defmodule Ket.Ops.Krm.ConfigUpdate do
   @moduledoc "Op `krm_config.update` (26 §5.2)."
-  alias Ket.Ops.Krm.{ConfigView, Schemas}
+  alias Ket.Ops.Krm.{ConfigView, Schemas, VaultRefs}
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -76,6 +76,8 @@ defmodule Ket.Ops.Krm.ConfigUpdate do
     Validated against krm_config.schema and the resolved config's rules (flush 1s..10m, labels ≤ 32, …); invalid
     changes answer invalid_input with details.errors [{path, message}]. A changed config is pushed as a new version
     and reaches the agent within about a second; see krm_config.versions, krm_config.diff, krm_config.rollback.
+    A value vault:<secret name> is replaced by that secret for the agent: adding one, or changing where a target with
+    one connects, needs secrets:reveal (never a model).
     """,
     permission: "monitors:write",
     scope: :environment,
@@ -103,7 +105,9 @@ defmodule Ket.Ops.Krm.ConfigUpdate do
 
     with {:ok, m} <- Ket.Krm.get_monitor(opts[:target], input.monitor),
          old = m,
+         seen = VaultRefs.seen(opts[:target], [m.id]),
          {:ok, m} <- Ket.Krm.update_config(m, attrs, actor.id, input.summary),
+         :ok <- VaultRefs.allowed(actor, opts[:target], [m.id], seen),
          do: changed(old, m)
   end
 
@@ -351,7 +355,7 @@ end
 
 defmodule Ket.Ops.Krm.ConfigRollback do
   @moduledoc "Op `krm_config.rollback` (26 §5.2)."
-  alias Ket.Ops.Krm.{ConfigUpdate, ConfigView, Schemas}
+  alias Ket.Ops.Krm.{ConfigUpdate, ConfigView, Schemas, VaultRefs}
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -379,7 +383,8 @@ defmodule Ket.Ops.Krm.ConfigRollback do
     description: """
     Restores the monitor's own settings (overrides and profile order) of an earlier version (`krv_` id or number)
     and pushes the result as a new version; profiles and env defaults are read as they are now (a deleted profile
-    is skipped). The agent receives it within about a second.
+    is skipped). The agent receives it within about a second. Bringing back a vault: reference that is no longer in
+    use needs secrets:reveal (never a model).
     """,
     permission: "monitors:write",
     scope: :environment,
@@ -400,7 +405,9 @@ defmodule Ket.Ops.Krm.ConfigRollback do
   def run(actor, input, opts) do
     with {:ok, m} <- Ket.Krm.get_monitor(opts[:target], input.monitor),
          old = m,
+         seen = VaultRefs.seen(opts[:target], [m.id]),
          {:ok, m} <- Ket.Krm.rollback(m, input.version, actor.id),
+         :ok <- VaultRefs.allowed(actor, opts[:target], [m.id], seen),
          do: ConfigUpdate.changed(old, m)
   end
 end

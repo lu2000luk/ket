@@ -125,7 +125,7 @@ async fn dial(host: &str, port: u16, what: &str, hint: &str) -> Result<Io, Colle
 }
 
 impl Conn {
-    async fn open(o: &RuntimeOptions) -> Result<Self, CollectError> {
+    async fn open(o: &RuntimeOptions, name: &str) -> Result<Self, CollectError> {
         let (Some(node), Some(cookie)) = (&o.node, &o.cookie) else {
             return Err(failed("options.node and options.cookie are not set"));
         };
@@ -146,8 +146,7 @@ impl Conn {
         };
         let io = dial(peer.host(), port, "the node", "check options.node and its distribution port").await?;
         // the peer's host part fits whatever naming mode it runs in; without the PUBLISHED flag KRM is a hidden node
-        let me =
-            NodeName::new(&format!("krm-{:08x}", crate::proto::random_u64() as u32), peer.host()).map_err(failed)?;
+        let me = NodeName::new(name, peer.host()).map_err(failed)?;
         let creation = Creation::random();
         let mut shake = ClientSideHandshake::new(io, LocalNode::new(me.clone(), creation), cookie);
         let refused = |e: HandshakeError| match e {
@@ -253,6 +252,8 @@ fn items(t: &Term) -> Vec<Term> {
 /// One node, connected between reads.
 #[derive(Default)]
 pub struct Node {
+    /// KRM's own node name, kept over reconnects: each new one is an atom the peer never frees.
+    name: Option<String>,
     conn: Option<Conn>,
     /// `(active, total)` per scheduler at the previous read.
     wall: BTreeMap<u32, (f64, f64)>,
@@ -278,7 +279,8 @@ impl Node {
             Some(c) => c,
             None => {
                 self.wall_on = false;
-                Conn::open(o).await?
+                let name = self.name.get_or_insert_with(|| format!("krm-{:08x}", crate::proto::random_u64() as u32));
+                Conn::open(o, name).await?
             }
         };
         let mut calls = vec![Call::Memory];
@@ -401,5 +403,41 @@ impl Node {
             r.push("beam.ets.table.memory", &[("table", name)], v);
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio::io::AsyncReadExt;
+
+    #[tokio::test]
+    async fn a_new_connection_keeps_the_name() {
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let o = RuntimeOptions {
+            node: Some("app@127.0.0.1".into()),
+            cookie: Some("c".into()),
+            dist_port: Some(l.local_addr().unwrap().port()),
+            ..Default::default()
+        };
+        // a node that hangs up after the first message, which holds the name of the caller
+        let names = tokio::spawn(async move {
+            let mut names = Vec::new();
+            for _ in 0..2 {
+                let (mut s, _) = l.accept().await.unwrap();
+                let mut hello = vec![0; usize::from(s.read_u16().await.unwrap())];
+                s.read_exact(&mut hello).await.unwrap();
+                let hello = String::from_utf8_lossy(&hello).into_owned();
+                names.push(hello[hello.find("krm-").unwrap()..].to_string());
+            }
+            names
+        });
+        let mut node = Node::default();
+        for _ in 0..2 {
+            assert!(node.read(&o).await.is_err());
+        }
+        let names = names.await.unwrap();
+        assert!(names[0].ends_with("@127.0.0.1"), "{names:?}");
+        assert_eq!(names[0], names[1]);
     }
 }
