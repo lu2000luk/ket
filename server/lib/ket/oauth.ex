@@ -22,6 +22,7 @@ defmodule Ket.OAuth do
   use Boundary,
     deps: [
       Ket.Authz,
+      Ket.Config,
       Ket.Egress,
       Ket.Error,
       Ket.ID,
@@ -42,7 +43,6 @@ defmodule Ket.OAuth do
 
   @code_ttl 60
   @access_ttl 3_600
-  @refresh_ttl 30 * 86_400
   @request_ttl 600
   @cimd_fresh 86_400
   @cimd_stale 7 * 86_400
@@ -750,7 +750,7 @@ defmodule Ket.OAuth do
       resource: from.resource,
       refresh_hash: hash(refresh),
       family_id: family,
-      expires_at: DateTime.add(now, @refresh_ttl),
+      expires_at: DateTime.add(now, Ket.Config.setting(:oauth_refresh_ttl_days), :day),
       last_used_at: now
     }
 

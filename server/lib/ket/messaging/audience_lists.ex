@@ -38,7 +38,6 @@ defmodule Ket.Messaging.AudienceLists do
   alias Ket.Messaging.Jobs.AudienceImport
 
   @mib 1_048_576
-  @max_bytes 200 * @mib
   @max_rows 2_000_000
   @max_lists 200
   @batch 1_000
@@ -56,7 +55,10 @@ defmodule Ket.Messaging.AudienceLists do
   @consent 0x4003
 
   @doc "The byte cap of an upload."
-  def max_bytes, do: @max_bytes
+  def max_bytes, do: Ket.Config.setting(:upload_max_mb) * @mib
+
+  defp too_large,
+    do: "the file is larger than #{Ket.Config.setting(:upload_max_mb)} MB (KET_UPLOAD_MAX_MB)"
 
   @doc "The row cap of an import."
   def max_rows, do: @max_rows
@@ -184,29 +186,26 @@ defmodule Ket.Messaging.AudienceLists do
 
   defp not_importing(_), do: :ok
 
-  defp start_upload(_l, _import_id, _key, content)
-       when is_binary(content) and byte_size(content) > @max_bytes,
-       do:
-         {:error,
-          Error.new(:invalid_input, "the file is larger than 200 MiB", %{field: "content"})}
-
   defp start_upload(l, import_id, key, content) when is_binary(content) do
-    case Storage.put(key, content) do
-      {:ok, _} ->
-        queued(l, import_id, key)
-
-      {:error, e} ->
+    with {:ok, _} <- preview_bytes(nil, %{content: content}),
+         {:put, {:ok, _}} <- {:put, Storage.put(key, content)} do
+      queued(l, import_id, key)
+    else
+      {:put, {:error, e}} ->
         {:error, Error.new(:unavailable, "the file could not be stored (#{inspect(e)})")}
+
+      {:error, _} = e ->
+        e
     end
   end
 
   defp start_upload(l, import_id, key, nil) do
-    {:ok, url} = Storage.presign_put(key, @upload_ttl_s, @max_bytes)
+    {:ok, url} = Storage.presign_put(key, @upload_ttl_s, max_bytes())
     expires = DateTime.add(now(), @upload_ttl_s, :second)
     args = %{"source" => "upload", "key" => key, "wait_until" => DateTime.to_unix(expires)}
 
     with {:ok, l} <- queue(l, import_id, args, "awaiting_upload"),
-         do: {:ok, l, %{url: url, expires_at: expires, max_bytes: @max_bytes}}
+         do: {:ok, l, %{url: url, expires_at: expires, max_bytes: max_bytes()}}
   end
 
   defp queued(l, import_id, key) do
@@ -294,11 +293,8 @@ defmodule Ket.Messaging.AudienceLists do
 
   defp bytes(_l, %{"source" => "upload", "key" => key} = args) do
     case Storage.get(key) do
-      {:ok, bin} when byte_size(bin) > @max_bytes ->
-        {:error, "the file is larger than 200 MiB"}
-
       {:ok, bin} ->
-        {:ok, bin}
+        if byte_size(bin) > max_bytes(), do: {:error, too_large()}, else: {:ok, bin}
 
       {:error, _} ->
         if System.os_time(:second) < (args["wait_until"] || 0),
@@ -324,7 +320,7 @@ defmodule Ket.Messaging.AudienceLists do
 
   defp http_get(url, hops) do
     opts =
-      Ket.Messaging.egress_opts() ++ [max_body: @max_bytes, overflow: :error, timeout: 120_000]
+      Ket.Messaging.egress_opts() ++ [max_body: max_bytes(), overflow: :error, timeout: 120_000]
 
     case Ket.Egress.request("GET", url, [{"accept", "text/csv, */*"}], "", opts) do
       {:ok, %{status: s, body: body}} when s in 200..299 ->
@@ -340,7 +336,7 @@ defmodule Ket.Messaging.AudienceLists do
         {:error, "HTTP #{s} from the list URL"}
 
       {:error, :too_large} ->
-        {:error, "the file is larger than 200 MiB"}
+        {:error, too_large()}
 
       {:error, reason} ->
         {:error, "the list URL could not be fetched (#{inspect(reason)})"}
@@ -961,10 +957,8 @@ defmodule Ket.Messaging.AudienceLists do
   end
 
   defp preview_bytes(_target, %{content: c}) when is_binary(c) do
-    if byte_size(c) > @max_bytes,
-      do:
-        {:error,
-         Error.new(:invalid_input, "the file is larger than 200 MiB", %{field: "content"})},
+    if byte_size(c) > max_bytes(),
+      do: {:error, Error.new(:invalid_input, too_large(), %{field: "content"})},
       else: {:ok, c}
   end
 

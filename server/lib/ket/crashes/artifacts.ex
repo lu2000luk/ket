@@ -45,7 +45,6 @@ defmodule Ket.Crashes.Artifacts do
   @miss_ttl_ms 60_000
   @touch_ms 3_600_000
   @idx_max 100_000
-  @retention_days 180
   @max_entries 10_000
   @ext %{"sourcemapcache" => "smc", "symcache" => "symc", "proguard" => "pgc"}
 
@@ -631,12 +630,12 @@ defmodule Ket.Crashes.Artifacts do
   end
 
   @doc """
-  Retention: deletes artifacts unused for `days` (default 180) with their caches, soft-deleted rows older than a
+  Retention: deletes artifacts unused for `days` (default `KET_DEBUG_ARTIFACT_RETENTION_DAYS`, 180) with their caches, soft-deleted rows older than a
   day, uploads left without artifacts (and their originals) and uploads never finalized after a day. Returns how
   many artifacts and uploads it removed.
   """
   @spec prune(pos_integer()) :: {:ok, %{artifacts: non_neg_integer(), uploads: non_neg_integer()}}
-  def prune(days \\ @retention_days) do
+  def prune(days \\ Ket.Config.setting(:debug_artifact_retention_days)) do
     now = DateTime.utc_now()
     stale = prune_artifacts(DateTime.add(now, -days * 86_400), DateTime.add(now, -86_400))
     orphans = prune_uploads(DateTime.add(now, -86_400))

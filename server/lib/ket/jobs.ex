@@ -16,7 +16,12 @@ defmodule Ket.Jobs do
       `scripts` 20 (01 §7.5 lists the full set, with the contexts that will add the others).
     * `config :ket, Ket.Jobs, ...` merges over the options (e.g. `queues:` per node).
   """
-  use Boundary, deps: [Ket.Repo], exports: [Prune]
+  use Boundary,
+    deps: [
+      Ket.Config,
+      Ket.Repo
+    ],
+    exports: [Prune]
 
   alias Ket.Jobs.Prune
 

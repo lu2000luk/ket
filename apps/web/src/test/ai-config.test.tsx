@@ -603,7 +603,7 @@ describe("/ai/keys", () => {
     const confirm = await findByRole("alertdialog");
     const go = within(confirm).getByRole("button", { name: "Revoke" });
     expect(go.hasAttribute("disabled")).toBe(true);
-    await user.type(within(confirm).getByLabelText("Type iOS app to confirm"), "iOS app");
+    await user.type(within(confirm).getByLabelText(/^Type iOS app/), "iOS app");
     await user.click(go);
     await waitFor(() =>
       expect(sent(a, "ai_virtual_keys.revoke")[0]).toEqual({

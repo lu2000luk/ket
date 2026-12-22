@@ -447,6 +447,66 @@ export const ENV_GROUPS: { group: string; vars: EnvVar[] }[] = [
     ]
   },
   {
+    "group": "limits and retention",
+    "vars": [
+      {
+        "name": "KET_QUERY_TIMEOUT_S",
+        "def": "30",
+        "help": "longest one dashboard, script or API query may run, seconds"
+      },
+      {
+        "name": "KET_QUERY_MEMORY_MAX_BYTES",
+        "def": "2000000000",
+        "help": "memory one such query may use, bytes (ClickHouse and Doris; DuckDB shares KET_DUCKDB_MEMORY_LIMIT)"
+      },
+      {
+        "name": "KET_SESSION_TTL_DAYS",
+        "def": "14",
+        "help": "days a dashboard sign-in lasts"
+      },
+      {
+        "name": "KET_OAUTH_REFRESH_TTL_DAYS",
+        "def": "30",
+        "help": "days an MCP client may go unused before it signs in again"
+      },
+      {
+        "name": "KET_CRASH_ATTACHMENT_RETENTION_DAYS",
+        "def": "30",
+        "help": "days crash attachments and minidumps are kept"
+      },
+      {
+        "name": "KET_DEBUG_ARTIFACT_RETENTION_DAYS",
+        "def": "180",
+        "help": "days an unused source map or debug file is kept"
+      },
+      {
+        "name": "KET_AI_CONVERSATION_RETENTION_DAYS",
+        "def": "90",
+        "help": "days an ended AI conversation is kept"
+      },
+      {
+        "name": "KET_JOB_HISTORY_RETENTION_DAYS",
+        "def": "30",
+        "help": "days failed background jobs and script dead letters are kept"
+      },
+      {
+        "name": "KET_WEBHOOK_DELIVERY_RETENTION_DAYS",
+        "def": "30",
+        "help": "days webhook deliveries, sent and received, are kept"
+      },
+      {
+        "name": "KET_WEBHOOK_DISABLE_AFTER_DAYS",
+        "def": "5",
+        "help": "days in a row a webhook endpoint may fail before it is turned off"
+      },
+      {
+        "name": "KET_UPLOAD_MAX_MB",
+        "def": "200",
+        "help": "largest audience list or ad spend file, MB; the import reads it into memory"
+      }
+    ]
+  },
+  {
     "group": "crash reporting (06 §2.3)",
     "vars": [
       {

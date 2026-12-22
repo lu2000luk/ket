@@ -1,10 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
+import { fieldErrors } from "@/lib/errors";
 import { ApiError, createApi, opPathParams } from "./client";
 
 function fakeFetch(status = 200, body: unknown = {}) {
   return vi.fn(
     async (_url: string | URL | Request, _init?: RequestInit) =>
-      new Response(status === 204 ? null : JSON.stringify(body), { status }),
+      new Response(status === 204 ? null : JSON.stringify(body), {
+        status,
+        headers: { "content-type": `application/${status < 400 ? "json" : "problem+json"}` },
+      }),
   );
 }
 
@@ -51,7 +55,7 @@ describe("createApi", () => {
     });
   });
 
-  it("names the failing field of an invalid input in dev builds", async () => {
+  it("keeps the failing fields of an invalid input", async () => {
     const problem = {
       code: "invalid_input",
       title: "invalid input for git_refs.list",
@@ -67,8 +71,9 @@ describe("createApi", () => {
     const err = await api.op("git_refs.list", { project_id: "prj_1", limit: 500 }).catch((e) => e);
     expect(err).toMatchObject({
       code: "invalid_input",
-      message: "invalid input for git_refs.list: limit: 500 is larger than the maximum 200",
+      message: "invalid input for git_refs.list",
     });
+    expect(fieldErrors(err)).toHaveLength(1);
   });
 
   it("reports 401 except on the session probes", async () => {
@@ -99,7 +104,10 @@ describe("createApi", () => {
     const f = vi
       .fn()
       .mockResolvedValueOnce(
-        new Response(JSON.stringify({ code: "reauth_required" }), { status: 403 }),
+        new Response(JSON.stringify({ code: "reauth_required" }), {
+          status: 403,
+          headers: { "content-type": "application/problem+json" },
+        }),
       )
       .mockResolvedValueOnce(new Response(JSON.stringify({ ok: true }), { status: 200 }));
     const api = createApi({ fetch: f, onReauthRequired: async () => true });

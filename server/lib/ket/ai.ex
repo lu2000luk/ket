@@ -92,7 +92,8 @@ defmodule Ket.AI do
       Ket.Trace,
       Ket.Types.JSON,
       Ket.Vault,
-      Ket.Webhooks
+      Ket.Webhooks,
+      Ket.Config
     ],
     exports: [
       AbortPolicy,

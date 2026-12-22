@@ -2,7 +2,8 @@ defmodule Ket.CLI.Secrets do
   @moduledoc """
   `ket secrets put|list|rm` (11 §9.1): one file per secret var in `KET_SECRETS_DIR`, read by
   `Ket.Config.with_secrets_dir/1` at boot when the var itself is unset. The value comes from stdin (a masked prompt
-  on a TTY), never from argv; files are written atomically with mode 0600; `list` prints names only.
+  on a TTY), never from argv; files are written atomically with mode 0600; `list` prints names only. `rm` asks first
+  (the value is gone for good); `--yes` answers it, and is required without a terminal.
   """
 
   alias Ket.CLI.Prompt
@@ -24,13 +25,16 @@ defmodule Ket.CLI.Secrets do
         with_name(name, opts, fn -> put(dir, name, opts) end)
 
       {["rm", name], dir} ->
+        with_name(name, opts, fn -> confirm_rm(dir, name, opts) end)
+
+      {["rm", name, "--yes"], dir} ->
         with_name(name, opts, fn -> rm(dir, name, opts) end)
 
       {["list"], dir} ->
         list(dir, env, opts)
 
       _ ->
-        Prompt.status(:error, "usage: ket secrets put <NAME> | list | rm <NAME>", opts)
+        Prompt.status(:error, "usage: ket secrets put <NAME> | list | rm <NAME> [--yes]", opts)
         2
     end
   end
@@ -120,6 +124,22 @@ defmodule Ket.CLI.Secrets do
         # a failed write must not leave a partial value on the secrets volume
         _ = File.rm(tmp)
         err
+    end
+  end
+
+  defp confirm_rm(dir, name, opts) do
+    label = "Delete #{name} from #{dir}? Its value cannot be read back"
+
+    if Prompt.tty?(opts) and Prompt.confirm(label, opts) == {:ok, true} do
+      rm(dir, name, opts)
+    else
+      Prompt.status(
+        :error,
+        "#{name} was not deleted: not confirmed",
+        Keyword.put(opts, :fix, "answer y, or run `ket secrets rm #{name} --yes`")
+      )
+
+      1
     end
   end
 

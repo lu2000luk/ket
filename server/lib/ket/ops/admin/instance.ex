@@ -17,8 +17,13 @@ defmodule Ket.Ops.Admin.InstanceSettings do
             key: %Schema{type: :string},
             env_var: %Schema{type: :string, description: "the KET_* variable that overrides it"},
             type: %Schema{type: :string, enum: ["bool", "integer", "string", "list", "enum"]},
-            unit: %Schema{type: :string, nullable: true, enum: ["bytes", "s", "ms", nil]},
+            unit: %Schema{
+              type: :string,
+              nullable: true,
+              enum: ["bytes", "MB", "s", "ms", "days", nil]
+            },
             min: %Schema{type: :integer, nullable: true},
+            max: %Schema{type: :integer, nullable: true},
             options: %Schema{type: :array, nullable: true, items: %Schema{type: :string}},
             value: %Schema{description: "effective value", nullable: true},
             default: %Schema{nullable: true},
@@ -82,7 +87,7 @@ defmodule Ket.Ops.Admin.SettingsGet do
     summary: "The instance settings and where each value comes from",
     description: """
     The boot settings an instance admin can also store in the instance (worker counts, private-network egress,
-    WAL and spool caps, trusted proxies and CDN geo headers, MCP, public URL, ...): each with its KET_* variable,
+    WAL and spool caps, retention days, session length, trusted proxies and CDN geo headers, MCP, public URL, ...): each with its KET_* variable,
     type and unit, effective value, default, source (env: the variable is set and wins, read-only; instance:
     stored; default) and restart (true: the change applies after an instance restart). restart_allowed: instance.restart is available.
     Needs instance admin.
@@ -163,7 +168,13 @@ defmodule Ket.Ops.Admin.SettingsUpdate do
                     }
                   },
                   type,
-                  %Schema{type: :string, nullable: true}
+                  case type do
+                    {:int, min, max} ->
+                      %Schema{type: :integer, minimum: min, maximum: max, nullable: true}
+
+                    _ ->
+                      %Schema{type: :string, nullable: true}
+                  end
                 )
                 | description: "#{var}; null clears back to the default"
               }}

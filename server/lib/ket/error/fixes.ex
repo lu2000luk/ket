@@ -271,12 +271,12 @@ defmodule Ket.Error.Fixes do
          docs: "guides/troubleshooting.md#insights"},
       query_timeout:
         {"The query read more data than fits into its time limit.",
-         "Choose a shorter date range, add a filter on the event name, or allow sampling.",
-         docs: "guides/troubleshooting.md#insights"},
+         "Choose a shorter date range, add a filter on the event name, or allow sampling. An admin can raise the time limit.",
+         setting: "KET_QUERY_TIMEOUT_S", docs: "guides/troubleshooting.md#insights"},
       query_limit:
         {"The query went over its limit of rows or memory.",
-         "Choose a shorter date range, a filter, or a breakdown with fewer values.",
-         docs: "guides/troubleshooting.md#insights"},
+         "Choose a shorter date range, a filter, or a breakdown with fewer values. An admin can raise the memory limit.",
+         setting: "KET_QUERY_MEMORY_MAX_BYTES", docs: "guides/troubleshooting.md#insights"},
       query_cancelled:
         {"It was cancelled, or the page that asked for it closed.", "Run it again.", []},
       query_failed:

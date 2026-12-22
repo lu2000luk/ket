@@ -30,10 +30,13 @@ admin; audited.
 | Name | In | Type | Required | Description |
 |---|---|---|---|---|
 | `org_id` | path | string | yes | Org id (`org_...`) the call is audited under |
+| `ai_conversation_retention_days` | body | integer \| null |  | KET_AI_CONVERSATION_RETENTION_DAYS; null clears back to the default |
 | `client_ip_headers` | body | string[] |  | KET_CLIENT_IP_HEADERS; null clears back to the default |
 | `connectors_allow_local_files` | body | boolean \| null |  | KET_CONNECTORS_ALLOW_LOCAL_FILES; null clears back to the default |
+| `crash_attachment_retention_days` | body | integer \| null |  | KET_CRASH_ATTACHMENT_RETENTION_DAYS; null clears back to the default |
 | `crash_spool_max_bytes` | body | integer \| null |  | KET_CRASH_SPOOL_MAX_BYTES; null clears back to the default |
 | `crash_spool_retention_s` | body | integer \| null |  | KET_CRASH_SPOOL_RETENTION_S; null clears back to the default |
+| `debug_artifact_retention_days` | body | integer \| null |  | KET_DEBUG_ARTIFACT_RETENTION_DAYS; null clears back to the default |
 | `docs_auto_refresh` | body | "off" \| "daily" \| "weekly" \| null |  | KET_DOCS_AUTO_REFRESH; null clears back to the default |
 | `docs_bundle_url` | body | string \| null |  | KET_DOCS_BUNDLE_URL; null clears back to the default |
 | `docs_mcp` | body | string \| null |  | KET_DOCS_MCP; null clears back to the default |
@@ -48,8 +51,10 @@ admin; audited.
 | `ingest_skew_threshold_ms` | body | integer \| null |  | KET_INGEST_SKEW_THRESHOLD_MS; null clears back to the default |
 | `ingest_sync_hook_max_ms` | body | integer \| null |  | KET_INGEST_SYNC_HOOK_MAX_MS; null clears back to the default |
 | `ingest_trusted_proxies` | body | string[] |  | KET_INGEST_TRUSTED_PROXIES; null clears back to the default |
+| `job_history_retention_days` | body | integer \| null |  | KET_JOB_HISTORY_RETENTION_DAYS; null clears back to the default |
 | `mcp_profile` | body | "full" \| "docs-only" \| null |  | KET_MCP_PROFILE; null clears back to the default |
 | `mcp_public_docs` | body | boolean \| null |  | KET_MCP_PUBLIC_DOCS; null clears back to the default |
+| `oauth_refresh_ttl_days` | body | integer \| null |  | KET_OAUTH_REFRESH_TTL_DAYS; null clears back to the default |
 | `plugins_enabled` | body | boolean \| null |  | KET_PLUGINS_ENABLED; null clears back to the default |
 | `proxy_ranges_auto_update` | body | boolean \| null |  | KET_PROXY_RANGES_AUTO_UPDATE; null clears back to the default |
 | `public_url` | body | string \| null |  | KET_PUBLIC_URL; null clears back to the default |
@@ -58,9 +63,13 @@ admin; audited.
 | `scripts_sandbox_procs` | body | integer \| null |  | KET_SCRIPTS_SANDBOX_PROCS; null clears back to the default |
 | `scripts_wal_hook_max_bytes` | body | integer \| null |  | KET_SCRIPTS_WAL_HOOK_MAX_BYTES; null clears back to the default |
 | `scripts_wal_hook_max_lag_s` | body | integer \| null |  | KET_SCRIPTS_WAL_HOOK_MAX_LAG_S; null clears back to the default |
+| `session_ttl_days` | body | integer \| null |  | KET_SESSION_TTL_DAYS; null clears back to the default |
 | `symbolizer_threads` | body | integer \| null |  | KET_SYMBOLIZER_THREADS; null clears back to the default |
 | `trusted_proxies` | body | string[] |  | KET_TRUSTED_PROXIES; null clears back to the default |
+| `upload_max_mb` | body | integer \| null |  | KET_UPLOAD_MAX_MB; null clears back to the default |
 | `wal_max_bytes` | body | integer \| null |  | KET_WAL_MAX_BYTES; null clears back to the default |
+| `webhook_delivery_retention_days` | body | integer \| null |  | KET_WEBHOOK_DELIVERY_RETENTION_DAYS; null clears back to the default |
+| `webhook_disable_after_days` | body | integer \| null |  | KET_WEBHOOK_DISABLE_AFTER_DAYS; null clears back to the default |
 | `webhooks_allow_private_network` | body | boolean \| null |  | KET_WEBHOOKS_ALLOW_PRIVATE_NETWORK; null clears back to the default |
 | `workerd_memory_max` | body | integer \| null |  | KET_WORKERD_MEMORY_MAX; null clears back to the default |
 | `workerd_procs` | body | integer \| null |  | KET_WORKERD_PROCS; null clears back to the default |

@@ -52,7 +52,8 @@ defmodule Ket.Webhooks do
       Ket.Repo,
       Ket.Tenancy,
       Ket.Trace,
-      Ket.Types.JSON
+      Ket.Types.JSON,
+      Ket.Config
     ],
     exports: [Delivery, Endpoint, Incoming, IncomingDelivery, Maintenance, Verify]
 

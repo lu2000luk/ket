@@ -39,8 +39,14 @@ defmodule Ket.Analytics.CH do
   @impl true
   def child_specs(boot) do
     case boot[:ch_url] do
-      nil -> []
-      url -> Ket.CH.child_specs(Ket.CH.conn_opts(url))
+      nil ->
+        []
+
+      url ->
+        Ket.CH.child_specs(Ket.CH.conn_opts(url),
+          max_execution_time: Ket.Config.setting(:query_timeout_s),
+          max_memory_usage: Ket.Config.setting(:query_memory_max_bytes)
+        )
     end
   end
 

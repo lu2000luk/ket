@@ -209,6 +209,7 @@ describe("/:org/settings/api-keys", () => {
     await user.click(await findByRole("button", { name: "Actions for ci deploys" }));
     await user.click(await findByRole("menuitem", { name: "Revoke" }));
     const confirm = await findByRole("alertdialog");
+    await user.type(within(confirm).getByRole("textbox"), "ci deploys");
     await user.click(within(confirm).getByRole("button", { name: "Revoke" }));
     await waitFor(() => expect(revoked).toEqual([{ org_id: "org_acme", key_id: "key_1" }]));
   });

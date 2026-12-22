@@ -97,7 +97,6 @@ export function FixSteps({
             <Button
               size="xs"
               variant="ghost"
-              // biome-ignore lint/a11y/useAnchorContent: the button's children are the link's content
               render={<a href={docsPath(docs)} target="_blank" rel="noreferrer" />}
             >
               <BookOpen aria-hidden />

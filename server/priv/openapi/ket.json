@@ -11072,6 +11072,12 @@
                   "x-struct": null,
                   "x-validate": null
                 },
+                "max": {
+                  "nullable": true,
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
                 "min": {
                   "nullable": true,
                   "type": "integer",
@@ -11120,8 +11126,10 @@
                 "unit": {
                   "enum": [
                     "bytes",
+                    "MB",
                     "s",
                     "ms",
+                    "days",
                     null
                   ],
                   "nullable": true,
@@ -43537,6 +43545,12 @@
                   "x-struct": null,
                   "x-validate": null
                 },
+                "max": {
+                  "nullable": true,
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
                 "min": {
                   "nullable": true,
                   "type": "integer",
@@ -43585,8 +43599,10 @@
                 "unit": {
                   "enum": [
                     "bytes",
+                    "MB",
                     "s",
                     "ms",
+                    "days",
                     null
                   ],
                   "nullable": true,
@@ -108064,7 +108080,7 @@
     "/api/v1/environments/{env_id}/audience-lists/{id}/upload": {
       "post": {
         "callbacks": {},
-        "description": "Starts an import of a CSV (UTF-8, UTF-16 or Latin-1; delimiter sniffed) or XLSX file into an upload list:\ncontent inline (text, or base64 with encoding base64), or without content an upload link to PUT up to 200 MiB\nto. Mapping fields given here update the list first. The import runs in the background (audience_lists.get\nshows its counts): rows are normalized, de-duplicated and matched to users; the new snapshot replaces the old\none when it finishes. Unmatched and invalid rows go to the unmatched file (audience_lists.unmatched).\n",
+        "description": "Starts an import of a CSV (UTF-8, UTF-16 or Latin-1; delimiter sniffed) or XLSX file into an upload list:\ncontent inline (text, or base64 with encoding base64), or without content an upload link to PUT the file\nto (at most max_bytes: KET_UPLOAD_MAX_MB, 200 MB by default). Mapping fields given here update the list first. The import runs in the background (audience_lists.get\nshows its counts): rows are normalized, de-duplicated and matched to users; the new snapshot replaces the old\none when it finishes. Unmatched and invalid rows go to the unmatched file (audience_lists.unmatched).\n",
         "operationId": "audience_lists.upload",
         "parameters": [
           {
@@ -109705,7 +109721,7 @@
     "/api/v1/orgs/{org_id}/admin/settings": {
       "get": {
         "callbacks": {},
-        "description": "The boot settings an instance admin can also store in the instance (worker counts, private-network egress,\nWAL and spool caps, trusted proxies and CDN geo headers, MCP, public URL, ...): each with its KET_* variable,\ntype and unit, effective value, default, source (env: the variable is set and wins, read-only; instance:\nstored; default) and restart (true: the change applies after an instance restart). restart_allowed: instance.restart is available.\nNeeds instance admin.\n",
+        "description": "The boot settings an instance admin can also store in the instance (worker counts, private-network egress,\nWAL and spool caps, retention days, session length, trusted proxies and CDN geo headers, MCP, public URL, ...): each with its KET_* variable,\ntype and unit, effective value, default, source (env: the variable is set and wins, read-only; instance:\nstored; default) and restart (true: the change applies after an instance restart). restart_allowed: instance.restart is available.\nNeeds instance admin.\n",
         "operationId": "instance_settings.get",
         "parameters": [
           {
@@ -109862,6 +109878,24 @@
                     "x-struct": null,
                     "x-validate": null
                   },
+                  "webhook_disable_after_days": {
+                    "description": "KET_WEBHOOK_DISABLE_AFTER_DAYS; null clears back to the default",
+                    "maximum": 90,
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "job_history_retention_days": {
+                    "description": "KET_JOB_HISTORY_RETENTION_DAYS; null clears back to the default",
+                    "maximum": 365,
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "trusted_proxies": {
                     "description": "KET_TRUSTED_PROXIES; null clears back to the default",
                     "items": {
@@ -109871,6 +109905,15 @@
                     },
                     "nullable": true,
                     "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "upload_max_mb": {
+                    "description": "KET_UPLOAD_MAX_MB; null clears back to the default",
+                    "maximum": 2048,
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
                     "x-struct": null,
                     "x-validate": null
                   },
@@ -109897,6 +109940,15 @@
                   },
                   "wal_max_bytes": {
                     "description": "KET_WAL_MAX_BYTES; null clears back to the default",
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "session_ttl_days": {
+                    "description": "KET_SESSION_TTL_DAYS; null clears back to the default",
+                    "maximum": 365,
                     "minimum": 1,
                     "nullable": true,
                     "type": "integer",
@@ -109944,6 +109996,15 @@
                     "description": "KET_DOCS_PUBLIC_URL; null clears back to the default",
                     "nullable": true,
                     "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "crash_attachment_retention_days": {
+                    "description": "KET_CRASH_ATTACHMENT_RETENTION_DAYS; null clears back to the default",
+                    "maximum": 365,
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
                     "x-struct": null,
                     "x-validate": null
                   },
@@ -110058,6 +110119,24 @@
                     "x-struct": null,
                     "x-validate": null
                   },
+                  "ai_conversation_retention_days": {
+                    "description": "KET_AI_CONVERSATION_RETENTION_DAYS; null clears back to the default",
+                    "maximum": 3650,
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "debug_artifact_retention_days": {
+                    "description": "KET_DEBUG_ARTIFACT_RETENTION_DAYS; null clears back to the default",
+                    "maximum": 3650,
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "mcp_profile": {
                     "description": "KET_MCP_PROFILE; null clears back to the default",
                     "enum": [
@@ -110081,6 +110160,24 @@
                     "description": "KET_PUBLIC_URL; null clears back to the default",
                     "nullable": true,
                     "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "oauth_refresh_ttl_days": {
+                    "description": "KET_OAUTH_REFRESH_TTL_DAYS; null clears back to the default",
+                    "maximum": 365,
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "webhook_delivery_retention_days": {
+                    "description": "KET_WEBHOOK_DELIVERY_RETENTION_DAYS; null clears back to the default",
+                    "maximum": 365,
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
                     "x-struct": null,
                     "x-validate": null
                   },
@@ -218185,7 +218282,7 @@
     "/api/v1/environments/{env_id}/scripts/dead_letters": {
       "get": {
         "callbacks": {},
-        "description": "Script jobs of the environment that failed every attempt (webhooks.receive, jobs.run, cron and durable hook\ninvocations) and were discarded; kept 30 days. Newest first (default 50, at most 100; pass `next` as `before`\nfor the next page). Each shows the hook, attempts and the last errors, never the job's payload. Retry with\nscript_dead_letters.retry or delete with script_dead_letters.discard.\n",
+        "description": "Script jobs of the environment that failed every attempt (webhooks.receive, jobs.run, cron and durable hook\ninvocations) and were discarded; kept KET_JOB_HISTORY_RETENTION_DAYS (30 by default). Newest first (default 50, at most 100; pass `next` as `before`\nfor the next page). Each shows the hook, attempts and the last errors, never the job's payload. Retry with\nscript_dead_letters.retry or delete with script_dead_letters.discard.\n",
         "operationId": "script_dead_letters.list",
         "parameters": [
           {
@@ -238632,7 +238729,7 @@
     "/api/v1/environments/{env_id}/incoming-webhooks/{id}/deliveries": {
       "get": {
         "callbacks": {},
-        "description": "The newest requests to an incoming endpoint (default 50, at most 100; optionally one status): received (a job\nran the handlers), duplicate (a redelivery inside the provider's window, acknowledged without a second run) or\nrejected with the reason (source_ip, missing_signature, stale_timestamp, bad_signature, payload_too_large,\ninvalid_body), the client IP and body size. Bodies and headers are never logged; replay a received one with\nincoming_webhooks.replay. Kept 30 days.\n",
+        "description": "The newest requests to an incoming endpoint (default 50, at most 100; optionally one status): received (a job\nran the handlers), duplicate (a redelivery inside the provider's window, acknowledged without a second run) or\nrejected with the reason (source_ip, missing_signature, stale_timestamp, bad_signature, payload_too_large,\ninvalid_body), the client IP and body size. Bodies and headers are never logged; replay a received one with\nincoming_webhooks.replay. Kept KET_WEBHOOK_DELIVERY_RETENTION_DAYS (30 by default).\n",
         "operationId": "incoming_webhooks.deliveries",
         "parameters": [
           {
@@ -241614,7 +241711,7 @@
     "/api/v1/environments/{env_id}/crashes/{crash_id}/attachments/{id}": {
       "get": {
         "callbacks": {},
-        "description": "Returns a download URL for one attachment of a crash occurrence (a file, minidump, view hierarchy or log\nthe SDK sent with the crash), valid for 5 minutes and usable without other auth. The attachment list with\nids is in crashes.get `payload.attachments` (entries with `stored: true` can be downloaded). Attachments are\nkept 30 days. Every call is audited as a sensitive read. Agents need an explicit pii:read grant, since\nattachments can hold end-user data.\n",
+        "description": "Returns a download URL for one attachment of a crash occurrence (a file, minidump, view hierarchy or log\nthe SDK sent with the crash), valid for 5 minutes and usable without other auth. The attachment list with\nids is in crashes.get `payload.attachments` (entries with `stored: true` can be downloaded). Attachments are\nkept KET_CRASH_ATTACHMENT_RETENTION_DAYS (30 by default). Every call is audited as a sensitive read. Agents need an explicit pii:read grant, since\nattachments can hold end-user data.\n",
         "operationId": "attachments.get",
         "parameters": [
           {

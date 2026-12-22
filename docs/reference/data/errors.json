@@ -880,7 +880,8 @@
       "code": "query_limit",
       "fix": {
         "docs": "guides/troubleshooting.md#insights",
-        "text": "Choose a shorter date range, a filter, or a breakdown with fewer values."
+        "setting": "KET_QUERY_MEMORY_MAX_BYTES",
+        "text": "Choose a shorter date range, a filter, or a breakdown with fewer values. An admin can raise the memory limit."
       },
       "meaning": "The analytics query went over its row or memory limit.",
       "status": 422
@@ -890,7 +891,8 @@
       "code": "query_timeout",
       "fix": {
         "docs": "guides/troubleshooting.md#insights",
-        "text": "Choose a shorter date range, add a filter on the event name, or allow sampling."
+        "setting": "KET_QUERY_TIMEOUT_S",
+        "text": "Choose a shorter date range, add a filter on the event name, or allow sampling. An admin can raise the time limit."
       },
       "meaning": "The analytics query ran past its time limit.",
       "status": 504

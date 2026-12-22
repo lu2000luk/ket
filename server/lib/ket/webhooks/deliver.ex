@@ -3,7 +3,6 @@ defmodule Ket.Webhooks.Deliver do
 
   # retry delays in seconds after attempt 1, 2, ...: +5 s, +5 m, +30 m, +2 h, +5 h, +10 h, +10 h (about 27 h)
   @schedule [5, 300, 1_800, 7_200, 18_000, 36_000, 36_000]
-  @disable_after_days 5
 
   use Oban.Worker, queue: :webhooks, max_attempts: length(@schedule) + 1
 
@@ -88,11 +87,12 @@ defmodule Ket.Webhooks.Deliver do
   defp failed(d, e, job, fields, permanent?) do
     now = DateTime.utc_now()
     since = streak_start(e, now)
+    limit = Ket.Config.setting(:webhook_disable_after_days)
     if since != e.failing_since, do: Repo.update_all(endpoint(e), set: [failing_since: since])
 
     cond do
-      DateTime.diff(now, since, :day) >= @disable_after_days ->
-        reason = "failing for #{@disable_after_days} days"
+      DateTime.diff(now, since, :day) >= limit ->
+        reason = "failing for #{limit} days"
 
         Repo.update_all(endpoint(e),
           set: [enabled: false, disabled_reason: reason, updated_at: now]

@@ -37,7 +37,7 @@ defmodule Ket.CLI do
     {"schema", "up | status",
      "apply the app DB and analytics schema migrations / list pending versions"},
     {"doctor", "[--offline] [--json]", "check the host, the config and the databases"},
-    {"secrets", "put <NAME> | list | rm <NAME>",
+    {"secrets", "put <NAME> | list | rm <NAME> [--yes]",
      "manage the files of KET_SECRETS_DIR (values from stdin)"},
     {"admin",
      "create <email> [--org SLUG] [--project SLUG] [--name NAME] [--password-file F] [--reset]",

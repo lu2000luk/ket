@@ -1349,6 +1349,12 @@ All env vars, validated at boot by `Ket.Config` (NimbleOptions); invalid config 
 | `KET_AI_CATALOG_SYNC` | `true` | model catalog sync (04 §6.1) |
 | `KET_CRASH_SPOOL_MAX_BYTES` / `KET_CRASH_PIPELINE_INFLIGHT` | 5 GiB / auto | crash blob spool and pipeline concurrency (06 §2.3) |
 | `KET_CRASH_SPOOL_RETENTION_S` | 604800 (7 days) | age after which the spool janitor deletes spooled attachments (06 §2.3) |
+| `KET_QUERY_TIMEOUT_S` / `KET_QUERY_MEMORY_MAX_BYTES` | 30 / 2000000000 | time and memory of one statement of the analytics read pool (§6.2; 5–600 s, 0.1–1000 GB; #616) |
+| `KET_SESSION_TTL_DAYS` / `KET_OAUTH_REFRESH_TTL_DAYS` | 14 / 30 | how long a dashboard session and an unused MCP grant last (06 §5; 1–365; #616) |
+| `KET_CRASH_ATTACHMENT_RETENTION_DAYS` / `KET_DEBUG_ARTIFACT_RETENTION_DAYS` | 30 / 180 | crash attachments (1–365) and debug artifacts unused for this long (1–3650) are deleted (06 §2; #616) |
+| `KET_AI_CONVERSATION_RETENTION_DAYS` / `KET_JOB_HISTORY_RETENTION_DAYS` | 90 / 30 | ended AI conversations (1–3650) and discarded Oban jobs, script dead letters included (1–365) (04, §7.5; #616) |
+| `KET_WEBHOOK_DELIVERY_RETENTION_DAYS` / `KET_WEBHOOK_DISABLE_AFTER_DAYS` | 30 / 5 | delivery rows kept (1–365); failing days before an endpoint is turned off (1–90) (08 §3.3; #616) |
+| `KET_UPLOAD_MAX_MB` | 200 | largest audience list or ad spend file (1–2048; #616) |
 | `KET_SYMBOLIZER_MEMORY_MAX` / `KET_SYMBOLIZER_THREADS` / `KET_SYMCACHE_MAX_BYTES` | 1.5 GiB / 2 / 10 GiB | `ket-symbolizer` sidecar (06 §2.5.2, re-based to the 4 vCPU reference node, OD-39); as built (#86) `KET_SYMCACHE_MAX_BYTES` caps the caches the sidecar keeps mapped |
 | `KET_SYMBOLIZER_BIN` / `KET_SYMBOLIZER_MODE` / `KET_SYMCACHE_DIR` | `ket-symbolizer` / `process` / `/var/lib/ket/symcache` | sidecar binary (path or name on PATH), `process` or `nocgroup` (the image sets `nocgroup`, as for workerd), work dir for artifact processing (added #86) |
 | `KET_ALLOW_INSECURE_DB` | `0` | allow non-TLS app-DB URLs (06 §5.8) |

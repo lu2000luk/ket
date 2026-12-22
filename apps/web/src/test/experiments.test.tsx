@@ -207,6 +207,9 @@ describe("gradual rollouts and scheduled changes (05 §5)", () => {
     });
     const { findByRole, user } = renderRoute("/acme/app/staging/flags/new-ui", { api: a });
     await user.click(await findByRole("button", { name: /Cancel the scheduled change/ }));
+    const ask = await findByRole("alertdialog");
+    expect(callsOf(a, "flags.cancel_scheduled_change")).toEqual([]);
+    await user.click(within(ask).getByRole("button", { name: /Cancel change/ }));
     await waitFor(() =>
       expect(callsOf(a, "flags.cancel_scheduled_change")).toEqual([
         { env_id: "env_staging", id: "sch_1" },

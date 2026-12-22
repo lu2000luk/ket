@@ -362,6 +362,7 @@ export function settingField(s: Setting): FieldSpec {
     label: s.unit ? `${name} (${s.unit})` : name,
     kind: KINDS[s.type as keyof typeof KINDS] ?? "text",
     min: s.min ?? undefined,
+    max: s.max ?? undefined,
     step: 1,
     nullable: true,
     options: s.options?.map((o) => ({ value: o, label: o })),

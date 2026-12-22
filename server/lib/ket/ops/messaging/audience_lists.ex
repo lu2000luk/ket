@@ -525,8 +525,8 @@ defmodule Ket.Ops.Messaging.AudienceListsUpload do
     summary: "Import a file into an audience list",
     description: """
     Starts an import of a CSV (UTF-8, UTF-16 or Latin-1; delimiter sniffed) or XLSX file into an upload list:
-    content inline (text, or base64 with encoding base64), or without content an upload link to PUT up to 200 MiB
-    to. Mapping fields given here update the list first. The import runs in the background (audience_lists.get
+    content inline (text, or base64 with encoding base64), or without content an upload link to PUT the file
+    to (at most max_bytes: KET_UPLOAD_MAX_MB, 200 MB by default). Mapping fields given here update the list first. The import runs in the background (audience_lists.get
     shows its counts): rows are normalized, de-duplicated and matched to users; the new snapshot replaces the old
     one when it finishes. Unmatched and invalid rows go to the unmatched file (audience_lists.unmatched).
     """,

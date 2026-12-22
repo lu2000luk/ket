@@ -62,7 +62,7 @@ defmodule Ket.CLI.Doctor do
 
   def fix("preflight"),
     do:
-      "make the directory writable for Ket's user (`chown -R 10001 <dir>` for a bind mount) or correct the variable"
+      "give Ket's user write access to the directory (in the image it is `ket`: `docker compose exec -u root ket chown -R ket <dir>`), or correct the variable"
 
   def fix("app DB"),
     do:

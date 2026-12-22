@@ -17,7 +17,7 @@ curl https://ket.example.com/api/v1/me -H "Authorization: Bearer ket_pat_…"
 | Personal token | `ket_pat_` | a member | the `ket` CLI, scripts, CI run by a person, MCP clients, `git` | required, at most 1 year |
 | Service account | `ket_sat_` | the organization | CI deploys, `git push`, bots, MCP clients | optional |
 | AI virtual key | `ket_vk_` | one environment | the AI proxy only, with a model allowlist and a budget | optional |
-| MCP tokens | `ket_mcp_`, `ket_mcr_` | a member's OAuth grant | MCP clients that signed in through the consent screen | 1 hour; refresh 30 days |
+| MCP tokens | `ket_mcp_`, `ket_mcr_` | a member's OAuth grant | MCP clients that signed in through the consent screen | 1 hour; refresh `KET_OAUTH_REFRESH_TTL_DAYS` (30 days) |
 | Agent run token | `ket_agt_` | one agent run | made by Ket for the agent | the run, at most 2 hours |
 | Monitor token | `ket_krm_` | one resource monitor | the KRM agent | optional |
 
