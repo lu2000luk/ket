@@ -402,11 +402,14 @@ Change an environment's OpenTelemetry (OTLP) receiver settings. Permission `even
 | `federation_cache_s` | integer |  | default 30 |
 | `max_attribute_value_bytes` | integer |  | default 4096 |
 | `max_attributes` | integer |  | default 128 |
+| `max_forward_destinations` | integer |  | default 20 |
+| `max_forward_rules` | integer |  | default 32 |
 | `max_items` | integer |  | default 10000 |
 | `max_log_body_bytes` | integer |  | default 65536 |
 | `max_series_per_metric` | integer |  | default 10000 |
 | `max_span_events` | integer |  | default 128 |
 | `max_span_links` | integer |  | default 128 |
+| `store` | "all" \| "forward_only" |  | forward_only: keep nothing, only forward (needs a forward rule) |
 
 ### `otel_traces_get`
 

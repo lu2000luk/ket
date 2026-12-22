@@ -102,6 +102,29 @@ defmodule Ket.Ingest.WAL do
     }
   end
 
+  @doc """
+  A budgeted consumer (`children/1`) that reads the log with one cursor per member (`Ket.Ingest.WAL.Group`): the
+  OTel forwarders have one member per destination and environment (21 §5.2), other sinks bring their own `start`
+  module. `opts` are the group's: `members`, `topics`, `max_lag_ms`, `max_bytes`, `server`. The log stops waiting
+  for a stopped group at twice `max_bytes`; a group that crash-loops stops alone, not the pipeline.
+  """
+  @spec consumer(atom(), {module(), term()}, keyword()) ::
+          {atom(), Supervisor.child_spec(), pos_integer()}
+  def consumer(name, start, opts) do
+    child = {__MODULE__.Group, [name: name, start: start] ++ opts}
+
+    spec = %{
+      id: {__MODULE__.Group, name},
+      type: :supervisor,
+      restart: :transient,
+      start:
+        {Supervisor, :start_link,
+         [[child], [strategy: :one_for_one, max_restarts: 10, max_seconds: 60]]}
+    }
+
+    {name, spec, 2 * Keyword.fetch!(opts, :max_bytes)}
+  end
+
   defp impl, do: Application.get_env(:ket, :ingest, [])[:wal] || __MODULE__.Unavailable
 end
 

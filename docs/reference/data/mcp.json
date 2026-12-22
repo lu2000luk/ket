@@ -60358,7 +60358,7 @@
         "readOnlyHint": true,
         "title": "Read an environment's OpenTelemetry (OTLP) receiver settings"
       },
-      "description": "Read an environment's OpenTelemetry (OTLP) receiver settings.\n\nReads how the edge's OTLP/HTTP receiver (POST /otlp/v1/traces, /logs, /metrics; protobuf or JSON) treats this\nenvironment: enabled, accept_publishable_keys (publishable keys may send traces and logs, never metrics) and\nthe limits with their defaults: max_items per request (10000), max_attributes per item (128),\nmax_attribute_value_bytes (4096), max_log_body_bytes (65536), max_span_events (128), max_span_links (128) and\nmax_series_per_metric (10000), plus federation_cache_s (30: seconds a federated obs.query answer is cached).\nItems over a limit are rejected and counted in the OTLP partial_success answer.\n\nRisk: read. Permission: analytics:read.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\"}",
+      "description": "Read an environment's OpenTelemetry (OTLP) receiver settings.\n\nReads how the edge's OTLP/HTTP receiver (POST /otlp/v1/traces, /logs, /metrics; protobuf or JSON) treats this\nenvironment: enabled, accept_publishable_keys (publishable keys may send traces and logs, never metrics), store\n(all, or forward_only: received items only go to the forward rules' destinations, nothing is kept in Ket) and\nthe limits with their defaults: max_items per request (10000), max_attributes per item (128),\nmax_attribute_value_bytes (4096), max_log_body_bytes (65536), max_span_events (128), max_span_links (128) and\nmax_series_per_metric (10000), plus federation_cache_s (30: seconds a federated obs.query answer is cached),\nmax_forward_rules per destination (32) and max_forward_destinations (20).\nItems over a limit are rejected and counted in the OTLP partial_success answer.\n\nRisk: read. Permission: analytics:read.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\"}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -60401,50 +60401,92 @@
             ]
           },
           "federation_cache_s": {
+            "description": "default 30",
             "type": [
               "number",
               "null"
             ]
           },
           "max_attribute_value_bytes": {
+            "description": "default 4096",
             "type": [
               "number",
               "null"
             ]
           },
           "max_attributes": {
+            "description": "default 128",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "max_forward_destinations": {
+            "description": "default 20",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "max_forward_rules": {
+            "description": "default 32",
             "type": [
               "number",
               "null"
             ]
           },
           "max_items": {
+            "description": "default 10000",
             "type": [
               "number",
               "null"
             ]
           },
           "max_log_body_bytes": {
+            "description": "default 65536",
             "type": [
               "number",
               "null"
             ]
           },
           "max_series_per_metric": {
+            "description": "default 10000",
             "type": [
               "number",
               "null"
             ]
           },
           "max_span_events": {
+            "description": "default 128",
             "type": [
               "number",
               "null"
             ]
           },
           "max_span_links": {
+            "description": "default 128",
             "type": [
               "number",
+              "null"
+            ]
+          },
+          "store": {
+            "description": "forward_only: received items are forwarded and not kept",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "warnings": {
+            "description": "forward_only: the signals no forward rule takes, which are lost",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
               "null"
             ]
           }
@@ -60468,7 +60510,7 @@
         "readOnlyHint": false,
         "title": "Change an environment's OpenTelemetry (OTLP) receiver settings"
       },
-      "description": "Change an environment's OpenTelemetry (OTLP) receiver settings.\n\nChanges how the edge's OTLP/HTTP receiver treats this environment; omitted fields are kept. enabled: false\nrefuses every OTLP request (403). accept_publishable_keys: false limits traces and logs to secret keys. Limits:\nmax_items per request (1..50000), max_attributes per item (1..1024), max_attribute_value_bytes (64..65536),\nmax_log_body_bytes (256..1048576), max_span_events and max_span_links (0..1024), max_series_per_metric\n(1..1000000; new series past it are rejected with the ingestion warning otel_series_limit),\nfederation_cache_s (0..600 seconds a federated obs.query answer is cached; 0 off). Applies within seconds on\nevery edge node; stored telemetry is not rewritten.\n\nRisk: write. Permission: events:write.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"max_series_per_metric\":50000}",
+      "description": "Change an environment's OpenTelemetry (OTLP) receiver settings.\n\nChanges how the edge's OTLP/HTTP receiver treats this environment; omitted fields are kept. enabled: false\nrefuses every OTLP request (403). accept_publishable_keys: false limits traces and logs to secret keys. Limits:\nmax_items per request (1..50000), max_attributes per item (1..1024), max_attribute_value_bytes (64..65536),\nmax_log_body_bytes (256..1048576), max_span_events and max_span_links (0..1024), max_series_per_metric\n(1..1000000; new series past it are rejected with the ingestion warning otel_series_limit),\nfederation_cache_s (0..600 seconds a federated obs.query answer is cached; 0 off), max_forward_rules per\ndestination (1..200), max_forward_destinations (1..100). store: forward_only keeps no received telemetry in Ket\nand only sends it on; it needs an enabled forward rule whose destination is on (forward_rules.create);\n`warnings` names the signals no rule takes. Traces, logs, metric charts and alerts on received telemetry then\nhave no new data. Applies within seconds on every edge node; stored telemetry is not rewritten.\n\nRisk: write. Permission: events:write.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"max_series_per_metric\":50000}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -60506,6 +60548,18 @@
             "minimum": 1,
             "type": "integer"
           },
+          "max_forward_destinations": {
+            "description": "default 20",
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "max_forward_rules": {
+            "description": "default 32",
+            "maximum": 200,
+            "minimum": 1,
+            "type": "integer"
+          },
           "max_items": {
             "description": "default 10000",
             "maximum": 50000,
@@ -60535,6 +60589,14 @@
             "maximum": 1024,
             "minimum": 0,
             "type": "integer"
+          },
+          "store": {
+            "description": "forward_only: keep nothing, only forward (needs a forward rule)",
+            "enum": [
+              "all",
+              "forward_only"
+            ],
+            "type": "string"
           }
         },
         "required": [
@@ -60571,50 +60633,92 @@
             ]
           },
           "federation_cache_s": {
+            "description": "default 30",
             "type": [
               "number",
               "null"
             ]
           },
           "max_attribute_value_bytes": {
+            "description": "default 4096",
             "type": [
               "number",
               "null"
             ]
           },
           "max_attributes": {
+            "description": "default 128",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "max_forward_destinations": {
+            "description": "default 20",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "max_forward_rules": {
+            "description": "default 32",
             "type": [
               "number",
               "null"
             ]
           },
           "max_items": {
+            "description": "default 10000",
             "type": [
               "number",
               "null"
             ]
           },
           "max_log_body_bytes": {
+            "description": "default 65536",
             "type": [
               "number",
               "null"
             ]
           },
           "max_series_per_metric": {
+            "description": "default 10000",
             "type": [
               "number",
               "null"
             ]
           },
           "max_span_events": {
+            "description": "default 128",
             "type": [
               "number",
               "null"
             ]
           },
           "max_span_links": {
+            "description": "default 128",
             "type": [
               "number",
+              "null"
+            ]
+          },
+          "store": {
+            "description": "forward_only: received items are forwarded and not kept",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "warnings": {
+            "description": "forward_only: the signals no forward rule takes, which are lost",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
               "null"
             ]
           }
@@ -119434,6 +119538,3454 @@
     {
       "_meta": {
         "io.ket/core": false,
+        "io.ket/op": "forward_rules.create",
+        "io.ket/permission": "integrations:write",
+        "io.ket/risk": "write",
+        "io.ket/toolset": "integrations"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Forward telemetry to a destination"
+      },
+      "description": "Forward telemetry to a destination.\n\nAdds a forward rule: received OTLP telemetry goes on to `destination`, an integration that receives telemetry\n(integrations.create of kind otlp, tempo, loki, datadog ...). An item takes the destination's first enabled\nrule whose signals and `filter` (KEX) match: put a rule with sample_pct 0 and keep_errors false first to exclude\nsomething. Then `sample_pct` (whole traces, the same on every node), the PII mode, `attributes` operations and\nbatching apply. The destination may be away for 15 minutes or 512 MiB per node (KET_FORWARD_MAX_LAG_S,\nKET_FORWARD_MAX_LAG_BYTES); older items are then dropped and counted. Try the rule first with\nforward_rules.preview. Limits per environment: otel_settings max_forward_rules and max_forward_destinations.\n\nRisk: write. Permission: integrations:write.\nExample input: {\"attributes\":[{\"keys\":[\"http.request.header.*\"],\"op\":\"drop\"}],\"destination\":\"tempo\",\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"filter\":\"service == \\\"checkout\\\"\",\"name\":\"checkout traces\",\"pii\":{\"keys\":[{\"action\":\"hash\",\"key\":\"user.*\"}],\"mode\":\"env_policy_plus\"},\"sample_pct\":10,\"signals\":[\"traces\"]}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "attributes": {
+            "description": "applied in order; metric points that become one series are combined",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "from": {
+                  "description": "rename: the key now",
+                  "maxLength": 256,
+                  "type": "string"
+                },
+                "key": {
+                  "description": "set: the key",
+                  "maxLength": 256,
+                  "type": "string"
+                },
+                "keys": {
+                  "description": "drop, keep_only: keys, * matches any run",
+                  "items": {
+                    "maxLength": 256,
+                    "type": "string"
+                  },
+                  "maxItems": 50,
+                  "type": "array"
+                },
+                "on": {
+                  "description": "default attributes",
+                  "enum": [
+                    "attributes",
+                    "resource"
+                  ],
+                  "type": "string"
+                },
+                "op": {
+                  "description": "the operation",
+                  "enum": [
+                    "drop",
+                    "keep_only",
+                    "rename",
+                    "set"
+                  ],
+                  "type": "string"
+                },
+                "to": {
+                  "description": "rename: the new key",
+                  "maxLength": 256,
+                  "type": "string"
+                },
+                "value": {
+                  "description": "set: a string, number or boolean",
+                  "oneOf": [
+                    {
+                      "maxLength": 4096,
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "boolean"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "op"
+              ],
+              "type": "object"
+            },
+            "maxItems": 50,
+            "type": "array"
+          },
+          "batch": {
+            "additionalProperties": false,
+            "description": "when a batch goes out: at the first bound it reaches",
+            "properties": {
+              "compression": {
+                "description": "null: the integration's own setting",
+                "enum": [
+                  "gzip",
+                  "none",
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "max_bytes": {
+                "description": "default 1048576",
+                "maximum": 8388608,
+                "minimum": 1024,
+                "type": "integer"
+              },
+              "max_delay_ms": {
+                "description": "default 1000",
+                "maximum": 30000,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "max_items": {
+                "description": "default 512",
+                "maximum": 10000,
+                "minimum": 1,
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "confirmation_id": {
+            "description": "`prp_` id of an approved proposal: repeats a call that answered confirmation_required",
+            "type": "string"
+          },
+          "destination": {
+            "description": "`int_` id or name of an integration that receives telemetry",
+            "type": "string"
+          },
+          "enabled": {
+            "description": "default true",
+            "type": "boolean"
+          },
+          "env_id": {
+            "description": "Environment id (`env_...`)",
+            "type": "string"
+          },
+          "filter": {
+            "description": "KEX, true sends the item (empty: all): attrs.*, body, duration_ms, kind, metric.kind, metric.unit, name, resource.*, sampled, service, severity, severity_text, signal, source, status, trace_id",
+            "maxLength": 4096,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "include_pulled": {
+            "description": "also what other integrations pulled in (default false)",
+            "type": "boolean"
+          },
+          "keep_errors": {
+            "description": "keep error spans and logs from ERROR on whatever sample_pct says (default true)",
+            "type": "boolean"
+          },
+          "name": {
+            "description": "what it is for",
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "pii": {
+            "additionalProperties": false,
+            "description": "env_policy (default): as stored; raw: as received (needs pii:read); env_policy_plus: also mask, hash or drop keys",
+            "properties": {
+              "keys": {
+                "description": "env_policy_plus: what else to protect",
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "action": {
+                      "description": "hash: with the environment's salt",
+                      "enum": [
+                        "mask",
+                        "hash",
+                        "drop"
+                      ],
+                      "type": "string"
+                    },
+                    "key": {
+                      "description": "key, * matches any run",
+                      "maxLength": 256,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "key",
+                    "action"
+                  ],
+                  "type": "object"
+                },
+                "maxItems": 50,
+                "type": "array"
+              },
+              "mode": {
+                "description": "default env_policy",
+                "enum": [
+                  "env_policy",
+                  "raw",
+                  "env_policy_plus"
+                ],
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "position": {
+            "description": "0 first (default last)",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "sample_pct": {
+            "description": "share of traces kept whole, with their logs (default 100; metrics need 100)",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "number"
+          },
+          "signals": {
+            "description": "default: all the destination receives",
+            "items": {
+              "enum": [
+                "traces",
+                "logs",
+                "metrics"
+              ],
+              "type": "string"
+            },
+            "maxItems": 3,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "env_id",
+          "destination",
+          "name"
+        ],
+        "type": "object"
+      },
+      "name": "forward_rules_create",
+      "outputSchema": {
+        "description": "what one destination receives of the environment's OTLP telemetry (21 §5.2)",
+        "properties": {
+          "attributes": {
+            "description": "applied in order; metric points that become one series are combined",
+            "items": {
+              "properties": {
+                "from": {
+                  "description": "rename: the key now",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "key": {
+                  "description": "set: the key",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "keys": {
+                  "description": "drop, keep_only: keys, * matches any run",
+                  "items": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
+                "on": {
+                  "description": "default attributes",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "op": {
+                  "description": "the operation",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "to": {
+                  "description": "rename: the new key",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "value": {
+                  "description": "set: a string, number or boolean",
+                  "oneOf": [
+                    {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    }
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "batch": {
+            "description": "when a batch goes out: at the first bound it reaches",
+            "properties": {
+              "compression": {
+                "description": "null: the integration's own setting",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "max_bytes": {
+                "description": "default 1048576",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "max_delay_ms": {
+                "description": "default 1000",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "max_items": {
+                "description": "default 512",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "created_by": {
+            "description": "who made it",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "destination": {
+            "description": "the integration that receives it",
+            "properties": {
+              "id": {
+                "description": "`int_` id",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "kind": {
+                "description": "otlp, tempo, datadog ...",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "name": {
+                "description": "the integration's name",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "status": {
+                "description": "off: disabled here or without a credential, nothing is sent",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "enabled": {
+            "description": "default true",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "env_id": {
+            "description": "the environment",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "filter": {
+            "description": "KEX, true sends the item (empty: all): attrs.*, body, duration_ms, kind, metric.kind, metric.unit, name, resource.*, sampled, service, severity, severity_text, signal, source, status, trace_id",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "`fwr_` id",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "include_pulled": {
+            "description": "also what other integrations pulled in (default false)",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "inserted_at": {
+            "description": "when it was made",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "keep_errors": {
+            "description": "keep error spans and logs from ERROR on whatever sample_pct says (default true)",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "last_error": {
+            "description": "the last failed delivery",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_error_at": {
+            "description": "when it failed",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "what it is for",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pii": {
+            "description": "env_policy (default): as stored; raw: as received (needs pii:read); env_policy_plus: also mask, hash or drop keys",
+            "properties": {
+              "keys": {
+                "description": "env_policy_plus: what else to protect",
+                "items": {
+                  "properties": {
+                    "action": {
+                      "description": "hash: with the environment's salt",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "key": {
+                      "description": "key, * matches any run",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "mode": {
+                "description": "default env_policy",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "position": {
+            "description": "the first matching rule decides, 0 first",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "sample_pct": {
+            "description": "share of traces kept whole, with their logs (default 100; metrics need 100)",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "signals": {
+            "description": "default: all the destination receives",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "updated_at": {
+            "description": "its last change",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Forward telemetry to a destination"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "forward_rules.delete",
+        "io.ket/permission": "integrations:write",
+        "io.ket/risk": "destructive",
+        "io.ket/toolset": "integrations"
+      },
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Delete a telemetry forward rule"
+      },
+      "description": "Delete a telemetry forward rule.\n\nDeletes a forward rule and its counts; the later rules of its destination move up. A destination without rules\nreceives nothing. The last enabled rule cannot be deleted while the environment stores nothing (otel_settings\nstore: forward_only). Deleting a rule in front of an enabled `raw` one needs pii:read.\n\nRisk: destructive. Permission: integrations:write.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"id\":\"fwr_01h455vb4pex5vsknk084sn02q\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "confirmation_id": {
+            "description": "`prp_` id of an approved proposal: repeats a call that answered confirmation_required",
+            "type": "string"
+          },
+          "env_id": {
+            "description": "Environment id (`env_...`)",
+            "type": "string"
+          },
+          "id": {
+            "description": "Forward rule id (`fwr_...`)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "env_id",
+          "id"
+        ],
+        "type": "object"
+      },
+      "name": "forward_rules_delete",
+      "outputSchema": {
+        "description": "what one destination receives of the environment's OTLP telemetry (21 §5.2)",
+        "properties": {
+          "attributes": {
+            "description": "applied in order; metric points that become one series are combined",
+            "items": {
+              "properties": {
+                "from": {
+                  "description": "rename: the key now",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "key": {
+                  "description": "set: the key",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "keys": {
+                  "description": "drop, keep_only: keys, * matches any run",
+                  "items": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
+                "on": {
+                  "description": "default attributes",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "op": {
+                  "description": "the operation",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "to": {
+                  "description": "rename: the new key",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "value": {
+                  "description": "set: a string, number or boolean",
+                  "oneOf": [
+                    {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    }
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "batch": {
+            "description": "when a batch goes out: at the first bound it reaches",
+            "properties": {
+              "compression": {
+                "description": "null: the integration's own setting",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "max_bytes": {
+                "description": "default 1048576",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "max_delay_ms": {
+                "description": "default 1000",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "max_items": {
+                "description": "default 512",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "created_by": {
+            "description": "who made it",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "destination": {
+            "description": "the integration that receives it",
+            "properties": {
+              "id": {
+                "description": "`int_` id",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "kind": {
+                "description": "otlp, tempo, datadog ...",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "name": {
+                "description": "the integration's name",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "status": {
+                "description": "off: disabled here or without a credential, nothing is sent",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "enabled": {
+            "description": "default true",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "env_id": {
+            "description": "the environment",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "filter": {
+            "description": "KEX, true sends the item (empty: all): attrs.*, body, duration_ms, kind, metric.kind, metric.unit, name, resource.*, sampled, service, severity, severity_text, signal, source, status, trace_id",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "`fwr_` id",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "include_pulled": {
+            "description": "also what other integrations pulled in (default false)",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "inserted_at": {
+            "description": "when it was made",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "keep_errors": {
+            "description": "keep error spans and logs from ERROR on whatever sample_pct says (default true)",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "last_error": {
+            "description": "the last failed delivery",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_error_at": {
+            "description": "when it failed",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "what it is for",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pii": {
+            "description": "env_policy (default): as stored; raw: as received (needs pii:read); env_policy_plus: also mask, hash or drop keys",
+            "properties": {
+              "keys": {
+                "description": "env_policy_plus: what else to protect",
+                "items": {
+                  "properties": {
+                    "action": {
+                      "description": "hash: with the environment's salt",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "key": {
+                      "description": "key, * matches any run",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "mode": {
+                "description": "default env_policy",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "position": {
+            "description": "the first matching rule decides, 0 first",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "sample_pct": {
+            "description": "share of traces kept whole, with their logs (default 100; metrics need 100)",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "signals": {
+            "description": "default: all the destination receives",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "updated_at": {
+            "description": "its last change",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Delete a telemetry forward rule"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "forward_rules.get",
+        "io.ket/permission": "integrations:read",
+        "io.ket/risk": "read",
+        "io.ket/toolset": "integrations"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Read a telemetry forward rule"
+      },
+      "description": "Read a telemetry forward rule.\n\nReads one forward rule with its destination's status and its last delivery error.\n\nRisk: read. Permission: integrations:read.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"id\":\"fwr_01h455vb4pex5vsknk084sn02q\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "env_id": {
+            "description": "Environment id (`env_...`)",
+            "type": "string"
+          },
+          "id": {
+            "description": "Forward rule id (`fwr_...`)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "env_id",
+          "id"
+        ],
+        "type": "object"
+      },
+      "name": "forward_rules_get",
+      "outputSchema": {
+        "description": "what one destination receives of the environment's OTLP telemetry (21 §5.2)",
+        "properties": {
+          "attributes": {
+            "description": "applied in order; metric points that become one series are combined",
+            "items": {
+              "properties": {
+                "from": {
+                  "description": "rename: the key now",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "key": {
+                  "description": "set: the key",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "keys": {
+                  "description": "drop, keep_only: keys, * matches any run",
+                  "items": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
+                "on": {
+                  "description": "default attributes",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "op": {
+                  "description": "the operation",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "to": {
+                  "description": "rename: the new key",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "value": {
+                  "description": "set: a string, number or boolean",
+                  "oneOf": [
+                    {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    }
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "batch": {
+            "description": "when a batch goes out: at the first bound it reaches",
+            "properties": {
+              "compression": {
+                "description": "null: the integration's own setting",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "max_bytes": {
+                "description": "default 1048576",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "max_delay_ms": {
+                "description": "default 1000",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "max_items": {
+                "description": "default 512",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "created_by": {
+            "description": "who made it",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "destination": {
+            "description": "the integration that receives it",
+            "properties": {
+              "id": {
+                "description": "`int_` id",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "kind": {
+                "description": "otlp, tempo, datadog ...",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "name": {
+                "description": "the integration's name",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "status": {
+                "description": "off: disabled here or without a credential, nothing is sent",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "enabled": {
+            "description": "default true",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "env_id": {
+            "description": "the environment",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "filter": {
+            "description": "KEX, true sends the item (empty: all): attrs.*, body, duration_ms, kind, metric.kind, metric.unit, name, resource.*, sampled, service, severity, severity_text, signal, source, status, trace_id",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "`fwr_` id",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "include_pulled": {
+            "description": "also what other integrations pulled in (default false)",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "inserted_at": {
+            "description": "when it was made",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "keep_errors": {
+            "description": "keep error spans and logs from ERROR on whatever sample_pct says (default true)",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "last_error": {
+            "description": "the last failed delivery",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_error_at": {
+            "description": "when it failed",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "what it is for",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pii": {
+            "description": "env_policy (default): as stored; raw: as received (needs pii:read); env_policy_plus: also mask, hash or drop keys",
+            "properties": {
+              "keys": {
+                "description": "env_policy_plus: what else to protect",
+                "items": {
+                  "properties": {
+                    "action": {
+                      "description": "hash: with the environment's salt",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "key": {
+                      "description": "key, * matches any run",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "mode": {
+                "description": "default env_policy",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "position": {
+            "description": "the first matching rule decides, 0 first",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "sample_pct": {
+            "description": "share of traces kept whole, with their logs (default 100; metrics need 100)",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "signals": {
+            "description": "default: all the destination receives",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "updated_at": {
+            "description": "its last change",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Read a telemetry forward rule"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "forward_rules.list",
+        "io.ket/permission": "integrations:read",
+        "io.ket/risk": "read",
+        "io.ket/toolset": "integrations"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "List telemetry forward rules"
+      },
+      "description": "List telemetry forward rules.\n\nLists the environment's forward rules by destination and position, paged with limit/after. A forward rule sends\nreceived OTLP traces, logs and metrics on to an integration (otlp, tempo, loki, datadog ...): each destination\ntakes an item through its first enabled rule that matches; a destination without rules receives nothing.\n\nRisk: read. Permission: integrations:read.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "after": {
+            "description": "`next` of the previous page",
+            "type": "string"
+          },
+          "destination": {
+            "description": "only the rules of this `int_` id",
+            "type": "string"
+          },
+          "env_id": {
+            "description": "Environment id (`env_...`)",
+            "type": "string"
+          },
+          "limit": {
+            "description": "page size (default 50)",
+            "maximum": 200,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "env_id"
+        ],
+        "type": "object"
+      },
+      "name": "forward_rules_list",
+      "outputSchema": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rules": {
+            "description": "by destination and position",
+            "items": {
+              "description": "what one destination receives of the environment's OTLP telemetry (21 §5.2)",
+              "properties": {
+                "attributes": {
+                  "description": "applied in order; metric points that become one series are combined",
+                  "items": {
+                    "properties": {
+                      "from": {
+                        "description": "rename: the key now",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "key": {
+                        "description": "set: the key",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "keys": {
+                        "description": "drop, keep_only: keys, * matches any run",
+                        "items": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "type": [
+                          "array",
+                          "null"
+                        ]
+                      },
+                      "on": {
+                        "description": "default attributes",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "op": {
+                        "description": "the operation",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "to": {
+                        "description": "rename: the new key",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "value": {
+                        "description": "set: a string, number or boolean",
+                        "oneOf": [
+                          {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          {
+                            "type": [
+                              "boolean",
+                              "null"
+                            ]
+                          }
+                        ]
+                      }
+                    },
+                    "type": [
+                      "object",
+                      "null"
+                    ]
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
+                "batch": {
+                  "description": "when a batch goes out: at the first bound it reaches",
+                  "properties": {
+                    "compression": {
+                      "description": "null: the integration's own setting",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "max_bytes": {
+                      "description": "default 1048576",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "max_delay_ms": {
+                      "description": "default 1000",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "max_items": {
+                      "description": "default 512",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    }
+                  },
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "created_by": {
+                  "description": "who made it",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "destination": {
+                  "description": "the integration that receives it",
+                  "properties": {
+                    "id": {
+                      "description": "`int_` id",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "kind": {
+                      "description": "otlp, tempo, datadog ...",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "name": {
+                      "description": "the integration's name",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "status": {
+                      "description": "off: disabled here or without a credential, nothing is sent",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "enabled": {
+                  "description": "default true",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "env_id": {
+                  "description": "the environment",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "filter": {
+                  "description": "KEX, true sends the item (empty: all): attrs.*, body, duration_ms, kind, metric.kind, metric.unit, name, resource.*, sampled, service, severity, severity_text, signal, source, status, trace_id",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "id": {
+                  "description": "`fwr_` id",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "include_pulled": {
+                  "description": "also what other integrations pulled in (default false)",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "inserted_at": {
+                  "description": "when it was made",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "keep_errors": {
+                  "description": "keep error spans and logs from ERROR on whatever sample_pct says (default true)",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "last_error": {
+                  "description": "the last failed delivery",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "last_error_at": {
+                  "description": "when it failed",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "name": {
+                  "description": "what it is for",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "pii": {
+                  "description": "env_policy (default): as stored; raw: as received (needs pii:read); env_policy_plus: also mask, hash or drop keys",
+                  "properties": {
+                    "keys": {
+                      "description": "env_policy_plus: what else to protect",
+                      "items": {
+                        "properties": {
+                          "action": {
+                            "description": "hash: with the environment's salt",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "key": {
+                            "description": "key, * matches any run",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "type": [
+                          "object",
+                          "null"
+                        ]
+                      },
+                      "type": [
+                        "array",
+                        "null"
+                      ]
+                    },
+                    "mode": {
+                      "description": "default env_policy",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "position": {
+                  "description": "the first matching rule decides, 0 first",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "sample_pct": {
+                  "description": "share of traces kept whole, with their logs (default 100; metrics need 100)",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "signals": {
+                  "description": "default: all the destination receives",
+                  "items": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
+                "updated_at": {
+                  "description": "its last change",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "List telemetry forward rules"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "forward_rules.preview",
+        "io.ket/permission": "integrations:read",
+        "io.ket/risk": "read",
+        "io.ket/toolset": "integrations"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Preview what forward rules would send"
+      },
+      "description": "Preview what forward rules would send.\n\nRuns forward rules on real items without sending or saving anything, through the pipeline that forwards them: a\ndraft `rule`, ordered draft `rules`, or the destination's stored ones. The sample is the newest stored\ntelemetry (needs analytics:read; at most 1000 items) or a pasted OTLP/JSON request. Answers each item before\nand after, the rule that took it, the step that dropped it (signal, filter, sample), metric points combined,\nand the expected items and bytes per second at the last hour's rate. Stored items were already scrubbed by the\nPII policy and hold metric attributes as text: paste a request to see a `raw` rule at work. Without pii:read\nthe sample is masked before the rules run, so filters see [masked] too.\n\nRisk: read. Permission: integrations:read.\nExample input: {\"destination\":\"tempo\",\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"rule\":{\"attributes\":[{\"keys\":[\"user.*\"],\"op\":\"drop\"}],\"signals\":[\"traces\"]},\"sample\":{\"limit\":1,\"minutes\":60}}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "destination": {
+            "description": "`int_` id or name of an integration that receives telemetry",
+            "type": "string"
+          },
+          "env_id": {
+            "description": "Environment id (`env_...`)",
+            "type": "string"
+          },
+          "rule": {
+            "additionalProperties": false,
+            "description": "one draft, alone (runs even with enabled: false)",
+            "properties": {
+              "attributes": {
+                "description": "applied in order; metric points that become one series are combined",
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "from": {
+                      "description": "rename: the key now",
+                      "maxLength": 256,
+                      "type": "string"
+                    },
+                    "key": {
+                      "description": "set: the key",
+                      "maxLength": 256,
+                      "type": "string"
+                    },
+                    "keys": {
+                      "description": "drop, keep_only: keys, * matches any run",
+                      "items": {
+                        "maxLength": 256,
+                        "type": "string"
+                      },
+                      "maxItems": 50,
+                      "type": "array"
+                    },
+                    "on": {
+                      "description": "default attributes",
+                      "enum": [
+                        "attributes",
+                        "resource"
+                      ],
+                      "type": "string"
+                    },
+                    "op": {
+                      "description": "the operation",
+                      "enum": [
+                        "drop",
+                        "keep_only",
+                        "rename",
+                        "set"
+                      ],
+                      "type": "string"
+                    },
+                    "to": {
+                      "description": "rename: the new key",
+                      "maxLength": 256,
+                      "type": "string"
+                    },
+                    "value": {
+                      "description": "set: a string, number or boolean",
+                      "oneOf": [
+                        {
+                          "maxLength": 4096,
+                          "type": "string"
+                        },
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "boolean"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "op"
+                  ],
+                  "type": "object"
+                },
+                "maxItems": 50,
+                "type": "array"
+              },
+              "batch": {
+                "additionalProperties": false,
+                "description": "when a batch goes out: at the first bound it reaches",
+                "properties": {
+                  "compression": {
+                    "description": "null: the integration's own setting",
+                    "enum": [
+                      "gzip",
+                      "none",
+                      null
+                    ],
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "max_bytes": {
+                    "description": "default 1048576",
+                    "maximum": 8388608,
+                    "minimum": 1024,
+                    "type": "integer"
+                  },
+                  "max_delay_ms": {
+                    "description": "default 1000",
+                    "maximum": 30000,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "max_items": {
+                    "description": "default 512",
+                    "maximum": 10000,
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "type": "object"
+              },
+              "enabled": {
+                "description": "default true",
+                "type": "boolean"
+              },
+              "filter": {
+                "description": "KEX, true sends the item (empty: all): attrs.*, body, duration_ms, kind, metric.kind, metric.unit, name, resource.*, sampled, service, severity, severity_text, signal, source, status, trace_id",
+                "maxLength": 4096,
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "include_pulled": {
+                "description": "also what other integrations pulled in (default false)",
+                "type": "boolean"
+              },
+              "keep_errors": {
+                "description": "keep error spans and logs from ERROR on whatever sample_pct says (default true)",
+                "type": "boolean"
+              },
+              "name": {
+                "description": "what it is for",
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              "pii": {
+                "additionalProperties": false,
+                "description": "env_policy (default): as stored; raw: as received (needs pii:read); env_policy_plus: also mask, hash or drop keys",
+                "properties": {
+                  "keys": {
+                    "description": "env_policy_plus: what else to protect",
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "action": {
+                          "description": "hash: with the environment's salt",
+                          "enum": [
+                            "mask",
+                            "hash",
+                            "drop"
+                          ],
+                          "type": "string"
+                        },
+                        "key": {
+                          "description": "key, * matches any run",
+                          "maxLength": 256,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "key",
+                        "action"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 50,
+                    "type": "array"
+                  },
+                  "mode": {
+                    "description": "default env_policy",
+                    "enum": [
+                      "env_policy",
+                      "raw",
+                      "env_policy_plus"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "sample_pct": {
+                "description": "share of traces kept whole, with their logs (default 100; metrics need 100)",
+                "maximum": 100,
+                "minimum": 0,
+                "type": "number"
+              },
+              "signals": {
+                "description": "default: all the destination receives",
+                "items": {
+                  "enum": [
+                    "traces",
+                    "logs",
+                    "metrics"
+                  ],
+                  "type": "string"
+                },
+                "maxItems": 3,
+                "minItems": 1,
+                "type": "array"
+              }
+            },
+            "type": "object"
+          },
+          "rules": {
+            "description": "drafts in order; without rule and rules the destination's stored rules run",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "attributes": {
+                  "description": "applied in order; metric points that become one series are combined",
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "from": {
+                        "description": "rename: the key now",
+                        "maxLength": 256,
+                        "type": "string"
+                      },
+                      "key": {
+                        "description": "set: the key",
+                        "maxLength": 256,
+                        "type": "string"
+                      },
+                      "keys": {
+                        "description": "drop, keep_only: keys, * matches any run",
+                        "items": {
+                          "maxLength": 256,
+                          "type": "string"
+                        },
+                        "maxItems": 50,
+                        "type": "array"
+                      },
+                      "on": {
+                        "description": "default attributes",
+                        "enum": [
+                          "attributes",
+                          "resource"
+                        ],
+                        "type": "string"
+                      },
+                      "op": {
+                        "description": "the operation",
+                        "enum": [
+                          "drop",
+                          "keep_only",
+                          "rename",
+                          "set"
+                        ],
+                        "type": "string"
+                      },
+                      "to": {
+                        "description": "rename: the new key",
+                        "maxLength": 256,
+                        "type": "string"
+                      },
+                      "value": {
+                        "description": "set: a string, number or boolean",
+                        "oneOf": [
+                          {
+                            "maxLength": 4096,
+                            "type": "string"
+                          },
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "boolean"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "op"
+                    ],
+                    "type": "object"
+                  },
+                  "maxItems": 50,
+                  "type": "array"
+                },
+                "batch": {
+                  "additionalProperties": false,
+                  "description": "when a batch goes out: at the first bound it reaches",
+                  "properties": {
+                    "compression": {
+                      "description": "null: the integration's own setting",
+                      "enum": [
+                        "gzip",
+                        "none",
+                        null
+                      ],
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "max_bytes": {
+                      "description": "default 1048576",
+                      "maximum": 8388608,
+                      "minimum": 1024,
+                      "type": "integer"
+                    },
+                    "max_delay_ms": {
+                      "description": "default 1000",
+                      "maximum": 30000,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "max_items": {
+                      "description": "default 512",
+                      "maximum": 10000,
+                      "minimum": 1,
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                },
+                "enabled": {
+                  "description": "default true",
+                  "type": "boolean"
+                },
+                "filter": {
+                  "description": "KEX, true sends the item (empty: all): attrs.*, body, duration_ms, kind, metric.kind, metric.unit, name, resource.*, sampled, service, severity, severity_text, signal, source, status, trace_id",
+                  "maxLength": 4096,
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "include_pulled": {
+                  "description": "also what other integrations pulled in (default false)",
+                  "type": "boolean"
+                },
+                "keep_errors": {
+                  "description": "keep error spans and logs from ERROR on whatever sample_pct says (default true)",
+                  "type": "boolean"
+                },
+                "name": {
+                  "description": "what it is for",
+                  "maxLength": 200,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "pii": {
+                  "additionalProperties": false,
+                  "description": "env_policy (default): as stored; raw: as received (needs pii:read); env_policy_plus: also mask, hash or drop keys",
+                  "properties": {
+                    "keys": {
+                      "description": "env_policy_plus: what else to protect",
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "action": {
+                            "description": "hash: with the environment's salt",
+                            "enum": [
+                              "mask",
+                              "hash",
+                              "drop"
+                            ],
+                            "type": "string"
+                          },
+                          "key": {
+                            "description": "key, * matches any run",
+                            "maxLength": 256,
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "key",
+                          "action"
+                        ],
+                        "type": "object"
+                      },
+                      "maxItems": 50,
+                      "type": "array"
+                    },
+                    "mode": {
+                      "description": "default env_policy",
+                      "enum": [
+                        "env_policy",
+                        "raw",
+                        "env_policy_plus"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "sample_pct": {
+                  "description": "share of traces kept whole, with their logs (default 100; metrics need 100)",
+                  "maximum": 100,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                "signals": {
+                  "description": "default: all the destination receives",
+                  "items": {
+                    "enum": [
+                      "traces",
+                      "logs",
+                      "metrics"
+                    ],
+                    "type": "string"
+                  },
+                  "maxItems": 3,
+                  "minItems": 1,
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            },
+            "maxItems": 200,
+            "type": "array"
+          },
+          "sample": {
+            "additionalProperties": false,
+            "description": "default: the newest 200 stored items of the last 15 minutes",
+            "properties": {
+              "limit": {
+                "description": "stored items, shared by the rules' signals",
+                "maximum": 1000,
+                "minimum": 1,
+                "type": "integer"
+              },
+              "minutes": {
+                "description": "how far back stored items go (default 15)",
+                "maximum": 1440,
+                "minimum": 1,
+                "type": "integer"
+              },
+              "otlp": {
+                "additionalProperties": true,
+                "description": "an OTLP/JSON export request (resourceSpans, resourceLogs, resourceMetrics) in place of stored items",
+                "type": "object"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "env_id",
+          "destination"
+        ],
+        "type": "object"
+      },
+      "name": "forward_rules_preview",
+      "outputSchema": {
+        "properties": {
+          "estimate": {
+            "description": "per signal at the last hour's rate; null for a pasted sample",
+            "items": {
+              "properties": {
+                "bytes_per_s": {
+                  "description": "sent, before compression",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "items_per_s": {
+                  "description": "sent",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "received_per_s": {
+                  "description": "stored by Ket",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "signal": {
+                  "description": "traces, logs or metrics",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "items": {
+            "description": "the sample, one entry per span, log record or metric point",
+            "items": {
+              "properties": {
+                "after": {
+                  "description": "null when not sent or merged into another point",
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "before": {
+                  "description": "attributes, resource and values as they came",
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "dropped_by": {
+                  "description": "the step that kept it back",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "merged_into": {
+                  "description": "index of the metric point it was combined with",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "name": {
+                  "description": "span, event or metric name",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "rule": {
+                  "description": "the rule that took it",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "service": {
+                  "description": "its service.name",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "signal": {
+                  "description": "what it is",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "time": {
+                  "description": "its own time",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "matched": {
+            "description": "items a rule took",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "rejected": {
+            "description": "pasted items the receiver refuses",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "sampled_out": {
+            "description": "of those, kept back by sampling",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "sent": {
+            "description": "after combining metric points",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "unmatched": {
+            "description": "items no rule took",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Preview what forward rules would send"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "forward_rules.reorder",
+        "io.ket/permission": "integrations:write",
+        "io.ket/risk": "write",
+        "io.ket/toolset": "integrations"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Reorder a destination's forward rules"
+      },
+      "description": "Reorder a destination's forward rules.\n\nSets the order of one destination's forward rules: `ids` lists each of them exactly once. The first enabled rule\nthat matches an item decides what the destination gets. Moving a rule behind an enabled `raw` one needs pii:read.\n\nRisk: write. Permission: integrations:write.\nExample input: {\"destination\":\"int_01h455vb4pex5vsknk084sn02q\",\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"ids\":[\"fwr_01h455vb4pex5vsknk084sn02q\"]}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "confirmation_id": {
+            "description": "`prp_` id of an approved proposal: repeats a call that answered confirmation_required",
+            "type": "string"
+          },
+          "destination": {
+            "description": "`int_` id or name of an integration that receives telemetry",
+            "type": "string"
+          },
+          "env_id": {
+            "description": "Environment id (`env_...`)",
+            "type": "string"
+          },
+          "ids": {
+            "description": "every rule id of the destination, first evaluated first",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 200,
+            "type": "array"
+          }
+        },
+        "required": [
+          "env_id",
+          "destination",
+          "ids"
+        ],
+        "type": "object"
+      },
+      "name": "forward_rules_reorder",
+      "outputSchema": {
+        "properties": {
+          "rules": {
+            "description": "in the new order",
+            "items": {
+              "description": "what one destination receives of the environment's OTLP telemetry (21 §5.2)",
+              "properties": {
+                "attributes": {
+                  "description": "applied in order; metric points that become one series are combined",
+                  "items": {
+                    "properties": {
+                      "from": {
+                        "description": "rename: the key now",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "key": {
+                        "description": "set: the key",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "keys": {
+                        "description": "drop, keep_only: keys, * matches any run",
+                        "items": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "type": [
+                          "array",
+                          "null"
+                        ]
+                      },
+                      "on": {
+                        "description": "default attributes",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "op": {
+                        "description": "the operation",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "to": {
+                        "description": "rename: the new key",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "value": {
+                        "description": "set: a string, number or boolean",
+                        "oneOf": [
+                          {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          {
+                            "type": [
+                              "boolean",
+                              "null"
+                            ]
+                          }
+                        ]
+                      }
+                    },
+                    "type": [
+                      "object",
+                      "null"
+                    ]
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
+                "batch": {
+                  "description": "when a batch goes out: at the first bound it reaches",
+                  "properties": {
+                    "compression": {
+                      "description": "null: the integration's own setting",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "max_bytes": {
+                      "description": "default 1048576",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "max_delay_ms": {
+                      "description": "default 1000",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "max_items": {
+                      "description": "default 512",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    }
+                  },
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "created_by": {
+                  "description": "who made it",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "destination": {
+                  "description": "the integration that receives it",
+                  "properties": {
+                    "id": {
+                      "description": "`int_` id",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "kind": {
+                      "description": "otlp, tempo, datadog ...",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "name": {
+                      "description": "the integration's name",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "status": {
+                      "description": "off: disabled here or without a credential, nothing is sent",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "enabled": {
+                  "description": "default true",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "env_id": {
+                  "description": "the environment",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "filter": {
+                  "description": "KEX, true sends the item (empty: all): attrs.*, body, duration_ms, kind, metric.kind, metric.unit, name, resource.*, sampled, service, severity, severity_text, signal, source, status, trace_id",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "id": {
+                  "description": "`fwr_` id",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "include_pulled": {
+                  "description": "also what other integrations pulled in (default false)",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "inserted_at": {
+                  "description": "when it was made",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "keep_errors": {
+                  "description": "keep error spans and logs from ERROR on whatever sample_pct says (default true)",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "last_error": {
+                  "description": "the last failed delivery",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "last_error_at": {
+                  "description": "when it failed",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "name": {
+                  "description": "what it is for",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "pii": {
+                  "description": "env_policy (default): as stored; raw: as received (needs pii:read); env_policy_plus: also mask, hash or drop keys",
+                  "properties": {
+                    "keys": {
+                      "description": "env_policy_plus: what else to protect",
+                      "items": {
+                        "properties": {
+                          "action": {
+                            "description": "hash: with the environment's salt",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "key": {
+                            "description": "key, * matches any run",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "type": [
+                          "object",
+                          "null"
+                        ]
+                      },
+                      "type": [
+                        "array",
+                        "null"
+                      ]
+                    },
+                    "mode": {
+                      "description": "default env_policy",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "position": {
+                  "description": "the first matching rule decides, 0 first",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "sample_pct": {
+                  "description": "share of traces kept whole, with their logs (default 100; metrics need 100)",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "signals": {
+                  "description": "default: all the destination receives",
+                  "items": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
+                "updated_at": {
+                  "description": "its last change",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Reorder a destination's forward rules"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "forward_rules.stats",
+        "io.ket/permission": "integrations:read",
+        "io.ket/risk": "read",
+        "io.ket/toolset": "integrations"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Read a forward rule's counters"
+      },
+      "description": "Read a forward rule's counters.\n\nWhat a forward rule did over the last 1h, 24h, 7d or 30d: items matched, sampled out, sent and dropped by reason, in\ntotal and over time, with the last delivery error. Counts of every node, up to 15 seconds old; delivery is at\nleast once, so an item can count twice after a restart. Kept 7 days (KET_FORWARD_STATS_DAYS).\n\nRisk: read. Permission: integrations:read.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"id\":\"fwr_01h455vb4pex5vsknk084sn02q\",\"window\":\"1h\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "env_id": {
+            "description": "Environment id (`env_...`)",
+            "type": "string"
+          },
+          "id": {
+            "description": "Forward rule id (`fwr_...`)",
+            "type": "string"
+          },
+          "window": {
+            "description": "default 24h",
+            "enum": [
+              "1h",
+              "24h",
+              "30d",
+              "7d"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "env_id",
+          "id"
+        ],
+        "type": "object"
+      },
+      "name": "forward_rules_stats",
+      "outputSchema": {
+        "properties": {
+          "dropped": {
+            "description": "taken but lost",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "dropped_by": {
+            "description": "dropped, by reason",
+            "properties": {
+              "error": {
+                "description": "the batch could not be sent",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "lag": {
+                "description": "the destination was away longer than the allowed lag",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "rejected": {
+                "description": "the destination refused the batch",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "last_error": {
+            "description": "the last failed delivery",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_error_at": {
+            "description": "when it failed",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "matched": {
+            "description": "sent, sampled out and dropped",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "points": {
+            "description": "per 5 minutes (1h), hour (24h), 6 hours (7d) or day (30d), oldest first, empty ones left out",
+            "items": {
+              "properties": {
+                "at": {
+                  "description": "start of the point",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "dropped": {
+                  "description": "taken but lost",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "matched": {
+                  "description": "sent, sampled out and dropped",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "sampled_out": {
+                  "description": "kept back by sampling",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "sent": {
+                  "description": "accepted by the destination",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "sampled_out": {
+            "description": "kept back by sampling",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "sent": {
+            "description": "items the destination accepted, before combining points",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "window": {
+            "description": "the window counted",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Read a forward rule's counters"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "forward_rules.update",
+        "io.ket/permission": "integrations:write",
+        "io.ket/risk": "write",
+        "io.ket/toolset": "integrations"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Change a telemetry forward rule"
+      },
+      "description": "Change a telemetry forward rule.\n\nChanges the given fields of a forward rule; `pii`, `attributes` and `batch` are replaced whole, filter: null\nremoves the filter. Applies within seconds; items still waiting for the destination go through the new rules.\nThe destination is fixed: create a rule there instead. Handing more items to a later `raw` rule needs pii:read.\nThe last enabled rule cannot be turned off while the environment stores nothing (otel_settings store:\nforward_only).\n\nRisk: write. Permission: integrations:write.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"id\":\"fwr_01h455vb4pex5vsknk084sn02q\",\"sample_pct\":50}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "attributes": {
+            "description": "applied in order; metric points that become one series are combined",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "from": {
+                  "description": "rename: the key now",
+                  "maxLength": 256,
+                  "type": "string"
+                },
+                "key": {
+                  "description": "set: the key",
+                  "maxLength": 256,
+                  "type": "string"
+                },
+                "keys": {
+                  "description": "drop, keep_only: keys, * matches any run",
+                  "items": {
+                    "maxLength": 256,
+                    "type": "string"
+                  },
+                  "maxItems": 50,
+                  "type": "array"
+                },
+                "on": {
+                  "description": "default attributes",
+                  "enum": [
+                    "attributes",
+                    "resource"
+                  ],
+                  "type": "string"
+                },
+                "op": {
+                  "description": "the operation",
+                  "enum": [
+                    "drop",
+                    "keep_only",
+                    "rename",
+                    "set"
+                  ],
+                  "type": "string"
+                },
+                "to": {
+                  "description": "rename: the new key",
+                  "maxLength": 256,
+                  "type": "string"
+                },
+                "value": {
+                  "description": "set: a string, number or boolean",
+                  "oneOf": [
+                    {
+                      "maxLength": 4096,
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "boolean"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "op"
+              ],
+              "type": "object"
+            },
+            "maxItems": 50,
+            "type": "array"
+          },
+          "batch": {
+            "additionalProperties": false,
+            "description": "when a batch goes out: at the first bound it reaches",
+            "properties": {
+              "compression": {
+                "description": "null: the integration's own setting",
+                "enum": [
+                  "gzip",
+                  "none",
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "max_bytes": {
+                "description": "default 1048576",
+                "maximum": 8388608,
+                "minimum": 1024,
+                "type": "integer"
+              },
+              "max_delay_ms": {
+                "description": "default 1000",
+                "maximum": 30000,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "max_items": {
+                "description": "default 512",
+                "maximum": 10000,
+                "minimum": 1,
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "confirmation_id": {
+            "description": "`prp_` id of an approved proposal: repeats a call that answered confirmation_required",
+            "type": "string"
+          },
+          "enabled": {
+            "description": "default true",
+            "type": "boolean"
+          },
+          "env_id": {
+            "description": "Environment id (`env_...`)",
+            "type": "string"
+          },
+          "filter": {
+            "description": "KEX, true sends the item (empty: all): attrs.*, body, duration_ms, kind, metric.kind, metric.unit, name, resource.*, sampled, service, severity, severity_text, signal, source, status, trace_id",
+            "maxLength": 4096,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "Forward rule id (`fwr_...`)",
+            "type": "string"
+          },
+          "include_pulled": {
+            "description": "also what other integrations pulled in (default false)",
+            "type": "boolean"
+          },
+          "keep_errors": {
+            "description": "keep error spans and logs from ERROR on whatever sample_pct says (default true)",
+            "type": "boolean"
+          },
+          "name": {
+            "description": "what it is for",
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "pii": {
+            "additionalProperties": false,
+            "description": "env_policy (default): as stored; raw: as received (needs pii:read); env_policy_plus: also mask, hash or drop keys",
+            "properties": {
+              "keys": {
+                "description": "env_policy_plus: what else to protect",
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "action": {
+                      "description": "hash: with the environment's salt",
+                      "enum": [
+                        "mask",
+                        "hash",
+                        "drop"
+                      ],
+                      "type": "string"
+                    },
+                    "key": {
+                      "description": "key, * matches any run",
+                      "maxLength": 256,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "key",
+                    "action"
+                  ],
+                  "type": "object"
+                },
+                "maxItems": 50,
+                "type": "array"
+              },
+              "mode": {
+                "description": "default env_policy",
+                "enum": [
+                  "env_policy",
+                  "raw",
+                  "env_policy_plus"
+                ],
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "sample_pct": {
+            "description": "share of traces kept whole, with their logs (default 100; metrics need 100)",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "number"
+          },
+          "signals": {
+            "description": "default: all the destination receives",
+            "items": {
+              "enum": [
+                "traces",
+                "logs",
+                "metrics"
+              ],
+              "type": "string"
+            },
+            "maxItems": 3,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "env_id",
+          "id"
+        ],
+        "type": "object"
+      },
+      "name": "forward_rules_update",
+      "outputSchema": {
+        "description": "what one destination receives of the environment's OTLP telemetry (21 §5.2)",
+        "properties": {
+          "attributes": {
+            "description": "applied in order; metric points that become one series are combined",
+            "items": {
+              "properties": {
+                "from": {
+                  "description": "rename: the key now",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "key": {
+                  "description": "set: the key",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "keys": {
+                  "description": "drop, keep_only: keys, * matches any run",
+                  "items": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
+                "on": {
+                  "description": "default attributes",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "op": {
+                  "description": "the operation",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "to": {
+                  "description": "rename: the new key",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "value": {
+                  "description": "set: a string, number or boolean",
+                  "oneOf": [
+                    {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    }
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "batch": {
+            "description": "when a batch goes out: at the first bound it reaches",
+            "properties": {
+              "compression": {
+                "description": "null: the integration's own setting",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "max_bytes": {
+                "description": "default 1048576",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "max_delay_ms": {
+                "description": "default 1000",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "max_items": {
+                "description": "default 512",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "created_by": {
+            "description": "who made it",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "destination": {
+            "description": "the integration that receives it",
+            "properties": {
+              "id": {
+                "description": "`int_` id",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "kind": {
+                "description": "otlp, tempo, datadog ...",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "name": {
+                "description": "the integration's name",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "status": {
+                "description": "off: disabled here or without a credential, nothing is sent",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "enabled": {
+            "description": "default true",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "env_id": {
+            "description": "the environment",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "filter": {
+            "description": "KEX, true sends the item (empty: all): attrs.*, body, duration_ms, kind, metric.kind, metric.unit, name, resource.*, sampled, service, severity, severity_text, signal, source, status, trace_id",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "`fwr_` id",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "include_pulled": {
+            "description": "also what other integrations pulled in (default false)",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "inserted_at": {
+            "description": "when it was made",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "keep_errors": {
+            "description": "keep error spans and logs from ERROR on whatever sample_pct says (default true)",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "last_error": {
+            "description": "the last failed delivery",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_error_at": {
+            "description": "when it failed",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "what it is for",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pii": {
+            "description": "env_policy (default): as stored; raw: as received (needs pii:read); env_policy_plus: also mask, hash or drop keys",
+            "properties": {
+              "keys": {
+                "description": "env_policy_plus: what else to protect",
+                "items": {
+                  "properties": {
+                    "action": {
+                      "description": "hash: with the environment's salt",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "key": {
+                      "description": "key, * matches any run",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "mode": {
+                "description": "default env_policy",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "position": {
+            "description": "the first matching rule decides, 0 first",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "sample_pct": {
+            "description": "share of traces kept whole, with their logs (default 100; metrics need 100)",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "signals": {
+            "description": "default: all the destination receives",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "updated_at": {
+            "description": "its last change",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Change a telemetry forward rule"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
         "io.ket/op": "grafana_dashboards.delete",
         "io.ket/permission": "integrations:write",
         "io.ket/risk": "destructive",
@@ -167234,6 +170786,38 @@
             "description": "KET_EXPORTS_ALLOW_PRIVATE_NETWORK; null clears back to the default",
             "type": [
               "boolean",
+              "null"
+            ]
+          },
+          "forward_max_lag_bytes": {
+            "description": "KET_FORWARD_MAX_LAG_BYTES; null clears back to the default",
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "forward_max_lag_s": {
+            "description": "KET_FORWARD_MAX_LAG_S; null clears back to the default",
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "forward_pending_bytes": {
+            "description": "KET_FORWARD_PENDING_BYTES; null clears back to the default",
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "forward_stats_days": {
+            "description": "KET_FORWARD_STATS_DAYS; null clears back to the default",
+            "minimum": 1,
+            "type": [
+              "integer",
               "null"
             ]
           },

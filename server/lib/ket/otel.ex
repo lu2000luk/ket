@@ -16,28 +16,52 @@ defmodule Ket.Otel do
   request's content type: an empty `Export*ServiceResponse` when everything was accepted, else `partial_success`
   with `rejected_spans | rejected_log_records | rejected_data_points` and `error_message`.
 
+  Collector forwarding (21 §5.2, #402, `Ket.Otel.Forward`): while the environment has enabled forward rules the
+  entries carry the forwarders' mark (`fwd`), which they read from the same WAL. With the `otel` setting `store:
+  forward_only` the entries are appended as `{:otel_forward, entry}`, which no batcher stores; those no forwarder
+  takes (a loop, a signal without a rule) are answered 200 and counted as dropped (`Ket.Otel.Forward.refused/4`).
+
   Protobuf messages are the ones `opentelemetry_exporter` generates with gpb from opentelemetry-proto (already a
   dependency of #125): `#{inspect(Ket.Otel.Decode)}` names them.
   """
   use Boundary,
     deps: [
       Ket.Analytics,
+      Ket.Cluster,
       Ket.Compliance,
       Ket.Error,
+      Ket.Flags,
       Ket.ID,
       Ket.Ingest,
       Ket.Integrations,
       Ket.Keys,
       Ket.Live,
+      Ket.Repo,
       Ket.Tenancy,
-      Ket.Trace
+      Ket.Trace,
+      Ket.Types.JSON
     ],
-    exports: [Decode, Export, Import, Metrics, Normalize, Read, Series, Settings, Stats, Tracing]
+    exports: [
+      Decode,
+      Export,
+      Forward,
+      Forward.Preview,
+      Forward.Rule,
+      Forward.Stats,
+      Import,
+      Metrics,
+      Normalize,
+      Read,
+      Series,
+      Settings,
+      Stats,
+      Tracing
+    ]
 
   alias Ket.Error
   alias Ket.Ingest
   alias Ket.Ingest.{Decompress, EnvConfig, RateLimit, WAL, Warnings}
-  alias Ket.Otel.{Decode, Normalize, Series, Settings}
+  alias Ket.Otel.{Decode, Forward, Normalize, Series, Settings}
 
   @signals ~w(traces logs metrics)a
   @max_bytes 10 * 1024 * 1024
@@ -53,8 +77,9 @@ defmodule Ket.Otel do
   @type signal :: :traces | :logs | :metrics
 
   @typedoc """
-  `signal`, `auth` (`authenticate/3`), `ip`, `content_type`, `encoding` (Content-Encoding), `body` (as read) and
-  `origin` (the browser's `Origin`, for a pk's allowed origins).
+  `signal`, `auth` (`authenticate/3`), `ip`, `content_type`, `encoding` (Content-Encoding), `body` (as read),
+  `origin` (the browser's `Origin`, for a pk's allowed origins) and `via` (the `x-ket-forwarded` header: the
+  environments this telemetry was already forwarded by).
   """
   @type request :: %{
           required(:signal) => signal(),
@@ -63,7 +88,8 @@ defmodule Ket.Otel do
           required(:content_type) => String.t() | nil,
           required(:encoding) => String.t() | nil,
           required(:body) => binary(),
-          optional(:origin) => String.t() | nil
+          optional(:origin) => String.t() | nil,
+          optional(:via) => String.t() | nil
         }
 
   @doc "The signals, in path order."
@@ -106,36 +132,68 @@ defmodule Ket.Otel do
          :ok <- enabled(settings, auth),
          :ok <- origin(auth, cfg, req[:origin]),
          {:ok, data} <- decompress(req, max_bytes(auth)),
-         {:ok, result} <-
-           decode(signal, format, data, ctx(auth, cfg, settings, format), heap(auth)),
+         {forward, refused} = forward(auth, cfg, signal, req),
+         ctx = auth |> ctx(cfg, settings, format) |> Map.put(:forward, forward),
+         {:ok, result} <- decode(signal, format, data, ctx, heap(auth)),
          {:ok, result} <- route(auth, result),
          :ok <- rate(auth, req.ip, result.items),
          result = series(auth.env_id, result, settings),
-         :ok <- append(auth.env_id, result.entries) do
+         stored? = store?(auth, settings),
+         :ok <- append(auth.env_id, result.entries, stored?) do
       warn(auth.env_id, signal, result)
+
+      if refused,
+        do: Forward.refused(auth.env_id, signal, refused, {length(result.entries), stored?})
+
       {:ok, Decode.response(signal, format, result.rejected, message(result)), mime(format)}
     end
   end
 
-  @doc """
-  Stores an OTLP/JSON metrics request Ket made itself (product metrics, 21 §5.4) for `env_id`: decoded and
-  normalized like a pushed one (the env's PII policy, retention) and appended to the WAL, without a key, rate limit
-  or series caps (the caller bounds its series). `:ok` or `{:error, %Ket.Error{}}`.
-  """
+  @doc "`store/3` of a metrics request (product metrics, 21 §5.4)."
   @spec store_metrics(String.t(), map()) :: :ok | {:error, Error.t()}
-  def store_metrics(env_id, req) do
+  def store_metrics(env_id, req), do: store(env_id, :metrics, req)
+
+  @doc """
+  Stores an OTLP/JSON request Ket made itself (product metrics, forwarding health) for `env_id`: decoded and
+  normalized like a pushed one (the env's PII policy, retention) and appended to the WAL, without a key, rate limit
+  or series caps (the caller bounds its series). Never forwarded, stored whatever `otel.store` says. `:ok` or
+  `{:error, %Ket.Error{}}`.
+  """
+  @spec store(String.t(), signal(), map()) :: :ok | {:error, Error.t()}
+  def store(env_id, signal, req) do
     with {:ok, cfg} <- EnvConfig.fetch(env_id),
-         {:ok, msg} <- Decode.decode(:metrics, :json, Jason.encode!(req)) do
-      ctx = ctx(%{env_id: env_id, kind: :sk}, cfg, Settings.effective(cfg.otel), :json)
-      append(env_id, Normalize.run(:metrics, msg, ctx).entries)
+         {:ok, msg} <- Decode.decode(signal, :json, Jason.encode!(req)) do
+      ctx =
+        %{env_id: env_id, kind: :sk}
+        |> ctx(cfg, Settings.effective(cfg.otel), :json)
+        |> Map.put(:own, true)
+
+      append(env_id, Normalize.run(signal, msg, ctx).entries, true)
     else
       {:error, %Error{} = e} ->
         {:error, e}
 
       {:error, reason} ->
-        {:error, Error.new(:invalid_input, "metrics not stored: #{inspect(reason)}")}
+        {:error, Error.new(:invalid_input, "#{signal} not stored: #{inspect(reason)}")}
     end
   end
+
+  # what the normalizer keeps for the forwarders (nil: nothing is forwarded), and why not. Telemetry this environment
+  # already forwarded comes back when a destination is Ket itself or a chain of peers: it is not forwarded again
+  defp forward(%{kind: :krm}, _cfg, _signal, _req), do: {nil, nil}
+
+  defp forward(auth, %{forward: f}, signal, req) do
+    via = Forward.via(req[:via])
+
+    cond do
+      Atom.to_string(signal) not in f.signals -> {nil, "unmatched"}
+      Forward.loop?(via, auth.env_id) -> {nil, "loop"}
+      true -> {%{raw: f.raw, via: via}, nil}
+    end
+  end
+
+  defp store?(%{kind: :krm}, _settings), do: true
+  defp store?(_auth, settings), do: settings["store"] != "forward_only"
 
   defp format("application/x-protobuf" <> _), do: {:ok, :proto}
   defp format("application/protobuf" <> _), do: {:ok, :proto}
@@ -298,15 +356,16 @@ defmodule Ket.Otel do
     end
   end
 
-  defp append(_env_id, []), do: :ok
+  defp append(_env_id, [], _store?), do: :ok
 
-  defp append(env_id, entries) do
+  defp append(env_id, entries, store?) do
     cond do
       WAL.pressure() == :high ->
         {:error,
          Error.new(:unavailable, "ingest is shedding load", %{retry_after: @retry_after_pressure})}
 
-      WAL.append(env_id, entries) == :ok ->
+      WAL.append(env_id, if(store?, do: entries, else: Enum.map(entries, &{:otel_forward, &1}))) ==
+          :ok ->
         # live boards (26 §16.1): metric points, also OTLP-mode KRM samples
         Ket.Live.publish(env_id, entries)
 

@@ -198,6 +198,10 @@ docker compose exec ket /opt/ket/bin/ket-entry doctor
 | <a id="ket_wal_dir"></a>`KET_WAL_DIR` | string | `/var/lib/ket/wal` | keep it under /var/lib/ket (the ket-data volume): elsewhere it lands on the container's ephemeral layer. |
 | <a id="ket_wal_max_bytes"></a>`KET_WAL_MAX_BYTES` | integer ≥ 1, restart | `21474836480` | 20 GiB; ingest sheds at 80 %. |
 | <a id="ket_wal_fsync"></a>`KET_WAL_FSYNC` | `group` \| `interval_10ms` \| `none` | `group` | group \| interval_10ms \| none (none: acks are not durable) |
+| <a id="ket_forward_max_lag_s"></a>`KET_FORWARD_MAX_LAG_S` | integer ≥ 1, restart | `900` | seconds a telemetry forwarding destination may be away before its oldest items are dropped (forward rules) |
+| <a id="ket_forward_max_lag_bytes"></a>`KET_FORWARD_MAX_LAG_BYTES` | integer ≥ 1, restart | `536870912` | the same per node in log bytes (512 MiB), whichever comes first. |
+| <a id="ket_forward_pending_bytes"></a>`KET_FORWARD_PENDING_BYTES` | integer ≥ 1, restart | `16777216` | bytes of telemetry one forwarder keeps in memory while its destination is slow or away (16 MiB); the rest waits in the WAL. |
+| <a id="ket_forward_stats_days"></a>`KET_FORWARD_STATS_DAYS` | integer ≥ 1, live | `7` | days the counts of forward_rules.stats are kept. |
 
 ## Cluster and rolling upgrades
 

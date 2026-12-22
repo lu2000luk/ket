@@ -5957,6 +5957,129 @@
         "x-struct": "Elixir.Ket.Ops.Git.Schemas.RepoInfo",
         "x-validate": null
       },
+      "ForwardRulesStatsOutput": {
+        "properties": {
+          "dropped": {
+            "description": "taken but lost",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "dropped_by": {
+            "description": "dropped, by reason",
+            "properties": {
+              "error": {
+                "description": "the batch could not be sent",
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "lag": {
+                "description": "the destination was away longer than the allowed lag",
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "rejected": {
+                "description": "the destination refused the batch",
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "last_error": {
+            "description": "the last failed delivery",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "last_error_at": {
+            "description": "when it failed",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "matched": {
+            "description": "sent, sampled out and dropped",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "points": {
+            "description": "per 5 minutes (1h), hour (24h), 6 hours (7d) or day (30d), oldest first, empty ones left out",
+            "items": {
+              "properties": {
+                "at": {
+                  "description": "start of the point",
+                  "format": "date-time",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "dropped": {
+                  "description": "taken but lost",
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "matched": {
+                  "description": "sent, sampled out and dropped",
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "sampled_out": {
+                  "description": "kept back by sampling",
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "sent": {
+                  "description": "accepted by the destination",
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "sampled_out": {
+            "description": "kept back by sampling",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "sent": {
+            "description": "items the destination accepted, before combining points",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "window": {
+            "description": "the window counted",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ForwardRulesStatsOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.ForwardRules.Stats.Output",
+        "x-validate": null
+      },
       "ObsImportTraceOutput": {
         "properties": {
           "deduped": {
@@ -14374,6 +14497,23 @@
         "title": "CrashesSpoolStatusOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Crashes.SpoolStatus.Output",
+        "x-validate": null
+      },
+      "ForwardRulesReorderOutput": {
+        "properties": {
+          "rules": {
+            "description": "in the new order",
+            "items": {
+              "$ref": "#/components/schemas/ForwardRule"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ForwardRulesReorderOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.ForwardRules.Reorder.Output",
         "x-validate": null
       },
       "LinksStatsOutput": {
@@ -29343,6 +29483,366 @@
         "x-struct": "Elixir.Ket.Ops.Dsr.Item",
         "x-validate": null
       },
+      "ForwardRule": {
+        "description": "what one destination receives of the environment's OTLP telemetry (21 §5.2)",
+        "properties": {
+          "attributes": {
+            "description": "applied in order; metric points that become one series are combined",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "from": {
+                  "description": "rename: the key now",
+                  "maxLength": 256,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "key": {
+                  "description": "set: the key",
+                  "maxLength": 256,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "keys": {
+                  "description": "drop, keep_only: keys, * matches any run",
+                  "items": {
+                    "maxLength": 256,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "maxItems": 50,
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "on": {
+                  "description": "default attributes",
+                  "enum": [
+                    "attributes",
+                    "resource"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "op": {
+                  "description": "the operation",
+                  "enum": [
+                    "drop",
+                    "keep_only",
+                    "rename",
+                    "set"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "to": {
+                  "description": "rename: the new key",
+                  "maxLength": 256,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "value": {
+                  "description": "set: a string, number or boolean",
+                  "oneOf": [
+                    {
+                      "maxLength": 4096,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    {
+                      "type": "number",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    {
+                      "type": "boolean",
+                      "x-struct": null,
+                      "x-validate": null
+                    }
+                  ],
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "required": [
+                "op"
+              ],
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "maxItems": 50,
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "batch": {
+            "additionalProperties": false,
+            "description": "when a batch goes out: at the first bound it reaches",
+            "properties": {
+              "compression": {
+                "description": "null: the integration's own setting",
+                "enum": [
+                  "gzip",
+                  "none"
+                ],
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "max_bytes": {
+                "description": "default 1048576",
+                "maximum": 8388608,
+                "minimum": 1024,
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "max_delay_ms": {
+                "description": "default 1000",
+                "maximum": 30000,
+                "minimum": 0,
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "max_items": {
+                "description": "default 512",
+                "maximum": 10000,
+                "minimum": 1,
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "created_by": {
+            "description": "who made it",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "destination": {
+            "description": "the integration that receives it",
+            "properties": {
+              "id": {
+                "description": "`int_` id",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "kind": {
+                "description": "otlp, tempo, datadog ...",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "name": {
+                "description": "the integration's name",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "status": {
+                "description": "off: disabled here or without a credential, nothing is sent",
+                "enum": [
+                  "on",
+                  "off",
+                  "missing"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "enabled": {
+            "description": "default true",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "description": "the environment",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "filter": {
+            "description": "KEX, true sends the item (empty: all): attrs.*, body, duration_ms, kind, metric.kind, metric.unit, name, resource.*, sampled, service, severity, severity_text, signal, source, status, trace_id",
+            "maxLength": 4096,
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`fwr_` id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "include_pulled": {
+            "description": "also what other integrations pulled in (default false)",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "inserted_at": {
+            "description": "when it was made",
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "keep_errors": {
+            "description": "keep error spans and logs from ERROR on whatever sample_pct says (default true)",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "last_error": {
+            "description": "the last failed delivery",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "last_error_at": {
+            "description": "when it failed",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "name": {
+            "description": "what it is for",
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "pii": {
+            "additionalProperties": false,
+            "description": "env_policy (default): as stored; raw: as received (needs pii:read); env_policy_plus: also mask, hash or drop keys",
+            "properties": {
+              "keys": {
+                "description": "env_policy_plus: what else to protect",
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "action": {
+                      "description": "hash: with the environment's salt",
+                      "enum": [
+                        "mask",
+                        "hash",
+                        "drop"
+                      ],
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "key": {
+                      "description": "key, * matches any run",
+                      "maxLength": 256,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    }
+                  },
+                  "required": [
+                    "key",
+                    "action"
+                  ],
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "maxItems": 50,
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "mode": {
+                "description": "default env_policy",
+                "enum": [
+                  "env_policy",
+                  "raw",
+                  "env_policy_plus"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "position": {
+            "description": "the first matching rule decides, 0 first",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "sample_pct": {
+            "description": "share of traces kept whole, with their logs (default 100; metrics need 100)",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "number",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "signals": {
+            "description": "default: all the destination receives",
+            "items": {
+              "enum": [
+                "traces",
+                "logs",
+                "metrics"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "maxItems": 3,
+            "minItems": 1,
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "description": "its last change",
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ForwardRule",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.ForwardRules.View",
+        "x-validate": null
+      },
       "TemplatesRenderPreviewOutput": {
         "properties": {
           "data": {
@@ -30546,6 +31046,30 @@
         "title": "GroupsUsersOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Groups.Users.Output",
+        "x-validate": null
+      },
+      "ForwardRulesListOutput": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "rules": {
+            "description": "by destination and position",
+            "items": {
+              "$ref": "#/components/schemas/ForwardRule"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ForwardRulesListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.ForwardRules.List.Output",
         "x-validate": null
       },
       "ComputedEntry": {
@@ -34690,42 +35214,83 @@
             "x-validate": null
           },
           "federation_cache_s": {
+            "description": "default 30",
             "type": "integer",
             "x-struct": null,
             "x-validate": null
           },
           "max_attribute_value_bytes": {
+            "description": "default 4096",
             "type": "integer",
             "x-struct": null,
             "x-validate": null
           },
           "max_attributes": {
+            "description": "default 128",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "max_forward_destinations": {
+            "description": "default 20",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "max_forward_rules": {
+            "description": "default 32",
             "type": "integer",
             "x-struct": null,
             "x-validate": null
           },
           "max_items": {
+            "description": "default 10000",
             "type": "integer",
             "x-struct": null,
             "x-validate": null
           },
           "max_log_body_bytes": {
+            "description": "default 65536",
             "type": "integer",
             "x-struct": null,
             "x-validate": null
           },
           "max_series_per_metric": {
+            "description": "default 10000",
             "type": "integer",
             "x-struct": null,
             "x-validate": null
           },
           "max_span_events": {
+            "description": "default 128",
             "type": "integer",
             "x-struct": null,
             "x-validate": null
           },
           "max_span_links": {
+            "description": "default 128",
             "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "store": {
+            "description": "forward_only: received items are forwarded and not kept",
+            "enum": [
+              "all",
+              "forward_only"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "warnings": {
+            "description": "forward_only: the signals no forward rule takes, which are lost",
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
             "x-struct": null,
             "x-validate": null
           }
@@ -37236,6 +37801,166 @@
         "title": "AiPlaygroundRunOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.AI.Playground.Run.Output",
+        "x-validate": null
+      },
+      "ForwardRulesPreviewOutput": {
+        "properties": {
+          "estimate": {
+            "description": "per signal at the last hour's rate; null for a pasted sample",
+            "items": {
+              "properties": {
+                "bytes_per_s": {
+                  "description": "sent, before compression",
+                  "type": "number",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "items_per_s": {
+                  "description": "sent",
+                  "type": "number",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "received_per_s": {
+                  "description": "stored by Ket",
+                  "type": "number",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "signal": {
+                  "description": "traces, logs or metrics",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "nullable": true,
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "items": {
+            "description": "the sample, one entry per span, log record or metric point",
+            "items": {
+              "properties": {
+                "after": {
+                  "additionalProperties": true,
+                  "description": "null when not sent or merged into another point",
+                  "nullable": true,
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "before": {
+                  "additionalProperties": true,
+                  "description": "attributes, resource and values as they came",
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "dropped_by": {
+                  "description": "the step that kept it back",
+                  "enum": [
+                    "signal",
+                    "filter",
+                    "sample"
+                  ],
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "merged_into": {
+                  "description": "index of the metric point it was combined with",
+                  "nullable": true,
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "name": {
+                  "description": "span, event or metric name",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "rule": {
+                  "description": "the rule that took it",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "service": {
+                  "description": "its service.name",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "signal": {
+                  "description": "what it is",
+                  "enum": [
+                    "traces",
+                    "logs",
+                    "metrics"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "time": {
+                  "description": "its own time",
+                  "format": "date-time",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "matched": {
+            "description": "items a rule took",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "rejected": {
+            "description": "pasted items the receiver refuses",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "sampled_out": {
+            "description": "of those, kept back by sampling",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "sent": {
+            "description": "after combining metric points",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "unmatched": {
+            "description": "items no rule took",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ForwardRulesPreviewOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.ForwardRules.Preview.Output",
         "x-validate": null
       },
       "OffersListOutput": {
@@ -104005,6 +104730,176 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/forward_rules/order": {
+      "put": {
+        "callbacks": {},
+        "description": "Sets the order of one destination's forward rules: `ids` lists each of them exactly once. The first enabled rule\nthat matches an item decides what the destination gets. Moving a rule behind an enabled `raw` one needs pii:read.\n",
+        "operationId": "forward_rules.reorder",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "destination": {
+                    "description": "`int_` id or name of an integration that receives telemetry",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "ids": {
+                    "description": "every rule id of the destination, first evaluated first",
+                    "items": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 200,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "destination",
+                  "ids"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.ForwardRules.Reorder.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "one rule",
+                    "value": {
+                      "rules": [
+                        {
+                          "attributes": [
+                            {
+                              "keys": [
+                                "http.request.header.*"
+                              ],
+                              "on": "attributes",
+                              "op": "drop"
+                            }
+                          ],
+                          "batch": {
+                            "compression": null,
+                            "max_bytes": 1048576,
+                            "max_delay_ms": 1000,
+                            "max_items": 512
+                          },
+                          "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                          "destination": {
+                            "id": "int_01h455vb4pex5vsknk084sn02q",
+                            "kind": "tempo",
+                            "name": "tempo",
+                            "status": "on"
+                          },
+                          "enabled": true,
+                          "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                          "filter": "service == \"checkout\"",
+                          "id": "fwr_01h455vb4pex5vsknk084sn02q",
+                          "include_pulled": false,
+                          "inserted_at": "2026-12-01T10:00:00Z",
+                          "keep_errors": true,
+                          "last_error": null,
+                          "last_error_at": null,
+                          "name": "checkout traces",
+                          "pii": {
+                            "keys": [
+                              {
+                                "action": "hash",
+                                "key": "user.*"
+                              }
+                            ],
+                            "mode": "env_policy_plus"
+                          },
+                          "position": 0,
+                          "sample_pct": 10.0,
+                          "signals": [
+                            "traces"
+                          ],
+                          "updated_at": "2026-12-01T10:00:00Z"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ForwardRulesReorderOutput"
+                }
+              }
+            },
+            "description": "Reorder a destination's forward rules"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Reorder a destination's forward rules",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "production",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "destination": "int_01h455vb4pex5vsknk084sn02q",
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "ids": [
+                "fwr_01h455vb4pex5vsknk084sn02q"
+              ]
+            },
+            "note": "one rule"
+          }
+        ],
+        "x-ket-idempotent": true,
+        "x-ket-permission": "integrations:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/query": {
       "post": {
         "callbacks": {},
@@ -109521,6 +110416,684 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/forward_rules/{id}": {
+      "delete": {
+        "callbacks": {},
+        "description": "Deletes a forward rule and its counts; the later rules of its destination move up. A destination without rules\nreceives nothing. The last enabled rule cannot be deleted while the environment stores nothing (otel_settings\nstore: forward_only). Deleting a rule in front of an enabled `raw` one needs pii:read.\n",
+        "operationId": "forward_rules.delete",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Forward rule id (`fwr_...`)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Forward rule id (`fwr_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "stop forwarding",
+                    "value": {
+                      "attributes": [
+                        {
+                          "keys": [
+                            "http.request.header.*"
+                          ],
+                          "on": "attributes",
+                          "op": "drop"
+                        }
+                      ],
+                      "batch": {
+                        "compression": null,
+                        "max_bytes": 1048576,
+                        "max_delay_ms": 1000,
+                        "max_items": 512
+                      },
+                      "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                      "destination": {
+                        "id": "int_01h455vb4pex5vsknk084sn02q",
+                        "kind": "tempo",
+                        "name": "tempo",
+                        "status": "on"
+                      },
+                      "enabled": true,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "filter": "service == \"checkout\"",
+                      "id": "fwr_01h455vb4pex5vsknk084sn02q",
+                      "include_pulled": false,
+                      "inserted_at": "2026-12-01T10:00:00Z",
+                      "keep_errors": true,
+                      "last_error": null,
+                      "last_error_at": null,
+                      "name": "checkout traces",
+                      "pii": {
+                        "keys": [
+                          {
+                            "action": "hash",
+                            "key": "user.*"
+                          }
+                        ],
+                        "mode": "env_policy_plus"
+                      },
+                      "position": 0,
+                      "sample_pct": 10.0,
+                      "signals": [
+                        "traces"
+                      ],
+                      "updated_at": "2026-12-01T10:00:00Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ForwardRule"
+                }
+              }
+            },
+            "description": "Delete a telemetry forward rule"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Delete a telemetry forward rule",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "production",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "fwr_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "stop forwarding"
+          }
+        ],
+        "x-ket-permission": "integrations:write",
+        "x-ket-risk": "destructive",
+        "x-ket-scope": "environment"
+      },
+      "get": {
+        "callbacks": {},
+        "description": "Reads one forward rule with its destination's status and its last delivery error.",
+        "operationId": "forward_rules.get",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Forward rule id (`fwr_...`)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Forward rule id (`fwr_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "by id",
+                    "value": {
+                      "attributes": [
+                        {
+                          "keys": [
+                            "http.request.header.*"
+                          ],
+                          "on": "attributes",
+                          "op": "drop"
+                        }
+                      ],
+                      "batch": {
+                        "compression": null,
+                        "max_bytes": 1048576,
+                        "max_delay_ms": 1000,
+                        "max_items": 512
+                      },
+                      "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                      "destination": {
+                        "id": "int_01h455vb4pex5vsknk084sn02q",
+                        "kind": "tempo",
+                        "name": "tempo",
+                        "status": "on"
+                      },
+                      "enabled": true,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "filter": "service == \"checkout\"",
+                      "id": "fwr_01h455vb4pex5vsknk084sn02q",
+                      "include_pulled": false,
+                      "inserted_at": "2026-12-01T10:00:00Z",
+                      "keep_errors": true,
+                      "last_error": null,
+                      "last_error_at": null,
+                      "name": "checkout traces",
+                      "pii": {
+                        "keys": [
+                          {
+                            "action": "hash",
+                            "key": "user.*"
+                          }
+                        ],
+                        "mode": "env_policy_plus"
+                      },
+                      "position": 0,
+                      "sample_pct": 10.0,
+                      "signals": [
+                        "traces"
+                      ],
+                      "updated_at": "2026-12-01T10:00:00Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ForwardRule"
+                }
+              }
+            },
+            "description": "Read a telemetry forward rule"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Read a telemetry forward rule",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "fwr_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "by id"
+          }
+        ],
+        "x-ket-permission": "integrations:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Changes the given fields of a forward rule; `pii`, `attributes` and `batch` are replaced whole, filter: null\nremoves the filter. Applies within seconds; items still waiting for the destination go through the new rules.\nThe destination is fixed: create a rule there instead. Handing more items to a later `raw` rule needs pii:read.\nThe last enabled rule cannot be turned off while the environment stores nothing (otel_settings store:\nforward_only).\n",
+        "operationId": "forward_rules.update",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Forward rule id (`fwr_...`)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Forward rule id (`fwr_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "attributes": {
+                    "description": "applied in order; metric points that become one series are combined",
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "from": {
+                          "description": "rename: the key now",
+                          "maxLength": 256,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "key": {
+                          "description": "set: the key",
+                          "maxLength": 256,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "keys": {
+                          "description": "drop, keep_only: keys, * matches any run",
+                          "items": {
+                            "maxLength": 256,
+                            "type": "string",
+                            "x-struct": null,
+                            "x-validate": null
+                          },
+                          "maxItems": 50,
+                          "type": "array",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "on": {
+                          "description": "default attributes",
+                          "enum": [
+                            "attributes",
+                            "resource"
+                          ],
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "op": {
+                          "description": "the operation",
+                          "enum": [
+                            "drop",
+                            "keep_only",
+                            "rename",
+                            "set"
+                          ],
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "to": {
+                          "description": "rename: the new key",
+                          "maxLength": 256,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "value": {
+                          "description": "set: a string, number or boolean",
+                          "oneOf": [
+                            {
+                              "maxLength": 4096,
+                              "type": "string",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            {
+                              "type": "number",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            {
+                              "type": "boolean",
+                              "x-struct": null,
+                              "x-validate": null
+                            }
+                          ],
+                          "x-struct": null,
+                          "x-validate": null
+                        }
+                      },
+                      "required": [
+                        "op"
+                      ],
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 50,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "batch": {
+                    "additionalProperties": false,
+                    "description": "when a batch goes out: at the first bound it reaches",
+                    "properties": {
+                      "compression": {
+                        "description": "null: the integration's own setting",
+                        "enum": [
+                          "gzip",
+                          "none"
+                        ],
+                        "nullable": true,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "max_bytes": {
+                        "description": "default 1048576",
+                        "maximum": 8388608,
+                        "minimum": 1024,
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "max_delay_ms": {
+                        "description": "default 1000",
+                        "maximum": 30000,
+                        "minimum": 0,
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "max_items": {
+                        "description": "default 512",
+                        "maximum": 10000,
+                        "minimum": 1,
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "enabled": {
+                    "description": "default true",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "filter": {
+                    "description": "KEX, true sends the item (empty: all): attrs.*, body, duration_ms, kind, metric.kind, metric.unit, name, resource.*, sampled, service, severity, severity_text, signal, source, status, trace_id",
+                    "maxLength": 4096,
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "include_pulled": {
+                    "description": "also what other integrations pulled in (default false)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "keep_errors": {
+                    "description": "keep error spans and logs from ERROR on whatever sample_pct says (default true)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "description": "what it is for",
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "pii": {
+                    "additionalProperties": false,
+                    "description": "env_policy (default): as stored; raw: as received (needs pii:read); env_policy_plus: also mask, hash or drop keys",
+                    "properties": {
+                      "keys": {
+                        "description": "env_policy_plus: what else to protect",
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "action": {
+                              "description": "hash: with the environment's salt",
+                              "enum": [
+                                "mask",
+                                "hash",
+                                "drop"
+                              ],
+                              "type": "string",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            "key": {
+                              "description": "key, * matches any run",
+                              "maxLength": 256,
+                              "type": "string",
+                              "x-struct": null,
+                              "x-validate": null
+                            }
+                          },
+                          "required": [
+                            "key",
+                            "action"
+                          ],
+                          "type": "object",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "maxItems": 50,
+                        "type": "array",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "mode": {
+                        "description": "default env_policy",
+                        "enum": [
+                          "env_policy",
+                          "raw",
+                          "env_policy_plus"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "sample_pct": {
+                    "description": "share of traces kept whole, with their logs (default 100; metrics need 100)",
+                    "maximum": 100,
+                    "minimum": 0,
+                    "type": "number",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "signals": {
+                    "description": "default: all the destination receives",
+                    "items": {
+                      "enum": [
+                        "traces",
+                        "logs",
+                        "metrics"
+                      ],
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 3,
+                    "minItems": 1,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.ForwardRules.Update.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "keep half of the traces",
+                    "value": {
+                      "attributes": [
+                        {
+                          "keys": [
+                            "http.request.header.*"
+                          ],
+                          "on": "attributes",
+                          "op": "drop"
+                        }
+                      ],
+                      "batch": {
+                        "compression": null,
+                        "max_bytes": 1048576,
+                        "max_delay_ms": 1000,
+                        "max_items": 512
+                      },
+                      "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                      "destination": {
+                        "id": "int_01h455vb4pex5vsknk084sn02q",
+                        "kind": "tempo",
+                        "name": "tempo",
+                        "status": "on"
+                      },
+                      "enabled": true,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "filter": "service == \"checkout\"",
+                      "id": "fwr_01h455vb4pex5vsknk084sn02q",
+                      "include_pulled": false,
+                      "inserted_at": "2026-12-01T10:00:00Z",
+                      "keep_errors": true,
+                      "last_error": null,
+                      "last_error_at": null,
+                      "name": "checkout traces",
+                      "pii": {
+                        "keys": [
+                          {
+                            "action": "hash",
+                            "key": "user.*"
+                          }
+                        ],
+                        "mode": "env_policy_plus"
+                      },
+                      "position": 0,
+                      "sample_pct": 50.0,
+                      "signals": [
+                        "traces"
+                      ],
+                      "updated_at": "2026-12-01T10:00:00Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ForwardRule"
+                }
+              }
+            },
+            "description": "Change a telemetry forward rule"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Change a telemetry forward rule",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "production",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "fwr_01h455vb4pex5vsknk084sn02q",
+              "sample_pct": 50
+            },
+            "note": "keep half of the traces"
+          }
+        ],
+        "x-ket-idempotent": true,
+        "x-ket-permission": "integrations:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/policies": {
       "get": {
         "callbacks": {},
@@ -113065,6 +114638,14 @@
                     "x-struct": null,
                     "x-validate": null
                   },
+                  "forward_pending_bytes": {
+                    "description": "KET_FORWARD_PENDING_BYTES; null clears back to the default",
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "mcp_public_docs": {
                     "description": "KET_MCP_PUBLIC_DOCS; null clears back to the default",
                     "nullable": true,
@@ -113155,6 +114736,14 @@
                     "x-struct": null,
                     "x-validate": null
                   },
+                  "forward_max_lag_bytes": {
+                    "description": "KET_FORWARD_MAX_LAG_BYTES; null clears back to the default",
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "scripts_wal_hook_max_bytes": {
                     "description": "KET_SCRIPTS_WAL_HOOK_MAX_BYTES; null clears back to the default",
                     "minimum": 1,
@@ -113202,6 +114791,14 @@
                   },
                   "crash_spool_max_bytes": {
                     "description": "KET_CRASH_SPOOL_MAX_BYTES; null clears back to the default",
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "forward_max_lag_s": {
+                    "description": "KET_FORWARD_MAX_LAG_S; null clears back to the default",
                     "minimum": 1,
                     "nullable": true,
                     "type": "integer",
@@ -113258,6 +114855,14 @@
                     "description": "KET_PUBLIC_URL; null clears back to the default",
                     "nullable": true,
                     "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "forward_stats_days": {
+                    "description": "KET_FORWARD_STATS_DAYS; null clears back to the default",
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
                     "x-struct": null,
                     "x-validate": null
                   },
@@ -150912,6 +152517,610 @@
         ],
         "x-ket-permission": "messaging:read",
         "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/forward_rules": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists the environment's forward rules by destination and position, paged with limit/after. A forward rule sends\nreceived OTLP traces, logs and metrics on to an integration (otlp, tempo, loki, datadog ...): each destination\ntakes an item through its first enabled rule that matches; a destination without rules receives nothing.\n",
+        "operationId": "forward_rules.list",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "only the rules of this `int_` id",
+            "in": "query",
+            "name": "destination",
+            "required": false,
+            "schema": {
+              "description": "only the rules of this `int_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "one rule",
+                    "value": {
+                      "next": null,
+                      "rules": [
+                        {
+                          "attributes": [
+                            {
+                              "keys": [
+                                "http.request.header.*"
+                              ],
+                              "on": "attributes",
+                              "op": "drop"
+                            }
+                          ],
+                          "batch": {
+                            "compression": null,
+                            "max_bytes": 1048576,
+                            "max_delay_ms": 1000,
+                            "max_items": 512
+                          },
+                          "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                          "destination": {
+                            "id": "int_01h455vb4pex5vsknk084sn02q",
+                            "kind": "tempo",
+                            "name": "tempo",
+                            "status": "on"
+                          },
+                          "enabled": true,
+                          "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                          "filter": "service == \"checkout\"",
+                          "id": "fwr_01h455vb4pex5vsknk084sn02q",
+                          "include_pulled": false,
+                          "inserted_at": "2026-12-01T10:00:00Z",
+                          "keep_errors": true,
+                          "last_error": null,
+                          "last_error_at": null,
+                          "name": "checkout traces",
+                          "pii": {
+                            "keys": [
+                              {
+                                "action": "hash",
+                                "key": "user.*"
+                              }
+                            ],
+                            "mode": "env_policy_plus"
+                          },
+                          "position": 0,
+                          "sample_pct": 10.0,
+                          "signals": [
+                            "traces"
+                          ],
+                          "updated_at": "2026-12-01T10:00:00Z"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ForwardRulesListOutput"
+                }
+              }
+            },
+            "description": "List telemetry forward rules"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List telemetry forward rules",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "one rule"
+          }
+        ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "rules"
+        },
+        "x-ket-permission": "integrations:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      },
+      "post": {
+        "callbacks": {},
+        "description": "Adds a forward rule: received OTLP telemetry goes on to `destination`, an integration that receives telemetry\n(integrations.create of kind otlp, tempo, loki, datadog ...). An item takes the destination's first enabled\nrule whose signals and `filter` (KEX) match: put a rule with sample_pct 0 and keep_errors false first to exclude\nsomething. Then `sample_pct` (whole traces, the same on every node), the PII mode, `attributes` operations and\nbatching apply. The destination may be away for 15 minutes or 512 MiB per node (KET_FORWARD_MAX_LAG_S,\nKET_FORWARD_MAX_LAG_BYTES); older items are then dropped and counted. Try the rule first with\nforward_rules.preview. Limits per environment: otel_settings max_forward_rules and max_forward_destinations.\n",
+        "operationId": "forward_rules.create",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "attributes": {
+                    "description": "applied in order; metric points that become one series are combined",
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "from": {
+                          "description": "rename: the key now",
+                          "maxLength": 256,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "key": {
+                          "description": "set: the key",
+                          "maxLength": 256,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "keys": {
+                          "description": "drop, keep_only: keys, * matches any run",
+                          "items": {
+                            "maxLength": 256,
+                            "type": "string",
+                            "x-struct": null,
+                            "x-validate": null
+                          },
+                          "maxItems": 50,
+                          "type": "array",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "on": {
+                          "description": "default attributes",
+                          "enum": [
+                            "attributes",
+                            "resource"
+                          ],
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "op": {
+                          "description": "the operation",
+                          "enum": [
+                            "drop",
+                            "keep_only",
+                            "rename",
+                            "set"
+                          ],
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "to": {
+                          "description": "rename: the new key",
+                          "maxLength": 256,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "value": {
+                          "description": "set: a string, number or boolean",
+                          "oneOf": [
+                            {
+                              "maxLength": 4096,
+                              "type": "string",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            {
+                              "type": "number",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            {
+                              "type": "boolean",
+                              "x-struct": null,
+                              "x-validate": null
+                            }
+                          ],
+                          "x-struct": null,
+                          "x-validate": null
+                        }
+                      },
+                      "required": [
+                        "op"
+                      ],
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 50,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "batch": {
+                    "additionalProperties": false,
+                    "description": "when a batch goes out: at the first bound it reaches",
+                    "properties": {
+                      "compression": {
+                        "description": "null: the integration's own setting",
+                        "enum": [
+                          "gzip",
+                          "none"
+                        ],
+                        "nullable": true,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "max_bytes": {
+                        "description": "default 1048576",
+                        "maximum": 8388608,
+                        "minimum": 1024,
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "max_delay_ms": {
+                        "description": "default 1000",
+                        "maximum": 30000,
+                        "minimum": 0,
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "max_items": {
+                        "description": "default 512",
+                        "maximum": 10000,
+                        "minimum": 1,
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "destination": {
+                    "description": "`int_` id or name of an integration that receives telemetry",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "enabled": {
+                    "description": "default true",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "filter": {
+                    "description": "KEX, true sends the item (empty: all): attrs.*, body, duration_ms, kind, metric.kind, metric.unit, name, resource.*, sampled, service, severity, severity_text, signal, source, status, trace_id",
+                    "maxLength": 4096,
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "include_pulled": {
+                    "description": "also what other integrations pulled in (default false)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "keep_errors": {
+                    "description": "keep error spans and logs from ERROR on whatever sample_pct says (default true)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "description": "what it is for",
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "pii": {
+                    "additionalProperties": false,
+                    "description": "env_policy (default): as stored; raw: as received (needs pii:read); env_policy_plus: also mask, hash or drop keys",
+                    "properties": {
+                      "keys": {
+                        "description": "env_policy_plus: what else to protect",
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "action": {
+                              "description": "hash: with the environment's salt",
+                              "enum": [
+                                "mask",
+                                "hash",
+                                "drop"
+                              ],
+                              "type": "string",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            "key": {
+                              "description": "key, * matches any run",
+                              "maxLength": 256,
+                              "type": "string",
+                              "x-struct": null,
+                              "x-validate": null
+                            }
+                          },
+                          "required": [
+                            "key",
+                            "action"
+                          ],
+                          "type": "object",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "maxItems": 50,
+                        "type": "array",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "mode": {
+                        "description": "default env_policy",
+                        "enum": [
+                          "env_policy",
+                          "raw",
+                          "env_policy_plus"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "position": {
+                    "description": "0 first (default last)",
+                    "minimum": 0,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "sample_pct": {
+                    "description": "share of traces kept whole, with their logs (default 100; metrics need 100)",
+                    "maximum": 100,
+                    "minimum": 0,
+                    "type": "number",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "signals": {
+                    "description": "default: all the destination receives",
+                    "items": {
+                      "enum": [
+                        "traces",
+                        "logs",
+                        "metrics"
+                      ],
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 3,
+                    "minItems": 1,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "destination",
+                  "name"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.ForwardRules.Create.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a tenth of one service's traces, errors always",
+                    "value": {
+                      "attributes": [
+                        {
+                          "keys": [
+                            "http.request.header.*"
+                          ],
+                          "on": "attributes",
+                          "op": "drop"
+                        }
+                      ],
+                      "batch": {
+                        "compression": null,
+                        "max_bytes": 1048576,
+                        "max_delay_ms": 1000,
+                        "max_items": 512
+                      },
+                      "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                      "destination": {
+                        "id": "int_01h455vb4pex5vsknk084sn02q",
+                        "kind": "tempo",
+                        "name": "tempo",
+                        "status": "on"
+                      },
+                      "enabled": true,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "filter": "service == \"checkout\"",
+                      "id": "fwr_01h455vb4pex5vsknk084sn02q",
+                      "include_pulled": false,
+                      "inserted_at": "2026-12-01T10:00:00Z",
+                      "keep_errors": true,
+                      "last_error": null,
+                      "last_error_at": null,
+                      "name": "checkout traces",
+                      "pii": {
+                        "keys": [
+                          {
+                            "action": "hash",
+                            "key": "user.*"
+                          }
+                        ],
+                        "mode": "env_policy_plus"
+                      },
+                      "position": 0,
+                      "sample_pct": 10.0,
+                      "signals": [
+                        "traces"
+                      ],
+                      "updated_at": "2026-12-01T10:00:00Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ForwardRule"
+                }
+              }
+            },
+            "description": "Forward telemetry to a destination"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Forward telemetry to a destination",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "production",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "attributes": [
+                {
+                  "keys": [
+                    "http.request.header.*"
+                  ],
+                  "op": "drop"
+                }
+              ],
+              "destination": "tempo",
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "filter": "service == \"checkout\"",
+              "name": "checkout traces",
+              "pii": {
+                "keys": [
+                  {
+                    "action": "hash",
+                    "key": "user.*"
+                  }
+                ],
+                "mode": "env_policy_plus"
+              },
+              "sample_pct": 10,
+              "signals": [
+                "traces"
+              ]
+            },
+            "note": "a tenth of one service's traces, errors always"
+          }
+        ],
+        "x-ket-permission": "integrations:write",
+        "x-ket-risk": "write",
         "x-ket-scope": "environment"
       }
     },
@@ -210113,7 +212322,7 @@
     "/api/v1/environments/{env_id}/otel-settings": {
       "get": {
         "callbacks": {},
-        "description": "Reads how the edge's OTLP/HTTP receiver (POST /otlp/v1/traces, /logs, /metrics; protobuf or JSON) treats this\nenvironment: enabled, accept_publishable_keys (publishable keys may send traces and logs, never metrics) and\nthe limits with their defaults: max_items per request (10000), max_attributes per item (128),\nmax_attribute_value_bytes (4096), max_log_body_bytes (65536), max_span_events (128), max_span_links (128) and\nmax_series_per_metric (10000), plus federation_cache_s (30: seconds a federated obs.query answer is cached).\nItems over a limit are rejected and counted in the OTLP partial_success answer.\n",
+        "description": "Reads how the edge's OTLP/HTTP receiver (POST /otlp/v1/traces, /logs, /metrics; protobuf or JSON) treats this\nenvironment: enabled, accept_publishable_keys (publishable keys may send traces and logs, never metrics), store\n(all, or forward_only: received items only go to the forward rules' destinations, nothing is kept in Ket) and\nthe limits with their defaults: max_items per request (10000), max_attributes per item (128),\nmax_attribute_value_bytes (4096), max_log_body_bytes (65536), max_span_events (128), max_span_links (128) and\nmax_series_per_metric (10000), plus federation_cache_s (30: seconds a federated obs.query answer is cached),\nmax_forward_rules per destination (32) and max_forward_destinations (20).\nItems over a limit are rejected and counted in the OTLP partial_success answer.\n",
         "operationId": "otel_settings.get",
         "parameters": [
           {
@@ -210144,11 +212353,15 @@
                       "federation_cache_s": 30,
                       "max_attribute_value_bytes": 4096,
                       "max_attributes": 128,
+                      "max_forward_destinations": 20,
+                      "max_forward_rules": 32,
                       "max_items": 10000,
                       "max_log_body_bytes": 65536,
                       "max_series_per_metric": 10000,
                       "max_span_events": 128,
-                      "max_span_links": 128
+                      "max_span_links": 128,
+                      "store": "all",
+                      "warnings": []
                     }
                   }
                 },
@@ -210197,7 +212410,7 @@
       },
       "patch": {
         "callbacks": {},
-        "description": "Changes how the edge's OTLP/HTTP receiver treats this environment; omitted fields are kept. enabled: false\nrefuses every OTLP request (403). accept_publishable_keys: false limits traces and logs to secret keys. Limits:\nmax_items per request (1..50000), max_attributes per item (1..1024), max_attribute_value_bytes (64..65536),\nmax_log_body_bytes (256..1048576), max_span_events and max_span_links (0..1024), max_series_per_metric\n(1..1000000; new series past it are rejected with the ingestion warning otel_series_limit),\nfederation_cache_s (0..600 seconds a federated obs.query answer is cached; 0 off). Applies within seconds on\nevery edge node; stored telemetry is not rewritten.\n",
+        "description": "Changes how the edge's OTLP/HTTP receiver treats this environment; omitted fields are kept. enabled: false\nrefuses every OTLP request (403). accept_publishable_keys: false limits traces and logs to secret keys. Limits:\nmax_items per request (1..50000), max_attributes per item (1..1024), max_attribute_value_bytes (64..65536),\nmax_log_body_bytes (256..1048576), max_span_events and max_span_links (0..1024), max_series_per_metric\n(1..1000000; new series past it are rejected with the ingestion warning otel_series_limit),\nfederation_cache_s (0..600 seconds a federated obs.query answer is cached; 0 off), max_forward_rules per\ndestination (1..200), max_forward_destinations (1..100). store: forward_only keeps no received telemetry in Ket\nand only sends it on; it needs an enabled forward rule whose destination is on (forward_rules.create);\n`warnings` names the signals no rule takes. Traces, logs, metric charts and alerts on received telemetry then\nhave no new data. Applies within seconds on every edge node; stored telemetry is not rewritten.\n",
         "operationId": "otel_settings.update",
         "parameters": [
           {
@@ -210255,6 +212468,22 @@
                     "x-struct": null,
                     "x-validate": null
                   },
+                  "max_forward_destinations": {
+                    "description": "default 20",
+                    "maximum": 100,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "max_forward_rules": {
+                    "description": "default 32",
+                    "maximum": 200,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "max_items": {
                     "description": "default 10000",
                     "maximum": 50000,
@@ -210294,6 +212523,16 @@
                     "type": "integer",
                     "x-struct": null,
                     "x-validate": null
+                  },
+                  "store": {
+                    "description": "forward_only: keep nothing, only forward (needs a forward rule)",
+                    "enum": [
+                      "all",
+                      "forward_only"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
                   }
                 },
                 "type": "object",
@@ -210319,11 +212558,15 @@
                       "federation_cache_s": 30,
                       "max_attribute_value_bytes": 4096,
                       "max_attributes": 128,
+                      "max_forward_destinations": 20,
+                      "max_forward_rules": 32,
                       "max_items": 10000,
                       "max_log_body_bytes": 65536,
                       "max_series_per_metric": 50000,
                       "max_span_events": 128,
-                      "max_span_links": 128
+                      "max_span_links": 128,
+                      "store": "all",
+                      "warnings": []
                     }
                   }
                 },
@@ -215247,6 +217490,730 @@
         "x-ket-scope": "org"
       }
     },
+    "/api/v1/environments/{env_id}/forward_rules/preview": {
+      "post": {
+        "callbacks": {},
+        "description": "Runs forward rules on real items without sending or saving anything, through the pipeline that forwards them: a\ndraft `rule`, ordered draft `rules`, or the destination's stored ones. The sample is the newest stored\ntelemetry (needs analytics:read; at most 1000 items) or a pasted OTLP/JSON request. Answers each item before\nand after, the rule that took it, the step that dropped it (signal, filter, sample), metric points combined,\nand the expected items and bytes per second at the last hour's rate. Stored items were already scrubbed by the\nPII policy and hold metric attributes as text: paste a request to see a `raw` rule at work. Without pii:read\nthe sample is masked before the rules run, so filters see [masked] too.\n",
+        "operationId": "forward_rules.preview",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "destination": {
+                    "description": "`int_` id or name of an integration that receives telemetry",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "rule": {
+                    "additionalProperties": false,
+                    "description": "one draft, alone (runs even with enabled: false)",
+                    "properties": {
+                      "attributes": {
+                        "description": "applied in order; metric points that become one series are combined",
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "from": {
+                              "description": "rename: the key now",
+                              "maxLength": 256,
+                              "type": "string",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            "key": {
+                              "description": "set: the key",
+                              "maxLength": 256,
+                              "type": "string",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            "keys": {
+                              "description": "drop, keep_only: keys, * matches any run",
+                              "items": {
+                                "maxLength": 256,
+                                "type": "string",
+                                "x-struct": null,
+                                "x-validate": null
+                              },
+                              "maxItems": 50,
+                              "type": "array",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            "on": {
+                              "description": "default attributes",
+                              "enum": [
+                                "attributes",
+                                "resource"
+                              ],
+                              "type": "string",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            "op": {
+                              "description": "the operation",
+                              "enum": [
+                                "drop",
+                                "keep_only",
+                                "rename",
+                                "set"
+                              ],
+                              "type": "string",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            "to": {
+                              "description": "rename: the new key",
+                              "maxLength": 256,
+                              "type": "string",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            "value": {
+                              "description": "set: a string, number or boolean",
+                              "oneOf": [
+                                {
+                                  "maxLength": 4096,
+                                  "type": "string",
+                                  "x-struct": null,
+                                  "x-validate": null
+                                },
+                                {
+                                  "type": "number",
+                                  "x-struct": null,
+                                  "x-validate": null
+                                },
+                                {
+                                  "type": "boolean",
+                                  "x-struct": null,
+                                  "x-validate": null
+                                }
+                              ],
+                              "x-struct": null,
+                              "x-validate": null
+                            }
+                          },
+                          "required": [
+                            "op"
+                          ],
+                          "type": "object",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "maxItems": 50,
+                        "type": "array",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "batch": {
+                        "additionalProperties": false,
+                        "description": "when a batch goes out: at the first bound it reaches",
+                        "properties": {
+                          "compression": {
+                            "description": "null: the integration's own setting",
+                            "enum": [
+                              "gzip",
+                              "none"
+                            ],
+                            "nullable": true,
+                            "type": "string",
+                            "x-struct": null,
+                            "x-validate": null
+                          },
+                          "max_bytes": {
+                            "description": "default 1048576",
+                            "maximum": 8388608,
+                            "minimum": 1024,
+                            "type": "integer",
+                            "x-struct": null,
+                            "x-validate": null
+                          },
+                          "max_delay_ms": {
+                            "description": "default 1000",
+                            "maximum": 30000,
+                            "minimum": 0,
+                            "type": "integer",
+                            "x-struct": null,
+                            "x-validate": null
+                          },
+                          "max_items": {
+                            "description": "default 512",
+                            "maximum": 10000,
+                            "minimum": 1,
+                            "type": "integer",
+                            "x-struct": null,
+                            "x-validate": null
+                          }
+                        },
+                        "type": "object",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "enabled": {
+                        "description": "default true",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "filter": {
+                        "description": "KEX, true sends the item (empty: all): attrs.*, body, duration_ms, kind, metric.kind, metric.unit, name, resource.*, sampled, service, severity, severity_text, signal, source, status, trace_id",
+                        "maxLength": 4096,
+                        "nullable": true,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "include_pulled": {
+                        "description": "also what other integrations pulled in (default false)",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "keep_errors": {
+                        "description": "keep error spans and logs from ERROR on whatever sample_pct says (default true)",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "name": {
+                        "description": "what it is for",
+                        "maxLength": 200,
+                        "minLength": 1,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "pii": {
+                        "additionalProperties": false,
+                        "description": "env_policy (default): as stored; raw: as received (needs pii:read); env_policy_plus: also mask, hash or drop keys",
+                        "properties": {
+                          "keys": {
+                            "description": "env_policy_plus: what else to protect",
+                            "items": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "action": {
+                                  "description": "hash: with the environment's salt",
+                                  "enum": [
+                                    "mask",
+                                    "hash",
+                                    "drop"
+                                  ],
+                                  "type": "string",
+                                  "x-struct": null,
+                                  "x-validate": null
+                                },
+                                "key": {
+                                  "description": "key, * matches any run",
+                                  "maxLength": 256,
+                                  "type": "string",
+                                  "x-struct": null,
+                                  "x-validate": null
+                                }
+                              },
+                              "required": [
+                                "key",
+                                "action"
+                              ],
+                              "type": "object",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            "maxItems": 50,
+                            "type": "array",
+                            "x-struct": null,
+                            "x-validate": null
+                          },
+                          "mode": {
+                            "description": "default env_policy",
+                            "enum": [
+                              "env_policy",
+                              "raw",
+                              "env_policy_plus"
+                            ],
+                            "type": "string",
+                            "x-struct": null,
+                            "x-validate": null
+                          }
+                        },
+                        "type": "object",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "sample_pct": {
+                        "description": "share of traces kept whole, with their logs (default 100; metrics need 100)",
+                        "maximum": 100,
+                        "minimum": 0,
+                        "type": "number",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "signals": {
+                        "description": "default: all the destination receives",
+                        "items": {
+                          "enum": [
+                            "traces",
+                            "logs",
+                            "metrics"
+                          ],
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "maxItems": 3,
+                        "minItems": 1,
+                        "type": "array",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "rules": {
+                    "description": "drafts in order; without rule and rules the destination's stored rules run",
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "attributes": {
+                          "description": "applied in order; metric points that become one series are combined",
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "from": {
+                                "description": "rename: the key now",
+                                "maxLength": 256,
+                                "type": "string",
+                                "x-struct": null,
+                                "x-validate": null
+                              },
+                              "key": {
+                                "description": "set: the key",
+                                "maxLength": 256,
+                                "type": "string",
+                                "x-struct": null,
+                                "x-validate": null
+                              },
+                              "keys": {
+                                "description": "drop, keep_only: keys, * matches any run",
+                                "items": {
+                                  "maxLength": 256,
+                                  "type": "string",
+                                  "x-struct": null,
+                                  "x-validate": null
+                                },
+                                "maxItems": 50,
+                                "type": "array",
+                                "x-struct": null,
+                                "x-validate": null
+                              },
+                              "on": {
+                                "description": "default attributes",
+                                "enum": [
+                                  "attributes",
+                                  "resource"
+                                ],
+                                "type": "string",
+                                "x-struct": null,
+                                "x-validate": null
+                              },
+                              "op": {
+                                "description": "the operation",
+                                "enum": [
+                                  "drop",
+                                  "keep_only",
+                                  "rename",
+                                  "set"
+                                ],
+                                "type": "string",
+                                "x-struct": null,
+                                "x-validate": null
+                              },
+                              "to": {
+                                "description": "rename: the new key",
+                                "maxLength": 256,
+                                "type": "string",
+                                "x-struct": null,
+                                "x-validate": null
+                              },
+                              "value": {
+                                "description": "set: a string, number or boolean",
+                                "oneOf": [
+                                  {
+                                    "maxLength": 4096,
+                                    "type": "string",
+                                    "x-struct": null,
+                                    "x-validate": null
+                                  },
+                                  {
+                                    "type": "number",
+                                    "x-struct": null,
+                                    "x-validate": null
+                                  },
+                                  {
+                                    "type": "boolean",
+                                    "x-struct": null,
+                                    "x-validate": null
+                                  }
+                                ],
+                                "x-struct": null,
+                                "x-validate": null
+                              }
+                            },
+                            "required": [
+                              "op"
+                            ],
+                            "type": "object",
+                            "x-struct": null,
+                            "x-validate": null
+                          },
+                          "maxItems": 50,
+                          "type": "array",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "batch": {
+                          "additionalProperties": false,
+                          "description": "when a batch goes out: at the first bound it reaches",
+                          "properties": {
+                            "compression": {
+                              "description": "null: the integration's own setting",
+                              "enum": [
+                                "gzip",
+                                "none"
+                              ],
+                              "nullable": true,
+                              "type": "string",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            "max_bytes": {
+                              "description": "default 1048576",
+                              "maximum": 8388608,
+                              "minimum": 1024,
+                              "type": "integer",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            "max_delay_ms": {
+                              "description": "default 1000",
+                              "maximum": 30000,
+                              "minimum": 0,
+                              "type": "integer",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            "max_items": {
+                              "description": "default 512",
+                              "maximum": 10000,
+                              "minimum": 1,
+                              "type": "integer",
+                              "x-struct": null,
+                              "x-validate": null
+                            }
+                          },
+                          "type": "object",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "enabled": {
+                          "description": "default true",
+                          "type": "boolean",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "filter": {
+                          "description": "KEX, true sends the item (empty: all): attrs.*, body, duration_ms, kind, metric.kind, metric.unit, name, resource.*, sampled, service, severity, severity_text, signal, source, status, trace_id",
+                          "maxLength": 4096,
+                          "nullable": true,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "include_pulled": {
+                          "description": "also what other integrations pulled in (default false)",
+                          "type": "boolean",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "keep_errors": {
+                          "description": "keep error spans and logs from ERROR on whatever sample_pct says (default true)",
+                          "type": "boolean",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "name": {
+                          "description": "what it is for",
+                          "maxLength": 200,
+                          "minLength": 1,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "pii": {
+                          "additionalProperties": false,
+                          "description": "env_policy (default): as stored; raw: as received (needs pii:read); env_policy_plus: also mask, hash or drop keys",
+                          "properties": {
+                            "keys": {
+                              "description": "env_policy_plus: what else to protect",
+                              "items": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "action": {
+                                    "description": "hash: with the environment's salt",
+                                    "enum": [
+                                      "mask",
+                                      "hash",
+                                      "drop"
+                                    ],
+                                    "type": "string",
+                                    "x-struct": null,
+                                    "x-validate": null
+                                  },
+                                  "key": {
+                                    "description": "key, * matches any run",
+                                    "maxLength": 256,
+                                    "type": "string",
+                                    "x-struct": null,
+                                    "x-validate": null
+                                  }
+                                },
+                                "required": [
+                                  "key",
+                                  "action"
+                                ],
+                                "type": "object",
+                                "x-struct": null,
+                                "x-validate": null
+                              },
+                              "maxItems": 50,
+                              "type": "array",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            "mode": {
+                              "description": "default env_policy",
+                              "enum": [
+                                "env_policy",
+                                "raw",
+                                "env_policy_plus"
+                              ],
+                              "type": "string",
+                              "x-struct": null,
+                              "x-validate": null
+                            }
+                          },
+                          "type": "object",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "sample_pct": {
+                          "description": "share of traces kept whole, with their logs (default 100; metrics need 100)",
+                          "maximum": 100,
+                          "minimum": 0,
+                          "type": "number",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "signals": {
+                          "description": "default: all the destination receives",
+                          "items": {
+                            "enum": [
+                              "traces",
+                              "logs",
+                              "metrics"
+                            ],
+                            "type": "string",
+                            "x-struct": null,
+                            "x-validate": null
+                          },
+                          "maxItems": 3,
+                          "minItems": 1,
+                          "type": "array",
+                          "x-struct": null,
+                          "x-validate": null
+                        }
+                      },
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 200,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "sample": {
+                    "additionalProperties": false,
+                    "description": "default: the newest 200 stored items of the last 15 minutes",
+                    "properties": {
+                      "limit": {
+                        "description": "stored items, shared by the rules' signals",
+                        "maximum": 1000,
+                        "minimum": 1,
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "minutes": {
+                        "description": "how far back stored items go (default 15)",
+                        "maximum": 1440,
+                        "minimum": 1,
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "otlp": {
+                        "additionalProperties": true,
+                        "description": "an OTLP/JSON export request (resourceSpans, resourceLogs, resourceMetrics) in place of stored items",
+                        "type": "object",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "destination"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.ForwardRules.Preview.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "drop user attributes from spans",
+                    "value": {
+                      "estimate": [
+                        {
+                          "bytes_per_s": 9412.5,
+                          "items_per_s": 12.5,
+                          "received_per_s": 12.5,
+                          "signal": "traces"
+                        }
+                      ],
+                      "items": [
+                        {
+                          "after": {
+                            "attributes": {
+                              "http.route": "/cart"
+                            }
+                          },
+                          "before": {
+                            "attributes": {
+                              "http.route": "/cart",
+                              "user.plan": "pro"
+                            }
+                          },
+                          "dropped_by": null,
+                          "merged_into": null,
+                          "name": "GET /cart",
+                          "rule": "preview",
+                          "service": "checkout",
+                          "signal": "traces",
+                          "time": "2026-12-01T10:00:00Z"
+                        }
+                      ],
+                      "matched": 1,
+                      "rejected": 0,
+                      "sampled_out": 0,
+                      "sent": 1,
+                      "unmatched": 0
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ForwardRulesPreviewOutput"
+                }
+              }
+            },
+            "description": "Preview what forward rules would send"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Preview what forward rules would send",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "destination": "tempo",
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "rule": {
+                "attributes": [
+                  {
+                    "keys": [
+                      "user.*"
+                    ],
+                    "op": "drop"
+                  }
+                ],
+                "signals": [
+                  "traces"
+                ]
+              },
+              "sample": {
+                "limit": 1,
+                "minutes": 60
+              }
+            },
+            "note": "drop user attributes from spans"
+          }
+        ],
+        "x-ket-permission": "integrations:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/ai/resolve": {
       "get": {
         "callbacks": {},
@@ -215856,6 +218823,133 @@
         "x-ket-permission": "scripts:write",
         "x-ket-risk": "write",
         "x-ket-scope": "project"
+      }
+    },
+    "/api/v1/environments/{env_id}/forward_rules/{id}/stats": {
+      "get": {
+        "callbacks": {},
+        "description": "What a forward rule did over the last 1h, 24h, 7d or 30d: items matched, sampled out, sent and dropped by reason, in\ntotal and over time, with the last delivery error. Counts of every node, up to 15 seconds old; delivery is at\nleast once, so an item can count twice after a restart. Kept 7 days (KET_FORWARD_STATS_DAYS).\n",
+        "operationId": "forward_rules.stats",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Forward rule id (`fwr_...`)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Forward rule id (`fwr_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "default 24h",
+            "in": "query",
+            "name": "window",
+            "required": false,
+            "schema": {
+              "description": "default 24h",
+              "enum": [
+                "1h",
+                "24h",
+                "30d",
+                "7d"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "the last hour",
+                    "value": {
+                      "dropped": 0,
+                      "dropped_by": {
+                        "error": 0,
+                        "lag": 0,
+                        "rejected": 0
+                      },
+                      "last_error": null,
+                      "last_error_at": null,
+                      "matched": 1200,
+                      "points": [
+                        {
+                          "at": "2026-12-01T10:00:00Z",
+                          "dropped": 0,
+                          "matched": 1200,
+                          "sampled_out": 1000,
+                          "sent": 200
+                        }
+                      ],
+                      "sampled_out": 1000,
+                      "sent": 200,
+                      "window": "1h"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ForwardRulesStatsOutput"
+                }
+              }
+            },
+            "description": "Read a forward rule's counters"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Read a forward rule's counters",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "fwr_01h455vb4pex5vsknk084sn02q",
+              "window": "1h"
+            },
+            "note": "the last hour"
+          }
+        ],
+        "x-ket-permission": "integrations:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/environments/{env_id}/insights/{id}/run": {

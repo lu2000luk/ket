@@ -265,6 +265,110 @@ List the repositories a forge install reaches. Permission `integrations:read`, r
 | `project_id` | string |  | Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope |
 | `q` | string |  | search: case-insensitive substring of the full name |
 
+### `forward_rules_create`
+
+Forward telemetry to a destination. Permission `integrations:write`, risk write · REST: [`forward_rules.create`](../api/integrations/forward_rules.create.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `attributes` | object[] |  | applied in order; metric points that become one series are combined |
+| `batch` | object |  | when a batch goes out: at the first bound it reaches |
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `destination` | string | yes | `int_` id or name of an integration that receives telemetry |
+| `enabled` | boolean |  | default true |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `filter` | string \| null |  | KEX, true sends the item (empty: all): attrs.*, body, duration_ms, kind, metric.kind, metric.unit, name, resource.*, sampled, service, severity, severity_text, signal, source, status, trace_id |
+| `include_pulled` | boolean |  | also what other integrations pulled in (default false) |
+| `keep_errors` | boolean |  | keep error spans and logs from ERROR on whatever sample_pct says (default true) |
+| `name` | string | yes | what it is for |
+| `pii` | object |  | env_policy (default): as stored; raw: as received (needs pii:read); env_policy_plus: also mask, hash or drop keys |
+| `position` | integer |  | 0 first (default last) |
+| `sample_pct` | number |  | share of traces kept whole, with their logs (default 100; metrics need 100) |
+| `signals` | "traces" \| "logs" \| "metrics"[] |  | default: all the destination receives |
+
+### `forward_rules_delete`
+
+Delete a telemetry forward rule. Permission `integrations:write`, risk destructive (destructive) · REST: [`forward_rules.delete`](../api/integrations/forward_rules.delete.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `id` | string | yes | Forward rule id (`fwr_...`) |
+
+### `forward_rules_get`
+
+Read a telemetry forward rule. Permission `integrations:read`, risk read (read-only, idempotent) · REST: [`forward_rules.get`](../api/integrations/forward_rules.get.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `id` | string | yes | Forward rule id (`fwr_...`) |
+
+### `forward_rules_list`
+
+List telemetry forward rules. Permission `integrations:read`, risk read (read-only, idempotent) · REST: [`forward_rules.list`](../api/integrations/forward_rules.list.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `after` | string |  | `next` of the previous page |
+| `destination` | string |  | only the rules of this `int_` id |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `limit` | integer |  | page size (default 50) |
+
+### `forward_rules_preview`
+
+Preview what forward rules would send. Permission `integrations:read`, risk read (read-only, idempotent) · REST: [`forward_rules.preview`](../api/integrations/forward_rules.preview.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `destination` | string | yes | `int_` id or name of an integration that receives telemetry |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `rule` | object |  | one draft, alone (runs even with enabled: false) |
+| `rules` | object[] |  | drafts in order; without rule and rules the destination's stored rules run |
+| `sample` | object |  | default: the newest 200 stored items of the last 15 minutes |
+
+### `forward_rules_reorder`
+
+Reorder a destination's forward rules. Permission `integrations:write`, risk write (idempotent) · REST: [`forward_rules.reorder`](../api/integrations/forward_rules.reorder.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `destination` | string | yes | `int_` id or name of an integration that receives telemetry |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `ids` | string[] | yes | every rule id of the destination, first evaluated first |
+
+### `forward_rules_stats`
+
+Read a forward rule's counters. Permission `integrations:read`, risk read (read-only, idempotent) · REST: [`forward_rules.stats`](../api/integrations/forward_rules.stats.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `id` | string | yes | Forward rule id (`fwr_...`) |
+| `window` | "1h" \| "24h" \| "30d" \| "7d" |  | default 24h |
+
+### `forward_rules_update`
+
+Change a telemetry forward rule. Permission `integrations:write`, risk write (idempotent) · REST: [`forward_rules.update`](../api/integrations/forward_rules.update.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `attributes` | object[] |  | applied in order; metric points that become one series are combined |
+| `batch` | object |  | when a batch goes out: at the first bound it reaches |
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `enabled` | boolean |  | default true |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `filter` | string \| null |  | KEX, true sends the item (empty: all): attrs.*, body, duration_ms, kind, metric.kind, metric.unit, name, resource.*, sampled, service, severity, severity_text, signal, source, status, trace_id |
+| `id` | string | yes | Forward rule id (`fwr_...`) |
+| `include_pulled` | boolean |  | also what other integrations pulled in (default false) |
+| `keep_errors` | boolean |  | keep error spans and logs from ERROR on whatever sample_pct says (default true) |
+| `name` | string |  | what it is for |
+| `pii` | object |  | env_policy (default): as stored; raw: as received (needs pii:read); env_policy_plus: also mask, hash or drop keys |
+| `sample_pct` | number |  | share of traces kept whole, with their logs (default 100; metrics need 100) |
+| `signals` | "traces" \| "logs" \| "metrics"[] |  | default: all the destination receives |
+
 ### `grafana_dashboards_delete`
 
 Delete a generated Grafana dashboard. Permission `integrations:write`, risk destructive (destructive) · REST: [`grafana_dashboards.delete`](../api/integrations/grafana_dashboards.delete.md).
