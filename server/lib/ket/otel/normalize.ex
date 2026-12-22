@@ -50,6 +50,8 @@ defmodule Ket.Otel.Normalize do
            [h | t] = k |> Atom.to_string() |> String.split("_")
            {k, Enum.join([h | Enum.map(t, &String.capitalize/1)])}
          end)
+  # senders that name JSON fields as the proto does (snake_case) are read too (28 §5.1)
+  @snake Map.new(@keys, &{&1, Atom.to_string(&1)})
   @any_json [
     {"stringValue", :string_value},
     {"boolValue", :bool_value},
@@ -57,13 +59,21 @@ defmodule Ket.Otel.Normalize do
     {"doubleValue", :double_value},
     {"arrayValue", :array_value},
     {"kvlistValue", :kvlist_value},
-    {"bytesValue", :bytes_value}
+    {"bytesValue", :bytes_value},
+    {"string_value", :string_value},
+    {"bool_value", :bool_value},
+    {"int_value", :int_value},
+    {"double_value", :double_value},
+    {"array_value", :array_value},
+    {"kvlist_value", :kvlist_value},
+    {"bytes_value", :bytes_value}
   ]
   @metric_json [
     {"gauge", :gauge},
     {"sum", :sum},
     {"histogram", :histogram},
     {"exponentialHistogram", :exponential_histogram},
+    {"exponential_histogram", :exponential_histogram},
     {"summary", :summary}
   ]
   @metric_kinds %{
@@ -414,6 +424,8 @@ defmodule Ket.Otel.Normalize do
         %{value: {:as_int, i}} -> i
         %{"asDouble" => f} -> f
         %{"asInt" => i} -> int(i)
+        %{"as_double" => f} -> f
+        %{"as_int" => i} -> int(i)
         _ -> 0.0
       end
 
@@ -660,15 +672,22 @@ defmodule Ket.Otel.Normalize do
 
   ## access
 
-  # protobuf maps have atom keys, OTLP/JSON lowerCamelCase strings
-  defp g(%{} = m, k) do
+  @doc """
+  The value of proto field `k` (its snake_case atom) of a decoded message: protobuf maps have atom keys, OTLP/JSON
+  lowerCamelCase strings; snake_case strings (the proto's own names) are read as well.
+  """
+  @spec g(term(), atom()) :: term()
+  def g(%{} = m, k) do
+    camel = Map.get(@camel, k)
+
     case m do
       %{^k => v} -> v
-      _ -> Map.get(m, Map.get(@camel, k))
+      %{^camel => v} -> v
+      _ -> Map.get(m, Map.get(@snake, k))
     end
   end
 
-  defp g(_m, _k), do: nil
+  def g(_m, _k), do: nil
 
   defp list(l) when is_list(l), do: l
   defp list(_), do: []

@@ -11,8 +11,8 @@ listener as event ingest.
 | Logs | `POST /otlp/v1/logs` | secret or publishable |
 | Metrics | `POST /otlp/v1/metrics` | secret only |
 
-- `Content-Type: application/x-protobuf` (the SDK default) or `application/json` (OTLP/JSON: hex ids, integer
-  enums, lowerCamelCase keys). The answer uses the request's content type.
+- `Content-Type: application/x-protobuf` (the SDK default) or `application/json` (OTLP/JSON: hex ids;
+  enums as numbers or names, lowerCamelCase or proto field names). The answer uses the request's content type.
 - `Content-Encoding`: `gzip`, `deflate` or `zstd`.
 - Key: `Authorization: Bearer <key>`, `x-ket-key: <key>` or `?k=<key>`.
 - Body: up to 10 MiB (1 MiB with a publishable key), after decompression too.
@@ -55,6 +55,8 @@ exporters:
     headers:
       authorization: Bearer ${env:KET_SECRET_KEY}
 ```
+
+Cloudflare Workers export traces and logs here too, with a key of their own: see [Cloudflare Workers](cloudflare.md).
 
 ## Linking to users, sessions, crashes and AI calls
 
