@@ -9,8 +9,11 @@ defmodule Ket.Cloudflare do
   - **Connection** (#579, 28 §7–§8.3): `Ket.Cloudflare.Kind`, the API client (`Client`: bearer API tokens only), the
     token check (`TokenCheck`) and `connect/4`, which stores a checked token as an install of the org.
 
-  Later rows plug in here: destinations written through the API and worker settings (#581) on `Client` and
-  `cloudflare_destinations.cloudflare_ref`; Logpush (#582) on the `cloudflare_logpush` key binding and
+  - **API mode** (#581, 28 §8.4, §9): `Ket.Cloudflare.Remote` makes, adopts, rotates and deletes destinations at
+    Cloudflare, `WorkerExports` turns the export of workers on and off and sees a deploy that removed it, both on
+    `Api`; `Delivery` tells a destination's health from both sides.
+
+  Later rows plug in here: Logpush (#582) on the `cloudflare_logpush` key binding and
   `Ket.Test.FakeCloudflare.send_logpush/4`; metrics (#584) on `Client.graphql/4`.
   """
   use Boundary,
@@ -27,7 +30,17 @@ defmodule Ket.Cloudflare do
       Ket.Tenancy,
       Ket.Types.JSON
     ],
-    exports: [Client, Destination, Destinations, Kind, Otel, TokenCheck]
+    exports: [
+      Client,
+      Delivery,
+      Destination,
+      Destinations,
+      Kind,
+      Otel,
+      Remote,
+      TokenCheck,
+      WorkerExports
+    ]
 
   import Ecto.Query, only: [from: 2]
 

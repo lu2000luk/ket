@@ -150,7 +150,9 @@ defmodule Ket.Config do
     cloudflare_api_max_pages: [type: {:in, 1..200}, default: 20],
     cloudflare_max_accounts: [type: {:in, 1..200}, default: 20],
     cloudflare_max_services: [type: {:in, 1..10_000}, default: 200],
-    cloudflare_flush_s: [type: {:in, 5..3_600}, default: 60]
+    cloudflare_flush_s: [type: {:in, 5..3_600}, default: 60],
+    cloudflare_silence_after_s: [type: {:in, 0..604_800}, default: 1_800],
+    cloudflare_first_delivery_h: [type: {:in, 1..720}, default: 24]
   ]
 
   # {key, env var, parser, required in prod?}
@@ -345,7 +347,11 @@ defmodule Ket.Config do
     {:cloudflare_api_max_pages, "KET_CLOUDFLARE_API_MAX_PAGES", :pos_int, false},
     {:cloudflare_max_accounts, "KET_CLOUDFLARE_MAX_ACCOUNTS", :pos_int, false},
     {:cloudflare_max_services, "KET_CLOUDFLARE_MAX_SERVICES", :pos_int, false},
-    {:cloudflare_flush_s, "KET_CLOUDFLARE_FLUSH_S", :pos_int, false}
+    {:cloudflare_flush_s, "KET_CLOUDFLARE_FLUSH_S", :pos_int, false},
+    # delivery health (28 §9): when a destination without deliveries is silent (0 = never), and when one that never
+    # got any shows what to check
+    {:cloudflare_silence_after_s, "KET_CLOUDFLARE_SILENCE_AFTER_S", :non_neg_int, false},
+    {:cloudflare_first_delivery_h, "KET_CLOUDFLARE_FIRST_DELIVERY_H", :pos_int, false}
   ]
 
   # boot settings an instance admin may also store in the app DB (`Ket.Config.Instance`): a set env var wins, then the
@@ -395,7 +401,9 @@ defmodule Ket.Config do
     cloudflare_api_max_pages: :live,
     cloudflare_max_accounts: :live,
     cloudflare_max_services: :live,
-    cloudflare_flush_s: :live
+    cloudflare_flush_s: :live,
+    cloudflare_silence_after_s: :live,
+    cloudflare_first_delivery_h: :live
   ]
 
   # KET_TRUSTED_PROXIES presets (Ket.Proxy.Presets.names/0, kept equal by Ket.ProxyTest)

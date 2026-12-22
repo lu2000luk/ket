@@ -56,6 +56,35 @@ defmodule Ket.Ops.Cloudflare.Schemas do
           "(`KET_CLOUDFLARE_ITEMS_PER_MIN`, 200000)"
     }
 
+  def silence_after_s(extra),
+    do: %Schema{
+      type: :integer,
+      minimum: 0,
+      maximum: 604_800,
+      nullable: true,
+      description:
+        "seconds without a delivery after which the destination counts as silent (0 = never, for Workers with little " <>
+          "traffic); #{extra} the instance default (`KET_CLOUDFLARE_SILENCE_AFTER_S`, 1800)"
+    }
+
+  def account_id,
+    do: %Schema{
+      type: :string,
+      maxLength: 64,
+      description: "the Cloudflare account; needed when the connection uses more than one"
+    }
+
+  def scripts(d),
+    do: %Schema{
+      type: :array,
+      minItems: 1,
+      maxItems: 50,
+      items: %Schema{type: :string, minLength: 1, maxLength: 255},
+      description: d
+    }
+
+  def delivery_states, do: ["ok", "waiting", "silent", "export_removed", "failing"]
+
   # -- token check and connection --------------------------------------------------------------------------------------
 
   def token,
@@ -263,6 +292,11 @@ defmodule Ket.Ops.Cloudflare.Schemas do
           last_delivery_at: "2027-02-01T10:05:12Z",
           last_error: nil,
           last_error_at: nil,
+          account_id: nil,
+          silence_after_s: 1800,
+          silence_after_s_default: true,
+          delivery: %{state: "ok", reason: nil, checklist: []},
+          cloudflare: nil,
           counters: %{
             requests: 42,
             items: 1830,
@@ -279,6 +313,29 @@ defmodule Ket.Ops.Cloudflare.Schemas do
         extra
       )
 
+  @doc "A destination Ket made at Cloudflare."
+  def managed_example(extra \\ %{}),
+    do:
+      destination_example(
+        Map.merge(
+          %{
+            mode: "api",
+            integration_id: @ids.install,
+            cloudflare_ref: "ket-production-traces",
+            account_id: @ids.account,
+            cloudflare: %{
+              last_complete: "2027-02-01T10:05:10Z",
+              last_error: nil,
+              error: nil,
+              problem: nil,
+              workers: ["shop-api"],
+              checked_at: "2027-02-01T10:05:30Z"
+            }
+          },
+          extra
+        )
+      )
+
   @token "ket_sk_4fQ2xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
 
   def created_example(extra \\ %{}),
@@ -288,6 +345,7 @@ defmodule Ket.Ops.Cloudflare.Schemas do
           %{
             verified_at: nil,
             last_delivery_at: nil,
+            delivery: %{state: "waiting", reason: "No data has arrived yet.", checklist: []},
             service_map: %{},
             counters: %{
               requests: 0,
@@ -345,6 +403,16 @@ defmodule Ket.Ops.Cloudflare.Schemas do
     end
   end
 
+  @doc "Changes Cloudflare too, so it cannot be one call of a batch that is undone as a whole."
+  def alone,
+    do:
+      {:error,
+       Error.new(
+         :invalid_input,
+         "This call changes Cloudflare, which a batch cannot undo: make it on its own.",
+         %{reason: "not_in_transaction"}
+       )}
+
   @doc "Minting a destination key needs keys:write too, and is not for a caller limited by its own key's grants."
   def may_mint(%{grants: g}, _target) when is_map(g),
     do:
@@ -388,7 +456,8 @@ defmodule Ket.Ops.Cloudflare.Destination do
           "paste: entered at Cloudflare by hand; api: made through Cloudflare's API; tail: a Tail Worker sends to it"
       },
       integration_id: S.nstr("the Cloudflare connection it uses; null for a pasted one"),
-      cloudflare_ref: S.nstr("its id at Cloudflare, when Ket made it there"),
+      cloudflare_ref: S.nstr("its id at Cloudflare, when Ket made or adopted it there"),
+      account_id: S.nstr("the Cloudflare account it is in; null for a pasted one"),
       endpoint: S.str("the OTLP endpoint to enter at Cloudflare"),
       key_id: S.str("its secret key, which works for this destination only"),
       key_prefix: S.nstr("the first 12 characters of the key's token"),
@@ -403,6 +472,47 @@ defmodule Ket.Ops.Cloudflare.Destination do
         S.nts("the last stored delivery, written every `KET_CLOUDFLARE_FLUSH_S` (60)"),
       last_error: S.nstr("why Ket last refused a delivery"),
       last_error_at: S.nts("when that was"),
+      silence_after_s:
+        S.int("seconds without a delivery after which it counts as silent; 0 = never"),
+      silence_after_s_default: S.bool("that is the instance default"),
+      delivery: %Schema{
+        type: :object,
+        description: "whether data arrives, from Ket's and Cloudflare's side",
+        properties: %{
+          state: %Schema{
+            type: :string,
+            enum: S.delivery_states(),
+            description:
+              "waiting: nothing arrived yet; silent: nothing for silence_after_s; export_removed: a deploy took it " <>
+                "out of a Worker; failing: Cloudflare reports an error, or it is gone or changed there"
+          },
+          reason: S.nstr("why, and what to do; null when ok"),
+          checklist: %Schema{
+            type: :array,
+            items: %Schema{type: :string},
+            description:
+              "what to check when nothing arrived within `KET_CLOUDFLARE_FIRST_DELIVERY_H` (24) hours"
+          }
+        }
+      },
+      cloudflare: %Schema{
+        type: :object,
+        nullable: true,
+        description:
+          "Cloudflare's side, read every 5 minutes with the connection's health check; null for a pasted one",
+        properties: %{
+          last_complete: S.nts("the last delivery Cloudflare counts as done"),
+          last_error: S.nts("the last one that failed"),
+          error: S.nstr("why, in Cloudflare's words"),
+          problem: S.nstr("what is wrong with it there: deleted, turned off, another address"),
+          workers: %Schema{
+            type: :array,
+            items: %Schema{type: :string},
+            description: "the Workers that name it"
+          },
+          checked_at: S.nts("when that was read")
+        }
+      },
       counters: %Schema{
         type: :object,
         description: "totals since it was created, written every `KET_CLOUDFLARE_FLUSH_S` (60)",
@@ -422,7 +532,10 @@ defmodule Ket.Ops.Cloudflare.Destination do
       created_by: S.nstr("the member who created it (`mem_...`)"),
       created_at: %Schema{type: :string, format: :"date-time", description: "creation time"},
       updated_at: %Schema{type: :string, format: :"date-time", description: "last change"},
-      token: S.str("the key's token: only in the create and rotate_key results, shown once"),
+      token:
+        S.str(
+          "the key's token: only in the create and rotate_key results of a destination without a connection, shown once"
+        ),
       header:
         S.str(
           "the value of the Authorization header to enter at Cloudflare, shown once with token"
@@ -605,7 +718,7 @@ end
 
 defmodule Ket.Ops.Cloudflare.Status do
   @moduledoc "Op `cloudflare.status` (28 §7)."
-  alias Ket.Cloudflare.Destinations
+  alias Ket.Cloudflare.{Destinations, WorkerExports}
   alias Ket.Ops.Cloudflare.Destination
   alias Ket.Ops.Cloudflare.Schemas, as: S
   alias Ket.Ops.Integrations.Schemas, as: I
@@ -638,6 +751,24 @@ defmodule Ket.Ops.Cloudflare.Status do
           type: :array,
           items: Destination,
           description: "the destinations that use this connection, in every environment"
+        },
+        workers: %Schema{
+          type: :array,
+          description: "the Workers whose export Ket turned on, as last checked",
+          items: %Schema{
+            type: :object,
+            properties: %{
+              script: S.str("the Worker's name"),
+              account_id: S.str("its Cloudflare account"),
+              state: %Schema{
+                type: :string,
+                enum: ["exporting", "removed", "gone"],
+                description: "removed: a deploy dropped the export; gone: the Worker was deleted"
+              },
+              removed_at: S.nts("when Ket saw that a deploy dropped it"),
+              checked_at: S.nts("the last check")
+            }
+          }
         }
       }
     })
@@ -648,8 +779,9 @@ defmodule Ket.Ops.Cloudflare.Status do
     summary: "State of a Cloudflare connection",
     description: """
     One Cloudflare connection: its health (failing after three failed checks in a row, degraded when the token
-    expires soon), the accounts it uses, what is left of Cloudflare's API limit, and the destinations that
-    use it with their delivery counters. Pasted destinations have no connection: cloudflare_destinations.list shows
+    expires soon, or when Cloudflare reports a problem with what Ket manages there), the accounts it uses, what is
+    left of Cloudflare's API limit, and what Ket created with it: the destinations with their delivery state, and the
+    Workers whose export it turned on. cloudflare.remove takes all of that away again. Pasted destinations have no connection: cloudflare_destinations.list shows
     those of an environment. Calls nothing at Cloudflare; integrations.check_now runs the check at once.
     """,
     permission: "integrations:read",
@@ -665,7 +797,16 @@ defmodule Ket.Ops.Cloudflare.Status do
         output: %{
           connection: S.connection_example(),
           destinations: [
-            S.destination_example(%{mode: "api", integration_id: S.ids().install})
+            S.managed_example()
+          ],
+          workers: [
+            %{
+              script: "shop-api",
+              account_id: S.ids().account,
+              state: "exporting",
+              removed_at: nil,
+              checked_at: "2027-02-01T10:05:30Z"
+            }
           ]
         },
         note: "a healthy connection with one destination"
@@ -675,13 +816,21 @@ defmodule Ket.Ops.Cloudflare.Status do
   @impl true
   def run(_actor, input, opts) do
     with {:ok, i} <- Ket.Cloudflare.install(opts[:target], input.id) do
-      rows = Destinations.of_install(i.id)
-      keys = Destinations.keys(rows)
-
       {:ok,
        %{
          connection: Ket.Cloudflare.connection_view(i),
-         destinations: Enum.map(rows, &Destinations.view(&1, keys[&1.key_id]))
+         destinations: i.id |> Destinations.of_install() |> Destinations.views(),
+         workers:
+           for(
+             w <- WorkerExports.managed(i.id),
+             do: %{
+               script: w.script,
+               account_id: w.account_id,
+               state: to_string(w.state),
+               removed_at: w.removed_at,
+               checked_at: w.checked_at
+             }
+           )
        }}
     end
   end
@@ -689,7 +838,7 @@ end
 
 defmodule Ket.Ops.CloudflareDestinations.List do
   @moduledoc "Op `cloudflare_destinations.list` (28 §6)."
-  alias Ket.Cloudflare.Destinations
+  alias Ket.Cloudflare.{Destinations, Remote}
   alias Ket.Ops.Cloudflare.Destination
   alias Ket.Ops.Cloudflare.Schemas, as: S
   alias Ket.Ops.Page
@@ -703,7 +852,15 @@ defmodule Ket.Ops.CloudflareDestinations.List do
       title: "CloudflareDestinationsListInput",
       type: :object,
       properties:
-        Map.merge(Page.input(), %{env_id: S.env_id(), signal: S.signal("only this signal")}),
+        Map.merge(Page.input(), %{
+          env_id: S.env_id(),
+          signal: S.signal("only this signal"),
+          integration:
+            S.str(
+              "a Cloudflare connection (id or name): only its destinations, and with them (first page) the " <>
+                "`unmanaged` ones"
+            )
+        }),
       required: [:env_id],
       additionalProperties: false
     })
@@ -722,7 +879,29 @@ defmodule Ket.Ops.CloudflareDestinations.List do
           items: Destination,
           description: "the destinations, oldest first"
         },
-        next: Page.next()
+        next: Page.next(),
+        unmanaged: %Schema{
+          type: :array,
+          nullable: true,
+          description:
+            "destinations at Cloudflare that cloudflare_destinations.adopt can take over; null without integration",
+          items: %Schema{
+            type: :object,
+            properties: %{
+              account_id: S.str("the Cloudflare account"),
+              name: S.str("its name"),
+              signal: S.nstr("traces or logs; null for a kind Ket does not take"),
+              enabled: S.bool("it is turned on"),
+              workers: %Schema{
+                type: :array,
+                items: %Schema{type: :string},
+                description: "the Workers that name it"
+              }
+            }
+          }
+        },
+        unmanaged_truncated:
+          S.bool("more exist at Cloudflare than were read (`KET_CLOUDFLARE_API_MAX_PAGES`)")
       }
     })
   end
@@ -733,8 +912,10 @@ defmodule Ket.Ops.CloudflareDestinations.List do
     description: """
     The Cloudflare OTLP destinations that deliver Workers traces and logs to this environment, oldest first, `limit`
     per page (pass `next` as `after`): name at Cloudflare, signal, endpoint, key, sampling and limit, when the first
-    request arrived (verified_at), the last delivery and error, and the totals of stored, rejected, repeated,
-    sampled and refused items.
+    request arrived (verified_at), whether data still arrives (delivery), the last delivery and error, and the
+    totals of stored, rejected, repeated, sampled and refused items. With integration only those of that connection,
+    and what its accounts have at Cloudflare that sends to this Ket without being managed by it (unmanaged), which
+    cloudflare_destinations.adopt takes over.
     """,
     permission: "integrations:read",
     scope: :environment,
@@ -742,29 +923,49 @@ defmodule Ket.Ops.CloudflareDestinations.List do
     output: Output,
     http: {:get, "/api/v1/environments/:env_id/cloudflare/destinations"},
     risk: :read,
+    page_items: :destinations,
     toolset: :integrations,
     examples: [
       %{
         input: %{env_id: S.ids().env_id},
-        output: %{destinations: [S.destination_example()], next: nil},
+        output: %{
+          destinations: [S.destination_example()],
+          next: nil,
+          unmanaged: nil,
+          unmanaged_truncated: false
+        },
         note: "one destination for traces"
       }
     ]
 
   @impl true
-  def run(_actor, input, opts) do
+  def run(actor, input, opts) do
+    t = opts[:target]
+
     o = [
       signal: input.signal && String.to_existing_atom(input.signal),
       limit: input.limit,
       after: input.after
     ]
 
-    with {:ok, {rows, next}} <- Destinations.list(opts[:target].env_id, o) do
-      keys = Destinations.keys(rows)
-
-      {:ok, %{destinations: Enum.map(rows, &Destinations.view(&1, keys[&1.key_id])), next: next}}
+    with {:ok, install} <- S.link(actor, t, input.integration),
+         o = Keyword.put(o, :integration_id, install && install.id),
+         {:ok, {rows, next}} <- Destinations.list(t.env_id, o),
+         {:ok, unmanaged, cut?} <- unmanaged(install, input) do
+      {:ok,
+       %{
+         destinations: Destinations.views(rows),
+         next: next,
+         unmanaged: unmanaged,
+         unmanaged_truncated: cut?
+       }}
     end
   end
+
+  defp unmanaged(install, %{after: next}) when install == nil or next != nil,
+    do: {:ok, nil, false}
+
+  defp unmanaged(install, _input), do: Remote.unmanaged(install)
 end
 
 defmodule Ket.Ops.CloudflareDestinations.Get do
@@ -790,8 +991,8 @@ defmodule Ket.Ops.CloudflareDestinations.Get do
     name: "cloudflare_destinations.get",
     summary: "Get a Cloudflare destination",
     description: """
-    One Cloudflare destination: its settings, whether a request has arrived yet (verified_at), the last delivery and
-    error, and its totals. Never its key's token.
+    One Cloudflare destination: its settings, whether data arrives (delivery, with what to check when nothing does),
+    the last delivery and error, Cloudflare's side of it, and its totals. Never its key's token.
     """,
     permission: "integrations:read",
     scope: :environment,
@@ -811,13 +1012,13 @@ defmodule Ket.Ops.CloudflareDestinations.Get do
   @impl true
   def run(_actor, input, opts) do
     with {:ok, d} <- Destinations.get(opts[:target].env_id, input.id),
-         do: {:ok, Destinations.view(d, Destinations.keys([d])[d.key_id])}
+         do: {:ok, Destinations.view(d)}
   end
 end
 
 defmodule Ket.Ops.CloudflareDestinations.Create do
-  @moduledoc "Op `cloudflare_destinations.create` (28 §6.2)."
-  alias Ket.Cloudflare.Destinations
+  @moduledoc "Op `cloudflare_destinations.create` (28 §6.2, §8.4)."
+  alias Ket.Cloudflare.{Destinations, Remote}
   alias Ket.Ops.Cloudflare.Destination
   alias Ket.Ops.Cloudflare.Schemas, as: S
   alias Ket.Ops.Keys.Schemas, as: KeySchemas
@@ -849,8 +1050,11 @@ defmodule Ket.Ops.CloudflareDestinations.Create do
         integration: %Schema{
           type: :string,
           description:
-            "a Cloudflare connection (id or name) to link; needs integrations:admin where it lives"
+            "a Cloudflare connection (id or name): Ket makes the destinations at Cloudflare with it. Needs " <>
+              "integrations:admin where it lives"
         },
+        account_id: S.account_id(),
+        silence_after_s: S.silence_after_s("absent:"),
         sample_ratio: S.sample_ratio(),
         items_per_min: S.items_per_min("absent:"),
         service_map: S.service_map()
@@ -871,7 +1075,8 @@ defmodule Ket.Ops.CloudflareDestinations.Create do
         destinations: %Schema{
           type: :array,
           items: Destination,
-          description: "the new destinations with token and header, shown once"
+          description:
+            "the new destinations; without integration with token and header, shown once"
         }
       }
     })
@@ -884,8 +1089,10 @@ defmodule Ket.Ops.CloudflareDestinations.Create do
     Prepares this environment to receive Cloudflare Workers traces and logs: one destination per signal, each with
     its own secret key that works for that destination only (no other endpoint, no API). Returns what to enter at
     Cloudflare under Observability > Destinations: name, type, endpoint and the Authorization header (header), which
-    is shown once. Then name the destinations in the worker's Wrangler config: cloudflare_destinations.guide has the
-    snippet. Changes nothing at Cloudflare and needs no Cloudflare token. Needs keys:write too.
+    is shown once. With integration (a Cloudflare connection) Ket makes them at Cloudflare itself, all or none, and
+    there is nothing to paste: no token comes back. Then have the Workers name them: cloudflare_workers.enable, or
+    the Wrangler snippet of cloudflare_destinations.guide. Without integration nothing changes at Cloudflare and no
+    Cloudflare token is needed. Needs keys:write too.
     """,
     permission: "integrations:write",
     scope: :environment,
@@ -914,34 +1121,79 @@ defmodule Ket.Ops.CloudflareDestinations.Create do
           ]
         },
         note: "traces and logs with the default names"
+      },
+      %{
+        input: %{env_id: S.ids().env_id, signals: ["traces"], integration: "cloudflare"},
+        output: %{
+          destinations: [
+            S.managed_example(%{
+              verified_at: "2027-02-01T10:00:01Z",
+              last_delivery_at: nil,
+              delivery: %{state: "waiting", reason: "No data has arrived yet.", checklist: []}
+            })
+          ]
+        },
+        note: "made at Cloudflare with a connection"
       }
     ]
 
+  # Cloudflare is called before (outside) the Op's transaction: it tests the new key while it saves the destination
   @impl true
-  def run(actor, input, opts) do
+  def prepare(_actor, %{integration: nil}, opts), do: {:ok, opts}
+
+  def prepare(actor, input, opts) do
     t = opts[:target]
 
     with :ok <- S.may_mint(actor, t),
          {:ok, install} <- S.link(actor, t, input.integration),
-         {:ok, made} <- Destinations.create(t, attrs(input, install, actor)) do
-      keys = made |> Enum.map(&elem(&1, 0)) |> Destinations.keys()
+         {:ok, made} <- Remote.create(t, install, attrs(input, actor)),
+         do: {:ok, Keyword.put(opts, :cloudflare_made, made)}
+  end
 
-      {:ok,
-       %{
-         destinations:
-           for(
-             {d, token} <- made,
-             do: d |> Destinations.view(keys[d.key_id]) |> S.with_token(token)
-           )
-       }, %{created: [nil, Enum.map(made, fn {d, _} -> "#{d.id} #{d.name}" end)]}}
+  @impl true
+  def run(actor, %{integration: nil} = input, opts) do
+    t = opts[:target]
+
+    with :ok <- S.may_mint(actor, t),
+         :ok <- no_account(input),
+         {:ok, made} <- Destinations.create(t, attrs(input, actor)) do
+      {rows, tokens} = Enum.unzip(made)
+      views = rows |> Destinations.views() |> Enum.zip_with(tokens, &S.with_token/2)
+      {:ok, %{destinations: views}, %{created: created(rows)}}
     end
   end
 
-  defp attrs(input, install, actor),
+  def run(_actor, _input, opts) do
+    case opts[:cloudflare_made] do
+      nil ->
+        S.alone()
+
+      made ->
+        {rows, requests} = Enum.unzip(made)
+
+        {:ok, %{destinations: Destinations.views(rows)},
+         %{created: created(rows), cloudflare_request_id: [nil, requests]}}
+    end
+  end
+
+  defp created(rows), do: [nil, Enum.map(rows, &"#{&1.id} #{&1.name}")]
+
+  defp no_account(%{account_id: nil}), do: :ok
+
+  defp no_account(_input),
+    do:
+      {:error,
+       Ket.Error.new(
+         :invalid_input,
+         "account_id only means something with integration, the Cloudflare connection to use."
+       )}
+
+  defp attrs(input, actor),
     do: %{
       signals: input.signals && Enum.map(input.signals, &String.to_existing_atom/1),
       name: input.name,
-      integration_id: install && install.id,
+      account_id: input.account_id,
+      silence_after_s: input.silence_after_s,
       sample_ratio: input.sample_ratio,
       items_per_min: input.items_per_min,
       service_map: input.service_map,
@@ -967,6 +1219,7 @@ defmodule Ket.Ops.CloudflareDestinations.Update do
         id: S.dest_id(),
         sample_ratio: S.sample_ratio(),
         items_per_min: S.items_per_min("null ="),
+        silence_after_s: S.silence_after_s("null ="),
         service_map: S.service_map()
       },
       required: [:env_id, :id],
@@ -979,8 +1232,8 @@ defmodule Ket.Ops.CloudflareDestinations.Update do
     summary: "Update a Cloudflare destination",
     description: """
     Changes how Ket treats a destination's data: sample_ratio (the share of traces kept; errors always stay),
-    items_per_min (null = the instance default) and service_map (worker name to service name; replaces the whole
-    map). Applies on every node within seconds and only to data that arrives after it. The name and signal are fixed
+    items_per_min (null = the instance default), service_map (worker name to service name; replaces the whole
+    map) and silence_after_s, after which a destination without deliveries counts as silent. Applies on every node within seconds and only to data that arrives after it. The name and signal are fixed
     because Cloudflare refers to them: create a new destination instead.
     """,
     permission: "integrations:write",
@@ -1011,20 +1264,20 @@ defmodule Ket.Ops.CloudflareDestinations.Update do
     attrs =
       input
       |> Ket.Op.params()
-      |> Map.take([:sample_ratio, :items_per_min, :service_map])
-      |> Map.merge(Ket.Op.nulls(opts, [:items_per_min]))
+      |> Map.take([:sample_ratio, :items_per_min, :service_map, :silence_after_s])
+      |> Map.merge(Ket.Op.nulls(opts, [:items_per_min, :silence_after_s]))
 
     with {:ok, d} <- Destinations.get(t.env_id, input.id),
          :ok <- S.may_change(actor, t, d),
          {:ok, d, changes} <- Destinations.update(d, attrs) do
-      {:ok, Destinations.view(d, Destinations.keys([d])[d.key_id]), changes}
+      {:ok, Destinations.view(d), changes}
     end
   end
 end
 
 defmodule Ket.Ops.CloudflareDestinations.RotateKey do
   @moduledoc "Op `cloudflare_destinations.rotate_key` (28 §6.3)."
-  alias Ket.Cloudflare.Destinations
+  alias Ket.Cloudflare.{Destinations, Remote}
   alias Ket.Ops.Cloudflare.Destination
   alias Ket.Ops.Cloudflare.Schemas, as: S
   alias Ket.Ops.Keys.Schemas, as: KeySchemas
@@ -1059,7 +1312,9 @@ defmodule Ket.Ops.CloudflareDestinations.RotateKey do
     description: """
     Issues a new key for the destination and returns it once (token, and header to enter at Cloudflare). The old key
     works for grace_s more seconds (default one day), so nothing is lost while the header is changed at Cloudflare;
-    a revoked or expired key is replaced at once. Needs keys:write too.
+    a revoked or expired key is replaced at once. For a destination Ket manages at Cloudflare it writes the header
+    there itself, returns no token, and ends the old key as soon as data arrives with the new one; this also corrects
+    its URL and turns it on again. Needs keys:write too.
     """,
     permission: "integrations:write",
     scope: :environment,
@@ -1082,28 +1337,52 @@ defmodule Ket.Ops.CloudflareDestinations.RotateKey do
     ]
 
   @impl true
-  def run(actor, input, opts) do
+  def prepare(actor, input, opts) do
     t = opts[:target]
 
     with :ok <- S.may_mint(actor, t),
          {:ok, d} <- Destinations.get(t.env_id, input.id),
          :ok <- S.may_change(actor, t, d),
-         {:ok, new, token} <-
-           Destinations.rotate_key(
-             d,
-             t,
-             input.grace_s || 86_400,
-             KeySchemas.creator_member(actor)
-           ) do
-      view = Destinations.view(new, Destinations.keys([new])[new.key_id])
-      {:ok, S.with_token(view, token), %{key_id: [d.key_id, new.key_id]}}
+         install when install != nil <- Remote.install(d),
+         {:ok, new, req} <- Remote.rotate(d, install, t, grace(input), member(actor)) do
+      {:ok, Keyword.put(opts, :cloudflare_rotated, {d, new, req})}
+    else
+      nil -> {:ok, opts}
+      error -> error
     end
   end
+
+  @impl true
+  def run(actor, input, opts) do
+    t = opts[:target]
+
+    with nil <- opts[:cloudflare_rotated],
+         :ok <- S.may_mint(actor, t),
+         {:ok, d} <- Destinations.get(t.env_id, input.id),
+         :ok <- S.may_change(actor, t, d),
+         nil <- Remote.install(d),
+         {:ok, new, token} <- Destinations.rotate_key(d, t, grace(input), member(actor)) do
+      {:ok, new |> Destinations.view() |> S.with_token(token), %{key_id: [d.key_id, new.key_id]}}
+    else
+      {%{} = d, new, req} ->
+        {:ok, Destinations.view(new),
+         %{key_id: [d.key_id, new.key_id], cloudflare_request_id: [nil, req]}}
+
+      {:error, _} = error ->
+        error
+
+      _install ->
+        S.alone()
+    end
+  end
+
+  defp grace(input), do: input.grace_s || Remote.default_grace_s()
+  defp member(actor), do: KeySchemas.creator_member(actor)
 end
 
 defmodule Ket.Ops.CloudflareDestinations.Delete do
-  @moduledoc "Op `cloudflare_destinations.delete` (28 §6.3)."
-  alias Ket.Cloudflare.Destinations
+  @moduledoc "Op `cloudflare_destinations.delete` (28 §6.3, §8.4)."
+  alias Ket.Cloudflare.{Destinations, Remote}
   alias Ket.Ops.Cloudflare.Destination
   alias Ket.Ops.Cloudflare.Schemas, as: S
 
@@ -1114,7 +1393,14 @@ defmodule Ket.Ops.CloudflareDestinations.Delete do
     OpenApiSpex.schema(%{
       title: "CloudflareDestinationsDeleteInput",
       type: :object,
-      properties: %{env_id: S.env_id(), id: S.dest_id()},
+      properties: %{
+        env_id: S.env_id(),
+        id: S.dest_id(),
+        ket_only:
+          S.bool(
+            "delete it in Ket only and leave Cloudflare as it is (default false), for one whose token no longer works"
+          )
+      },
       required: [:env_id, :id],
       additionalProperties: false
     })
@@ -1125,8 +1411,10 @@ defmodule Ket.Ops.CloudflareDestinations.Delete do
     summary: "Delete a Cloudflare destination",
     description: """
     Deletes the destination in Ket and revokes its key at once, an old key still in its grace included: Cloudflare's
-    next delivery gets 401 and its data is lost. The traces and logs already stored stay. The destination at
-    Cloudflare and the worker's Wrangler config are not touched: remove its name there too.
+    next delivery gets 401 and its data is lost. The traces and logs already stored stay. One that Ket manages is
+    deleted at Cloudflare too, after the Workers whose export Ket turned on stop naming it; if that fails nothing is
+    deleted in Ket and the call can be repeated (ket_only skips Cloudflare). A pasted destination stays at
+    Cloudflare: remove it there, and its name from the Worker's Wrangler config.
     """,
     permission: "integrations:delete",
     scope: :environment,
@@ -1146,15 +1434,45 @@ defmodule Ket.Ops.CloudflareDestinations.Delete do
     ]
 
   @impl true
-  def run(actor, input, opts) do
+  def prepare(actor, input, opts) do
     t = opts[:target]
 
     with {:ok, d} <- Destinations.get(t.env_id, input.id),
          :ok <- S.may_change(actor, t, d),
-         :ok <- Destinations.delete(d, t) do
-      {:ok, Destinations.view(d, Destinations.keys([d])[d.key_id]), %{deleted: [d.id, nil]}}
+         install when install != nil <- managed(input, d),
+         {:ok, requests} <- Remote.delete(d, install, t) do
+      {:ok, Keyword.put(opts, :cloudflare_deleted, {d, requests})}
+    else
+      nil -> {:ok, opts}
+      error -> error
     end
   end
+
+  @impl true
+  def run(actor, input, opts) do
+    t = opts[:target]
+
+    with nil <- opts[:cloudflare_deleted],
+         {:ok, d} <- Destinations.get(t.env_id, input.id),
+         :ok <- S.may_change(actor, t, d),
+         nil <- managed(input, d),
+         :ok <- Destinations.delete(d, t) do
+      {:ok, Destinations.view(d), %{deleted: [d.id, nil]}}
+    else
+      {d, requests} when is_list(requests) ->
+        {:ok, Destinations.view(d),
+         %{deleted: [d.id, nil], cloudflare_request_id: [nil, requests]}}
+
+      {:error, _} = error ->
+        error
+
+      _install ->
+        S.alone()
+    end
+  end
+
+  defp managed(%{ket_only: true}, _d), do: nil
+  defp managed(_input, d), do: Remote.install(d)
 end
 
 defmodule Ket.Ops.CloudflareDestinations.Guide do

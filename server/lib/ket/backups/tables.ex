@@ -68,6 +68,8 @@ defmodule Ket.Backups.Tables do
     # Railway scale changes (27 §14.1) travel with their railway install
     "railway_scale_changes" => {:via, "integration_id", "integrations", "id"},
     "railway_autoscale_rules" => {:via, "integration_id", "integrations", "id"},
+    # the workers whose export Ket turned on (28 §8.4) travel with their cloudflare install
+    "cloudflare_worker_exports" => {:via, "integration_id", "integrations", "id"},
     "issue_activities" => {:via, "issue_id", "issues", "id"},
     "release_commits" => {:via, "release_id", "releases", "id"},
     "journey_node_counts" => {:via, "journey_id", "journeys", "id"},

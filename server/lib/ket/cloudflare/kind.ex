@@ -11,11 +11,13 @@ defmodule Ket.Cloudflare.Kind do
 
   `health/2` verifies the token every five minutes; three failures in a row mark the install `failing`. A token that
   ends within `KET_CLOUDFLARE_TOKEN_WARN_DAYS` shows `degraded`; a call Cloudflare's own limit held back changes nothing.
+  It also reads Cloudflare's side of the destinations and workers Ket manages (`Ket.Cloudflare.Delivery.refresh/1`):
+  one that was deleted, changed or lost its export to a deploy shows `degraded` too.
   """
   @behaviour Ket.Integrations.Kind
 
   alias Ket.Cloudflare
-  alias Ket.Cloudflare.TokenCheck
+  alias Ket.Cloudflare.{Delivery, TokenCheck}
   alias Ket.Error
 
   @impl true
@@ -97,12 +99,18 @@ defmodule Ket.Cloudflare.Kind do
   def health(install, _opts) do
     with {:ok, token} <- TokenCheck.clean(token(install)),
          {:ok, v} <- TokenCheck.verify(token, account(install)) do
-      expiring(v.expires_at)
+      # read even when the token is about to end: the destinations' health is the freshest thing known then
+      wrong = Delivery.refresh(install)
+      with :ok <- expiring(v.expires_at), do: degraded(wrong)
     else
       {:error, %Error{code: :rate_limited}} -> :skip
       {:error, e} -> {:error, e.message}
     end
   end
+
+  defp degraded([]), do: :ok
+  defp degraded([one]), do: {:degraded, one}
+  defp degraded([one | more]), do: {:degraded, "#{one} (and #{length(more)} more)"}
 
   defp expiring(at) do
     with true <- is_binary(at),

@@ -20,6 +20,7 @@ defmodule Ket.AlertRules.Metrics do
       monitor state metrics `krm.offline`, `krm.check`, `krm.buffer`, `krm.config` (#556);
     * Railway (`Ket.AlertRules.Railway`, 27 §8.3, #565): `railway.deploy`, `railway.cluster`, `railway.budget`
       and `railway.cost`;
+    * `cloudflare.delivery` (`Ket.AlertRules.CloudflareDelivery`, 28 §9, #581);
     * event metrics (`kind: event`): types of the internal event bus (`Ket.Webhooks` events), handled by
       `Ket.AlertRules.on_event/3`, never evaluated here.
 
@@ -48,7 +49,7 @@ defmodule Ket.AlertRules.Metrics do
   """
   import Ecto.Query, only: [from: 2]
 
-  alias Ket.AlertRules.{Krm, NodeMetrics, Railway, Rule}
+  alias Ket.AlertRules.{CloudflareDelivery, Krm, NodeMetrics, Railway, Rule}
   alias Ket.Backups.Lifecycle
   alias Ket.Error
   alias Ket.Query.Prop
@@ -396,7 +397,9 @@ defmodule Ket.AlertRules.Metrics do
               )
           }
 
-    analytics ++ node ++ app ++ Krm.catalog() ++ Railway.catalog() ++ events
+    analytics ++
+      node ++
+      app ++ Krm.catalog() ++ Railway.catalog() ++ CloudflareDelivery.catalog() ++ events
   end
 
   @doc "The catalog entry of `key`."
@@ -573,10 +576,17 @@ defmodule Ket.AlertRules.Metrics do
       "krm" -> Krm.values(%{rule | aggregation: agg}, envs, now, opts)
       "railway" -> Railway.values(%{rule | aggregation: agg}, envs, now, opts)
       "appdb" -> appdb()
-      "connector" -> connector_query(rule, envs, now)
-      source -> {:ok, local(source, rule, now)}
+      source -> stored(source, rule, envs, now)
     end
   end
+
+  # the sources read from the app DB per environment
+  defp stored("connector", rule, envs, now), do: connector_query(rule, envs, now)
+
+  defp stored("cloudflare_delivery", rule, envs, now),
+    do: CloudflareDelivery.values(rule, envs, now)
+
+  defp stored(source, rule, _envs, now), do: {:ok, local(source, rule, now)}
 
   # the sources read from this node's app DB and Oban
   defp local("oban", rule, now), do: oban(rule, now)
@@ -602,7 +612,7 @@ defmodule Ket.AlertRules.Metrics do
   def zero?(key, _agg),
     do:
       Enum.any?(@analytics ++ @app, &(&1.key == key and &1[:zero])) or Krm.zero?(key) or
-        Railway.zero?(key)
+        Railway.zero?(key) or CloudflareDelivery.zero?(key)
 
   # -- connector_query
 
