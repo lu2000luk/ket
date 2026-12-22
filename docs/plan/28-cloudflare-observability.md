@@ -202,6 +202,15 @@ Why not a new kind such as KRM's `ket_krm_`: a KRM token has its own agent API a
 - `cloudflare_destinations.rotate_key` mints a new key with a 24 h grace for the old one. In API mode Ket updates the destination's headers itself (`PATCH …/destinations/{slug}` with `replaceHeaders: true`) and revokes the old key after the destination's next successful delivery with the new one (or the grace). In copy-paste mode the dialog shows the new header to paste.
 - Deleting a binding revokes its key at once: Cloudflare's next delivery gets 401 and the destination shows "Error" at Cloudflare.
 
+**As built (Milestone H, #580).** `Ket.Cloudflare.Otel` (`authenticate/3`, `export/1`, `map/3`), `Ket.Cloudflare.Destinations`, the table `cloudflare_destinations` and `api_keys.binding` (migration `20270201130001`). `KetWeb.Edge.Otlp` tries the bound key only after the normal key lookup refused the token, so other keys pay nothing. Ops: `cloudflare_destinations.list|get|create|update|rotate_key|delete|guide`.
+
+- Bound keys are refused by `Ket.Keys.authenticate/3` as a whole, for every surface, not only by `authenticate_public/2`; `Ket.Keys.authenticate_bound/2` is the one way in. gRPC refuses them (Cloudflare sends HTTP). `keys.rotate` refuses a bound key and names `cloudflare_destinations.rotate_key`. The binding kinds are `Ket.Keys.Key.bindings/0`; `cloudflare_logpush` is there for #582.
+- One row per signal: the column is `signal`, and `create` takes `signals` and returns one destination and token each. Names are `<base>-traces` / `<base>-logs`; the default base is `ket-<env slug>`, with the project's slug added when another env of the org has the name.
+- The dedupe mark is set after the WAL acknowledged the data, so a refused request can be retried. Two copies in flight at the same moment are both written.
+- The limit is a token bucket: `items_per_min` per minute, at most one minute's worth at once.
+- Decoder: proto field names, enum names, and string or number integers and doubles are accepted on every OTLP/JSON request. Malformed ids still fail.
+- Fixtures (`server/test/support/fixtures/cloudflare`) are built from Cloudflare's documented attributes, not captured from Cloudflare.
+
 # Part B — Connect Cloudflare
 
 ## 7. The `cloudflare` integration kind
@@ -210,6 +219,12 @@ Why not a new kind such as KRM's `ket_krm_`: a KRM token has its own agent API a
 - **Copy-paste mode needs no install.** Destination bindings and Logpush bindings can exist without a `cloudflare` install (`integration_id` null): the admin only needs Ket's values. An install adds API mode, worker metrics, Workers Logs federation and job health.
 - **Token** (`Ket.Cloudflare.Client`): `Authorization: Bearer <token>`, base `KET_CLOUDFLARE_API_URL`, no redirects followed, every call through `Ket.Egress`. Cloudflare's global API key (email + key) is refused: only scoped API tokens.
 - **Health** (12 §2.4) every 5 minutes: `GET /user/tokens/verify` (or `/accounts/{id}/tokens/verify` for an account-owned token **[verify]**), the destinations' `jobStatus` and the Logpush jobs' `last_complete` and `last_error` (§9); three failures → `failing`.
+
+**As built (Milestone H, #579).** `Ket.Cloudflare` (context), `Client`, `TokenCheck`, `Kind` and the test fake `Ket.Test.FakeCloudflare`. Ops: `cloudflare.token_check`, `cloudflare.connect` (creates an install, or with `id` replaces its token; the new token must reach the same accounts), `cloudflare.status` (install, health, Cloudflare's rate limit, its destinations).
+
+- Global API keys are recognised before any call: their `cfk` prefix, or the older 37 to 45 lowercase hex characters. User tokens (prefix `cfut`) verify at `/user/tokens/verify`, account-owned ones (prefix `cfat`) at `/accounts/{id}/tokens/verify`.
+- Health checks the token only; job status joins it in #581 and #582. A token that ends within 7 days makes the install `degraded`; a call held back by Cloudflare's rate limit counts neither way.
+- A 429 pauses that token on the node until `Retry-After`; further calls fail locally with `rate_limited`.
 
 ## 8. Guided flow ("Connect Cloudflare")
 
@@ -273,6 +288,8 @@ API mode starts with a Cloudflare API token. The dialog links Cloudflare's token
 5. **Metrics** (Part E): the workers to track, preselected to those just enabled.
 
 Every write is an audit entry with the Cloudflare request id, and `cloudflare.status` lists everything Ket created with "Remove from Cloudflare" (destinations deleted, workers' Ket destinations removed from their lists, jobs deleted).
+
+**As built (Milestone H, #579 and #580).** The copy-paste values come from `cloudflare_destinations.guide` (Wrangler TOML and JSONC, the header with the key cut, notes on what still blocks delivery). Cloudflare's own documentation links the destinations page as `https://dash.cloudflare.com/?to=/:account/observability/destinations`, so Ket does too. Token check: `can` also has the read permissions (`scripts_read`, `logpush_read`, `zone_logpush_read`); a `*_write` is `false` when its read is refused and `null` (unknown) otherwise, because Ket never writes to find out. A feature is `true` only when every account allows it. The token template URL cannot name Workers Observability (Cloudflare documents no key for it), so the admin adds that permission by hand. API mode's create, adopt and remove are #581, the dialog is #590.
 
 ## 9. Delivery health
 
@@ -547,6 +564,8 @@ Each is **included by default** (owner rule: features default yes) unless marked
 
 **WAL:** no new record kinds (OTLP record kinds of #235, `edge_http_log` of #567, `krm` of #552). **Object storage:** none.
 
+**As built (Milestone H, #580).** `cloudflare_destinations`: `signal` instead of `signals`, `items_per_min` instead of `limits`, no `cloudflare_name` (`name` is the name at Cloudflare), and the counters `requests`, `items`, `bytes`, `rejected`, `deduped`, `sampled`, `limited`, with `last_delivery_at`, `last_error` and `last_error_at`. They are counted per node and flushed every minute. The table is in the `env` backup class.
+
 ## 21. Permissions
 
 - No new permission resource. Connecting, destinations, worker settings and Logpush jobs need `integrations:admin` at the install's scope (copy-paste destinations without an install need `integrations:write` in the env plus `keys:write` for the key); reads need `integrations:read`.
@@ -558,6 +577,11 @@ Each is **included by default** (owner rule: features default yes) unless marked
 | Var | Default | Meaning |
 |---|---|---|
 | `KET_CLOUDFLARE_API_URL` | `https://api.cloudflare.com/client/v4` | REST and GraphQL (`/graphql`) base URL of the Cloudflare API (tests point it at the fake) |
+| `KET_CLOUDFLARE_API_TIMEOUT_MS` | 15000 | timeout of one Cloudflare API call (#579) |
+| `KET_CLOUDFLARE_ITEMS_PER_MIN` | 200000 | items per minute a destination takes unless it sets its own (#580) |
+| `KET_CLOUDFLARE_DEDUPE_S` | 900 | how long a stored request is remembered; 0 turns dedupe off (#580) |
+| `KET_CLOUDFLARE_MAX_DESTINATIONS` | 50 | destinations per env (#580) |
+| `KET_CLOUDFLARE_MAX_INSTALLS` | 10 | installs per org, enforced by `cloudflare.connect` (#579) |
 | `KET_LOGPUSH_MAX_BODY_MB` | 100 | largest decompressed Logpush request body accepted (§10.3) |
 
 ## 23. Limits (defaults; env or instance settings)
