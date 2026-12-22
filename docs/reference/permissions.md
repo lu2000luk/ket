@@ -305,6 +305,11 @@ Each Op page names its permission. The Roles column names the built-in roles gra
 | <a id="monitors-delete"></a>`monitors:delete` |  | `owner`, `admin`, `project_admin` | 1 |
 | <a id="monitors-deploy"></a>`monitors:deploy` |  | `owner`, `admin`, `project_admin`, `developer` | 0 |
 | <a id="monitors-admin"></a>`monitors:admin` |  | `owner`, `admin`, `project_admin` | 6 |
+| <a id="legal-read"></a>`legal:read` |  | `owner`, `admin`, `project_admin` | 14 |
+| <a id="legal-write"></a>`legal:write` |  | `owner`, `admin`, `project_admin` | 12 |
+| <a id="legal-delete"></a>`legal:delete` | yes | `owner`, `admin` | 2 |
+| <a id="legal-deploy"></a>`legal:deploy` |  | `owner`, `admin`, `project_admin` | 0 |
+| <a id="legal-admin"></a>`legal:admin` | yes | `owner`, `admin` | 1 |
 | <a id="pii-read"></a>`pii:read` |  | `owner`, `admin`, `project_admin` | 0 |
 | <a id="data-export"></a>`data:export` |  | `owner`, `admin`, `project_admin` | 19 |
 | <a id="members-manage"></a>`members:manage` | yes | `owner`, `admin` | 0 |

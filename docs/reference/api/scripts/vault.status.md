@@ -19,8 +19,8 @@ GET /api/v1/orgs/{org_id}/vault
 | MCP tool | [`vault_status`](../../mcp/scripts.md#vault_status) |
 
 The key inventory of secrets at rest: the backend that wraps new data keys (keyring KET_ENCRYPTION_KEYS or
-KMS KET_KMS_URI), the active kid, the keyring's kids, and how many stored values (script secrets and connector
-credentials) each kid wraps. rewrap_pending counts values still on an old keyring key plus unsealed connector
+KMS KET_KMS_URI), the active kid, the keyring's kids, and how many stored values (script secrets, connector
+credentials, legal parties and document texts) each kid wraps. rewrap_pending counts values still on an old keyring key plus unsealed connector
 credentials (vault.rewrap moves and seals them); an old key may be dropped from the keyring once it wraps
 nothing. unreadable counts values no configured key can open (a key was dropped too early).
 Never returns key material.

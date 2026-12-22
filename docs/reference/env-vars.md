@@ -234,6 +234,9 @@ docker compose exec ket /opt/ket/bin/ket-entry doctor
 | <a id="ket_scripts_max_inflight"></a>`KET_SCRIPTS_MAX_INFLIGHT` | integer ≥ 1, restart | `256` | script invocations in flight per node. |
 | <a id="ket_scripts_sandbox_procs"></a>`KET_SCRIPTS_SANDBOX_PROCS` | integer ≥ 0, restart | `1` | separate workerd processes for scripts.test runs, so a test never stalls production hooks. |
 | <a id="ket_render_max_concurrency"></a>`KET_RENDER_MAX_CONCURRENCY` | integer ≥ 1 | `2` | chart/table export renders per node on the sandbox pool; the rest wait up to 10 s, then 429 render_busy. |
+| <a id="ket_render_fonts_dir"></a>`KET_RENDER_FONTS_DIR` | string |  | a directory of TrueType (.ttf) fonts for characters the bundled Inter fonts lack in legal PDFs (Chinese, Arabic, …); at most 8 MiB are used per render. |
+| <a id="ket_legal_template_max_kb"></a>`KET_LEGAL_TEMPLATE_MAX_KB` | integer ≥ 1 | `256` | largest body of one legal template, KiB (1..4096) |
+| <a id="ket_legal_pdf_max_mb"></a>`KET_LEGAL_PDF_MAX_MB` | integer ≥ 1 | `25` | largest PDF legal_documents.create_from_pdf takes, MiB (1..100) |
 | <a id="ket_scripts_wal_hook_max_bytes"></a>`KET_SCRIPTS_WAL_HOOK_MAX_BYTES` | integer ≥ 1, restart | `2147483648` | edge hook WAL consumer budget for durable event hooks: past 2 GiB or 1 h of lag they spill to Oban. |
 | <a id="ket_scripts_wal_hook_max_lag_s"></a>`KET_SCRIPTS_WAL_HOOK_MAX_LAG_S` | integer ≥ 1, restart | `3600` | the lag part of that budget, seconds. |
 | <a id="ket_plugins_enabled"></a>`KET_PLUGINS_ENABLED` | boolean, restart | `true` | Elixir hook modules: false turns them and plugins off; compiled plugin OTP apps load from this directory. |

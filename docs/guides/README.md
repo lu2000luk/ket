@@ -44,6 +44,11 @@ settings, see the [reference](../reference/README.md).
   function, with Next.js, Cloudflare Workers, axum, Go, Elixir, Ruby, FastAPI, Express, Deno, Bun and PHP examples
 - [Ad spend](ad-spend-and-roas.md): Google, Meta and LinkedIn Ads, uploads, sheets, script sources, API versions
 
+## Legal
+
+- [Legal documents](legal-documents.md): DPAs, BAAs, sub-processor lists, records of processing and policies from
+  templates filled with your install's facts
+
 ## UI Kit
 
 - [UI Kit](ui-kit/README.md): your own surveys, consent banner, feedback widget, crash dialog, in-app UIs and React

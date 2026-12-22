@@ -33,6 +33,8 @@ the code.
 
 These come from the running install, so they describe your configuration rather than a template:
 
+- **Legal documents**: DPA, BAA, sub-processor list, record of processing and policies as numbered PDFs filled with
+  this install's facts, see [Legal documents](../../guides/legal-documents.md).
 - **Evidence pack**: `POST /api/v1/orgs/<org>/compliance/evidence` (Op `compliance.evidence_export`,
   `compliance:admin`) returns a 15-minute link to a zip with the files `control-mapping.md` cites.
 - **Subprocessor list**: `GET /api/v1/orgs/<org>/compliance/subprocessors` (Op `compliance.subprocessors`) as JSON

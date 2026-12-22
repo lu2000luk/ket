@@ -127,6 +127,7 @@ Received by org-level endpoints only (`webhooks.create {org_id, ...}` without `e
 | `environment.deleted` | yes | Not sent yet (no Op emits it in this version). An environment was deleted with its data (shredded). |
 | `integration.failing` | yes | An integration failed 3 health checks in a row; `error` is the last failure, `project_id`/`env_id` its scope (null for an org integration). |
 | `integration.recovered` | yes | A failing integration passed its health check again. |
+| `legal_document.expiring` | yes | A legal document's renewal reminder is due: `expires_at` is at most `renewal_days` away. Sent once per document (again after `expires_at` or `renewal_days` changed). |
 | `member.added` | yes | Not sent yet (no Op emits it in this version). A member joined the org or one of its projects (invite accepted, SCIM or SSO provisioning); `role` is the granted role, `project_id` null for an org-level membership. |
 | `member.removed` | yes | Not sent yet (no Op emits it in this version). A member left the org or a project (removed, deprovisioned by SCIM); `role` is the role it held. |
 | `member.role_changed` | yes | Not sent yet (no Op emits it in this version). A member's role changed; `data.changes.role` is `[old, new]`, `role` in the object is the new one. |
@@ -1175,6 +1176,23 @@ Received by org-level endpoints only (`webhooks.create {org_id, ...}` without `e
   "name": "ops-slack",
   "project_id": null,
   "status": "ok"
+}
+```
+
+### `legal_document.expiring`
+
+```json
+{
+  "effective_at": "2026-01-01",
+  "expires_at": "2027-01-01",
+  "id": "lgd_01h455vb4pex5vsknk084sn02q",
+  "number": "DPA-2026-0001",
+  "party_id": "lgp_01h455vb4pex5vsknk084sn02q",
+  "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+  "renewal_days": 60,
+  "status": "ready",
+  "title": "Data Processing Agreement",
+  "type": "dpa"
 }
 ```
 
