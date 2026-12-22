@@ -12,6 +12,23 @@ const BUSY = "[aria-busy=true],[data-slot=skeleton]";
 
 type Heights = Map<string, number>;
 
+/** Forgets every page (a sign-out: the next person on this browser starts anew). */
+export function forgetHeights() {
+  try {
+    localStorage.removeItem(KEY);
+  } catch {
+    // storage blocked: nothing was kept
+  }
+}
+
+/** Paths and searches hold ids and emails: what stays in the browser is a 64-bit FNV-1a hash of them. */
+function hashed(s: string): string {
+  let h = 0xcbf29ce484222325n;
+  for (let i = 0; i < s.length; i++)
+    h = BigInt.asUintN(64, (h ^ BigInt(s.charCodeAt(i))) * 0x100000001b3n);
+  return h.toString(36);
+}
+
 function read(): Heights {
   try {
     return new Map(JSON.parse(localStorage.getItem(KEY) ?? "[]") as [string, number][]);
@@ -27,7 +44,7 @@ function pageKeys(): [string, string] {
   const tab = new URLSearchParams(search).get("tab") ?? "";
   // a panel wraps differently on another width
   const w = Math.round(innerWidth / 100);
-  return [`${pathname}${search}|${w}`, `${like}?${tab}|${w}`];
+  return [hashed(`${pathname}${search}|${w}`), hashed(`${like}?${tab}|${w}`)];
 }
 
 /** Where `el` sits below `root`, as child positions. */

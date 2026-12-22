@@ -1,6 +1,7 @@
 // Session and bootstrap (08 §2.6, §2.8) over KetWeb.Session: `/me`, `/instance`, sign-in/out, sudo re-auth.
 import { type QueryClient, queryOptions } from "@tanstack/react-query";
 import type { Api } from "./api";
+import { forgetHeights } from "./held-heights";
 
 export type EnvKind = "production" | "staging" | "development" | "custom";
 /** The behaviour switches an environment's kind implies (server: Ket.Tenancy.EnvBehaviour). */
@@ -165,10 +166,11 @@ export async function logout(api: Api, qc: QueryClient) {
   }
 }
 
-/** Local half of a sign-out: forget the CSRF token and every cached response. */
+/** Local half of a sign-out: forget the CSRF token, every cached response and the page heights. */
 export function signedOut(api: Api, qc: QueryClient) {
   api.setCsrf(null);
   qc.clear();
+  forgetHeights();
 }
 
 export async function reauth(api: Api, qc: QueryClient, password: string) {

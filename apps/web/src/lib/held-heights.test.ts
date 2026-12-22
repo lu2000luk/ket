@@ -1,5 +1,5 @@
 import { afterEach, expect, it } from "vitest";
-import { holdHeights } from "./held-heights";
+import { forgetHeights, holdHeights } from "./held-heights";
 
 afterEach(() => {
   document.body.innerHTML = "";
@@ -45,6 +45,23 @@ it("a placeholder takes the height its content had on the last visit", async () 
   stop = holdHeights(root);
   expect(root.querySelector<HTMLElement>("[aria-busy]")?.style.height).toBe("");
   stop();
+});
+
+it("keeps no path or search readable, and a sign-out forgets it all", async () => {
+  history.pushState(null, "", "/acme/app/production/users?q=ada@example.com");
+  const root = document.createElement("main");
+  document.body.append(root);
+  const stop = holdHeights(root);
+  root.innerHTML = busy;
+  await tick();
+  root.querySelector("[aria-busy]")?.replaceWith(document.createElement("table"));
+  await new Promise((r) => setTimeout(r, 350));
+  stop();
+  const kept = localStorage.getItem("ket:heights");
+  expect(kept).toBeTruthy();
+  expect(kept).not.toMatch(/ada|example|users|acme/);
+  forgetHeights();
+  expect(localStorage.getItem("ket:heights")).toBeNull();
 });
 
 it("nothing came last time: no box and no gap this time, and an unknown height is marked", async () => {
