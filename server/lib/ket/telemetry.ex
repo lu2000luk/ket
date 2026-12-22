@@ -154,6 +154,7 @@ defmodule Ket.Telemetry do
     "ofrep" => "flags",
     "c" => "computed",
     "otlp" => "otlp",
+    "logpush" => "logpush",
     "ai" => "ai",
     "api" => "api",
     "mcp" => "mcp",

@@ -10,14 +10,14 @@ defmodule Ket.Cloudflare.Destinations do
   import Ecto.Query, only: [from: 2]
 
   alias Ket.Cloudflare
-  alias Ket.Cloudflare.{Destination, State}
+  alias Ket.Cloudflare.{BoundKey, Destination, State}
   alias Ket.{Error, Keys, Repo, Tenancy}
   alias Ket.Ingest.EnvConfig
   alias Ket.Integrations.Integration
   alias Ket.Otel.Settings
   alias Ket.Repo.Page
 
-  @ttl_ms 10_000
+  @binding "cloudflare_destination"
   @signals [:traces, :logs]
 
   @doc "The signals a Cloudflare destination can carry."
@@ -80,37 +80,19 @@ defmodule Ket.Cloudflare.Destinations do
   @doc "Destination `id` for a delivery: `{:ok, nil}` when it is gone, `unavailable` when it was never loaded and the DB is away."
   @spec fetch(String.t()) :: {:ok, Destination.t() | nil} | {:error, Error.t()}
   def fetch(id) do
-    now = System.monotonic_time(:millisecond)
-
-    case State.lookup({:dest, id}) do
-      {_, d, expires} when expires > now -> {:ok, d}
-      {_, d, _} -> load(id, now, {:ok, d})
-      nil -> load(id, now, :none)
-    end
-  end
-
-  defp load(id, now, stale) do
-    row =
-      Repo.one(
-        from(d in Destination,
-          left_join: i in Integration,
-          on: i.id == d.integration_id and is_nil(i.deleted_at),
-          where: d.id == ^id,
-          select: {d, i.config}
+    State.fetch(id, "destination", fn ->
+      row =
+        Repo.one(
+          from(d in Destination,
+            left_join: i in Integration,
+            on: i.id == d.integration_id and is_nil(i.deleted_at),
+            where: d.id == ^id,
+            select: {d, i.config}
+          )
         )
-      )
 
-    d = with {d, config} <- row, do: %{d | account_id: account(config)}
-    State.put({{:dest, id}, d, now + @ttl_ms})
-    {:ok, d}
-  rescue
-    _ ->
-      with :none <- stale,
-           do:
-             {:error,
-              Error.new(:unavailable, "Ket cannot read this destination right now. Try again.", %{
-                retry_after: 5
-              })}
+      with {d, config} <- row, do: %{d | account_id: account(config)}
+    end)
   end
 
   # known only when the install uses exactly one account
@@ -118,21 +100,7 @@ defmodule Ket.Cloudflare.Destinations do
   defp account(_config), do: nil
 
   @doc "Marks the first request that reached Ket (an empty preflight counts, 28 §5.1)."
-  @spec verified(Destination.t()) :: :ok
-  def verified(%Destination{verified_at: nil, id: id}) do
-    {n, _} =
-      Repo.update_all(
-        from(d in Destination, where: d.id == ^id and is_nil(d.verified_at)),
-        set: [verified_at: DateTime.utc_now()]
-      )
-
-    if n > 0, do: State.changed(id), else: :ok
-  rescue
-    # the delivery is stored; the next one marks it
-    _ -> :ok
-  end
-
-  def verified(_d), do: :ok
+  defdelegate verified(destination), to: State
 
   # --- writing ------------------------------------------------------------------------------------------------------
 
@@ -180,27 +148,13 @@ defmodule Ket.Cloudflare.Destinations do
     cs = Destination.changeset(d, fields)
 
     with %{valid?: true} <- cs,
-         {:ok, token, key} <- issue(d.id, name, target, attrs[:created_by], nil),
+         {:ok, token, key} <- BoundKey.issue(@binding, d.id, name, target, attrs[:created_by]),
          {:ok, d} <- Repo.insert(Ecto.Changeset.change(cs, key_id: key.id)) do
       {:ok, {d, token}}
     else
       %Ecto.Changeset{} = cs -> {:error, %{cs | action: :insert}}
-      {:error, :not_live} -> {:error, Error.new(:not_found, "the environment is deleted")}
       {:error, _} = e -> e
     end
-  end
-
-  defp issue(id, name, target, created_by, family_id) do
-    Keys.issue(%{
-      kind: :sk,
-      org_id: target.org_id,
-      env_id: target.env_id,
-      name: "Cloudflare: #{name}",
-      surfaces: ["sdk"],
-      binding: %{"kind" => "cloudflare_destination", "id" => id},
-      created_by: created_by,
-      family_id: family_id
-    })
   end
 
   defp room(env_id, more) do
@@ -249,7 +203,8 @@ defmodule Ket.Cloudflare.Destinations do
   defp org_type, do: Integration.__schema__(:type, :org_id)
 
   # room for "-NNN-traces" within Cloudflare's 64 characters
-  defp slug(s) do
+  @doc false
+  def slug(s) do
     s
     |> String.downcase()
     |> String.replace(~r/[^a-z0-9]+/, "-")
@@ -277,20 +232,9 @@ defmodule Ket.Cloudflare.Destinations do
           {:ok, Destination.t(), String.t()} | {:error, Error.t() | Ecto.Changeset.t()}
   def rotate_key(%Destination{} = d, target, grace_s, created_by) do
     Repo.transact_write(fn ->
-      old = Keys.get(target.org_id, d.key_id)
-
-      issued =
-        if live?(old),
-          do: Keys.rotate(old, grace_s, created_by),
-          else: issue(d.id, d.name, target, created_by, old && (old.family_id || old.id))
-
-      with {:ok, token, key} <- issued,
-           {:ok, new} <- Repo.update(Ecto.Changeset.change(d, key_id: key.id)) do
-        {:ok, {new, token}}
-      else
-        {:error, :not_live} -> {:error, Error.new(:not_found, "the environment is deleted")}
-        error -> error
-      end
+      with {:ok, token, key} <- BoundKey.rotate(@binding, d, target, grace_s, created_by),
+           {:ok, new} <- Repo.update(Ecto.Changeset.change(d, key_id: key.id)),
+           do: {:ok, {new, token}}
     end)
     |> case do
       {:ok, {new, token}} ->
@@ -306,9 +250,8 @@ defmodule Ket.Cloudflare.Destinations do
   @spec delete(Destination.t(), map()) :: :ok | {:error, term()}
   def delete(%Destination{} = d, target) do
     Repo.transact_write(fn ->
-      old = Keys.get(target.org_id, d.key_id)
       Repo.delete!(d)
-      if old, do: old |> Keys.family_ids() |> Enum.each(&Keys.revoke/1)
+      BoundKey.revoke(target.org_id, d.key_id)
       {:ok, :deleted}
     end)
     |> case do
@@ -321,10 +264,7 @@ defmodule Ket.Cloudflare.Destinations do
 
   @doc "The key rows of `destinations` by id (for `view/2`)."
   @spec keys([Destination.t()]) :: %{String.t() => Keys.Key.t()}
-  def keys(destinations) do
-    ids = Enum.map(destinations, & &1.key_id)
-    Repo.all(from(k in Keys.Key, where: k.id in ^ids)) |> Map.new(&{&1.id, &1})
-  end
+  defdelegate keys(destinations), to: BoundKey, as: :by_id
 
   @doc "What the Ops show of a destination; `key` is its key row."
   @spec view(Destination.t(), Keys.Key.t() | nil) :: map()
@@ -340,7 +280,7 @@ defmodule Ket.Cloudflare.Destinations do
       endpoint: endpoint(d.signal),
       key_id: d.key_id,
       key_prefix: key && key.display_prefix,
-      key_live: live?(key),
+      key_live: BoundKey.live?(key),
       sample_ratio: d.sample_ratio,
       items_per_min: d.items_per_min || Cloudflare.setting(:cloudflare_items_per_min),
       items_per_min_default: is_nil(d.items_per_min),
@@ -356,18 +296,13 @@ defmodule Ket.Cloudflare.Destinations do
     }
   end
 
-  defp live?(nil), do: false
-
-  defp live?(key),
-    do:
-      is_nil(key.revoked_at) and
-        (is_nil(key.expires_at) or DateTime.compare(key.expires_at, DateTime.utc_now()) == :gt)
-
   @doc "The URL to enter at Cloudflare for `signal` (`KET_PUBLIC_URL`; a placeholder host without one)."
   @spec endpoint(atom()) :: String.t()
   def endpoint(signal), do: public_url() <> "/otlp/v1/#{signal}"
 
-  defp public_url do
+  @doc "Ket's public address without a trailing slash; a placeholder host while `KET_PUBLIC_URL` is not set."
+  @spec public_url() :: String.t()
+  def public_url do
     (Application.get_env(:ket, :boot, [])[:public_url] || "https://<ket-host>")
     |> String.trim_trailing("/")
   end
@@ -473,7 +408,7 @@ defmodule Ket.Cloudflare.Destinations do
       otel_off?(target.env_id) &&
         "The OTLP receiver is off for this environment, so Ket will refuse Cloudflare's data. Turn it on with " <>
           "otel_settings.update.",
-      for(d <- rows, not live?(keys[d.key_id]), do: d.name)
+      for(d <- rows, not BoundKey.live?(keys[d.key_id]), do: d.name)
       |> then(fn dead ->
         dead != [] &&
           "The key of #{Enum.join(dead, ", ")} is revoked: issue a new one with cloudflare_destinations.rotate_key " <>
@@ -487,8 +422,9 @@ defmodule Ket.Cloudflare.Destinations do
     |> Enum.filter(&is_binary/1)
   end
 
-  # Cloudflare delivers from the internet: a private or plain-http address never gets anything
-  defp public_note do
+  @doc "Why Cloudflare cannot reach Ket (a private or plain-http address never gets anything), or nil."
+  @spec public_note() :: String.t() | nil
+  def public_note do
     case URI.parse(Application.get_env(:ket, :boot, [])[:public_url] || "") do
       %{scheme: "https", host: h} when h not in [nil, "", "localhost"] ->
         nil

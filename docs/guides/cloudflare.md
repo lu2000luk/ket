@@ -1,11 +1,13 @@
 # Cloudflare Workers
 
 Cloudflare can export the traces and logs of your Workers over OTLP. Ket takes them on its normal OTLP receiver, so
-they show up in Traces and Logs next to your own services, with the Worker as the service.
+they show up in Traces and Logs next to your own services, with the Worker as the service. Logpush adds what a Worker
+does not see: the requests of a zone, firewall events and audit logs.
 
-Two parts, usable on their own:
+Three parts, usable on their own:
 
 - **Destinations**: Ket gives you a URL and a key per signal, you enter them at Cloudflare. No Cloudflare token.
+- **Logpush jobs**: Cloudflare uploads a dataset to Ket every 30 seconds. By hand, or created by Ket.
 - **A connection**: a Cloudflare API token stored in Ket, which checks what the token can reach and watches its
   health.
 
@@ -104,6 +106,101 @@ API, MCP and the other signal. A leaked key can write that one signal into that 
 - **Revoke**: `cloudflare_destinations.delete` stops the key at once, a key still in its grace period too. Delete the
   destination at Cloudflare as well, or it keeps getting 401.
 
+## Logpush
+
+A Logpush job uploads one dataset of an account or a zone to Ket. Cloudflare has Logpush for Workers on its paid plan
+and for the zone and account datasets on Enterprise.
+
+| Dataset | Becomes |
+|---|---|
+| `workers_trace_events` | a log per `console` call, one per exception and one per invocation, with the Worker as the service |
+| `http_requests` | edge requests, linked to the kept [request trace](request-analysis.md) of the same ray id |
+| `firewall_events` | logs of the service `cloudflare-security`, and an edge request for each blocked request |
+| `audit_logs_v2`, `audit_logs` | logs of the service `cloudflare-audit`, and chart annotations |
+| `nel_reports` | logs of the service `cloudflare-nel`: failed requests as browsers saw them |
+| 30 others: DNS, Gateway, Access, Spectrum, Page Shield, Turnstile and more | logs of the service `cloudflare-<dataset>`, every field as `cloudflare.<Field>` |
+
+### Create a job
+
+With a [connection](#connect-an-account) Ket creates the job at Cloudflare. `scope_id` is the zone's domain or id; an
+account dataset needs none when the connection has one account:
+
+```sh
+curl -X POST "https://ket.example.com/api/v1/environments/$ENV_ID/cloudflare/logpush" \
+  -H "Authorization: Bearer $KET_PAT" -H "Content-Type: application/json" \
+  -d '{"dataset": "http_requests", "integration": "cloudflare", "scope_id": "example.com"}'
+```
+
+Without `integration` nothing happens at Cloudflare. The answer has what to enter there, and shows the key once:
+
+```sh
+curl -X POST "https://ket.example.com/api/v1/environments/$ENV_ID/cloudflare/logpush" \
+  -H "Authorization: Bearer $KET_PAT" -H "Content-Type: application/json" \
+  -d '{"dataset": "workers_trace_events"}'
+```
+
+- `curl`: a command that creates the job with your own Cloudflare token.
+- `request_body`: the same as JSON, for Terraform or a script.
+- `destination_conf`: the destination alone, for the dashboard. Choose **HTTP destination** and paste it:
+  `https://ket.example.com/logpush/v1/workers_trace_events?header_Authorization=Bearer%20ket_sk_...`
+
+`cloudflare_logpush.guide` returns the same without creating anything, with every field the dataset has. For a job made
+in the dashboard, keep the output type NDJSON and send the fields in `required_fields`.
+
+Cloudflare uploads a test file before it accepts a job. Ket answers it and sets `verified_at`.
+
+A job for `workers_trace_events` also needs `logpush = true` in the Worker's Wrangler config.
+
+### Jobs that exist already
+
+`cloudflare_logpush.list` with `integration` also returns `unmanaged`: jobs of the account that deliver to this Ket but
+are not in it. `cloudflare_logpush.adopt` takes one over. It keeps the job's fields, filter and state and replaces the
+key in its destination.
+
+### What is stored
+
+- **Filter.** `http_requests` jobs start with a filter that leaves cache hits without an error at Cloudflare. Pass your
+  own `filter` in Cloudflare's [filter syntax](https://developers.cloudflare.com/logs/logpush/logpush-job/filters/), or
+  `null` for everything.
+- **Edge requests.** A request with a kept trace in Ket is always stored with that trace. Of the others `edge_mode`
+  `errors` (default) stores answers of 500 and above, blocked requests and Worker failures; `all` stores each one, up to
+  500 a second per environment (`KET_LOGPUSH_EDGE_ROWS_PER_S`).
+- **Annotations.** Successful changes in the audit logs mark the charts: Worker deploys as `deploy`, and WAF rules, DNS
+  records and cache purges as `infra`. `annotate` chooses among `workers`, `waf`, `dns`, `cache`, `page_rules` and
+  `logpush`; the actor's email is masked. Of 2,000 lines at most 50 changes are marked
+  (`KET_LOGPUSH_MAX_ANNOTATIONS`); the logs have them all, and `last_error` says how many were left out.
+- **Privacy.** IP addresses follow the environment's IP setting, URLs and paths lose their query string, and the PII
+  policy applies.
+- **Repeats.** Cloudflare uploads a file again after a failed delivery. Ket recognizes what it stored of it for 15
+  minutes (`KET_CLOUDFLARE_DEDUPE_S`).
+
+### Limits of an upload
+
+| Limit | Default | Setting |
+|---|---|---|
+| Size, decompressed | 100 MB | `KET_LOGPUSH_MAX_BODY_MB` |
+| Lines | 500,000 | `KET_LOGPUSH_MAX_LINES` |
+| Decompressed to compressed size, above 8 MiB | 200 to 1 | `KET_LOGPUSH_MAX_RATIO` |
+| Time | 120 s | `KET_LOGPUSH_TIMEOUT_S` |
+| One line | 1 MiB; longer ones are left out | |
+| Jobs per environment | 50 | `KET_LOGPUSH_MAX_JOBS` |
+
+Ket sets the first two on the jobs it creates, so Cloudflare cuts its files to fit. It also sets how long Cloudflare
+collects logs before an upload: 30 seconds (`KET_LOGPUSH_UPLOAD_INTERVAL_S`, 30 to 300). After changing any of the
+three, send `{"enabled": true}` to `cloudflare_logpush.update` for each job.
+
+Cloudflare drops what a failing job could not deliver, so Ket refuses an upload only over these limits, for a wrong
+key or dataset, or while it is over its write limit (503, sent again). A record it cannot read is counted in `rejected`,
+with the reason in `last_error`.
+
+### Keys of a job
+
+A job's key opens only the upload path of its dataset. Everyone who can read the job at Cloudflare sees it in the
+destination. `cloudflare_logpush.rotate_key` sets a new one at Cloudflare for a job Ket created or adopted, and returns
+the new `destination_conf` for one made by hand; the old key works 24 more hours (`grace_s`).
+`cloudflare_logpush.delete` deletes the job at Cloudflare too and stops the key at once. When the connection is gone, pass
+`ket_only` and delete the job at Cloudflare yourself.
+
 ## Connect an account
 
 `cloudflare.connect` stores an API token as an [integration](../admin/integrations/README.md) of kind `cloudflare`.
@@ -135,7 +232,8 @@ The whole check takes at most 30 seconds (`KET_CLOUDFLARE_TOKEN_CHECK_TIMEOUT_MS
 20 accounts (`KET_CLOUDFLARE_MAX_ACCOUNTS`).
 
 Ket checks the token every 5 minutes. Three failures in a row mark the connection failing, and it shows as degraded
-in the 7 days before the token expires (`KET_CLOUDFLARE_TOKEN_WARN_DAYS`). To replace the token, call `cloudflare.connect` with the connection's `id`: the
+in the 7 days before the token expires (`KET_CLOUDFLARE_TOKEN_WARN_DAYS`) or while Cloudflare cannot deliver a Logpush
+job. To replace the token, call `cloudflare.connect` with the connection's `id`: the
 new token must reach the same accounts.
 
 ## Troubleshooting
@@ -148,5 +246,9 @@ new token must reach the same accounts.
 | Verified, but no data | The Worker does not name the destination in its Wrangler config, or was not deployed since. |
 | The service is `cloudflare-worker` | No item of the invocation in that request named its script, a known gap in Cloudflare's export. The spans keep their other attributes. |
 | 429 | The destination is over its limit; see [Sampling and limits](#sampling-and-limits). |
+| 404 from `/logpush/v1` | The job's dataset and its URL differ, or Ket does not take the dataset. `cloudflare_logpush.guide` shows the right destination. |
+| 413 from `/logpush/v1` | The file is over a [limit](#limits-of-an-upload). The message names the job setting to lower. |
+| `rejected` grows on a job | The job sends CSV or a custom template, or lacks a required field. `last_error` counts the reasons. |
+| No edge requests, but `sampled` grows | They are neither errors nor blocks and have no kept trace. Set `edge_mode` to `all` to store them. |
 
-`last_error` on the destination holds the last refusal.
+`last_error` on the destination or job holds the last refusal.

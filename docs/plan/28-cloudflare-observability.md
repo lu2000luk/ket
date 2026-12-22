@@ -352,6 +352,19 @@ Every dataset passes the env's PII policy at ingest (06 §5.4) like OTLP logs; `
 - **Health** (§9) reads each job's `last_complete`, `last_error` and `error_message` every 5 minutes.
 - Zone datasets need a zone scope: the flow lists the token's zones and creates one job per zone and dataset.
 
+**As built (Milestone H, #582; §10–§12).** `KetWeb.Edge.Logpush` (the endpoint), `Ket.Cloudflare.Logpush` (`authenticate/3`, `admit/0`, `open/1`, `feed/2`, `finish/1`), `Logpush.Mapper`, `Logpush.Datasets`, `LogpushJob`, `LogpushJobs`; `BoundKey` and `Dedupe` are shared with the destinations, and `Ket.Traces.Edge` (the match of edge request ids to kept traces) with Railway. Migrations `20270201240001` and analytics `0582`. Ops: `cloudflare_logpush.list`, `get`, `create`, `update`, `adopt`, `rotate_key`, `delete`, `guide`; `cloudflare.status` lists the jobs, and the health check reads their state every 5 minutes. Differences:
+
+- **Dedupe is per chunk**, not per compressed body (§10.3): the body is stored while it streams, so its hash is known only at the end. Chunks are cut by lines alone (2,000 lines or 2 MiB), so a retry gives the same chunks, and one of a half-stored body writes only the missing ones. A chunk of several WAL records writes its edge rows first (their tables replace by ray id) and remembers each record of logs, so a failure between them repeats no log.
+- **Refusals on a valid key** besides the WAL's 503: 413 over a limit, 400 for broken gzip, 415 for another encoding and 404 for the wrong dataset. The first carries the job setting to lower; Ket sets `max_upload_bytes` and `max_upload_records` from its own limits.
+- **Test upload and ownership.** Cloudflare's page documents `{"content": "test"}`; `test` and `tests` are both taken. An ownership file is a lone token or `{"content": "<token>"}`. HTTP destinations need none today; `create` answers a challenge when Cloudflare asks for one.
+- **`guide` creates nothing**: it is a read. `create` without `integration` makes the row and the key and returns `destination_conf`, the body of the jobs API and a `curl` once.
+- **Scopes.** Cloudflare has `http_requests` and `firewall_events` per zone and per account now; a job takes either, the zone being the default. The dataset file has 36 datasets, generated from Cloudflare's field lists by `scripts/cloudflare/logpush-datasets.mjs` (run by hand, its output is checked in). Left out: `dlp_forensic_copies` (request bodies), and `ai_gateway_events` and `zaraz_events`, which are #587's.
+- **`firewall_events`** whose rule ended the request write an edge-only row unless `http_requests` already brought the request; the other events are logs only. A row that both bring keeps the later of the two.
+- **Edge rows** match a kept trace of the ray id with or without its data center, in an env of the job's org. What has no column (origin status, worker status and CPU time, rule, TTFB, zone) is JSON in `response_details`. The rate cap drops whole chunks of rows over it and counts them (`limited`).
+- **Annotations** use kind `deploy` for workers and the new automatic kind `infra` (22 §19) for the rest; `page_rules` and `logpush` are off unless the job asks. At most `KET_LOGPUSH_MAX_ANNOTATIONS` (50) per chunk; `last_error` counts the rest.
+- **API mode writes outside the Op's transaction** (`prepare/3`), because Cloudflare uploads the test file before it answers: these Ops refuse to run inside an atomic batch. A PUT with `filter: ""` clears a filter **[verify: Cloudflare's reference does not say how a filter is removed]**.
+- Not here: the `cloudflare.delivery` series and the silence alert (#581), the `cloudflare.security` series (#585), crash occurrences of worker exceptions (#587).
+
 # Part D — Correlation
 
 ## 13. Ray ids and trace context
@@ -473,8 +486,9 @@ All are in the Op registry (REST, MCP, the agent's tools, scripts through the Op
 | `cloudflare_workers.list` | `integrations:read` | workers of the account with their observability settings, destinations in use and last deploy (API mode) |
 | `cloudflare_workers.enable`, `cloudflare_workers.disable` | `integrations:admin` | §8.4: turns traces and/or logs export on or off for chosen workers through the script settings API; returns the wrangler diff to commit |
 | `cloudflare_logpush.list`, `cloudflare_logpush.get` | `integrations:read` | §12: Logpush jobs Ket created or adopted, with dataset, fields, state and last error |
-| `cloudflare_logpush.create`, `cloudflare_logpush.update`, `cloudflare_logpush.delete` | `integrations:admin` | §12: create, change and remove jobs at Cloudflare with the ownership step |
-| `cloudflare_logpush.guide` | `integrations:read` | §10.4: the `destination_conf` string and field list to paste in copy-paste mode |
+| `cloudflare_logpush.create`, `cloudflare_logpush.adopt`, `cloudflare_logpush.rotate_key` | `integrations:write` + `keys:write`; with a connection also `integrations:admin` where it lives | §12: create a job (by hand or at Cloudflare), take over one that already delivers here, replace its key; `create` and `rotate_key` are `rest`-only |
+| `cloudflare_logpush.update`, `cloudflare_logpush.delete` | `integrations:write`, `integrations:delete`; with a connection also `integrations:admin` | §12: change and remove a job, at Cloudflare too when Ket made or adopted it |
+| `cloudflare_logpush.guide` | `integrations:read` | §10.4: the `destination_conf` string, body and field list to paste in copy-paste mode |
 | `cloudflare_edge.http_log` | `analytics:read` | one Cloudflare HTTP request row by ray id or Ket request id (§14); masked without `pii:read` |
 | `cloudflare_metrics.streams`, `cloudflare_metrics.backfill` | `monitors:read` / `monitors:write` | §15: stream intervals, watermarks, throttling; history backfill |
 | `cloudflare_workers.track`, `cloudflare_workers.untrack` | `monitors:write` | §15.1: which workers become platform monitors |
@@ -564,7 +578,7 @@ Each is **included by default** (owner rule: features default yes) unless marked
 
 **WAL:** no new record kinds (OTLP record kinds of #235, `edge_http_log` of #567, `krm` of #552). **Object storage:** none.
 
-**As built (Milestone H, #580).** `cloudflare_destinations`: `signal` instead of `signals`, `items_per_min` instead of `limits`, no `cloudflare_name` (`name` is the name at Cloudflare), and the counters `requests`, `items`, `bytes`, `rejected`, `deduped`, `sampled`, `limited`, with `last_delivery_at`, `last_error` and `last_error_at`. They are counted per node and flushed every minute. The table is in the `env` backup class.
+**As built (Milestone H, #580).** `cloudflare_destinations`: `signal` instead of `signals`, `items_per_min` instead of `limits`, no `cloudflare_name` (`name` is the name at Cloudflare), and the counters `requests`, `items`, `bytes`, `rejected`, `deduped`, `sampled`, `limited`, with `last_delivery_at`, `last_error` and `last_error_at`. They are counted per node and flushed every minute. The table is in the `env` backup class. `cloudflare_logpush_jobs` (#582) has the same counters and class, plus `scope_id`, `scope_name`, `sample_rate`, `edge_mode`, `annotate`, `enabled`, the ownership file for 10 minutes and what Cloudflare last said of the job.
 
 ## 21. Permissions
 
@@ -589,6 +603,13 @@ Each is **included by default** (owner rule: features default yes) unless marked
 | `KET_CLOUDFLARE_MAX_SERVICES` | 200 | workers in one destination's `service_map` (#580) |
 | `KET_CLOUDFLARE_FLUSH_S` | 60 | how often delivery counters are written to the app DB (#580) |
 | `KET_LOGPUSH_MAX_BODY_MB` | 100 | largest decompressed Logpush request body accepted (§10.3) |
+| `KET_LOGPUSH_MAX_LINES` | 500000 | most lines of one Logpush request (#582) |
+| `KET_LOGPUSH_TIMEOUT_S` | 120 | how long one Logpush request may take (#582) |
+| `KET_LOGPUSH_EDGE_ROWS_PER_S` | 500 | edge rows without a kept trace stored per second and env (#582) |
+| `KET_LOGPUSH_MAX_JOBS` | 50 | Logpush jobs per env (#582) |
+| `KET_LOGPUSH_MAX_RATIO` | 200 | decompressed to compressed size above which a body over 8 MiB is refused (#582) |
+| `KET_LOGPUSH_MAX_ANNOTATIONS` | 50 | annotations per chunk of 2,000 lines (#582) |
+| `KET_LOGPUSH_UPLOAD_INTERVAL_S` | 30 | `max_upload_interval_seconds` of the jobs Ket creates or updates (#582) |
 
 ## 23. Limits (defaults; env or instance settings)
 

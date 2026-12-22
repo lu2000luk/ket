@@ -62,7 +62,8 @@ defmodule Ket.Ops.Annotations.SettingsView do
         "incident" => entry.(true, nil),
         "broadcast" => entry.(true, nil),
         "script_deploy" => entry.(true, prod),
-        "ai_routing" => entry.(false, nil)
+        "ai_routing" => entry.(false, nil),
+        "infra" => entry.(true, nil)
       },
       retention_days: 730
     }
@@ -94,7 +95,7 @@ defmodule Ket.Ops.Annotations.SettingsGet do
     summary: "Get annotation settings",
     description: """
     Returns the project's automatic annotation settings: per kind (deploy, release, flag, experiment, incident,
-    broadcast, script_deploy, ai_routing) whether it shows and in which envs (default: production-kind envs for
+    broadcast, script_deploy, ai_routing, infra) whether it shows and in which envs (default: production-kind envs for
     deploy, flag and script_deploy, every env for the rest; ai_routing is off by default), and how long automatic
     annotations are kept (retention_days, default 730).
     """,

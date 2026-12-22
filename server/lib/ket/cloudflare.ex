@@ -9,12 +9,17 @@ defmodule Ket.Cloudflare do
   - **Connection** (#579, 28 §7–§8.3): `Ket.Cloudflare.Kind`, the API client (`Client`: bearer API tokens only), the
     token check (`TokenCheck`) and `connect/4`, which stores a checked token as an install of the org.
 
+  - **Logpush** (#582, 28 Part C): `Ket.Cloudflare.LogpushJobs` keeps one row and one bound key per job and writes jobs
+    through the API; `Ket.Cloudflare.Logpush` stores what arrives on `/logpush/v1/<dataset>` (`KetWeb.Logpush`).
+
   Later rows plug in here: destinations written through the API and worker settings (#581) on `Client` and
-  `cloudflare_destinations.cloudflare_ref`; Logpush (#582) on the `cloudflare_logpush` key binding and
-  `Ket.Test.FakeCloudflare.send_logpush/4`; metrics (#584) on `Client.graphql/4`.
+  `cloudflare_destinations.cloudflare_ref`; metrics (#584) on `Client.graphql/4`.
   """
   use Boundary,
     deps: [
+      Ket.Analytics,
+      Ket.Annotations,
+      Ket.Compliance,
       Ket.Config,
       Ket.Egress,
       Ket.Error,
@@ -25,9 +30,22 @@ defmodule Ket.Cloudflare do
       Ket.Otel,
       Ket.Repo,
       Ket.Tenancy,
+      Ket.Traces,
       Ket.Types.JSON
     ],
-    exports: [Client, Destination, Destinations, Kind, Otel, TokenCheck]
+    exports: [
+      Client,
+      Destination,
+      Destinations,
+      Kind,
+      Logpush,
+      Logpush.Datasets,
+      Logpush.Mapper,
+      LogpushJob,
+      LogpushJobs,
+      Otel,
+      TokenCheck
+    ]
 
   import Ecto.Query, only: [from: 2]
 

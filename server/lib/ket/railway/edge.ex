@@ -41,6 +41,7 @@ defmodule Ket.Railway.Edge do
   alias Ket.Integrations.Integration
   alias Ket.Krm.Ingest
   alias Ket.Railway.{Budget, Client, Env, Kind}
+  alias Ket.Traces.Edge, as: Match
   alias Ket.Traces.{Read, Settings, Store}
 
   @modes ~w(off kept errors all)
@@ -299,7 +300,7 @@ defmodule Ket.Railway.Edge do
 
     case ids do
       [] -> {:ok, %{}}
-      _ -> match(ctx.read, ids, w.from - @match_slack_ms, w.to + @match_slack_ms)
+      _ -> Match.match(ids, w.from - @match_slack_ms, w.to + @match_slack_ms, ctx.read)
     end
   end
 
@@ -553,23 +554,11 @@ defmodule Ket.Railway.Edge do
   @doc false
   def kept_sql do
     """
-    SELECT toString(env_id), edge_request_id, deployment_id, toString(request_id), toString(user_id), retention_days,
-      trace_id, toUnixTimestamp64Milli(ts)
+    SELECT #{Match.columns()}
     FROM request_traces
     WHERE ts >= fromUnixTimestamp64Milli({from:Int64}, 'UTC') AND ts < fromUnixTimestamp64Milli({to:Int64}, 'UTC')
       AND edge_kind = 'railway' AND edge_request_id != ''
     ORDER BY ts LIMIT 10000
-    """
-  end
-
-  @doc false
-  def match_sql do
-    """
-    SELECT toString(env_id), edge_request_id, deployment_id, toString(request_id), toString(user_id), retention_days,
-      trace_id, toUnixTimestamp64Milli(ts)
-    FROM request_traces
-    WHERE ts >= fromUnixTimestamp64Milli({from:Int64}, 'UTC') AND ts < fromUnixTimestamp64Milli({to:Int64}, 'UTC')
-      AND edge_request_id IN {ids:Array(String)}
     """
   end
 
@@ -584,14 +573,9 @@ defmodule Ket.Railway.Edge do
 
   defp kept_traces(ctx, w) do
     params = %{"from" => w.from, "to" => w.to}
-    with {:ok, rows} <- query(ctx.read, kept_sql(), params), do: {:ok, Enum.map(rows, &trace/1)}
-  end
 
-  defp match(ro, ids, from, to) do
-    params = %{"from" => from, "to" => to, "ids" => ids}
-
-    with {:ok, rows} <- query(ro, match_sql(), params),
-         do: {:ok, rows |> Enum.map(&trace/1) |> Map.new(&{&1.edge_request_id, &1})}
+    with {:ok, rows} <- query(ctx.read, kept_sql(), params),
+         do: {:ok, Enum.map(rows, &Match.trace/1)}
   end
 
   defp matched_ids(_ctx, [], _w), do: {:ok, MapSet.new()}
@@ -602,19 +586,6 @@ defmodule Ket.Railway.Edge do
 
     with {:ok, rows} <- query(ctx.read, matched_sql(), params),
          do: {:ok, MapSet.new(rows, &hd/1)}
-  end
-
-  defp trace([env, eid, dep, rid, user, retention, tid, ts]) do
-    %{
-      env: Ket.ID.encode("env", Ecto.UUID.dump!(to_string(env))),
-      edge_request_id: eid,
-      deployment_id: dep,
-      request_id: Ecto.UUID.dump!(to_string(rid)),
-      user_id: Ecto.UUID.dump!(to_string(user)),
-      retention_days: int(retention),
-      trace_id: tid,
-      ts: int(ts)
-    }
   end
 
   # --- rows ---------------------------------------------------------------------------------------------------------

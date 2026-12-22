@@ -25,6 +25,15 @@ defmodule Ket.Fixtures.Cloudflare do
     Jason.encode!(if form == :snake, do: snake(map), else: map)
   end
 
+  @doc "The records of the Logpush fixture of `dataset` (28 §11), `logpush/<dataset>.ndjson`."
+  def logpush(dataset) do
+    [@dir, "logpush", dataset <> ".ndjson"]
+    |> Path.join()
+    |> File.read!()
+    |> String.split("\n", trim: true)
+    |> Enum.map(&Jason.decode!/1)
+  end
+
   defp shift(%{} = m, by) do
     Map.new(m, fn {k, v} ->
       if String.ends_with?(k, "UnixNano"),

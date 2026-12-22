@@ -9,7 +9,7 @@ defmodule KetWeb.PathDispatch do
   error); after the response started, and for client errors (a body read that timed out, a bad request), the
   exception goes on to Bandit as before.
 
-  `/i/ /f/ /c/ /ofrep/ /otlp/` and the redirects `/r/<code>` and `/l/<slug>` go to `KetWeb.Edge.Router`; `/ai/` to `KetWeb.AI` (04 §2.1); everything else answers a 404
+  `/i/ /f/ /c/ /ofrep/ /otlp/ /logpush/` and the redirects `/r/<code>` and `/l/<slug>` go to `KetWeb.Edge.Router`; `/ai/` to `KetWeb.AI` (04 §2.1); everything else answers a 404
   `Ket.Error` until `KetWeb.Endpoint` exists, except presigned object downloads `GET /api/v1/objects/<token>`
   (`KetWeb.Objects`), the single-use ctx of an external script delivery `GET /api/v1/script-ctx/<token>` (`KetWeb.ScriptCtx`, 12 §5.3), presigned uploads `PUT /api/v1/uploads/<token>` (`KetWeb.Uploads`), uploaded entity icons
   `GET /api/v1/icons/<file>` (`KetWeb.Icons`), messaging provider callbacks `POST /api/v1/messaging/callbacks/<provider>/<chn_id>`
@@ -52,7 +52,7 @@ defmodule KetWeb.PathDispatch do
     Whoami
   }
 
-  @edge ~w(i f c u ofrep otlp)
+  @edge ~w(i f c u ofrep otlp logpush)
   # priv/static/r, built by packages/ui (`pnpm --filter @ket/ui registry`)
   @registry ~w(consent-banner.json)
   @roles ~w(edge api ai)a

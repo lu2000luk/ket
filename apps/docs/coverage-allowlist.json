@@ -1,6 +1,6 @@
 {
   "routes": {
-    "reason": "edge wire endpoints (/i, /f, /c, /p, /otlp, /ofrep, compat ingest) and session plumbing (api.*) are transport routes, not Ops of the registry: they have pages with their request schema but no x-ket-examples, and their usage is documented in the SDK and protocol guides",
+    "reason": "edge wire endpoints (/i, /f, /c, /p, /otlp, /logpush, /ofrep, compat ingest) and session plumbing (api.*) are transport routes, not Ops of the registry: they have pages with their request schema but no x-ket-examples, and their usage is documented in the SDK and protocol guides",
     "match": ["edge.*", "api.*"]
   },
   "ops": {

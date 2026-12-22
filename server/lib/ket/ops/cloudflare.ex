@@ -310,7 +310,7 @@ defmodule Ket.Ops.Cloudflare.Schemas do
   # -- checks ----------------------------------------------------------------------------------------------------------
 
   @doc """
-  The `cloudflare` install a destination is or gets linked to, or nil. Changing a linked destination needs
+  The `cloudflare` install a destination or Logpush job is or gets linked to, or nil. Changing a linked one needs
   integrations:admin where the install lives (28 §21).
   """
   def link(_actor, _target, nil), do: {:ok, nil}
@@ -328,7 +328,7 @@ defmodule Ket.Ops.Cloudflare.Schemas do
           {:error,
            Error.new(
              :forbidden,
-             "This destination uses the Cloudflare connection #{i.name}: changing it needs integrations:admin there.",
+             "This uses the Cloudflare connection #{i.name}: changing it needs integrations:admin there.",
              %{permission: "integrations:admin"}
            )}
     end
@@ -345,13 +345,13 @@ defmodule Ket.Ops.Cloudflare.Schemas do
     end
   end
 
-  @doc "Minting a destination key needs keys:write too, and is not for a caller limited by its own key's grants."
+  @doc "Minting a bound key needs keys:write too, and is not for a caller limited by its own key's grants."
   def may_mint(%{grants: g}, _target) when is_map(g),
     do:
       {:error,
        Error.new(
          :forbidden,
-         "An API key with grants cannot issue a destination key, which would reach further than its grants."
+         "An API key with grants cannot issue this key, which would reach further than its grants."
        )}
 
   def may_mint(actor, target) do
@@ -605,9 +605,11 @@ end
 
 defmodule Ket.Ops.Cloudflare.Status do
   @moduledoc "Op `cloudflare.status` (28 §7)."
-  alias Ket.Cloudflare.Destinations
+  alias Ket.Cloudflare.{Destinations, LogpushJobs}
   alias Ket.Ops.Cloudflare.Destination
   alias Ket.Ops.Cloudflare.Schemas, as: S
+  alias Ket.Ops.CloudflareLogpush.Job
+  alias Ket.Ops.CloudflareLogpush.Schemas, as: L
   alias Ket.Ops.Integrations.Schemas, as: I
   alias OpenApiSpex.Schema
 
@@ -638,6 +640,11 @@ defmodule Ket.Ops.Cloudflare.Status do
           type: :array,
           items: Destination,
           description: "the destinations that use this connection, in every environment"
+        },
+        logpush_jobs: %Schema{
+          type: :array,
+          items: Job,
+          description: "the Logpush jobs that use it, in every environment"
         }
       }
     })
@@ -648,8 +655,8 @@ defmodule Ket.Ops.Cloudflare.Status do
     summary: "State of a Cloudflare connection",
     description: """
     One Cloudflare connection: its health (failing after three failed checks in a row, degraded when the token
-    expires soon), the accounts it uses, what is left of Cloudflare's API limit, and the destinations that
-    use it with their delivery counters. Pasted destinations have no connection: cloudflare_destinations.list shows
+    expires soon), the accounts it uses, what is left of Cloudflare's API limit, and the destinations and
+    Logpush jobs that use it with their delivery counters. Pasted destinations have no connection: cloudflare_destinations.list shows
     those of an environment. Calls nothing at Cloudflare; integrations.check_now runs the check at once.
     """,
     permission: "integrations:read",
@@ -666,7 +673,8 @@ defmodule Ket.Ops.Cloudflare.Status do
           connection: S.connection_example(),
           destinations: [
             S.destination_example(%{mode: "api", integration_id: S.ids().install})
-          ]
+          ],
+          logpush_jobs: [L.api_example()]
         },
         note: "a healthy connection with one destination"
       }
@@ -681,7 +689,8 @@ defmodule Ket.Ops.Cloudflare.Status do
       {:ok,
        %{
          connection: Ket.Cloudflare.connection_view(i),
-         destinations: Enum.map(rows, &Destinations.view(&1, keys[&1.key_id]))
+         destinations: Enum.map(rows, &Destinations.view(&1, keys[&1.key_id])),
+         logpush_jobs: i.id |> LogpushJobs.of_install() |> LogpushJobs.views()
        }}
     end
   end
