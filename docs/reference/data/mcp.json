@@ -45531,6 +45531,18 @@
                     "required": [],
                     "type": "object"
                   },
+                  "download_link_ttl_s": {
+                    "description": "the zip's link after link and code were given; default 900",
+                    "maximum": 86400,
+                    "minimum": 60,
+                    "type": "integer"
+                  },
+                  "form_ttl_s": {
+                    "description": "a loaded form can be sent this long; default 86400",
+                    "maximum": 604800,
+                    "minimum": 300,
+                    "type": "integer"
+                  },
                   "max_answer_bytes": {
                     "description": "default 65536",
                     "maximum": 1048576,
@@ -45596,13 +45608,13 @@
                         "type": "integer"
                       },
                       "subject_open": {
-                        "description": "open submissions per person; default 3",
+                        "description": "confirmed open submissions per person; default 3",
                         "maximum": 1000,
                         "minimum": 1,
                         "type": "integer"
                       },
                       "subject_per_30_days": {
-                        "description": "default 10",
+                        "description": "confirmed ones; default 10",
                         "maximum": 10000,
                         "minimum": 1,
                         "type": "integer"
@@ -109286,6 +109298,260 @@
     {
       "_meta": {
         "io.ket/core": false,
+        "io.ket/op": "imported_metrics.query",
+        "io.ket/permission": "insights:read",
+        "io.ket/risk": "read",
+        "io.ket/toolset": "insights"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Query imported metrics"
+      },
+      "description": "Query imported metrics.\n\nReads the counts and averages that integrations import from other tools (never per user): Cap challenge\nstatistics (cap.*, kinds cap) and Uptime Kuma check history (uptime.*, kind uptime_kuma). Several metrics in one\ncall, over a date range, optionally per interval and grouped by site_key, country, monitor or integration. A\nmetric without data has no series. Alert rules read the same numbers through import.value and\nimport.cap.failed_ratio.\n\nRisk: read. Permission: insights:read.\nExample input: {\"date_range\":{\"from\":\"-7d\"},\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"group_by\":[\"site_key\"],\"interval\":\"day\",\"metrics\":[\"cap.challenges\",\"cap.solve_rate\"]}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "date_range": {
+            "additionalProperties": false,
+            "description": "the bucket that `from` falls in counts whole",
+            "properties": {
+              "from": {
+                "description": "relative (`-24h`, `-30d`), a date or an ISO instant; default -7d",
+                "type": "string"
+              },
+              "to": {
+                "description": "same forms; default now",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "env_id": {
+            "description": "Environment id (`env_...`)",
+            "type": "string"
+          },
+          "filters": {
+            "additionalProperties": false,
+            "properties": {
+              "country": {
+                "description": "only these values of country",
+                "items": {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                "maxItems": 200,
+                "type": "array"
+              },
+              "integration": {
+                "description": "integration ids or names",
+                "items": {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                "maxItems": 200,
+                "type": "array"
+              },
+              "monitor": {
+                "description": "only these values of monitor",
+                "items": {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                "maxItems": 200,
+                "type": "array"
+              },
+              "site_key": {
+                "description": "only these values of site_key",
+                "items": {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                "maxItems": 200,
+                "type": "array"
+              }
+            },
+            "type": "object"
+          },
+          "group_by": {
+            "description": "one series per value of these dimensions",
+            "items": {
+              "enum": [
+                "integration",
+                "site_key",
+                "country",
+                "monitor"
+              ],
+              "type": "string"
+            },
+            "maxItems": 2,
+            "type": "array"
+          },
+          "interval": {
+            "description": "also return one point per UTC interval",
+            "enum": [
+              "hour",
+              "day",
+              "week",
+              "month"
+            ],
+            "type": "string"
+          },
+          "limit": {
+            "description": "series per metric, the largest first (default 50)",
+            "maximum": 500,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "metrics": {
+            "description": "cap.avg_latency (ms): average time to solve a Cap challenge; cap.challenges (count): Cap challenges attempted (solved and failed); cap.country (count): Cap challenges per country; cap.failed (count): Cap challenges failed; cap.failed_ratio (ratio): share of Cap challenges failed; cap.rate_limited (count): requests Cap rate-limited; cap.solve_rate (ratio): share of Cap challenges solved; cap.verified (count): Cap challenges solved; uptime.ping (ms): average Uptime Kuma response time; uptime.up (ratio): share of Uptime Kuma checks that were up",
+            "items": {
+              "enum": [
+                "cap.avg_latency",
+                "cap.challenges",
+                "cap.country",
+                "cap.failed",
+                "cap.failed_ratio",
+                "cap.rate_limited",
+                "cap.solve_rate",
+                "cap.verified",
+                "uptime.ping",
+                "uptime.up"
+              ],
+              "type": "string"
+            },
+            "maxItems": 8,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "env_id",
+          "metrics"
+        ],
+        "type": "object"
+      },
+      "name": "imported_metrics_query",
+      "outputSchema": {
+        "properties": {
+          "from": {
+            "description": "start of the range",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "names": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "description": "display names by dimension: `{site_key: {key: name}, monitor: {id: name}, integration: {id: name}}`",
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "series": {
+            "description": "by metric in the asked order, the largest value first",
+            "items": {
+              "properties": {
+                "labels": {
+                  "additionalProperties": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "description": "the group_by values",
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "metric": {
+                  "description": "the metric's key",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "points": {
+                  "description": "with interval: `[start in unix ms, value]`, buckets without data left out",
+                  "items": {
+                    "items": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "type": [
+                      "array",
+                      "null"
+                    ]
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
+                "unit": {
+                  "description": "unit of the values",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "value": {
+                  "description": "over the range: counts summed, averages and ratios computed anew",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "to": {
+            "description": "end of the range",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "truncated": {
+            "description": "a metric had more series than limit",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Query imported metrics"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
         "io.ket/op": "insights.ask",
         "io.ket/permission": "insights:read",
         "io.ket/risk": "read",
@@ -125827,6 +126093,103 @@
         "type": "object"
       },
       "title": "Update alert settings"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "cap.verify",
+        "io.ket/permission": "integrations:read",
+        "io.ket/risk": "read",
+        "io.ket/toolset": "integrations"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Check a Cap token"
+      },
+      "description": "Check a Cap token.\n\nChecks a visitor's Cap token (proof-of-work CAPTCHA) with the Cap server of a cap integration, using the site key\nsecret stored there. A token is single use: a second check of the same one fails. success is true only when Cap\naccepted it; a refused token is success false with Cap's reason, and unavailable true means the Cap server did not\nanswer. Scripts call it as ket.utils.cap.verify(integration, token), for example to refuse an AI request without a\nsolved challenge. Nothing is stored.\n\nRisk: read. Permission: integrations:read.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"integration\":\"cap\",\"token\":\"d9256640cb53:1f0c9d2e7a41:9b8d3f6c2e5a7104\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "env_id": {
+            "description": "Environment id (`env_...`)",
+            "type": "string"
+          },
+          "integration": {
+            "description": "name or id of a `cap` integration",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "token": {
+            "description": "the visitor's token (the widget's `cap-token` field)",
+            "maxLength": 4096,
+            "type": "string"
+          }
+        },
+        "required": [
+          "env_id",
+          "integration",
+          "token"
+        ],
+        "type": "object"
+      },
+      "name": "cap_verify",
+      "outputSchema": {
+        "properties": {
+          "action": {
+            "description": "the action the widget was solved for, when it names one",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "behavior": {
+            "description": "Cap's behaviour analysis, when it sends one",
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "error": {
+            "description": "why not: `Token expired`, `Token not found` (used before or made up) ...",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "risk_flags": {
+            "description": "Cap's risk flags of the visitor, when it sends them",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "success": {
+            "description": "Cap accepted the token",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "unavailable": {
+            "description": "the Cap server gave no usable answer, so the token was not judged: the caller decides",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Check a Cap token"
     },
     {
       "_meta": {

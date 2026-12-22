@@ -237,6 +237,16 @@ Update alert settings. Permission `alerts:write`, risk write · REST: [`alert_se
 | `project_id` | string |  | Project id (`prj_...`): project scope; absent = org scope (instance rules) |
 | `quiet_hours` | object \| null |  | a recurring window: from/to HH:MM in tz (from > to spans midnight), days mon..sun; suppress drops notifications, defer sends one summary when it ends; except_severity (default [critical]) goes through |
 
+### `cap_verify`
+
+Check a Cap token. Permission `integrations:read`, risk read (read-only, idempotent) · REST: [`cap.verify`](../api/integrations/cap.verify.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `integration` | string | yes | name or id of a `cap` integration |
+| `token` | string | yes | the visitor's token (the widget's `cap-token` field) |
+
 ### `cloudflare_status`
 
 State of a Cloudflare connection. Permission `integrations:read`, risk read (read-only, idempotent) · REST: [`cloudflare.status`](../api/integrations/cloudflare.status.md).

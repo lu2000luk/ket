@@ -10127,6 +10127,82 @@
           "type": "SurveysUtils",
           "signature": "surveys: SurveysUtils",
           "doc": "Surveys linked to form platforms (14 §10.4); no capability."
+        },
+        {
+          "name": "cap",
+          "kind": "property",
+          "optional": false,
+          "type": "CapUtils",
+          "signature": "cap: CapUtils",
+          "doc": "Cap, the proof-of-work CAPTCHA (12 §8); no capability."
+        }
+      ]
+    },
+    "CapUtils": {
+      "doc": "",
+      "extends": [],
+      "members": [
+        {
+          "name": "verify",
+          "kind": "method",
+          "optional": false,
+          "type": "Promise<CapResult>",
+          "signature": "verify(integration: string, token: string): Promise<CapResult>",
+          "doc": "Checks a visitor's Cap token with the Cap server of a `cap` integration (cap.verify). Single use: a second check\nof the same token fails. success is true only when Cap accepted it; unavailable: the Cap server did not answer,\nso the token was not judged. Allowed in every hook class, within the hook's deadline."
+        }
+      ]
+    },
+    "CapResult": {
+      "doc": "",
+      "extends": [],
+      "members": [
+        {
+          "name": "success",
+          "kind": "property",
+          "optional": false,
+          "type": "boolean",
+          "signature": "success: boolean",
+          "doc": ""
+        },
+        {
+          "name": "error",
+          "kind": "property",
+          "optional": false,
+          "type": "string | null",
+          "signature": "error: string | null",
+          "doc": "Why not: \"Token expired\", \"Token not found\" (used before or made up) …"
+        },
+        {
+          "name": "unavailable",
+          "kind": "property",
+          "optional": false,
+          "type": "boolean",
+          "signature": "unavailable: boolean",
+          "doc": ""
+        },
+        {
+          "name": "action",
+          "kind": "property",
+          "optional": false,
+          "type": "string | null",
+          "signature": "action: string | null",
+          "doc": "The action the widget was solved for, when it names one."
+        },
+        {
+          "name": "riskFlags",
+          "kind": "property",
+          "optional": false,
+          "type": "ReadonlyArray<string>",
+          "signature": "riskFlags: ReadonlyArray<string>",
+          "doc": ""
+        },
+        {
+          "name": "behavior",
+          "kind": "property",
+          "optional": false,
+          "type": "JsonObject | null",
+          "signature": "behavior: JsonObject | null",
+          "doc": ""
         }
       ]
     },
@@ -11930,8 +12006,8 @@
       "code": "computed.value(\"plan_badge\", { ttlMs: 300_000 }).compute = async (ctx) => {\n  const plan = await ctx.user?.kv.get(\"plan\");\n  return plan === \"pro\" ? \"PRO\" : null;\n};"
     },
     "http.route": {
-      "source": "docs/recipes/identity-verification/README.md",
-      "code": "http.route(\"GET /me/discount\").handle = hook(\n  { auth: \"pk_verified\", cors: { origins: [\"https://app.example.com\"] } },\n  async (ctx) => {\n    // over a public key, ctx.user is the user the token proves; a secret key names no user\n    if (!ctx.user) return new Response(\"this route is for signed-in users\", { status: 400 });\n    return { discount: utils.int(await ctx.user.kv.get(\"suggestedDiscount\")) };\n  },\n);"
+      "source": "docs/admin/integrations/cap.md",
+      "code": "http.route(\"POST /signup\").handle = async (ctx) => {\n  const { token } = await ctx.request.json();\n  const check = await utils.cap.verify(\"cap\", token);\n  if (!check.success && !check.unavailable) return new Response(check.error, { status: 403 });\n  return { ok: true }; // create the account here\n};"
     },
     "webhooks.receive": {
       "source": "docs/scripts/endpoints.md",
@@ -13406,7 +13482,17 @@
         {
           "name": "Utils",
           "doc": "",
-          "code": "interface Utils {\n  now(): EpochMs;                    // coarse: advances on I/O\n  /** Start of today in the project timezone. */\n  today(): EpochMs;\n  days(n: number): number; hours(n: number): number; minutes(n: number): number; seconds(n: number): number;\n  /** Parse epoch-s, epoch-ms or ISO-8601 into epoch ms; null when unparseable (for app-sent dates like props.creation_date). */\n  time(v: unknown): EpochMs | null;\n  int(v: unknown, fallback?: number): number;          // parseInt-like, NaN → fallback (default 0)\n  float(v: unknown, fallback?: number): number;\n  bool(v: unknown): boolean;\n  clamp(n: number, min: number, max: number): number;\n  hash(input: string, algo?: \"sha256\" | \"murmur3\"): string;\n  /** Same bucketing as flags: 0..9999 */\n  bucket(key: string, salt?: string): number;\n  uuid(): string;\n  app: { db<N extends Open<Extract<keyof ConnectorMap, string>>>(name: N): ConnectorClient<N extends keyof ConnectorMap ? ConnectorMap[N] : unknown> };\n  /** fetch with secret refs, timeout and JSON helpers. Sent as {url_ref, …} straight to bridge op net.fetch (no global fetch);\n   *  global fetch() also works for plain URLs via the Egress entrypoint. */\n  fetch(url: string | SecretRef, init?: Omit<RequestInit, \"headers\" | \"cache\"> & { headers?: Record<string, string | SecretRef>; timeoutMs?: number; /** Response cache (R-35, 16 §15; planned, #319): off unless set; \"http\" follows the response's cache headers (RFC 9111). The response carries ket-cache: hit | stale | revalidated | miss | bypass */ cache?: \"http\" | FetchCacheOptions; json?: JsonValue; /** response body cap in bytes (≤ 8 MiB); a larger body fails with quota_exceeded */ maxBytes?: number; /** Standard Webhooks signature headers from a named secret, computed server side */ sign?: { secret: string; id?: string } }): Promise<Response>;\n  /** Built on utils.fetch; multipart when files are present. */\n  discordWebhook(url: string | SecretRef, msg: DiscordMessage): Promise<WebhookResult>;\n  slackWebhook(url: string | SecretRef, msg: SlackMessage): Promise<WebhookResult>;\n  /** sign: Standard Webhooks (webhook-id / webhook-timestamp / webhook-signature \"v1,<base64 HMAC-SHA256>\"), same as every Ket-originated webhook (08 §3.3). */\n  webhook(url: string | SecretRef, body: JsonValue, opts?: { method?: \"POST\" | \"PUT\"; headers?: Record<string, string | SecretRef>;\n          sign?: { secret: SecretName } }): Promise<WebhookResult>;\n  /** Sends through a notification_channel integration of the env (Discord, Slack, ntfy, Telegram, …). Background and durable hooks only:\n   *  a sync request-path hook gets forbidden_capability (reason notify). Needs capabilities({ notify: [\"<name>\"] }). */\n  notify(integration: string, msg: NotifyMessage): Promise<{ ok: true } | { ok: false; error: string }>;\n  file(name: string, content: string | ArrayBuffer | Uint8Array, contentType?: string): KetFile;\n  /** scheme \"standard-webhooks\" checks webhook-id/timestamp/signature headers (5 min tolerance); \"raw\" checks one HMAC over payload. */\n  verifyHmac(opts: { secret: SecretName; payload: string; scheme?: \"standard-webhooks\" | \"raw\"; headers?: Record<string, string>;\n                     signature?: string; algo?: \"sha256\" | \"sha1\"; encoding?: \"hex\" | \"base64\" }): Promise<boolean>;\n  /** Resolves undefined on timeout or failure (= keep the requested model / no decision). Never throws for deadline. */\n  smartDecide(req: DecideBase & { mode: \"pickModel\"; models: DecidingSet | ReadonlyArray<ModelRef> }): Promise<ModelRef | undefined>;\n  smartDecide<T extends string>(req: DecideBase & { mode: \"classify\"; labels: ReadonlyArray<T> | Readonly<Record<T, string>> }): Promise<T | undefined>;\n  smartDecide(req: DecideBase & { mode: \"boolean\"; question: string }): Promise<boolean | undefined>;\n  /** Functions exposed by Elixir hook modules via ext_functions/0 (§13). */\n  ext: { readonly [name: string]: (args: JsonObject) => Promise<JsonValue> };\n  /** Scratch runs only (§22); elsewhere every call throws forbidden_capability. */\n  scratchpad: ScratchpadUtils;\n  /** The script's own spans in its invocation's request trace (13 §23); no capability; no-ops outside a recorded request. */\n  trace: TraceUtils;\n  /** Ad spend rows of spend sources (22 §9.4); needs capabilities({ adSpend: \"read\" | \"write\" }). */\n  adSpend: AdSpendUtils;\n  /** Chart annotations of the script's project (22 §20); needs capabilities({ annotations: \"read\" | \"write\" }). */\n  annotations: AnnotationsUtils;\n  /** Legal documents of the script's project (22 §18); needs capabilities({ legal: \"read\" | \"write\" }). */\n  legal: LegalUtils;\n  /** KRM series, PromQL and monitors of the env (26 §15.2); needs capabilities({ metrics: \"read\" }). */\n  metrics: MetricsApi;\n  /** Ket on Railway (27 §18.1); needs capabilities({ railway: \"read\" }), scale.apply needs railway: \"admin\". */\n  railway: RailwayApi;\n  /** Surveys linked to form platforms (14 §10.4); no capability. */\n  surveys: SurveysUtils;\n}"
+          "code": "interface Utils {\n  now(): EpochMs;                    // coarse: advances on I/O\n  /** Start of today in the project timezone. */\n  today(): EpochMs;\n  days(n: number): number; hours(n: number): number; minutes(n: number): number; seconds(n: number): number;\n  /** Parse epoch-s, epoch-ms or ISO-8601 into epoch ms; null when unparseable (for app-sent dates like props.creation_date). */\n  time(v: unknown): EpochMs | null;\n  int(v: unknown, fallback?: number): number;          // parseInt-like, NaN → fallback (default 0)\n  float(v: unknown, fallback?: number): number;\n  bool(v: unknown): boolean;\n  clamp(n: number, min: number, max: number): number;\n  hash(input: string, algo?: \"sha256\" | \"murmur3\"): string;\n  /** Same bucketing as flags: 0..9999 */\n  bucket(key: string, salt?: string): number;\n  uuid(): string;\n  app: { db<N extends Open<Extract<keyof ConnectorMap, string>>>(name: N): ConnectorClient<N extends keyof ConnectorMap ? ConnectorMap[N] : unknown> };\n  /** fetch with secret refs, timeout and JSON helpers. Sent as {url_ref, …} straight to bridge op net.fetch (no global fetch);\n   *  global fetch() also works for plain URLs via the Egress entrypoint. */\n  fetch(url: string | SecretRef, init?: Omit<RequestInit, \"headers\" | \"cache\"> & { headers?: Record<string, string | SecretRef>; timeoutMs?: number; /** Response cache (R-35, 16 §15; planned, #319): off unless set; \"http\" follows the response's cache headers (RFC 9111). The response carries ket-cache: hit | stale | revalidated | miss | bypass */ cache?: \"http\" | FetchCacheOptions; json?: JsonValue; /** response body cap in bytes (≤ 8 MiB); a larger body fails with quota_exceeded */ maxBytes?: number; /** Standard Webhooks signature headers from a named secret, computed server side */ sign?: { secret: string; id?: string } }): Promise<Response>;\n  /** Built on utils.fetch; multipart when files are present. */\n  discordWebhook(url: string | SecretRef, msg: DiscordMessage): Promise<WebhookResult>;\n  slackWebhook(url: string | SecretRef, msg: SlackMessage): Promise<WebhookResult>;\n  /** sign: Standard Webhooks (webhook-id / webhook-timestamp / webhook-signature \"v1,<base64 HMAC-SHA256>\"), same as every Ket-originated webhook (08 §3.3). */\n  webhook(url: string | SecretRef, body: JsonValue, opts?: { method?: \"POST\" | \"PUT\"; headers?: Record<string, string | SecretRef>;\n          sign?: { secret: SecretName } }): Promise<WebhookResult>;\n  /** Sends through a notification_channel integration of the env (Discord, Slack, ntfy, Telegram, …). Background and durable hooks only:\n   *  a sync request-path hook gets forbidden_capability (reason notify). Needs capabilities({ notify: [\"<name>\"] }). */\n  notify(integration: string, msg: NotifyMessage): Promise<{ ok: true } | { ok: false; error: string }>;\n  file(name: string, content: string | ArrayBuffer | Uint8Array, contentType?: string): KetFile;\n  /** scheme \"standard-webhooks\" checks webhook-id/timestamp/signature headers (5 min tolerance); \"raw\" checks one HMAC over payload. */\n  verifyHmac(opts: { secret: SecretName; payload: string; scheme?: \"standard-webhooks\" | \"raw\"; headers?: Record<string, string>;\n                     signature?: string; algo?: \"sha256\" | \"sha1\"; encoding?: \"hex\" | \"base64\" }): Promise<boolean>;\n  /** Resolves undefined on timeout or failure (= keep the requested model / no decision). Never throws for deadline. */\n  smartDecide(req: DecideBase & { mode: \"pickModel\"; models: DecidingSet | ReadonlyArray<ModelRef> }): Promise<ModelRef | undefined>;\n  smartDecide<T extends string>(req: DecideBase & { mode: \"classify\"; labels: ReadonlyArray<T> | Readonly<Record<T, string>> }): Promise<T | undefined>;\n  smartDecide(req: DecideBase & { mode: \"boolean\"; question: string }): Promise<boolean | undefined>;\n  /** Functions exposed by Elixir hook modules via ext_functions/0 (§13). */\n  ext: { readonly [name: string]: (args: JsonObject) => Promise<JsonValue> };\n  /** Scratch runs only (§22); elsewhere every call throws forbidden_capability. */\n  scratchpad: ScratchpadUtils;\n  /** The script's own spans in its invocation's request trace (13 §23); no capability; no-ops outside a recorded request. */\n  trace: TraceUtils;\n  /** Ad spend rows of spend sources (22 §9.4); needs capabilities({ adSpend: \"read\" | \"write\" }). */\n  adSpend: AdSpendUtils;\n  /** Chart annotations of the script's project (22 §20); needs capabilities({ annotations: \"read\" | \"write\" }). */\n  annotations: AnnotationsUtils;\n  /** Legal documents of the script's project (22 §18); needs capabilities({ legal: \"read\" | \"write\" }). */\n  legal: LegalUtils;\n  /** KRM series, PromQL and monitors of the env (26 §15.2); needs capabilities({ metrics: \"read\" }). */\n  metrics: MetricsApi;\n  /** Ket on Railway (27 §18.1); needs capabilities({ railway: \"read\" }), scale.apply needs railway: \"admin\". */\n  railway: RailwayApi;\n  /** Surveys linked to form platforms (14 §10.4); no capability. */\n  surveys: SurveysUtils;\n  /** Cap, the proof-of-work CAPTCHA (12 §8); no capability. */\n  cap: CapUtils;\n}"
+        },
+        {
+          "name": "CapUtils",
+          "doc": "",
+          "code": "interface CapUtils {\n  /** Checks a visitor's Cap token with the Cap server of a `cap` integration (cap.verify). Single use: a second check\n   *  of the same token fails. success is true only when Cap accepted it; unavailable: the Cap server did not answer,\n   *  so the token was not judged. Allowed in every hook class, within the hook's deadline. */\n  verify(integration: string, token: string): Promise<CapResult>;\n}"
+        },
+        {
+          "name": "CapResult",
+          "doc": "",
+          "code": "interface CapResult {\n  success: boolean;\n  /** Why not: \"Token expired\", \"Token not found\" (used before or made up) … */\n  error: string | null;\n  unavailable: boolean;\n  /** The action the widget was solved for, when it names one. */\n  action: string | null;\n  riskFlags: ReadonlyArray<string>;\n  behavior: JsonObject | null;\n}"
         },
         {
           "name": "SurveysUtils",
@@ -14412,8 +14498,8 @@
       "signature": "http: Ket.HttpApi",
       "examples": [
         {
-          "source": "docs/get-started/first-event.md",
-          "code": "const ket = init(\"ket_pk_…\", { host: \"http://localhost:8080\" });\nket.identify(\"u_42\", { plan: \"pro\" });\nket.track(\"signup\", { plan: \"pro\" });"
+          "source": "docs/admin/integrations/cap.md",
+          "code": "http.route(\"POST /signup\").handle = async (ctx) => {\n  const { token } = await ctx.request.json();\n  const check = await utils.cap.verify(\"cap\", token);\n  if (!check.success && !check.unavailable) return new Response(check.error, { status: 403 });\n  return { ok: true }; // create the account here\n};"
         }
       ],
       "members": [
@@ -14425,8 +14511,8 @@
           "doc": "",
           "examples": [
             {
-              "source": "docs/recipes/identity-verification/README.md",
-              "code": "http.route(\"GET /me/discount\").handle = hook(\n  { auth: \"pk_verified\", cors: { origins: [\"https://app.example.com\"] } },\n  async (ctx) => {\n    // over a public key, ctx.user is the user the token proves; a secret key names no user\n    if (!ctx.user) return new Response(\"this route is for signed-in users\", { status: 400 });\n    return { discount: utils.int(await ctx.user.kv.get(\"suggestedDiscount\")) };\n  },\n);"
+              "source": "docs/admin/integrations/cap.md",
+              "code": "http.route(\"POST /signup\").handle = async (ctx) => {\n  const { token } = await ctx.request.json();\n  const check = await utils.cap.verify(\"cap\", token);\n  if (!check.success && !check.unavailable) return new Response(check.error, { status: 403 });\n  return { ok: true }; // create the account here\n};"
             }
           ]
         }
@@ -14852,6 +14938,19 @@
           "signature": "surveys: SurveysUtils",
           "doc": "Surveys linked to form platforms (14 §10.4); no capability.",
           "examples": []
+        },
+        {
+          "name": "cap",
+          "kind": "property",
+          "optional": false,
+          "signature": "cap: CapUtils",
+          "doc": "Cap, the proof-of-work CAPTCHA (12 §8); no capability.",
+          "examples": [
+            {
+              "source": "docs/admin/integrations/cap.md",
+              "code": "const check = await utils.cap.verify(\"cap\", token);\nif (!check.success && !check.unavailable) return new Response(check.error, { status: 403 });\nreturn { ok: true }; // create the account here"
+            }
+          ]
         }
       ]
     },

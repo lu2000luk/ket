@@ -72,13 +72,14 @@ export function useFormActions({
     const name = f.name ?? "";
     const id = { env_id: envId, id: f.id };
     return [
-      f.status === "published" && {
-        id: "page",
-        label: t("dsrf.open_page"),
-        icon: <ExternalLink aria-hidden />,
-        href: f.url,
-        newTab: true,
-      },
+      f.status === "published" &&
+        !!f.url && {
+          id: "page",
+          label: t("dsrf.open_page"),
+          icon: <ExternalLink aria-hidden />,
+          href: f.url,
+          newTab: true,
+        },
       copyAction("copy-url", t("dsrf.copy_url"), f.url ?? ""),
       {
         id: "code",

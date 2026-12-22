@@ -20,6 +20,7 @@
 | [`alert_rules.update`](alert_rules.update.md) | `PATCH /api/v1/orgs/{org_id}/alert-rules/{id}` | Update an alert rule |
 | [`alert_settings.get`](alert_settings.get.md) | `GET /api/v1/orgs/{org_id}/alert-settings` | Get alert settings |
 | [`alert_settings.update`](alert_settings.update.md) | `PATCH /api/v1/orgs/{org_id}/alert-settings` | Update alert settings |
+| [`cap.verify`](cap.verify.md) | `POST /api/v1/environments/{env_id}/cap/verify` | Check a Cap token |
 | [`cloudflare.connect`](cloudflare.connect.md) | `POST /api/v1/orgs/{org_id}/cloudflare/connect` | Connect Cloudflare with an API token |
 | [`cloudflare.status`](cloudflare.status.md) | `GET /api/v1/orgs/{org_id}/cloudflare/connections/{id}` | State of a Cloudflare connection |
 | [`cloudflare.token_check`](cloudflare.token_check.md) | `POST /api/v1/orgs/{org_id}/cloudflare/token-check` | Check a Cloudflare API token |
