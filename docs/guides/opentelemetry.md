@@ -223,7 +223,9 @@ or `integrations.create`); every env it resolves in exports. Ket's own process t
 `/metrics`) is separate: see `docs/self-hosting/observability.md`.
 
 OpenObserve, SigNoz, Uptrace, HyperDX and Elastic have kinds of their own, which also read what is stored there:
-see [Open-source observability backends](../admin/integrations/open-source-observability.md).
+see [Open-source observability backends](../admin/integrations/open-source-observability.md). So do Datadog, Honeycomb,
+New Relic, Axiom, Grafana Cloud, Dynatrace and Better Stack: see
+[SaaS observability backends](../admin/integrations/saas-observability.md).
 
 | Setting | Default | Meaning |
 |---|---|---|
