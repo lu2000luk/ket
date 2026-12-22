@@ -280,3 +280,14 @@ docker compose exec ket /opt/ket/bin/ket-entry doctor
 | <a id="ket_railway"></a>`KET_RAILWAY` | `auto` \| `off` | `auto` | auto: detect Railway from RAILWAY_\* (PORT, the :: bind, the railway proxy preset, public health paths); off: never. |
 | <a id="ket_railway_token"></a>`KET_RAILWAY_TOKEN` | secret |  | a Railway API token (a project token is enough) stored as the instance connection on first boot. |
 | <a id="ket_railway_api_url"></a>`KET_RAILWAY_API_URL` | URL | `https://backboard.railway.com/graphql/v2` | Railway's GraphQL endpoint. |
+
+## Cloudflare
+
+| Variable | Type | Default | Meaning |
+|---|---|---|---|
+| <a id="ket_cloudflare_api_url"></a>`KET_CLOUDFLARE_API_URL` | URL | `https://api.cloudflare.com/client/v4` | base URL of Cloudflare's REST and GraphQL API. |
+| <a id="ket_cloudflare_api_timeout_ms"></a>`KET_CLOUDFLARE_API_TIMEOUT_MS` | integer ≥ 1, live | `15000` | how long Ket waits for one Cloudflare API call, in ms (1000 to 120000) |
+| <a id="ket_cloudflare_items_per_min"></a>`KET_CLOUDFLARE_ITEMS_PER_MIN` | integer ≥ 1, live | `200000` | spans or logs per minute one Cloudflare destination may send before Ket answers 429 (each destination can have its own) |
+| <a id="ket_cloudflare_dedupe_s"></a>`KET_CLOUDFLARE_DEDUPE_S` | integer ≥ 0, live | `900` | how long a resent Cloudflare request is recognised and not stored twice (0 = off) |
+| <a id="ket_cloudflare_max_destinations"></a>`KET_CLOUDFLARE_MAX_DESTINATIONS` | integer ≥ 1, live | `50` | the most Cloudflare destinations of one environment. |
+| <a id="ket_cloudflare_max_installs"></a>`KET_CLOUDFLARE_MAX_INSTALLS` | integer ≥ 1, live | `10` | the most Cloudflare connections (API tokens) of one organization. |

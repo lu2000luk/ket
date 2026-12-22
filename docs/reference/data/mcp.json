@@ -119219,6 +119219,2015 @@
     {
       "_meta": {
         "io.ket/core": false,
+        "io.ket/op": "cloudflare.status",
+        "io.ket/permission": "integrations:read",
+        "io.ket/risk": "read",
+        "io.ket/toolset": "integrations"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "State of a Cloudflare connection"
+      },
+      "description": "State of a Cloudflare connection.\n\nOne Cloudflare connection: its health (failing after three failed checks in a row, degraded when the token\nexpires within a week), the accounts it uses, what is left of Cloudflare's API limit, and the destinations that\nuse it with their delivery counters. Pasted destinations have no connection: cloudflare_destinations.list shows\nthose of an environment. Calls nothing at Cloudflare; integrations.check_now runs the check at once.\n\nRisk: read. Permission: integrations:read.\nExample input: {\"id\":\"cloudflare\",\"org_id\":\"org_01h455vb4pex5vsknk084sn02q\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "env_id": {
+            "description": "an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install",
+            "type": "string"
+          },
+          "id": {
+            "description": "the Cloudflare connection (`int_...` or name)",
+            "type": "string"
+          },
+          "org_id": {
+            "description": "Org id (`org_...`); defaults to the token's org",
+            "type": "string"
+          },
+          "project_id": {
+            "description": "Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "name": "cloudflare_status",
+      "outputSchema": {
+        "properties": {
+          "connection": {
+            "description": "a `cloudflare` integration install",
+            "properties": {
+              "account_ids": {
+                "description": "the Cloudflare accounts it uses",
+                "items": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "enabled": {
+                "description": "false = turned off",
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "env_id": {
+                "description": "the environment Cloudflare data goes to by default",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "failures": {
+                "description": "failed checks in a row",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "id": {
+                "description": "install id (`int_...`)",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "last_check_at": {
+                "description": "the last health check",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "last_error": {
+                "description": "why the last check failed or warned",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "name": {
+                "description": "install name",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "org_id": {
+                "description": "its organization",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "project_id": {
+                "description": "its project; null for an organization install",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "rate_limit": {
+                "description": "Cloudflare's API limit as this node last saw it (1,200 calls per 5 minutes for each user); null before a call",
+                "properties": {
+                  "paused_until": {
+                    "description": "after a 429 no call goes out before this time",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "remaining": {
+                    "description": "calls left in the window",
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "reset_at": {
+                    "description": "when the window starts again",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "status": {
+                "description": "the health check every 5 minutes: failing after three failed checks in a row, degraded when the token expires within 7 days",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "token_kind": {
+                "description": "user or account",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "token_set": {
+                "description": "a token is stored; the token itself is never returned",
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "destinations": {
+            "description": "the destinations that use this connection, in every environment",
+            "items": {
+              "description": "a Cloudflare OTLP destination that delivers to Ket",
+              "properties": {
+                "cloudflare_ref": {
+                  "description": "its id at Cloudflare, when Ket made it there",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "counters": {
+                  "description": "totals since it was created, up to a minute late",
+                  "properties": {
+                    "bytes": {
+                      "description": "bytes received, as sent",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "deduped": {
+                      "description": "repeated requests recognised and not stored again",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "items": {
+                      "description": "spans or logs stored",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "limited": {
+                      "description": "items refused with 429 over items_per_min",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "rejected": {
+                      "description": "items Ket could not take (malformed ids, over a limit, dropped by the PII policy)",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "requests": {
+                      "description": "requests received",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "sampled": {
+                      "description": "items left out by sample_ratio",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    }
+                  },
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "created_at": {
+                  "description": "creation time",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "created_by": {
+                  "description": "the member who created it (`mem_...`)",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "endpoint": {
+                  "description": "the OTLP endpoint to enter at Cloudflare",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "env_id": {
+                  "description": "the environment its data goes to",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "header": {
+                  "description": "the value of the Authorization header to enter at Cloudflare, shown once with token",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "id": {
+                  "description": "`cfd_` id",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "integration_id": {
+                  "description": "the Cloudflare connection it uses; null for a pasted one",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "items_per_min": {
+                  "description": "spans or logs per minute before Ket answers 429",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "items_per_min_default": {
+                  "description": "the limit is the instance default",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "key_id": {
+                  "description": "its secret key, which works for this destination only",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "key_live": {
+                  "description": "false: the key is revoked or expired, so Cloudflare gets 401",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "key_prefix": {
+                  "description": "the first 12 characters of the key's token",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "last_delivery_at": {
+                  "description": "the last stored delivery, up to a minute late",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "last_error": {
+                  "description": "why Ket last refused a delivery",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "last_error_at": {
+                  "description": "when that was",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "mode": {
+                  "description": "paste: entered at Cloudflare by hand; api: made through Cloudflare's API; tail: a Tail Worker sends to it",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "name": {
+                  "description": "the destination's name at Cloudflare, used in the worker's Wrangler config",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "sample_ratio": {
+                  "description": "the share of traces (and of logs outside a trace) Ket keeps, after Cloudflare's own sampling; errors are always kept. 1 keeps everything",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "service_map": {
+                  "additionalProperties": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "description": "worker (script) name to the service name Ket shows; a worker left out keeps its own `service.name`, else its script name",
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "signal": {
+                  "description": "what it carries: a Cloudflare destination takes traces or logs, not both",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "token": {
+                  "description": "the key's token: only in the create and rotate_key results, shown once",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "updated_at": {
+                  "description": "last change",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "verified_at": {
+                  "description": "the first request that arrived, Cloudflare's empty test included; null = none yet",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "State of a Cloudflare connection"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "cloudflare.token_check",
+        "io.ket/permission": "integrations:admin",
+        "io.ket/risk": "read",
+        "io.ket/toolset": "integrations"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Check a Cloudflare API token"
+      },
+      "description": "Check a Cloudflare API token.\n\nVerifies a Cloudflare API token with Cloudflare and answers what it reaches: the kind (user or account), when it\nexpires, its accounts and zones, and per feature whether its permissions allow it (can), with the permission to\nadd for each one that is missing. Each feature is probed with one harmless read; a write is never tried, so it\nshows null when only the read is known. The Global API Key is refused (reason global_api_key), as are revoked,\ndisabled and expired tokens. Stores nothing; the token is never echoed. Receiving Workers traces and logs needs\nno token at all: see cloudflare_destinations.create.\n\nRisk: read. Permission: integrations:admin.\nExample input: {\"org_id\":\"org_01h455vb4pex5vsknk084sn02q\",\"token\":\"cfut_exampleexampleexampleexampleexample\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "description": "the account of an account-owned token that cannot list its account",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "org_id": {
+            "description": "Org id (`org_...`); defaults to the token's org",
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "cloudflare_token_check",
+      "outputSchema": {
+        "description": "what a Cloudflare API token reaches",
+        "properties": {
+          "accounts": {
+            "description": "the accounts it reaches",
+            "items": {
+              "properties": {
+                "id": {
+                  "description": "account id",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "name": {
+                  "description": "account name; null when unknown",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "can": {
+            "description": "per feature: true (allowed in every account), false (refused), null (unknown). Ket never tests a write by writing, so a `*_write` is false or null",
+            "properties": {
+              "analytics_read": {
+                "description": "read worker metrics",
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "destinations_read": {
+                "description": "list the account's OTLP destinations",
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "destinations_write": {
+                "description": "create and change them",
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "logpush_read": {
+                "description": "list the account's Logpush jobs",
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "logpush_write": {
+                "description": "create account Logpush jobs",
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "scripts_read": {
+                "description": "list workers",
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "scripts_write": {
+                "description": "turn the export on for a worker",
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "zone_logpush_read": {
+                "description": "list a zone's Logpush jobs",
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "zone_logpush_write": {
+                "description": "create zone Logpush jobs",
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "expires_at": {
+            "description": "when the token stops working; null = never",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "description": "whose token it is: a user's, or owned by an account",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "missing": {
+            "description": "the refused features with the permission to add to the token",
+            "items": {
+              "properties": {
+                "feature": {
+                  "description": "a key of `can`",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "permission": {
+                  "description": "the permission, as Cloudflare's token page names it",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "truncated": {
+            "description": "more accounts or zones exist than were listed (1000 of each)",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "zones": {
+            "description": "the zones (domains) it reaches; empty without the permission Zone Read",
+            "items": {
+              "properties": {
+                "account_id": {
+                  "description": "the zone's account",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "id": {
+                  "description": "zone id",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "name": {
+                  "description": "domain name",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Check a Cloudflare API token"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "cloudflare_destinations.delete",
+        "io.ket/permission": "integrations:delete",
+        "io.ket/risk": "destructive",
+        "io.ket/toolset": "integrations"
+      },
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Delete a Cloudflare destination"
+      },
+      "description": "Delete a Cloudflare destination.\n\nDeletes the destination in Ket and revokes its key at once, an old key still in its grace included: Cloudflare's\nnext delivery gets 401 and its data is lost. The traces and logs already stored stay. The destination at\nCloudflare and the worker's Wrangler config are not touched: remove its name there too.\n\nRisk: destructive. Permission: integrations:delete.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"id\":\"cfd_01h455vb4pex5vsknk084sn02q\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "confirmation_id": {
+            "description": "`prp_` id of an approved proposal: repeats a call that answered confirmation_required",
+            "type": "string"
+          },
+          "env_id": {
+            "description": "Environment id (`env_...`)",
+            "type": "string"
+          },
+          "id": {
+            "description": "destination id (`cfd_...`)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "env_id",
+          "id"
+        ],
+        "type": "object"
+      },
+      "name": "cloudflare_destinations_delete",
+      "outputSchema": {
+        "description": "a Cloudflare OTLP destination that delivers to Ket",
+        "properties": {
+          "cloudflare_ref": {
+            "description": "its id at Cloudflare, when Ket made it there",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "counters": {
+            "description": "totals since it was created, up to a minute late",
+            "properties": {
+              "bytes": {
+                "description": "bytes received, as sent",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "deduped": {
+                "description": "repeated requests recognised and not stored again",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "items": {
+                "description": "spans or logs stored",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "limited": {
+                "description": "items refused with 429 over items_per_min",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "rejected": {
+                "description": "items Ket could not take (malformed ids, over a limit, dropped by the PII policy)",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "requests": {
+                "description": "requests received",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "sampled": {
+                "description": "items left out by sample_ratio",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "created_at": {
+            "description": "creation time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_by": {
+            "description": "the member who created it (`mem_...`)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "endpoint": {
+            "description": "the OTLP endpoint to enter at Cloudflare",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "env_id": {
+            "description": "the environment its data goes to",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "header": {
+            "description": "the value of the Authorization header to enter at Cloudflare, shown once with token",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "`cfd_` id",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "integration_id": {
+            "description": "the Cloudflare connection it uses; null for a pasted one",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "items_per_min": {
+            "description": "spans or logs per minute before Ket answers 429",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "items_per_min_default": {
+            "description": "the limit is the instance default",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "key_id": {
+            "description": "its secret key, which works for this destination only",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "key_live": {
+            "description": "false: the key is revoked or expired, so Cloudflare gets 401",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "key_prefix": {
+            "description": "the first 12 characters of the key's token",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_delivery_at": {
+            "description": "the last stored delivery, up to a minute late",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_error": {
+            "description": "why Ket last refused a delivery",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_error_at": {
+            "description": "when that was",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mode": {
+            "description": "paste: entered at Cloudflare by hand; api: made through Cloudflare's API; tail: a Tail Worker sends to it",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "the destination's name at Cloudflare, used in the worker's Wrangler config",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sample_ratio": {
+            "description": "the share of traces (and of logs outside a trace) Ket keeps, after Cloudflare's own sampling; errors are always kept. 1 keeps everything",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "service_map": {
+            "additionalProperties": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "worker (script) name to the service name Ket shows; a worker left out keeps its own `service.name`, else its script name",
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "signal": {
+            "description": "what it carries: a Cloudflare destination takes traces or logs, not both",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "token": {
+            "description": "the key's token: only in the create and rotate_key results, shown once",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updated_at": {
+            "description": "last change",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "verified_at": {
+            "description": "the first request that arrived, Cloudflare's empty test included; null = none yet",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Delete a Cloudflare destination"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "cloudflare_destinations.get",
+        "io.ket/permission": "integrations:read",
+        "io.ket/risk": "read",
+        "io.ket/toolset": "integrations"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Get a Cloudflare destination"
+      },
+      "description": "Get a Cloudflare destination.\n\nOne Cloudflare destination: its settings, whether a request has arrived yet (verified_at), the last delivery and\nerror, and its totals. Never its key's token.\n\nRisk: read. Permission: integrations:read.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"id\":\"cfd_01h455vb4pex5vsknk084sn02q\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "env_id": {
+            "description": "Environment id (`env_...`)",
+            "type": "string"
+          },
+          "id": {
+            "description": "destination id (`cfd_...`)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "env_id",
+          "id"
+        ],
+        "type": "object"
+      },
+      "name": "cloudflare_destinations_get",
+      "outputSchema": {
+        "description": "a Cloudflare OTLP destination that delivers to Ket",
+        "properties": {
+          "cloudflare_ref": {
+            "description": "its id at Cloudflare, when Ket made it there",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "counters": {
+            "description": "totals since it was created, up to a minute late",
+            "properties": {
+              "bytes": {
+                "description": "bytes received, as sent",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "deduped": {
+                "description": "repeated requests recognised and not stored again",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "items": {
+                "description": "spans or logs stored",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "limited": {
+                "description": "items refused with 429 over items_per_min",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "rejected": {
+                "description": "items Ket could not take (malformed ids, over a limit, dropped by the PII policy)",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "requests": {
+                "description": "requests received",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "sampled": {
+                "description": "items left out by sample_ratio",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "created_at": {
+            "description": "creation time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_by": {
+            "description": "the member who created it (`mem_...`)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "endpoint": {
+            "description": "the OTLP endpoint to enter at Cloudflare",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "env_id": {
+            "description": "the environment its data goes to",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "header": {
+            "description": "the value of the Authorization header to enter at Cloudflare, shown once with token",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "`cfd_` id",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "integration_id": {
+            "description": "the Cloudflare connection it uses; null for a pasted one",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "items_per_min": {
+            "description": "spans or logs per minute before Ket answers 429",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "items_per_min_default": {
+            "description": "the limit is the instance default",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "key_id": {
+            "description": "its secret key, which works for this destination only",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "key_live": {
+            "description": "false: the key is revoked or expired, so Cloudflare gets 401",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "key_prefix": {
+            "description": "the first 12 characters of the key's token",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_delivery_at": {
+            "description": "the last stored delivery, up to a minute late",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_error": {
+            "description": "why Ket last refused a delivery",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_error_at": {
+            "description": "when that was",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mode": {
+            "description": "paste: entered at Cloudflare by hand; api: made through Cloudflare's API; tail: a Tail Worker sends to it",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "the destination's name at Cloudflare, used in the worker's Wrangler config",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sample_ratio": {
+            "description": "the share of traces (and of logs outside a trace) Ket keeps, after Cloudflare's own sampling; errors are always kept. 1 keeps everything",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "service_map": {
+            "additionalProperties": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "worker (script) name to the service name Ket shows; a worker left out keeps its own `service.name`, else its script name",
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "signal": {
+            "description": "what it carries: a Cloudflare destination takes traces or logs, not both",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "token": {
+            "description": "the key's token: only in the create and rotate_key results, shown once",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updated_at": {
+            "description": "last change",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "verified_at": {
+            "description": "the first request that arrived, Cloudflare's empty test included; null = none yet",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Get a Cloudflare destination"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "cloudflare_destinations.guide",
+        "io.ket/permission": "integrations:read",
+        "io.ket/risk": "read",
+        "io.ket/toolset": "integrations"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Get the Cloudflare setup guide"
+      },
+      "description": "Get the Cloudflare setup guide.\n\nWhat to enter at Cloudflare so that Workers traces and logs reach this environment: for each destination the\nname, type, OTLP endpoint and Authorization header (the key is cut: only create and rotate_key show it), and the\nworker's Wrangler config in TOML and JSONC with the destination names filled in. persist, head_sampling_rate and\ninvocation_logs set those options in the snippet. notes says what would stop the data: no destination yet, a\npublic URL Cloudflare cannot reach, OTLP turned off, a revoked key.\n\nRisk: read. Permission: integrations:read.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"id\":\"cfd_01h455vb4pex5vsknk084sn02q\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "env_id": {
+            "description": "Environment id (`env_...`)",
+            "type": "string"
+          },
+          "head_sampling_rate": {
+            "description": "the share of requests Cloudflare exports (default 1)",
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "id": {
+            "description": "one destination (default: the newest of each signal)",
+            "type": "string"
+          },
+          "invocation_logs": {
+            "description": "Cloudflare adds one log record per request (default true)",
+            "type": "boolean"
+          },
+          "persist": {
+            "description": "Cloudflare stores the data too (default false: it is kept in Ket only)",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "env_id"
+        ],
+        "type": "object"
+      },
+      "name": "cloudflare_destinations_guide",
+      "outputSchema": {
+        "properties": {
+          "dashboard_url": {
+            "description": "Cloudflare's destinations page",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "destinations": {
+            "description": "what to enter at Cloudflare for each destination, in the order of its form",
+            "items": {
+              "properties": {
+                "endpoint": {
+                  "description": "OTLP endpoint",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "header_name": {
+                  "description": "Custom header: name",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "header_value": {
+                  "description": "Custom header: value, with the key cut; create and rotate_key show it in full once",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "id": {
+                  "description": "the destination (`cfd_...`); null when it is not created yet",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "name": {
+                  "description": "Destination name",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "signal": {
+                  "description": "the signal",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "type": {
+                  "description": "Destination type",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "verified_at": {
+                  "description": "the first request that arrived; null = none yet",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "docs_url": {
+            "description": "Cloudflare's guide to the export",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "notes": {
+            "description": "what is wrong or still to do",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "pricing_url": {
+            "description": "Cloudflare's observability prices",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "token_url": {
+            "description": "Cloudflare's API token page with Ket's permissions filled in, for cloudflare.connect",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "wrangler_jsonc": {
+            "description": "the same for wrangler.jsonc",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "wrangler_toml": {
+            "description": "the block for the worker's wrangler.toml",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Get the Cloudflare setup guide"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "cloudflare_destinations.list",
+        "io.ket/permission": "integrations:read",
+        "io.ket/risk": "read",
+        "io.ket/toolset": "integrations"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "List Cloudflare destinations"
+      },
+      "description": "List Cloudflare destinations.\n\nThe Cloudflare OTLP destinations that deliver Workers traces and logs to this environment, oldest first, `limit`\nper page (pass `next` as `after`): name at Cloudflare, signal, endpoint, key, sampling and limit, when the first\nrequest arrived (verified_at), the last delivery and error, and the totals of stored, rejected, repeated,\nsampled and refused items.\n\nRisk: read. Permission: integrations:read.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "after": {
+            "description": "`next` of the previous page",
+            "type": "string"
+          },
+          "env_id": {
+            "description": "Environment id (`env_...`)",
+            "type": "string"
+          },
+          "limit": {
+            "description": "page size (default 50)",
+            "maximum": 200,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "signal": {
+            "description": "only this signal",
+            "enum": [
+              "traces",
+              "logs"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "env_id"
+        ],
+        "type": "object"
+      },
+      "name": "cloudflare_destinations_list",
+      "outputSchema": {
+        "properties": {
+          "destinations": {
+            "description": "the destinations, oldest first",
+            "items": {
+              "description": "a Cloudflare OTLP destination that delivers to Ket",
+              "properties": {
+                "cloudflare_ref": {
+                  "description": "its id at Cloudflare, when Ket made it there",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "counters": {
+                  "description": "totals since it was created, up to a minute late",
+                  "properties": {
+                    "bytes": {
+                      "description": "bytes received, as sent",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "deduped": {
+                      "description": "repeated requests recognised and not stored again",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "items": {
+                      "description": "spans or logs stored",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "limited": {
+                      "description": "items refused with 429 over items_per_min",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "rejected": {
+                      "description": "items Ket could not take (malformed ids, over a limit, dropped by the PII policy)",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "requests": {
+                      "description": "requests received",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "sampled": {
+                      "description": "items left out by sample_ratio",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    }
+                  },
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "created_at": {
+                  "description": "creation time",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "created_by": {
+                  "description": "the member who created it (`mem_...`)",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "endpoint": {
+                  "description": "the OTLP endpoint to enter at Cloudflare",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "env_id": {
+                  "description": "the environment its data goes to",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "header": {
+                  "description": "the value of the Authorization header to enter at Cloudflare, shown once with token",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "id": {
+                  "description": "`cfd_` id",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "integration_id": {
+                  "description": "the Cloudflare connection it uses; null for a pasted one",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "items_per_min": {
+                  "description": "spans or logs per minute before Ket answers 429",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "items_per_min_default": {
+                  "description": "the limit is the instance default",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "key_id": {
+                  "description": "its secret key, which works for this destination only",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "key_live": {
+                  "description": "false: the key is revoked or expired, so Cloudflare gets 401",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "key_prefix": {
+                  "description": "the first 12 characters of the key's token",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "last_delivery_at": {
+                  "description": "the last stored delivery, up to a minute late",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "last_error": {
+                  "description": "why Ket last refused a delivery",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "last_error_at": {
+                  "description": "when that was",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "mode": {
+                  "description": "paste: entered at Cloudflare by hand; api: made through Cloudflare's API; tail: a Tail Worker sends to it",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "name": {
+                  "description": "the destination's name at Cloudflare, used in the worker's Wrangler config",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "sample_ratio": {
+                  "description": "the share of traces (and of logs outside a trace) Ket keeps, after Cloudflare's own sampling; errors are always kept. 1 keeps everything",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "service_map": {
+                  "additionalProperties": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "description": "worker (script) name to the service name Ket shows; a worker left out keeps its own `service.name`, else its script name",
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "signal": {
+                  "description": "what it carries: a Cloudflare destination takes traces or logs, not both",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "token": {
+                  "description": "the key's token: only in the create and rotate_key results, shown once",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "updated_at": {
+                  "description": "last change",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "verified_at": {
+                  "description": "the first request that arrived, Cloudflare's empty test included; null = none yet",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "List Cloudflare destinations"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "cloudflare_destinations.update",
+        "io.ket/permission": "integrations:write",
+        "io.ket/risk": "write",
+        "io.ket/toolset": "integrations"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Update a Cloudflare destination"
+      },
+      "description": "Update a Cloudflare destination.\n\nChanges how Ket treats a destination's data: sample_ratio (the share of traces kept; errors always stay),\nitems_per_min (null = the instance default) and service_map (worker name to service name; replaces the whole\nmap). Applies on every node within seconds and only to data that arrives after it. The name and signal are fixed\nbecause Cloudflare refers to them: create a new destination instead.\n\nRisk: write. Permission: integrations:write.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"id\":\"cfd_01h455vb4pex5vsknk084sn02q\",\"sample_ratio\":0.25,\"service_map\":{\"shop-api\":\"api\"}}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "confirmation_id": {
+            "description": "`prp_` id of an approved proposal: repeats a call that answered confirmation_required",
+            "type": "string"
+          },
+          "env_id": {
+            "description": "Environment id (`env_...`)",
+            "type": "string"
+          },
+          "id": {
+            "description": "destination id (`cfd_...`)",
+            "type": "string"
+          },
+          "items_per_min": {
+            "description": "spans or logs per minute before Ket answers 429 to Cloudflare; null = the instance default (`KET_CLOUDFLARE_ITEMS_PER_MIN`, 200000)",
+            "maximum": 100000000,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "sample_ratio": {
+            "description": "the share of traces (and of logs outside a trace) Ket keeps, after Cloudflare's own sampling; errors are always kept. 1 keeps everything",
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "service_map": {
+            "additionalProperties": {
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string"
+            },
+            "description": "worker (script) name to the service name Ket shows; a worker left out keeps its own `service.name`, else its script name",
+            "type": "object"
+          }
+        },
+        "required": [
+          "env_id",
+          "id"
+        ],
+        "type": "object"
+      },
+      "name": "cloudflare_destinations_update",
+      "outputSchema": {
+        "description": "a Cloudflare OTLP destination that delivers to Ket",
+        "properties": {
+          "cloudflare_ref": {
+            "description": "its id at Cloudflare, when Ket made it there",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "counters": {
+            "description": "totals since it was created, up to a minute late",
+            "properties": {
+              "bytes": {
+                "description": "bytes received, as sent",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "deduped": {
+                "description": "repeated requests recognised and not stored again",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "items": {
+                "description": "spans or logs stored",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "limited": {
+                "description": "items refused with 429 over items_per_min",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "rejected": {
+                "description": "items Ket could not take (malformed ids, over a limit, dropped by the PII policy)",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "requests": {
+                "description": "requests received",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "sampled": {
+                "description": "items left out by sample_ratio",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "created_at": {
+            "description": "creation time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_by": {
+            "description": "the member who created it (`mem_...`)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "endpoint": {
+            "description": "the OTLP endpoint to enter at Cloudflare",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "env_id": {
+            "description": "the environment its data goes to",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "header": {
+            "description": "the value of the Authorization header to enter at Cloudflare, shown once with token",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "`cfd_` id",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "integration_id": {
+            "description": "the Cloudflare connection it uses; null for a pasted one",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "items_per_min": {
+            "description": "spans or logs per minute before Ket answers 429",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "items_per_min_default": {
+            "description": "the limit is the instance default",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "key_id": {
+            "description": "its secret key, which works for this destination only",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "key_live": {
+            "description": "false: the key is revoked or expired, so Cloudflare gets 401",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "key_prefix": {
+            "description": "the first 12 characters of the key's token",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_delivery_at": {
+            "description": "the last stored delivery, up to a minute late",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_error": {
+            "description": "why Ket last refused a delivery",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_error_at": {
+            "description": "when that was",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mode": {
+            "description": "paste: entered at Cloudflare by hand; api: made through Cloudflare's API; tail: a Tail Worker sends to it",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "the destination's name at Cloudflare, used in the worker's Wrangler config",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sample_ratio": {
+            "description": "the share of traces (and of logs outside a trace) Ket keeps, after Cloudflare's own sampling; errors are always kept. 1 keeps everything",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "service_map": {
+            "additionalProperties": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "worker (script) name to the service name Ket shows; a worker left out keeps its own `service.name`, else its script name",
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "signal": {
+            "description": "what it carries: a Cloudflare destination takes traces or logs, not both",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "token": {
+            "description": "the key's token: only in the create and rotate_key results, shown once",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updated_at": {
+            "description": "last change",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "verified_at": {
+            "description": "the first request that arrived, Cloudflare's empty test included; null = none yet",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Update a Cloudflare destination"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
         "io.ket/op": "forges.branches",
         "io.ket/permission": "integrations:read",
         "io.ket/risk": "read",
@@ -125843,6 +127852,29 @@
       "outputSchema": {
         "description": "an API key's metadata (01 §4.3); the token is never part of it",
         "properties": {
+          "binding": {
+            "description": "a secret key that works only on the ingest path of one resource; null = a general key",
+            "properties": {
+              "id": {
+                "description": "the resource's id, e.g. a `cfd_` id",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "kind": {
+                "description": "the kind of resource",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
           "client_id": {
             "type": [
               "string",
@@ -126139,6 +128171,29 @@
             "items": {
               "description": "an API key's metadata (01 §4.3); the token is never part of it",
               "properties": {
+                "binding": {
+                  "description": "a secret key that works only on the ingest path of one resource; null = a general key",
+                  "properties": {
+                    "id": {
+                      "description": "the resource's id, e.g. a `cfd_` id",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "kind": {
+                      "description": "the kind of resource",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
                 "client_id": {
                   "type": [
                     "string",
@@ -126426,6 +128481,29 @@
       "outputSchema": {
         "description": "an API key's metadata (01 §4.3); the token is never part of it",
         "properties": {
+          "binding": {
+            "description": "a secret key that works only on the ingest path of one resource; null = a general key",
+            "properties": {
+              "id": {
+                "description": "the resource's id, e.g. a `cfd_` id",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "kind": {
+                "description": "the kind of resource",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
           "client_id": {
             "type": [
               "string",
@@ -126756,6 +128834,29 @@
       "outputSchema": {
         "description": "an API key's metadata (01 §4.3); the token is never part of it",
         "properties": {
+          "binding": {
+            "description": "a secret key that works only on the ingest path of one resource; null = a general key",
+            "properties": {
+              "id": {
+                "description": "the resource's id, e.g. a `cfd_` id",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "kind": {
+                "description": "the kind of resource",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
           "client_id": {
             "type": [
               "string",
@@ -162519,6 +164620,46 @@
             },
             "type": [
               "array",
+              "null"
+            ]
+          },
+          "cloudflare_api_timeout_ms": {
+            "description": "KET_CLOUDFLARE_API_TIMEOUT_MS; null clears back to the default",
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "cloudflare_dedupe_s": {
+            "description": "KET_CLOUDFLARE_DEDUPE_S; null clears back to the default",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "cloudflare_items_per_min": {
+            "description": "KET_CLOUDFLARE_ITEMS_PER_MIN; null clears back to the default",
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "cloudflare_max_destinations": {
+            "description": "KET_CLOUDFLARE_MAX_DESTINATIONS; null clears back to the default",
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "cloudflare_max_installs": {
+            "description": "KET_CLOUDFLARE_MAX_INSTALLS; null clears back to the default",
+            "minimum": 1,
+            "type": [
+              "integer",
               "null"
             ]
           },

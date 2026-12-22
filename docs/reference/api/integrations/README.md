@@ -20,6 +20,16 @@
 | [`alert_rules.update`](alert_rules.update.md) | `PATCH /api/v1/orgs/{org_id}/alert-rules/{id}` | Update an alert rule |
 | [`alert_settings.get`](alert_settings.get.md) | `GET /api/v1/orgs/{org_id}/alert-settings` | Get alert settings |
 | [`alert_settings.update`](alert_settings.update.md) | `PATCH /api/v1/orgs/{org_id}/alert-settings` | Update alert settings |
+| [`cloudflare.connect`](cloudflare.connect.md) | `POST /api/v1/orgs/{org_id}/cloudflare/connect` | Connect Cloudflare with an API token |
+| [`cloudflare.status`](cloudflare.status.md) | `GET /api/v1/orgs/{org_id}/cloudflare/connections/{id}` | State of a Cloudflare connection |
+| [`cloudflare.token_check`](cloudflare.token_check.md) | `POST /api/v1/orgs/{org_id}/cloudflare/token-check` | Check a Cloudflare API token |
+| [`cloudflare_destinations.create`](cloudflare_destinations.create.md) | `POST /api/v1/environments/{env_id}/cloudflare/destinations` | Create Cloudflare destinations |
+| [`cloudflare_destinations.delete`](cloudflare_destinations.delete.md) | `DELETE /api/v1/environments/{env_id}/cloudflare/destinations/{id}` | Delete a Cloudflare destination |
+| [`cloudflare_destinations.get`](cloudflare_destinations.get.md) | `GET /api/v1/environments/{env_id}/cloudflare/destinations/{id}` | Get a Cloudflare destination |
+| [`cloudflare_destinations.guide`](cloudflare_destinations.guide.md) | `GET /api/v1/environments/{env_id}/cloudflare/guide` | Get the Cloudflare setup guide |
+| [`cloudflare_destinations.list`](cloudflare_destinations.list.md) | `GET /api/v1/environments/{env_id}/cloudflare/destinations` | List Cloudflare destinations |
+| [`cloudflare_destinations.rotate_key`](cloudflare_destinations.rotate_key.md) | `POST /api/v1/environments/{env_id}/cloudflare/destinations/{id}/rotate-key` | Rotate the key of a Cloudflare destination |
+| [`cloudflare_destinations.update`](cloudflare_destinations.update.md) | `PATCH /api/v1/environments/{env_id}/cloudflare/destinations/{id}` | Update a Cloudflare destination |
 | [`forges.branches`](forges.branches.md) | `GET /api/v1/orgs/{org_id}/integrations/{id}/branches` | List the branches of a forge repository |
 | [`forges.repos`](forges.repos.md) | `GET /api/v1/orgs/{org_id}/integrations/{id}/repos` | List the repositories a forge install reaches |
 | [`grafana_dashboards.delete`](grafana_dashboards.delete.md) | `DELETE /api/v1/environments/{env_id}/grafana_dashboards/{id}` | Delete a generated Grafana dashboard |
