@@ -6,7 +6,7 @@
 //   pnpm --filter web shots --grep @shell                              one area
 import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
-import { mock } from "./mock-page";
+import { mock, unmocked } from "./mock-page";
 import { SHOTS } from "./shots.manifest";
 
 const OUT = join(import.meta.dirname, "shots");
@@ -239,6 +239,7 @@ for (const shot of SHOTS) {
           path: join(OUT, shot.area, `${shot.name}-${theme}-${width}.png`),
           fullPage: !shot.click,
         });
+        expect.soft(await unmocked(page), "the page shows an error of the mock").toEqual([]);
         expect(
           await page.evaluate(overflowProblems),
           "horizontal overflow or clipped content",

@@ -375,9 +375,14 @@ export function DetailLayout({
   className?: string;
 }) {
   return (
-    <div className={cn("grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_320px]", className)}>
-      <div className="flex min-w-0 flex-col gap-8">{children}</div>
-      <aside className="flex min-w-0 flex-col gap-6">{aside}</aside>
+    <div
+      className={cn(
+        "stacks-in-order grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_320px]",
+        className,
+      )}
+    >
+      <div className="shows-in-order flex min-w-0 flex-col gap-8">{children}</div>
+      <aside className="shows-in-order flex min-w-0 flex-col gap-6">{aside}</aside>
     </div>
   );
 }

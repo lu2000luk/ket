@@ -58,6 +58,48 @@ const key = (o: Record<string, unknown>) => ({
   ...o,
 });
 
+/** the instance settings, one per input kind */
+const instanceSettings = {
+  restart_allowed: true,
+  settings: [
+    {
+      key: "workerd_procs",
+      env_var: "KET_WORKERD_PROCS",
+      type: "integer",
+      min: 1,
+      unit: null,
+      value: 4,
+      default: 1,
+      source: "instance",
+      restart: true,
+    },
+    {
+      key: "scripts_allow_http",
+      env_var: "KET_SCRIPTS_ALLOW_HTTP",
+      type: "bool",
+      value: false,
+      default: false,
+      source: "env",
+      restart: false,
+    },
+  ],
+};
+
+const analyticsInfo = {
+  backend: "clickhouse",
+  backends: ["clickhouse"],
+  version: "25.8.33.6",
+  database: "ket",
+  configured: true,
+  reachable: true,
+  running: true,
+  dialects: ["ketql", "clickhouse"],
+  capabilities: { cluster: false, native_ttl: true, rollups: "mv", server_export: ["s3"] },
+  freeze: { available: true, frozen: false, since: null, by: null },
+  janitor: null,
+  backup: { last_run_at: "2026-11-28T03:00:00Z", status: "succeeded" },
+};
+
 export const KEYS = [
   key({
     id: "key_ci",
@@ -1300,7 +1342,7 @@ export const SETTINGS_SHOTS_3: Shot[] = [
     area: "settings",
     name: "admin-health",
     route: "/admin/health",
-    ops: { "admin.health": health },
+    ops: { "admin.health": health, "instance.analytics_info": analyticsInfo },
   },
   {
     area: "settings",
@@ -1410,6 +1452,8 @@ export const SETTINGS_SHOTS_3: Shot[] = [
     name: "admin-settings",
     route: "/admin/settings",
     ops: {
+      "instance.analytics_info": analyticsInfo,
+      "instance_settings.get": instanceSettings,
       "admin.config": {
         config: {
           KET_PUBLIC_URL: "https://ket.example.com",
@@ -1492,6 +1536,14 @@ export const SETTINGS_SHOTS_3: Shot[] = [
     name: "configs",
     route: "/acme/app/production/configs",
     ops: {
+      "config_vars.resolve": {
+        vars: {
+          checkout_timeout_ms: 3000,
+          support_email: "help@example.com",
+          beta_enabled: false,
+          pricing: { pro: 20 },
+        },
+      },
       "config_vars.list": {
         config_vars: [
           ["checkout_timeout_ms", "number", 3000],

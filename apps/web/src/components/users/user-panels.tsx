@@ -335,7 +335,7 @@ export function UserPrivacy({
   const subject = { user_id: userId };
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="shows-in-order flex flex-col gap-8">
       {consentOk && (
         <Section title={t("user.consent")}>
           {!appId ? (
@@ -646,7 +646,7 @@ export function UserBehavior({
     user_id: userId,
   });
   return (
-    <div className="flex flex-col gap-8">
+    <div className="shows-in-order flex flex-col gap-8">
       <Section title={t("user.behavior_vectors")}>
         {q.isPending ? (
           <ListSkeleton rows={14} />

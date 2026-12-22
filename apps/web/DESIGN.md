@@ -262,7 +262,8 @@ this density).
 - **Context menus** (`components/ui/action-menu.tsx`): right click, long press, Shift+F10 or the Menu key on a surface
   opens its actions. The page writes one `ActionList`; `ContextMenu` draws it at the pointer and `ActionMenu` draws it
   under a "…", so **everything in a context menu is also reachable without it**: never an action that only a right click
-  finds. Plain copying of a value that can be read or selected is the one exception (chart points, JSON, code lines).
+  finds. A small plain table uses `ActionRow` instead of `TableRow`: `actions` are the row's buttons and its context menu.
+  Plain copying of a value that can be read or selected is the one exception (chart points, JSON, code lines).
   - *Order:* the most used action first, nearest to the pointer (the time to hit a target grows with its distance), then
     groups of related ones, copying, and destructive actions last behind a separator (`actionGroups` puts them there).
     At most about 12 items and three groups; more goes in one level of submenu of at most about 8 items. The order
@@ -360,12 +361,12 @@ this density).
 - **Dangerous actions ask.** Anything that deletes, revokes, stops or publishes goes through `ConfirmDialog` (or a
   menu entry's `confirm`), whose text names what is lost and whose button names the action ("Delete flag", never "Confirm"); what cannot be undone and is large asks for the typed name.
   An undo toast instead of the question only where Undo restores everything. `src/test/destructive.test.ts` reads the
-  risky Ops from the registry (`RISKY` in `ops.gen.ts`) and fails on a page that runs one without asking.
+  risky Ops from the registry (`RISKY` in `ops.gen.ts`) and fails on each call of one that does not ask.
 - **Layout shift: none.** What is there stays where it is. A skeleton is an `aria-busy` box that holds its place from the
   first frame (only its bars wait 200 ms); from the second visit it is exactly as tall as the content was
   (`lib/held-heights.ts`, installed on `<main>` and the agent panel, nothing to call), and gone when nothing came. On a
-  first visit the sections under one of unknown height wait for it, at most 1.2 s (`shows-in-order`, on `Page` and
-  `SettingsGrid`; add it to any other stack of loading sections). A chart loads as `ChartPanelSkeleton`. A block that a
+  first visit the sections under one of unknown height wait for it, at most 1.2 s (`shows-in-order`, on `Page`,
+  `DetailLayout` and `SettingsGrid`; add it to any other stack of loading sections). A chart loads as `ChartPanelSkeleton`. A block that a
   page may or may not have (an agent's change, a warning) needs a placeholder too: an empty `<div aria-busy="true" />`
   while its question is open, or it sits after the content or floats. A list outside `<main>`, or a name that a filter or
   a menu shows before its answer, is the one of the last visit until then (`useRemembered`). A control whose label
@@ -587,7 +588,7 @@ The contrast targets are held by `derive()` and swept by `theme-derive.test.ts` 
 `e2e/shots.spec.ts` renders every route of `e2e/shots.manifest.ts` (route, area, mocked Ops by name, optional
 `storage` such as a theme, optional `play` steps that open a menu, tooltip or picker before the shot) against the built SPA with the mocked API, light and dark, 1280, 1024 and 768 wide, into
 `e2e/shots/<area>/<name>-<theme>-<width>.png` (gitignored). After writing the PNG a shot **fails** when the page or
-`<main>` scrolls sideways or a box with `overflow: hidden|clip` clips its content (ellipsis and scroll panes are
+`<main>` scrolls sideways, when it shows the error of an Op without a fixture, or when a box with `overflow: hidden|clip` clips its content (ellipsis and scroll panes are
 fine). `PORT=<n>` runs the harness's server on another port, so worktrees can shoot in parallel. Add your routes and
 their fixtures to the manifest, then:
 
@@ -600,7 +601,8 @@ mise x -- pnpm --filter web shots --grep @flags      # one area (the tag is the 
 Open the PNGs with the Read tool and fix what looks wrong before finishing.
 
 `e2e/shift.spec.ts` loads every route of the same manifest at 390 and 1440 wide with each answer and font held back, and
-sums what the browser's Layout Instability API saw move: at most 0.1 on a first visit and 0.01 on the second one. A
+sums what the browser's Layout Instability API saw move: on a first visit at most 0.025 at 1440 (a few named routes more)
+and 0.09 at 390, on the second one 0.01. A few routes also run with every animation on. A
 failure lists each moved element with its rectangles before and after.
 
 ```sh

@@ -120,7 +120,7 @@ function Deployments() {
     );
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="shows-in-order flex flex-col gap-8">
       {canary.isError && (
         <QueryError error={canary.error} retry={() => canary.refetch()} className="" />
       )}

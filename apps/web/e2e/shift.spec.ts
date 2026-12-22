@@ -4,12 +4,24 @@
 //   pnpm --filter web build && pnpm --filter web shift                 every route
 //   pnpm --filter web shift --grep @shell                              one area
 import { expect, type Page, test } from "@playwright/test";
-import { mock } from "./mock-page";
+import { mock, unmocked } from "./mock-page";
 import { SHOTS, type Shot } from "./shots.manifest";
 
 const WIDTHS = [390, 1440] as const;
-/** A first visit cannot know how many rows an answer has; it stays under Chrome's "good" 0.1. */
-const MAX_FIRST = 0.1;
+/**
+ * A first visit cannot know how many rows an answer has, whether an object has a description, or which dashboards are
+ * pinned (0.0144 alone). 390 is not a supported width (OD-16): it only stays under Chrome's "good" 0.1.
+ */
+const MAX_FIRST = { 390: 0.09, 1440: 0.025 } as const;
+/** Where a line of the header or a panel above the content exists only for some objects. Shorten it, do not add to it. */
+const FIRST_KNOWN: Record<string, number> = {
+  "scripts editor": 0.045,
+  "scripts editor-branch": 0.045,
+  "nodes runtimes": 0.045,
+  "nodes token": 0.045,
+  "git compare": 0.03,
+  "railway cluster": 0.03,
+};
 /** Any later visit knows (lib/held-heights.ts): under a tenth of "good" nothing a person would notice moved. */
 const MAX_CLS = 0.01;
 
@@ -60,9 +72,21 @@ const delay = (path: string) => {
   return 150 + (h % 5) * 150;
 };
 
-async function prepare(page: Page, shot: Shot, width: number) {
+type Motion = "reduce" | "no-preference";
+
+/** Also loaded with every animation on: a spring that animates a size would move what is around it. */
+const ANIMATED = new Set([
+  "/acme/app/production",
+  "/acme/app/production/users",
+  "/acme/app/production/flags",
+  "/acme/app/production/secrets",
+  "/acme/app/production/settings/environments",
+  "/admin/health",
+]);
+
+async function prepare(page: Page, shot: Shot, width: number, motion: Motion) {
   await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
-  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.emulateMedia({ reducedMotion: motion });
   await page.addInitScript(observe);
   await page.route(/\.woff2(\?|$)/, async (route) => {
     await new Promise((r) => setTimeout(r, 300));
@@ -100,11 +124,17 @@ for (const shot of SHOTS) {
 }
 
 for (const shot of routes.values())
-  for (const width of WIDTHS)
-    test(`${shot.area} ${shot.name} ${width}`, { tag: `@${shot.area}` }, async ({ page }) => {
-      await prepare(page, shot, width);
+  for (const [width, motion] of WIDTHS.flatMap((w) =>
+    (ANIMATED.has(shot.route) ? (["reduce", "no-preference"] as const) : (["reduce"] as const)).map(
+      (m) => [w, m] as const,
+    ),
+  ))
+    test(`${shot.area} ${shot.name} ${width}${motion === "reduce" ? "" : " animated"}`, {
+      tag: `@${shot.area}`,
+    }, async ({ page }) => {
+      await prepare(page, shot, width, motion);
       for (const [when, max] of [
-        ["first", MAX_FIRST],
+        ["first", (width === 1440 && FIRST_KNOWN[`${shot.area} ${shot.name}`]) || MAX_FIRST[width]],
         ["second", MAX_CLS],
       ] as const) {
         const shifts = await load(page, shot);
@@ -118,4 +148,5 @@ for (const shot of routes.values())
           )
           .toEqual([]);
       }
+      expect.soft(await unmocked(page), "the page shows an error of the mock").toEqual([]);
     });

@@ -684,7 +684,7 @@ function Identities({ ctx, user }: { ctx: Ctx; user: UserProfile }) {
     { id: "at", header: t("user.merged_at"), cell: (m) => <Ago iso={m.merged_at} /> },
   ];
   return (
-    <div className="flex flex-col gap-8">
+    <div className="shows-in-order flex flex-col gap-8">
       <Section title={t("user.distinct_ids")}>
         <DataGrid
           id="user-distinct-ids"
@@ -1130,7 +1130,7 @@ function FlagOverrides({ ctx, userId }: { ctx: Ctx; userId: string }) {
   ];
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="shows-in-order flex flex-col gap-8">
       <Section title={t("user.overrides")}>
         {q.isError ? (
           <QueryError error={q.error} retry={() => q.refetch()} className="" />

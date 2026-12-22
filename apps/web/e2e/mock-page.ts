@@ -3,6 +3,10 @@ import { createMockServer, type MockHandlers } from "@ket/api/mock";
 import type { Page } from "@playwright/test";
 import { ME, type Shot } from "./shots.manifest";
 
+/** The Ops whose missing fixture the page shows as an error; one that it goes on without (a fallback) is fine. */
+export const unmocked = (page: Page) =>
+  page.evaluate(() => document.body.textContent?.match(/no mock handler for [\w.]+/g) ?? []);
+
 /** `delay` (ms per request path) holds each answer back, so a page shows its loading state first (shift.spec.ts). */
 export async function mock(page: Page, shot: Shot, delay?: (path: string) => number) {
   const server = createMockServer((shot.ops ?? {}) as MockHandlers);

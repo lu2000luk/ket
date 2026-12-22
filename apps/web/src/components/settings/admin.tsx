@@ -23,6 +23,7 @@ import {
 import { Disclosure } from "@/components/ui/disclosure";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
   TableBody,
@@ -987,10 +988,16 @@ export function AnalyticsBackend({ orgId }: { orgId: string }) {
   const freeze = q.data?.freeze;
   return (
     <Section
+      // its tables take the full row: so does its skeleton
+      wide
       title={t("admin.analytics")}
       description={t("admin.analytics_body")}
       actions={
-        freeze?.available ? <FreezeControl orgId={orgId} frozen={!!freeze.frozen} /> : undefined
+        q.isPending ? (
+          <Skeleton className="h-7 w-44" />
+        ) : freeze?.available ? (
+          <FreezeControl orgId={orgId} frozen={!!freeze.frozen} />
+        ) : undefined
       }
     >
       <Loaded q={q}>

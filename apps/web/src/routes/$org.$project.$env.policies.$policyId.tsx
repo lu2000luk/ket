@@ -168,7 +168,7 @@ function Body({ policy: p, canWrite }: { policy: Policy; canWrite: boolean }) {
   const h = p.halt_reason;
 
   return (
-    <div className="flex min-w-0 flex-col gap-8">
+    <div className="shows-in-order flex min-w-0 flex-col gap-8">
       {p.status === "halted" && h && (
         <Alert variant="error">
           <OctagonX aria-hidden />
@@ -397,7 +397,7 @@ function Models({ policy: p }: { policy: Policy }) {
     },
   ];
   return (
-    <div className="flex min-w-0 flex-col gap-8">
+    <div className="shows-in-order flex min-w-0 flex-col gap-8">
       <Section title={t("pol.models")}>
         {models.isError ? (
           <QueryError error={models.error} retry={() => models.refetch()} className="" />

@@ -168,7 +168,7 @@ function Editor({ flag: f }: { flag: EnvFlag }) {
 
   return (
     <div className="grid min-w-0 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
-      <fieldset disabled={!canWrite} className="flex min-w-0 flex-col gap-8">
+      <fieldset disabled={!canWrite} className="shows-in-order flex min-w-0 flex-col gap-8">
         <legend className="sr-only">{t("flags.tab_targeting")}</legend>
         {(stale || !f.enabled || planList.some((p) => p.status === "halted")) && (
           <div className="flex flex-col gap-3">
@@ -345,7 +345,7 @@ function Editor({ flag: f }: { flag: EnvFlag }) {
       {/* below lg the side panels (rollouts, scheduled changes) go above the long editor, two columns from md */}
       <aside
         aria-label={t("flags.facts")}
-        className="flex min-w-0 flex-col gap-4 max-lg:order-first md:max-lg:grid md:max-lg:grid-cols-2 md:max-lg:items-start lg:sticky lg:top-6"
+        className="shows-in-order flex min-w-0 flex-col gap-4 max-lg:order-first md:max-lg:grid md:max-lg:grid-cols-2 md:max-lg:items-start lg:sticky lg:top-6"
       >
         <Facts flag={f} />
         <RolloutsPanel plans={planList} loading={plans.isPending} flag={f} canWrite={canWrite} />

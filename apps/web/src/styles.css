@@ -458,6 +458,7 @@ samp {
 /*
  * A page or a stack of sections on its first visit (lib/held-heights.ts knows no height yet): what follows a part that loads
  * stays hidden until that part is there, so it appears once and in its place. After 1.2 s it shows anyway.
+ * `stacks-in-order`: a main column and its sidebar, for the widths where the sidebar sits below.
  */
 @keyframes below-loading {
   from {
@@ -467,4 +468,10 @@ samp {
 
 .shows-in-order > :is([data-unmeasured], :has([data-unmeasured])):not(header) ~ * {
   animation: below-loading 0s 1.2s backwards;
+}
+
+@media (width < 64rem) {
+  .stacks-in-order > :is([data-unmeasured], :has([data-unmeasured])) ~ * {
+    animation: below-loading 0s 1.2s backwards;
+  }
 }
