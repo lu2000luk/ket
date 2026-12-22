@@ -37,6 +37,9 @@ defmodule Ket.Ingest.Rows do
   A `{:request_trace, columns}` entry (`Ket.Traces.Store`, 13 §17.2) goes to `request_traces` the same way (its
   spans are `{:otel_span, columns}` entries of the same WAL record).
 
+  An `{:otel_forward, entry}` entry (`Ket.Otel.Forward`, 21 §5.2) is stored nowhere: received telemetry of an
+  environment with `otel.store: forward_only`, or a pulled item, in the log for the forwarders only.
+
   The `krm` WAL record kind (26 §12.4, `Ket.Krm.Ingest`): `{:krm_sample, columns}` and `{:krm_series, columns}`
   entries go to `krm_samples` and `krm_series` the same way (`ts`, `first_seen`, `last_seen` in unix ms).
 
@@ -281,7 +284,8 @@ defmodule Ket.Ingest.Rows do
   def settings(_), do: []
 
   @doc "The table an event is stored in."
-  @spec table(Ket.Ingest.event() | {Ket.Ingest.event(), map()}) :: table()
+  @spec table(Ket.Ingest.event() | {Ket.Ingest.event(), map()}) :: table() | nil
+  def table({:otel_forward, _}), do: nil
   def table({:crash_raw, _}), do: :crash_occurrences
   def table({:revenue, _}), do: :revenue_events
   def table({:crash_session, _}), do: :release_sessions

@@ -101,6 +101,8 @@ defmodule Ket.Config do
     ai_catalog_sync: [type: :boolean, default: true],
     wal_dir: [type: :string, default: "/var/lib/ket/wal"],
     wal_max_bytes: [type: :pos_integer, default: 20 * 1024 * 1024 * 1024],
+    forward_max_lag_s: [type: :pos_integer, default: 900],
+    forward_max_lag_bytes: [type: :pos_integer, default: 512 * 1024 * 1024],
     wal_fsync: [type: {:in, [:group, :interval_10ms, :none]}, default: :group],
     crash_spool_max_bytes: [type: :pos_integer, default: 5 * 1024 * 1024 * 1024],
     crash_spool_retention_s: [type: :pos_integer, default: 7 * 86_400],
@@ -252,6 +254,8 @@ defmodule Ket.Config do
     # edge WAL (01 §6.3): directory on durable storage, disk cap (the pressure gate is 80 %), fsync mode
     {:wal_dir, "KET_WAL_DIR", :string, false},
     {:wal_max_bytes, "KET_WAL_MAX_BYTES", :pos_int, false},
+    {:forward_max_lag_s, "KET_FORWARD_MAX_LAG_S", :pos_int, false},
+    {:forward_max_lag_bytes, "KET_FORWARD_MAX_LAG_BYTES", :pos_int, false},
     {:wal_fsync, "KET_WAL_FSYNC", :wal_fsync, false},
     # crash attachment spool in KET_WAL_DIR/blobs (06 §2.3)
     {:crash_spool_max_bytes, "KET_CRASH_SPOOL_MAX_BYTES", :pos_int, false},
@@ -329,6 +333,8 @@ defmodule Ket.Config do
     exports_allow_private_network: :live,
     symbolizer_threads: :restart,
     wal_max_bytes: :restart,
+    forward_max_lag_s: :restart,
+    forward_max_lag_bytes: :restart,
     scripts_wal_hook_max_bytes: :restart,
     scripts_wal_hook_max_lag_s: :restart,
     scripts_sandbox_procs: :restart,

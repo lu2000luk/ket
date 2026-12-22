@@ -697,7 +697,23 @@ defmodule Ket.Integrations do
     |> elem(1)
   end
 
+  # re-read: the install may have been marked while its health request ran
   defp fresh(i) do
+    now = DateTime.utc_now()
+
+    marked =
+      from(x in Integration,
+        where: x.id == ^i.id and x.degraded_until > ^now,
+        select: x.degraded_reason
+      )
+
+    case Repo.one(marked) do
+      nil -> freshness(i)
+      reason -> {:degraded, reason}
+    end
+  end
+
+  defp freshness(i) do
     with {:ok, mod} <- Kinds.fetch(i.kind),
          {:degraded, msg} <- Obs.freshness(mod, i) do
       {:degraded, msg}
@@ -723,6 +739,24 @@ defmodule Ket.Integrations do
       failures: i.failures,
       error: i.last_error
     })
+  end
+
+  @doc """
+  Marks install `id` `degraded` with `reason` until `until`: its deliveries lose data although its health check may
+  pass (the forwarders' `max_lag` skip, 21 §5.2). A `failing` or `disabled` install keeps its status.
+  """
+  @spec degrade(String.t(), String.t(), DateTime.t()) :: :ok
+  def degrade(id, reason, until) do
+    Repo.update_all(from(i in Integration, where: i.id == ^id),
+      set: [degraded_until: until, degraded_reason: reason]
+    )
+
+    Repo.update_all(
+      from(i in Integration, where: i.id == ^id and i.status in [:unknown, :ok, :degraded]),
+      set: [status: :degraded, last_error: reason]
+    )
+
+    :ok
   end
 
   @doc "Checks every enabled install (the 5-minute job); returns how many were checked."

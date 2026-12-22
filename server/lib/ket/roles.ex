@@ -22,6 +22,7 @@ defmodule Ket.Roles do
   alias Ket.Crashes.Pipeline
   alias Ket.Crashes.Symbolizer
   alias Ket.Krm
+  alias Ket.Otel.Forward
   alias Ket.Roles.{Keeper, Member}
 
   alias Ket.Ingest.{Geo, UA, WAL}
@@ -84,9 +85,11 @@ defmodule Ket.Roles do
   @spec failed() :: [atom()]
   def failed, do: Keeper.failed()
 
+  defp boot, do: Application.get_env(:ket, :boot, [])
+
   # the UA cache owner and the GeoIP loaders before the tables and WAL (02 §6.1); the hook WAL consumer of durable
-  # event hooks reads this node's WAL with its own budget (03 §10.1); the crash batcher groups through the crash
-  # pipeline, whose issue writer starts first (06 §2.4)
+  # event hooks and the OTel forwarders (21 §5.2) read this node's WAL with their own budgets (03 §10.1); the crash
+  # batcher groups through the crash pipeline, whose issue writer starts first (06 §2.4)
   defp children(:edge),
     do:
       [UA | Geo.children()] ++
@@ -99,7 +102,7 @@ defmodule Ket.Roles do
           Ket.Crashes.IssueWriter,
           Ket.Otel.Series
           | WAL.children(
-              WalConsumer.budgeted(Application.get_env(:ket, :boot, [])),
+              WalConsumer.budgeted(boot()) ++ [Forward.consumer(boot())],
               %{crash_occurrences: [prepare: &Pipeline.prepare/2]}
             )
         ]

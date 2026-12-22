@@ -272,6 +272,10 @@ defmodule Ket.Compliance.PII do
 
   defp placeholder(d), do: "[redacted:#{d}]"
 
+  @doc "The `hash` action's pseudonym of `value` under `policy`'s env pepper (`h:` and 16 base32 characters)."
+  @spec pseudonym(Policy.t(), String.t()) :: String.t()
+  def pseudonym(%Policy{} = policy, value) when is_binary(value), do: hash(policy, value)
+
   defp hash(policy, value) do
     token = :crypto.mac(:hmac, :sha256, policy.pepper, value) |> Base.encode32(padding: false)
     "h:" <> binary_part(token, 0, 16)

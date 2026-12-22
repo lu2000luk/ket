@@ -375,6 +375,22 @@ defmodule Ket.Telemetry do
         measurement: :items,
         tags: [:signal, :reason]
       ),
+      # collector forwarding (21 §5.2): items sent and dropped per signal, and how far a destination is behind
+      sum("ket.otel.forward.sent.total",
+        event_name: [:ket, :otel, :forward, :sent],
+        measurement: :items,
+        tags: [:signal]
+      ),
+      sum("ket.otel.forward.dropped.total",
+        event_name: [:ket, :otel, :forward, :dropped],
+        measurement: :items,
+        tags: [:signal, :reason]
+      ),
+      last_value("ket.otel.forward.lag.seconds",
+        event_name: [:ket, :otel, :forward, :lag],
+        measurement: :seconds,
+        tags: [:destination]
+      ),
       # scripts (03)
       # durable hooks (03 §10.1): ket_scripts_hook_dropped_total{env}, spills and the hook WAL consumer's lag
       sum("ket.scripts.hook.dropped.total",
