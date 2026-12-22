@@ -247,7 +247,9 @@ defmodule Ket.Git.UploadPack do
     end)
   end
 
-  defp pack(send, project_id) do
+  @doc "A pack of the stored objects `send` of `project_id`, as a stream (also what `Ket.Git.Client.push/5` sends)."
+  @spec pack(MapSet.t(), String.t()) :: Enumerable.t()
+  def pack(send, project_id) do
     shas = MapSet.to_list(send)
 
     entries =
