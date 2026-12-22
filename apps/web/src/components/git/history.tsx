@@ -597,6 +597,7 @@ export function CompareView({
         message: t("repo.promote_message", { head, base }),
       });
       setResult(r);
+      if (toast.pullRequest(r.forge)) return;
       if (r.status === "ok")
         toast.success(
           r.deploy_request_id

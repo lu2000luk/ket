@@ -222,6 +222,47 @@ describe("script editor", () => {
     );
   });
 
+  it("a save the forge took as a pull request keeps the edits and their base", async () => {
+    const commits: OpInput[] = [];
+    const a = api({
+      "git_commits.create": (i) => {
+        commits.push(i);
+        return {
+          branch: "env/production",
+          commit: { sha: "c".repeat(40) },
+          messages: [],
+          forge: {
+            pull_request: {
+              id: "fpr_1",
+              number: 42,
+              url: "https://github.com/acme/app/pull/42",
+              target_branch: "production",
+            },
+          },
+        };
+      },
+    });
+    const { findByLabelText, findByText, getByRole, queryByText, user } = renderRoute(
+      "/acme/app/production/scripts/hello",
+      { api: a },
+    );
+    const code = (await findByLabelText(
+      "Editor: index.ts",
+      {},
+      { timeout: 5000 },
+    )) as HTMLTextAreaElement;
+    await user.clear(code);
+    await user.type(code, "mine");
+    await user.click(getByRole("button", { name: "Save (1)" }));
+    expect(await findByText(/production is unchanged: pull request #42/)).toBeTruthy();
+    expect(getByRole("button", { name: "Open pull request" })).toBeTruthy();
+    expect(queryByText(/^Committed/)).toBeNull();
+    expect(code.value).toBe("mine");
+    await user.click(getByRole("button", { name: "Save (1)" }));
+    await waitFor(() => expect(commits).toHaveLength(2));
+    expect(commits[1]).toMatchObject({ parent: HEAD });
+  });
+
   it("a branch without the script starts from the template", async () => {
     const { findByLabelText, findByRole } = renderRoute(
       "/acme/app/production/scripts/hello?branch=main",

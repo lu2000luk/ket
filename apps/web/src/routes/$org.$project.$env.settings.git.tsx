@@ -267,12 +267,23 @@ function PromoteDialog({
             )}
             {result && (
               <div className="text-sm" role="status">
-                <StatusBadge status={result.status} /> {result.reason}
+                {!result.forge?.pull_request && <StatusBadge status={result.status} />}{" "}
+                {result.reason}
                 <ul className="mt-1 text-xs">
                   {(result.messages ?? []).map((m) => (
                     <li key={m}>{m}</li>
                   ))}
                 </ul>
+                {result.forge?.pull_request?.url && (
+                  <a
+                    href={result.forge.pull_request.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="underline"
+                  >
+                    {t("repo.pr_open")}
+                  </a>
+                )}
                 {result.deploy_request_id && (
                   <EnvLink to={`/deploy-requests/${result.deploy_request_id}`}>
                     {t("git.pending_request")}

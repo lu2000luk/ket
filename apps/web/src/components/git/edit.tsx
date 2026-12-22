@@ -548,6 +548,11 @@ export function CommitDialog({
             : {}
           : { create: true, ...(base ? { from: base } : {}) }),
       });
+      // the branch did not move: the editor keeps the change
+      if (toast.pullRequest(out.forge)) {
+        onClose();
+        return;
+      }
       let requestId = out.deploy_request_id ?? null;
       let messages = out.messages ?? [];
       // an edit of an env branch on a new branch: promote it into the env (a deploy request when it needs approval)
@@ -560,6 +565,7 @@ export function CommitDialog({
         if (p.status !== "ok") throw new Error(p.reason ?? t("error.unknown"));
         requestId = p.deploy_request_id ?? requestId;
         messages = [...messages, ...(p.messages ?? [])];
+        toast.pullRequest(p.forge);
       }
       await Promise.all([
         invalidateOp(qc, "git_refs.list"),

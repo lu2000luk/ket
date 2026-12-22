@@ -202,6 +202,8 @@ export const gitBrowser = {
   "repo.protected_body":
     "Direct commits are fast-forward only and the branch cannot be deleted; a new branch keeps the change reviewable.",
   "repo.committed": "Committed {sha} to {branch}",
+  "repo.pr_opened": "{branch} is unchanged: pull request #{number} holds the change",
+  "repo.pr_open": "Open pull request",
   "repo.conflict_title": "{branch} moved to {sha} since you opened this",
   "repo.conflict_clean": "The new commits do not touch your files, so your change can go on top.",
   "repo.conflict_files": "These files changed there too:",

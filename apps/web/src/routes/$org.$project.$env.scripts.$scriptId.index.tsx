@@ -440,6 +440,8 @@ function EditorPage() {
         ],
       });
       setMessage("");
+      // the branch did not move: the edits and the head they started from stay
+      if (toast.pullRequest(res.forge)) return;
       // drop what was just committed; edits typed while saving stay
       const saved = { ...files };
       // the new head's files are what was just committed: seed them so the editor never falls back to the old head

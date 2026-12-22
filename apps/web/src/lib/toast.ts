@@ -24,6 +24,23 @@ export const toast = {
     return id;
   },
   /**
+   * A write that a forge-primary project's forge took as a pull request (`forge.pull_request` of its Op): nothing
+   * changed in Ket, so callers must not also say it was done. False when `forge` holds no pull request.
+   */
+  pullRequest: (
+    forge?: {
+      pull_request?: { number?: number; url?: string | null; target_branch?: string } | null;
+    } | null,
+  ): boolean => {
+    const pr = forge?.pull_request;
+    if (!pr) return false;
+    const title = t("repo.pr_opened", { branch: pr.target_branch ?? "", number: pr.number ?? "" });
+    const url = pr.url;
+    if (url) toast.action(title, t("repo.pr_open"), () => window.open(url, "_blank", "noopener"));
+    else toast.success(title);
+    return true;
+  },
+  /**
    * A reversible change done (DESIGN.md "Destructive actions": Undo toast if reversible): an Undo button that
    * runs `onUndo` and closes the toast. Shown 8 s, longer than the default, so there is time to reach the button.
    */
