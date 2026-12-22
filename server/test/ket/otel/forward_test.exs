@@ -7,13 +7,14 @@ defmodule Ket.Otel.ForwardTest do
   import Plug.Conn
   import Plug.Test
 
+  alias Ket.Events.PropertyDefinition
   alias Ket.Ingest.{RateLimit, Rows}
   alias Ket.Ingest.WAL.{Disk, Group, Log}
   alias Ket.Integrations.Integration
   alias Ket.Integrations.Kinds.Otlp
   alias Ket.{Keys, Ops}
   alias Ket.Otel.{Forward, Series}
-  alias Ket.Otel.Forward.{Item, Rule, Worker}
+  alias Ket.Otel.Forward.{Item, Rule, Stats, Worker}
   alias Ket.Test.ConnectorsFixture
 
   @moduletag :tmp_dir
@@ -41,7 +42,11 @@ defmodule Ket.Otel.ForwardTest do
         send(pid, {:refused, signal})
       end
 
-      send_resp(conn, status, "")
+      # `{status, retry_after}`
+      case status do
+        {s, after_s} -> conn |> put_resp_header("retry-after", after_s) |> send_resp(s, "")
+        s -> send_resp(conn, s, "")
+      end
     end
   end
 
@@ -108,7 +113,7 @@ defmodule Ket.Otel.ForwardTest do
         Keyword.take(opts, [:forward_max_lag_s, :forward_max_lag_bytes]),
         check_ms: :infinity,
         now: fn -> System.os_time(:millisecond) + Agent.get(clock, & &1) end,
-        worker: [poll_ms: 10, report_ms: 3_600_000, backoff_ms: 20]
+        worker: [poll_ms: 10, report_ms: 3_600_000, backoff_ms: 20, max_wait_ms: 100]
       )
 
     start_supervised!(spec)
@@ -202,6 +207,31 @@ defmodule Ket.Otel.ForwardTest do
       Process.sleep(20)
       stats(c, id, matched, tries - 1)
     end
+  end
+
+  defp watch_drops do
+    test = self()
+    handler = "fwd-#{System.unique_integer()}"
+
+    :telemetry.attach_many(
+      handler,
+      [[:ket, :otel, :forward, :dropped], [:ket, :otel, :forward, :looped]],
+      fn event, m, meta, _ -> send(test, {List.last(event), m.items, meta}) end,
+      nil
+    )
+
+    on_exit(fn -> :telemetry.detach(handler) end)
+  end
+
+  # an actor with everything the Ops need but pii:read
+  defp no_pii(c) do
+    scopes = ["integrations:read", "integrations:write", "analytics:read"]
+
+    {:ok, token, _} =
+      Keys.issue(%{kind: :sk, org_id: c.org, env_id: c.env, name: "ops", scopes: scopes})
+
+    {:ok, actor} = Keys.authenticate(token)
+    actor
   end
 
   defp logged(c) do
@@ -305,18 +335,7 @@ defmodule Ket.Otel.ForwardTest do
 
   test "past max_lag what waited is dropped and counted, and the install is degraded", c do
     r = rule!(c)
-    test = self()
-    handler = "fwd-#{System.unique_integer()}"
-
-    :telemetry.attach(
-      handler,
-      [:ket, :otel, :forward, :dropped],
-      fn _, m, meta, _ -> send(test, {:dropped, m.items, meta}) end,
-      nil
-    )
-
-    on_exit(fn -> :telemetry.detach(handler) end)
-
+    watch_drops()
     forwarding()
     collector(503)
     post(c, :traces, spans(["a", "b", "c"]))
@@ -397,6 +416,89 @@ defmodule Ket.Otel.ForwardTest do
     assert via == "#{c.env},#{other}"
   end
 
+  test "items that came different ways are sent apart, each with its own hops", c do
+    rule!(c, %{"batch" => %{"max_delay_ms" => 300}})
+    forwarding()
+    [a, b] = for _ <- 1..2, do: Ket.ID.generate("env")
+    post(c, :traces, spans(["own"]))
+    post(c, :traces, spans(["via a"]), [{"x-ket-forwarded", a}])
+    post(c, :traces, spans(["via b"]), [{"x-ket-forwarded", "#{b},#{a}"}])
+
+    got =
+      for _ <- 1..3, into: %{} do
+        assert_receive {:got, :traces, body, %{"x-ket-forwarded" => via}}, 5_000
+        {via, span_names(body)}
+      end
+
+    assert got == %{
+             c.env => ["own"],
+             "#{c.env},#{a}" => ["via a"],
+             "#{c.env},#{b},#{a}" => ["via b"]
+           }
+  end
+
+  test "a Retry-After longer than the longest pause is honoured, for the whole signal", c do
+    r = rule!(c)
+    forwarding()
+    collector({429, "1"})
+    start = System.monotonic_time(:millisecond)
+    post(c, :traces, spans(["a"]))
+    assert_receive {:refused, :traces}, 5_000
+    collector(200)
+    post(c, :traces, spans(["b"]), [{"x-ket-forwarded", Ket.ID.generate("env")}])
+    assert_receive {:got, :traces, first, _}, 5_000
+    # max_wait_ms is 100 here: neither batch comes before the second is over
+    assert System.monotonic_time(:millisecond) - start >= 1_000
+    assert_receive {:got, :traces, second, _}, 5_000
+    refute_received {:refused, _}
+    assert Enum.sort(span_names(first) ++ span_names(second)) == ["a", "b"]
+    assert %{sent: 2, dropped: 0} = stats(c, r.id, 2)
+  end
+
+  test "forward_only counts what no forwarder takes: a loop, a signal without a rule", c do
+    rule!(c, %{"signals" => ["traces"]})
+    watch_drops()
+    back = [{"x-ket-forwarded", c.env}]
+
+    # stored: a loop loses nothing
+    post(c, :traces, spans(["stored"]), back)
+    assert_received {:looped, 1, %{signal: "traces"}}
+    refute_received {:dropped, _, _}
+
+    {:ok, s} =
+      Ops.run("otel_settings.update", c.admin, %{"env_id" => c.env, "store" => "forward_only"})
+
+    assert ["received logs are neither" <> _, "received metrics are neither" <> _] = s.warnings
+
+    post(c, :traces, spans(["a", "b"]), back)
+    assert_received {:dropped, 2, %{signal: "traces", reason: "loop"}}
+
+    log = %{"timeUnixNano" => "#{System.os_time(:nanosecond)}", "body" => %{"stringValue" => "x"}}
+    post(c, :logs, %{"resourceLogs" => [%{"scopeLogs" => [%{"logRecords" => [log]}]}]})
+    assert_received {:dropped, 1, %{signal: "logs", reason: "unmatched"}}
+
+    assert {:ok, %{warnings: []}} =
+             Ops.run("otel_settings.update", c.admin, %{"env_id" => c.env, "store" => "all"})
+  end
+
+  test "counts are kept forward_stats_days", c do
+    r = rule!(c)
+    boot = Application.get_env(:ket, :boot, [])
+    on_exit(fn -> Application.put_env(:ket, :boot, boot) end)
+    now = DateTime.utc_now()
+    old = DateTime.add(now, -10, :day)
+    matched = fn -> Stats.read(r.id, "30d", now).matched end
+
+    Application.put_env(:ket, :boot, Keyword.put(boot, :forward_stats_days, 30))
+    :ok = Stats.add(%{{r.id, "sent"} => 5}, old)
+    :ok = Stats.add(%{{r.id, "sent"} => 1}, now)
+    assert matched.() == 6
+
+    Application.put_env(:ket, :boot, Keyword.delete(boot, :forward_stats_days))
+    :ok = Stats.add(%{{r.id, "sent"} => 1}, now)
+    assert matched.() == 2
+  end
+
   test "pulled telemetry goes on when a rule asks for it", c do
     rule!(c, %{"include_pulled" => true})
     forwarding()
@@ -473,12 +575,7 @@ defmodule Ket.Otel.ForwardTest do
     end
 
     test "raw needs pii:read", c do
-      scopes = ["integrations:read", "integrations:write", "analytics:read"]
-
-      {:ok, token, _} =
-        Keys.issue(%{kind: :sk, org_id: c.org, env_id: c.env, name: "ops", scopes: scopes})
-
-      {:ok, actor} = Keys.authenticate(token)
+      actor = no_pii(c)
       raw = %{"destination" => "collector", "name" => "raw", "pii" => %{"mode" => "raw"}}
 
       forbidden = {:error, :forbidden, %{permission: "pii:read"}}
@@ -491,6 +588,40 @@ defmodule Ket.Otel.ForwardTest do
       # neither may it widen one, but it may stop one
       assert code.(run(c, "update", %{"id" => r.id, "sample_pct" => 100}, actor)) == forbidden
       assert {:ok, _} = run(c, "update", %{"id" => r.id, "enabled" => false}, actor)
+    end
+
+    test "without pii:read nothing in front of a raw rule may let more through to it", c do
+      actor = no_pii(c)
+
+      front =
+        rule!(c, %{
+          "name" => "front",
+          "signals" => ["traces", "logs"],
+          "filter" => ~s(service == "shop")
+        })
+
+      raw = rule!(c, %{"name" => "raw", "pii" => %{"mode" => "raw"}})
+      last = rule!(c, %{"name" => "last"})
+
+      order = fn rules, who ->
+        input = %{"destination" => "collector", "ids" => Enum.map(rules, & &1.id)}
+        run(c, "reorder", input, who)
+      end
+
+      for change <- [%{"enabled" => false}, %{"filter" => "false"}, %{"signals" => ["logs"]}] do
+        assert {:error, %{code: :forbidden, details: %{permission: "pii:read"}}} =
+                 run(c, "update", Map.put(change, "id", front.id), actor)
+      end
+
+      assert {:error, %{code: :forbidden}} = run(c, "delete", %{"id" => front.id}, actor)
+      assert {:error, %{code: :forbidden}} = order.([raw, front, last], actor)
+
+      # what reaches the raw rule stays the same or shrinks
+      assert {:ok, _} = run(c, "update", %{"id" => front.id, "sample_pct" => 5}, actor)
+      assert {:ok, _} = order.([front, last, raw], actor)
+      assert {:ok, _} = order.([front, raw, last], c.admin)
+      assert {:ok, _} = run(c, "delete", %{"id" => last.id}, actor)
+      assert {:ok, _} = run(c, "delete", %{"id" => front.id})
     end
   end
 
@@ -553,5 +684,57 @@ defmodule Ket.Otel.ForwardTest do
 
     assert {:error, %{code: :invalid_input, details: %{field: "sample.otlp"}}} =
              run(c, "preview", %{"destination" => "collector", "sample" => %{"otlp" => %{}}})
+  end
+
+  test "a preview hides PII before the rules run, from an agent too", c do
+    Repo.insert!(%PropertyDefinition{project_id: c.project, key: "nick", pii: "hash"})
+
+    [%{"scopeSpans" => [%{"spans" => [span]}]} = res] =
+      spans(["s"], %{"nick" => "ada-l", "plan" => "pro"})["resourceSpans"]
+
+    span =
+      Map.merge(span, %{
+        "events" => [
+          %{
+            "timeUnixNano" => span["startTimeUnixNano"],
+            "name" => "e",
+            "attributes" => Item.kv(%{"nick" => "ada-l"})
+          }
+        ],
+        "links" => [
+          %{
+            "traceId" => span["traceId"],
+            "spanId" => span["spanId"],
+            "attributes" => Item.kv(%{"nick" => "ada-l"})
+          }
+        ]
+      })
+
+    body = %{"resourceSpans" => [%{res | "scopeSpans" => [%{"spans" => [span]}]}]}
+
+    preview = fn rule, actor ->
+      input = %{"destination" => "collector", "rule" => rule, "sample" => %{"otlp" => body}}
+      {:ok, p} = run(c, "preview", input, actor)
+      p
+    end
+
+    rename = %{
+      "pii" => %{"mode" => "raw"},
+      "attributes" => [%{"op" => "rename", "from" => "nick", "to" => "x"}]
+    }
+
+    %{items: [%{after: seen}]} = preview.(rename, c.admin)
+    assert seen["attributes"] == %{"x" => "ada-l", "plan" => "pro"}
+
+    agent = %Ket.Actor{kind: :agent, id: "run_1", org_id: c.org, on_behalf_of: c.admin.id}
+
+    for actor <- [no_pii(c), agent] do
+      p = preview.(rename, actor)
+      refute inspect(p) =~ "ada-l"
+      assert [%{after: %{"attributes" => %{"x" => "[masked]", "plan" => "pro"}}}] = p.items
+
+      # nor may a filter ask for the value
+      assert %{matched: 0} = preview.(%{"filter" => ~s(attrs.nick == "ada-l")}, actor)
+    end
   end
 end

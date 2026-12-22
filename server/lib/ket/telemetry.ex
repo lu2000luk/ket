@@ -386,6 +386,12 @@ defmodule Ket.Telemetry do
         measurement: :items,
         tags: [:signal, :reason]
       ),
+      # not sent on because it already went through this environment (21 §5.2)
+      sum("ket.otel.forward.looped.total",
+        event_name: [:ket, :otel, :forward, :looped],
+        measurement: :items,
+        tags: [:signal]
+      ),
       last_value("ket.otel.forward.lag.seconds",
         event_name: [:ket, :otel, :forward, :lag],
         measurement: :seconds,

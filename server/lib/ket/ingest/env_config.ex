@@ -9,8 +9,8 @@ defmodule Ket.Ingest.EnvConfig do
       `drop`, merged over the project's PII-tagged property definitions), `strict_schema` (names neither verified
       in `Ket.Events` nor built-in are stored with `$unverified: true`);
     * `otel`: the raw `"otel"` settings of the OTLP receiver (`Ket.Otel.Settings.effective/1` reads them)
-    * `forward`: what the env's enabled forward rules need from the receiver (`Ket.Otel.Forward`, 21 §5.2): `on`
-      (any rule), `raw` (one forwards without the PII policy), `pulled` (one forwards pulled telemetry)
+    * `forward`: what the env's enabled forward rules need from the receiver (`Ket.Otel.Forward`, 21 §5.2): `signals`
+      (those a rule takes; [] without rules), `raw` (one forwards without the PII policy), `pulled` (one forwards pulled telemetry)
     * `tracing`: the raw `"tracing"` settings of SDK tracing (`Ket.Otel.Tracing.effective/1` reads them, 21 §6.1)
     * `key_settings` (key id → `allowed_origins`, `rate`, `burst`): a publishable key's browser origins (02 §6.2)
       and a key's own rate limit (02 §6.3).
@@ -76,7 +76,7 @@ defmodule Ket.Ingest.EnvConfig do
           keys: %{String.t() => key_settings()},
           otel: map(),
           tracing: map(),
-          forward: %{on: boolean(), raw: boolean(), pulled: boolean()},
+          forward: %{signals: [String.t()], raw: boolean(), pulled: boolean()},
           event_rules: EventRules.compiled(),
           config_version: non_neg_integer()
         }
@@ -105,7 +105,7 @@ defmodule Ket.Ingest.EnvConfig do
       keys: %{},
       otel: %{},
       tracing: %{},
-      forward: %{on: false, raw: false, pulled: false},
+      forward: %{signals: [], raw: false, pulled: false},
       event_rules: EventRules.compile([]),
       config_version: 0
     }
@@ -281,13 +281,15 @@ defmodule Ket.Ingest.EnvConfig do
       Ket.Repo.all(
         from(r in "forward_rules",
           where: r.env_id == ^Ket.Repo.blob(bin(env_id)) and r.enabled,
-          select: {type(r.pii, Ket.Types.JSON), type(r.include_pulled, :boolean)}
+          select:
+            {type(r.pii, Ket.Types.JSON), type(r.include_pulled, :boolean),
+             type(r.signals, Ket.Types.JSON)}
         )
       )
 
     %{
-      on: rules != [],
-      raw: Enum.any?(rules, fn {pii, _} -> pii["mode"] == "raw" end),
+      signals: rules |> Enum.flat_map(&elem(&1, 2)) |> Enum.uniq(),
+      raw: Enum.any?(rules, fn {pii, _, _} -> pii["mode"] == "raw" end),
       pulled: Enum.any?(rules, &elem(&1, 1))
     }
   end

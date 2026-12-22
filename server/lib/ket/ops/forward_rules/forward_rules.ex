@@ -1,7 +1,7 @@
 defmodule Ket.Ops.ForwardRules.Schemas do
   @moduledoc false
   # what the forward_rules.* Ops share (21 §5.2)
-  alias Ket.{Authz, Error}
+  alias Ket.Authz
   alias Ket.Otel.Forward
   alias Ket.Otel.Forward.Rule
   alias OpenApiSpex.Schema
@@ -192,16 +192,13 @@ defmodule Ket.Ops.ForwardRules.Schemas do
 
   @doc "`raw` sends what the PII policy would hide, so it takes the right to read it."
   def raw_ok(actor, target, pii) do
-    if pii["mode"] != "raw" or Authz.can?(actor, "pii:read", target),
+    if pii["mode"] != "raw" or raw?(actor, target),
       do: :ok,
-      else:
-        {:error,
-         Error.new(
-           :forbidden,
-           "a rule with pii.mode raw sends data the PII policy hides: it needs the permission pii:read",
-           %{permission: "pii:read"}
-         )}
+      else: {:error, Forward.raw_forbidden()}
   end
+
+  @doc "Whether the actor may send telemetry as received (the `raw` option of `Ket.Otel.Forward`)."
+  def raw?(actor, target), do: Authz.can?(actor, "pii:read", target)
 
   def example(extra \\ %{}),
     do:
@@ -508,8 +505,9 @@ defmodule Ket.Ops.ForwardRules.Update do
     description: """
     Changes the given fields of a forward rule; `pii`, `attributes` and `batch` are replaced whole, filter: null
     removes the filter. Applies within seconds; items still waiting for the destination go through the new rules.
-    The destination is fixed: create a rule there instead. The last enabled rule cannot be turned off while the
-    environment stores nothing (otel_settings store: forward_only).
+    The destination is fixed: create a rule there instead. Handing more items to a later `raw` rule needs pii:read.
+    The last enabled rule cannot be turned off while the environment stores nothing (otel_settings store:
+    forward_only).
     """,
     permission: "integrations:write",
     scope: :environment,
@@ -544,7 +542,8 @@ defmodule Ket.Ops.ForwardRules.Update do
              do: :ok,
              else: Schemas.raw_ok(actor, target, attrs["pii"] || rule.pii)
            ),
-         {:ok, r, changes} <- Forward.update(target, input.id, attrs),
+         {:ok, r, changes} <-
+           Forward.update(target, input.id, attrs, raw: Schemas.raw?(actor, target)),
          do: {:ok, Schemas.view_in(r, target), changes}
   end
 end
@@ -573,7 +572,7 @@ defmodule Ket.Ops.ForwardRules.Delete do
     description: """
     Deletes a forward rule and its counts; the later rules of its destination move up. A destination without rules
     receives nothing. The last enabled rule cannot be deleted while the environment stores nothing (otel_settings
-    store: forward_only).
+    store: forward_only). Deleting a rule in front of an enabled `raw` one needs pii:read.
     """,
     permission: "integrations:write",
     scope: :environment,
@@ -593,9 +592,11 @@ defmodule Ket.Ops.ForwardRules.Delete do
     ]
 
   @impl true
-  def run(_actor, input, opts) do
-    with {:ok, r} <- Forward.delete(opts[:target], input.id),
-         do: {:ok, Schemas.view_in(r, opts[:target]), %{rule: [r.name, nil]}}
+  def run(actor, input, opts) do
+    target = opts[:target]
+
+    with {:ok, r} <- Forward.delete(target, input.id, raw: Schemas.raw?(actor, target)),
+         do: {:ok, Schemas.view_in(r, target), %{rule: [r.name, nil]}}
   end
 end
 
@@ -643,7 +644,7 @@ defmodule Ket.Ops.ForwardRules.Reorder do
     summary: "Reorder a destination's forward rules",
     description: """
     Sets the order of one destination's forward rules: `ids` lists each of them exactly once. The first enabled rule
-    that matches an item decides what the destination gets.
+    that matches an item decides what the destination gets. Moving a rule behind an enabled `raw` one needs pii:read.
     """,
     permission: "integrations:write",
     scope: :environment,
@@ -668,9 +669,12 @@ defmodule Ket.Ops.ForwardRules.Reorder do
     ]
 
   @impl true
-  def run(_actor, input, opts) do
-    with {:ok, rules} <- Forward.reorder(opts[:target], input.destination, input.ids) do
-      destinations = Forward.destination_views(opts[:target])
+  def run(actor, input, opts) do
+    target = opts[:target]
+    raw? = Schemas.raw?(actor, target)
+
+    with {:ok, rules} <- Forward.reorder(target, input.destination, input.ids, raw: raw?) do
+      destinations = Forward.destination_views(target)
 
       {:ok, %{rules: Enum.map(rules, &Schemas.view(&1, destinations))},
        %{order: [nil, input.ids]}}
@@ -681,6 +685,8 @@ end
 defmodule Ket.Ops.ForwardRules.Preview do
   @moduledoc "Op `forward_rules.preview` (21 §5.2)."
   alias Ket.{Authz, Error}
+  alias Ket.Compliance.PII.Policy
+  alias Ket.Obs.TraceQL
   alias Ket.Ops.ForwardRules.Schemas
   alias Ket.Ops.Obs.Common
   alias Ket.Otel.Forward
@@ -825,7 +831,7 @@ defmodule Ket.Ops.ForwardRules.Preview do
     and after, the rule that took it, the step that dropped it (signal, filter, sample), metric points combined,
     and the expected items and bytes per second at the last hour's rate. Stored items were already scrubbed by the
     PII policy and hold metric attributes as text: paste a request to see a `raw` rule at work. Without pii:read
-    the contents are masked.
+    the sample is masked before the rules run, so filters see [masked] too.
     """,
     permission: "integrations:read",
     scope: :environment,
@@ -880,9 +886,22 @@ defmodule Ket.Ops.ForwardRules.Preview do
          {:ok, rules} <- rules(input, target, dest) do
       run_opts =
         Keyword.take(opts, [:conn, :database]) ++
-          [mask: Common.mask(actor, target), masked_keys: opts[:mask_pii]]
+          masking(actor, target, opts[:mask_pii])
 
       Preview.run(target.env_id, dest.id, rules, sample, run_opts)
+    end
+  end
+
+  # `keys`: the project's PII properties, set for an agent too, whatever its member may read. An end user's
+  # identifying attributes are hidden as in the trace and log reads
+  defp masking(actor, target, keys) do
+    case Common.mask(actor, target) || (keys && Policy.for_env(target.env)) do
+      nil ->
+        []
+
+      policy ->
+        opts = [mask_pii: true, masked_keys: keys || MapSet.new()]
+        [mask: policy, masked_keys: TraceQL.masked(opts)]
     end
   end
 
@@ -984,7 +1003,7 @@ defmodule Ket.Ops.ForwardRules.Stats do
         points: %Schema{
           type: :array,
           description:
-            "per 5 minutes (1h), hour (24h) or 6 hours (7d), oldest first, empty ones left out",
+            "per 5 minutes (1h), hour (24h), 6 hours (7d) or day (30d), oldest first, empty ones left out",
           items: %Schema{
             type: :object,
             properties: %{
@@ -1006,9 +1025,9 @@ defmodule Ket.Ops.ForwardRules.Stats do
     name: "forward_rules.stats",
     summary: "Read a forward rule's counters",
     description: """
-    What a forward rule did over the last 1h, 24h or 7d: items matched, sampled out, sent and dropped by reason, in
+    What a forward rule did over the last 1h, 24h, 7d or 30d: items matched, sampled out, sent and dropped by reason, in
     total and over time, with the last delivery error. Counts of every node, up to 15 seconds old; delivery is at
-    least once, so an item can count twice after a restart. Kept 7 days.
+    least once, so an item can count twice after a restart. Kept 7 days (KET_FORWARD_STATS_DAYS).
     """,
     permission: "integrations:read",
     scope: :environment,

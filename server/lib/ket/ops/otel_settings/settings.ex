@@ -3,6 +3,7 @@ defmodule Ket.Ops.OtelSettings.Settings do
   # the OTLP receiver settings shared by `otel_settings.get` and `otel_settings.update` (12 §6.2)
 
   require OpenApiSpex
+  alias Ket.Otel.Forward
   alias Ket.Otel.Settings, as: Stored
   alias OpenApiSpex.Schema
 
@@ -33,6 +34,11 @@ defmodule Ket.Ops.OtelSettings.Settings do
             type: :string,
             enum: Stored.stores(),
             description: "forward_only: received items are forwarded and not kept"
+          },
+          warnings: %Schema{
+            type: :array,
+            items: %Schema{type: :string},
+            description: "forward_only: the signals no forward rule takes, which are lost"
           }
         },
         Map.new(Stored.limits(), fn {k, d, _, _} ->
@@ -46,10 +52,17 @@ defmodule Ket.Ops.OtelSettings.Settings do
     Stored.defaults()
     |> Map.merge(overrides)
     |> Map.new(fn {k, v} -> {String.to_existing_atom(k), v} end)
-    |> Map.merge(%{env_id: env_id, endpoint: "/otlp"})
+    |> Map.merge(%{env_id: env_id, endpoint: "/otlp", warnings: []})
   end
 
   @doc false
-  def view(env),
-    do: example(env.id, Stored.effective((env.settings || %{})["otel"]))
+  def view(env) do
+    env.id
+    |> example(Stored.effective((env.settings || %{})["otel"]))
+    |> Map.put(:warnings, env |> Forward.lost_signals() |> Enum.map(&lost/1))
+  end
+
+  defp lost(signal),
+    do:
+      "received #{signal} are neither stored nor forwarded: no enabled forward rule of an integration that is on takes them. Add one (forward_rules.create) or set store: all"
 end

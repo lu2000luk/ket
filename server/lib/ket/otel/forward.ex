@@ -12,7 +12,8 @@ defmodule Ket.Otel.Forward do
   512 MiB per node) without losing anything. Pulled telemetry (`include_pulled`) enters the WAL through `pulled/2`.
 
   With `otel.store: forward_only` nothing received is stored, so the setting needs an enabled rule and the last one
-  cannot be turned off under it (`forward_only_ok/1`).
+  cannot be turned off under it (`forward_only_ok/1`). What is then neither stored nor forwarded is counted as
+  dropped by the receiver (`refused/4`): `loop` and, for a signal no rule takes, `unmatched`.
 
   Every write bumps the environment's ingest config (`Ket.Ingest.EnvConfig.changed/1`) and tells the groups
   (`topic/0`) after commit.
@@ -38,18 +39,29 @@ defmodule Ket.Otel.Forward do
   @spec topic() :: String.t()
   def topic, do: "otel:forward"
 
-  @doc "The `Ket.Ingest.WAL.children/1` entry of the edge role; `boot`: `forward_max_lag_s`, `forward_max_lag_bytes`."
+  @doc """
+  The `Ket.Ingest.WAL.children/1` entry of the edge role; `boot`: `forward_max_lag_s`, `forward_max_lag_bytes`,
+  `forward_pending_bytes`. The forwarders' other bounds (`Ket.Otel.Forward.Worker.start_link/1`) come from
+  `config :ket, Ket.Otel.Forward, worker: [...]`.
+  """
   @spec consumer(keyword(), keyword()) :: {atom(), Supervisor.child_spec(), pos_integer()}
   def consumer(boot, opts \\ []) do
+    max_lag_ms = 1_000 * (boot[:forward_max_lag_s] || 900)
+
+    worker =
+      [max_lag_ms: max_lag_ms, pending_bytes: boot[:forward_pending_bytes]]
+      |> Keyword.merge(Application.get_env(:ket, __MODULE__, [])[:worker] || [])
+      |> Keyword.merge(Keyword.get(opts, :worker, []))
+
     WAL.consumer(
       :otel_forward,
-      {Worker, Keyword.get(opts, :worker, [])},
+      {Worker, worker},
       Keyword.merge(
         [
           server: __MODULE__,
           members: &members/0,
           topics: [topic(), Integrations.topic()],
-          max_lag_ms: 1_000 * (boot[:forward_max_lag_s] || 900),
+          max_lag_ms: max_lag_ms,
           max_bytes: boot[:forward_max_lag_bytes] || 512 * 1024 * 1024
         ],
         Keyword.delete(opts, :worker)
@@ -157,6 +169,31 @@ defmodule Ket.Otel.Forward do
   @spec headers([String.t()], String.t()) :: map()
   def headers(via, env_id),
     do: %{@header => [env_id | via] |> Enum.uniq() |> Enum.take(@max_hops) |> Enum.join(",")}
+
+  @doc """
+  Counts `n` items of `signal` the receiver did not hand to the forwarders: `loop` (`loop?/2`) or `unmatched` (no
+  enabled rule takes the signal). Stored items are not lost, so only a loop is counted for them
+  (`[:ket, :otel, :forward, :looped]`); under `forward_only` they are dropped, with an ingestion warning.
+  """
+  @spec refused(String.t(), atom(), String.t(), {non_neg_integer(), boolean()}) :: :ok
+  def refused(_env_id, _signal, _reason, {0, _stored?}), do: :ok
+
+  def refused(env_id, signal, reason, {n, stored?}) do
+    if reason == "loop",
+      do:
+        :telemetry.execute([:ket, :otel, :forward, :looped], %{items: n}, %{signal: "#{signal}"})
+
+    if not stored? do
+      Warnings.record(env_id, "otel_forward_dropped", reason, n)
+
+      :telemetry.execute([:ket, :otel, :forward, :dropped], %{items: n}, %{
+        signal: "#{signal}",
+        reason: reason
+      })
+    end
+
+    :ok
+  end
 
   # --- rules --------------------------------------------------------------------------------------------------------
 
@@ -298,21 +335,30 @@ defmodule Ket.Otel.Forward do
     end
   end
 
-  @doc "Changes the given fields of a rule, validated whole; `{:ok, rule, changes}`."
-  @spec update(target(), String.t(), map()) :: {:ok, Rule.t(), map()} | {:error, Error.t()}
-  def update(target, id, attrs) do
+  @doc """
+  Changes the given fields of a rule, validated whole; `{:ok, rule, changes}`. `opts` (also of `delete/3` and
+  `reorder/4`): `raw: false` refuses a change that would hand more items to an enabled `raw` rule, for an actor who
+  may not read PII.
+  """
+  @spec update(target(), String.t(), map(), keyword()) ::
+          {:ok, Rule.t(), map()} | {:error, Error.t()}
+  def update(target, id, attrs, opts \\ []) do
     with {:ok, rule} <- get(target.env_id, id),
          {:ok, fields} <- rule |> Rule.definition() |> Map.merge(attrs) |> Rule.parse(),
          :ok <- still_receives(target, rule, fields, attrs) do
       changes =
         for {k, v} <- fields, Map.get(rule, k) != v, into: %{}, do: {k, [Map.get(rule, k), v]}
 
-      write(target.env_id, fn -> save(rule, fields, changes) end)
+      write(target.env_id, fn -> save(rule, fields, changes, opts) end)
     end
   end
 
-  defp save(rule, fields, changes) do
-    with {:ok, r} <- rule |> Ecto.Changeset.change(fields) |> Repo.update(),
+  defp save(rule, fields, changes, opts) do
+    rules = ordered(rule.env_id, rule.destination_id)
+    changed = Enum.map(rules, &if(&1.id == rule.id, do: Map.merge(&1, fields), else: &1))
+
+    with :ok <- covered(rules, changed, opts),
+         {:ok, r} <- rule |> Ecto.Changeset.change(fields) |> Repo.update(),
          :ok <- keeps_one(rule.env_id),
          do: {:ok, r, changes}
   end
@@ -329,37 +375,71 @@ defmodule Ket.Otel.Forward do
   end
 
   @doc "Deletes a rule; the later ones of its destination move up."
-  @spec delete(target(), String.t()) :: {:ok, Rule.t()} | {:error, Error.t()}
-  def delete(target, id) do
+  @spec delete(target(), String.t(), keyword()) :: {:ok, Rule.t()} | {:error, Error.t()}
+  def delete(target, id, opts \\ []) do
     write(target.env_id, fn ->
-      with {:ok, rule} <- get(target.env_id, id), do: remove(rule)
+      with {:ok, rule} <- get(target.env_id, id),
+           rules = ordered(rule.env_id, rule.destination_id),
+           rest = Enum.reject(rules, &(&1.id == rule.id)),
+           :ok <- covered(rules, rest, opts),
+           do: remove(rule, rest)
     end)
   end
 
-  defp remove(rule) do
+  defp remove(rule, rest) do
     Repo.delete!(rule)
-    renumber(ordered(rule.env_id, rule.destination_id))
+    renumber(rest)
     with :ok <- keeps_one(rule.env_id), do: {:ok, rule}
   end
 
   @doc "Sets the order of a destination's rules: `ids` lists each of them once."
-  @spec reorder(target(), String.t(), [String.t()]) :: {:ok, [Rule.t()]} | {:error, Error.t()}
-  def reorder(target, destination, ids) do
+  @spec reorder(target(), String.t(), [String.t()], keyword()) ::
+          {:ok, [Rule.t()]} | {:error, Error.t()}
+  def reorder(target, destination, ids, opts \\ []) do
     with {:ok, dest} <- destination(target, destination),
-         do: write(target.env_id, fn -> order(ordered(target.env_id, dest.id), ids) end)
+         do: write(target.env_id, fn -> order(ordered(target.env_id, dest.id), ids, opts) end)
   end
 
-  defp order(rules, ids) do
+  defp order(rules, ids, opts) do
     by_id = Map.new(rules, &{&1.id, &1})
 
-    if Enum.sort(ids) == Enum.sort(Map.keys(by_id)),
-      do: {:ok, renumber(Enum.map(ids, &Map.fetch!(by_id, &1)))},
-      else:
-        {:error,
-         Error.new(
-           :invalid_input,
-           "ids must list every forward rule of the destination exactly once (forward_rules.list)"
-         )}
+    if Enum.sort(ids) == Enum.sort(Map.keys(by_id)) do
+      new = Enum.map(ids, &Map.fetch!(by_id, &1))
+      with :ok <- covered(rules, new, opts), do: {:ok, renumber(new)}
+    else
+      {:error,
+       Error.new(
+         :invalid_input,
+         "ids must list every forward rule of the destination exactly once (forward_rules.list)"
+       )}
+    end
+  end
+
+  # the first match decides: a rule that goes from in front of a raw one, or matches other items there, lets more
+  # leave as received
+  defp covered(old, new, opts) do
+    exposed? =
+      Enum.any?(new, fn r ->
+        r.enabled and r.pii["mode"] == "raw" and in_front(old, r) -- in_front(new, r) != []
+      end)
+
+    if exposed? and opts[:raw] == false, do: {:error, raw_forbidden()}, else: :ok
+  end
+
+  defp in_front(rules, raw) do
+    for r <- Enum.take_while(rules, &(&1.id != raw.id)),
+        r.enabled,
+        do: {r.id, r.signals, r.filter, r.include_pulled}
+  end
+
+  @doc "The error for an actor without `pii:read` whose change sends data as received."
+  @spec raw_forbidden() :: Error.t()
+  def raw_forbidden do
+    Error.new(
+      :forbidden,
+      "this change makes a rule with pii.mode raw send (more) data the PII policy hides: it needs the permission pii:read",
+      %{permission: "pii:read"}
+    )
   end
 
   # the write, the ingest config version and, after commit, the forwarders' reload
@@ -439,6 +519,22 @@ defmodule Ket.Otel.Forward do
            "store: forward_only would drop everything: no enabled forward rule leads to an integration that is on. Create one first (forward_rules.create)",
            %{field: "store"}
          )}
+  end
+
+  @doc """
+  The signals `env_id` neither stores nor forwards: under `store: forward_only` those without an enabled rule of a
+  destination that is on; `[]` when everything is stored.
+  """
+  @spec lost_signals(map()) :: [String.t()]
+  def lost_signals(env) do
+    if store(env) == "forward_only" do
+      on = destinations(env.id)
+      rules = Repo.all(from(r in Rule, where: r.env_id == ^env.id and r.enabled))
+      taken = for r <- rules, is_map_key(on, r.destination_id), s <- r.signals, do: s
+      Enum.map(Ket.Otel.signals(), &Atom.to_string/1) -- taken
+    else
+      []
+    end
   end
 
   defp keeps_one(env_id) do

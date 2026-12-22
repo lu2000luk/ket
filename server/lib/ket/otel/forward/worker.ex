@@ -5,17 +5,21 @@ defmodule Ket.Otel.Forward.Worker do
   it has not delivered, up to `max_lag`.
 
   Every `poll_ms` (200) it reads its environment's records from the log, runs the destination's rules on the entries
-  the receiver marked (`Ket.Otel.Forward.Pipeline.route/3`) and buffers what is sent per rule and signal. A buffer
-  goes out as one OTLP request at `max_items`, `max_bytes` or `max_delay_ms`, one request per buffer at a time
-  (`Ket.Otel.Export.send_now/4`: the install's own wire format).
+  the receiver marked (`Ket.Otel.Forward.Pipeline.route/3`) and buffers what is sent per rule, signal and hop list
+  (`via`: the `x-ket-forwarded` header speaks for a whole request, so items that came different ways never share
+  one). A buffer goes out as one OTLP request at `max_items`, `max_bytes` or `max_delay_ms`, one request per buffer
+  and at most `max_requests` per rule and signal at a time (`Ket.Otel.Export.send_now/4`: the install's own wire
+  format).
 
-    * **Retries**: 429, 502, 503, 504 and transport errors keep the batch and send it again after `Retry-After` or 1,
-      2, 4 … s, at most 30 s, until it is delivered or passes `max_lag`. Meanwhile at most 16 MiB (or two of the
-      largest batches) wait in memory; the rest stays in the log. Any other answer drops the batch (`rejected`).
+    * **Retries**: 429, 502, 503, 504 and transport errors keep the batch and send it again after 1, 2, 4 … s, at most
+      `max_wait_ms`, until it is delivered or passes `max_lag`. A `Retry-After` is honoured as given (at most
+      `max_lag`: what waits longer is dropped anyway) and holds back every request of that signal. Meanwhile at most
+      `pending_bytes` (or two of the largest batches) wait in memory; the rest stays in the log. Any other answer
+      drops the batch (`rejected`).
     * **Acks**: the cursor is the oldest item not yet delivered or dropped, so delivery is at least once: after a
       crash or a rule change the batches in flight are sent again.
     * **Past `max_lag`** (`{:wal_skip, pos}` from the group) everything before `pos` that the rules would have sent
-      is counted as dropped (`lag`) and the install is `degraded` for 15 minutes (`Ket.Integrations.degrade/3`).
+      is counted as dropped (`lag`) and the install is `degraded` for `degraded_s` (`Ket.Integrations.degrade/3`).
 
   Every `report_ms` (15 s) it adds its counts to `Ket.Otel.Forward.Stats`, records drops as the ingestion warning
   `otel_forward_dropped` (event = the reason, so an alert rule can watch it) and stores its health in the
@@ -34,16 +38,25 @@ defmodule Ket.Otel.Forward.Worker do
   alias Ket.Otel.{Export, Forward}
   alias Ket.Otel.Forward.{Item, Pipeline, Rule, Stats}
 
-  @read 200
-  @read_bytes 4 * 1024 * 1024
-  @pending_bytes 16 * 1024 * 1024
-  @max_wait_ms 30_000
-  @degraded_s 900
+  @defaults %{
+    poll_ms: 200,
+    report_ms: 15_000,
+    backoff_ms: 1_000,
+    max_wait_ms: 30_000,
+    max_lag_ms: 900_000,
+    pending_bytes: 16 * 1024 * 1024,
+    read_items: 200,
+    read_bytes: 4 * 1024 * 1024,
+    max_requests: 4,
+    degraded_s: 900
+  }
   @kinds ~w(otel_span otel_log otel_metric)a
 
   @doc """
   Started by the group with `%{group, key, cursor, arg, opts}`; `arg` is `%{env_id, inst, rules}`
-  (`Ket.Otel.Forward.members/0`), `opts`: `poll_ms`, `report_ms`, `backoff_ms` (1000).
+  (`Ket.Otel.Forward.members/0`), `opts` override the defaults: `poll_ms` (200), `report_ms` (15 s), `backoff_ms`
+  (1 s), `max_wait_ms` (30 s, the longest pause without a `Retry-After`), `max_lag_ms` (15 min), `pending_bytes`
+  (16 MiB), `read_items` (200) and `read_bytes` (4 MiB) per read, `max_requests` (4), `degraded_s` (900).
   """
   def start_link(member), do: GenServer.start_link(__MODULE__, member)
 
@@ -70,19 +83,21 @@ defmodule Ket.Otel.Forward.Worker do
       bufs: %{},
       # task ref => buffer key
       flying: %{},
+      # signal => when its destination's Retry-After ends
+      hold: %{},
       counts: %{},
       problems: %{},
       lag: %{bytes: 0, ms: 0}
     }
 
-    Process.send_after(self(), :report, opt(st, :report_ms, 15_000))
+    Process.send_after(self(), :report, opt(st, :report_ms))
     {:ok, m.arg |> configure(st) |> schedule()}
   end
 
-  defp opt(st, key, default), do: Keyword.get(st.opts, key, default)
+  defp opt(st, key), do: Keyword.get(st.opts, key) || @defaults[key]
 
   defp schedule(st) do
-    Process.send_after(self(), :poll, opt(st, :poll_ms, 200))
+    Process.send_after(self(), :poll, opt(st, :poll_ms))
     st
   end
 
@@ -96,12 +111,20 @@ defmodule Ket.Otel.Forward.Worker do
         do: st,
         else: %{st | next: position(st), bufs: %{}, flying: %{}}
 
+    st = if st.arg == nil or st.arg.inst == arg.inst, do: st, else: retry_now(st)
+
     %{
       st
       | arg: arg,
         rules: Enum.map(arg.rules, &Rule.compile/1),
         route: %{policy: policy, destination: destination}
     }
+  end
+
+  # the install may be fixed: a long pause for the old one ends
+  defp retry_now(st) do
+    for {key, %{batch: %{ref: nil, wait: wait}}} <- st.bufs, do: send(self(), {:retry, key, wait})
+    %{st | hold: %{}}
   end
 
   @impl true
@@ -112,14 +135,25 @@ defmodule Ket.Otel.Forward.Worker do
   def handle_info(:more, st), do: {:noreply, work(st)}
 
   def handle_info(:report, st) do
-    Process.send_after(self(), :report, opt(st, :report_ms, 15_000))
+    Process.send_after(self(), :report, opt(st, :report_ms))
     {:noreply, store(st)}
   end
 
-  def handle_info({:retry, key}, st) do
+  # `wait` names the pause: the timer of a batch that is gone must not send another one early
+  def handle_info({:retry, key, wait}, st) do
     case st.bufs do
-      %{^key => %{batch: %{ref: nil}}} -> {:noreply, send_batch(st, key)}
-      _ -> {:noreply, st}
+      %{^key => %{signal: signal, batch: %{ref: nil, wait: ^wait} = batch} = buf} ->
+        case held(st, signal) do
+          0 ->
+            {:noreply, send_batch(st, key)}
+
+          ms ->
+            batch = %{batch | wait: retry_in(key, ms)}
+            {:noreply, %{st | bufs: Map.put(st.bufs, key, %{buf | batch: batch})}}
+        end
+
+      _ ->
+        {:noreply, st}
     end
   end
 
@@ -170,7 +204,7 @@ defmodule Ket.Otel.Forward.Worker do
   end
 
   defp read(st, head) do
-    case Log.read_range(st.next, head, @read, @read_bytes, st.arg.env_id) do
+    case Log.read_range(st.next, head, opt(st, :read_items), opt(st, :read_bytes), st.arg.env_id) do
       {:ok, records, cursor} ->
         if cursor != :eof, do: send(self(), :more)
         st = Enum.reduce(records, st, &record/2)
@@ -195,7 +229,7 @@ defmodule Ket.Otel.Forward.Worker do
       st.rules
       |> Enum.map(&(2 * &1.batch["max_bytes"]))
       |> Enum.max(fn -> 0 end)
-      |> max(@pending_bytes)
+      |> max(opt(st, :pending_bytes))
 
     st.bufs |> Map.values() |> Enum.map(&pending_bytes/1) |> Enum.sum() < limit
   end
@@ -233,7 +267,7 @@ defmodule Ket.Otel.Forward.Worker do
     do: dropped(st, rule, item.signal, 1, "lag")
 
   defp buffer(st, pos, rule, item) do
-    key = {rule.id, item.signal}
+    key = {rule.id, item.signal, item.via}
     size = Item.size(item)
 
     buf =
@@ -265,7 +299,7 @@ defmodule Ket.Otel.Forward.Worker do
   defp position(st) do
     st.bufs
     |> Enum.flat_map(fn {_, buf} ->
-      waiting = if buf.n > 0, do: [buf.items |> :queue.get() |> elem(0)], else: []
+      waiting = if buf.n > 0, do: [first(buf)], else: []
       if buf.batch, do: [buf.batch.items |> hd() |> elem(0) | waiting], else: waiting
     end)
     |> Enum.min(fn -> st.next end)
@@ -273,20 +307,37 @@ defmodule Ket.Otel.Forward.Worker do
 
   # --- batches ------------------------------------------------------------------------------------------------------
 
-  defp flush(st), do: Enum.reduce(Map.keys(st.bufs), st, &flush(&2, &1, st.bufs[&1]))
+  # the oldest first: many hop lists share the requests of their rule and signal
+  defp flush(st) do
+    for({key, %{batch: nil, n: n} = buf} when n > 0 <- st.bufs, do: {first(buf), key})
+    |> Enum.sort()
+    |> Enum.reduce(st, fn {_, key}, st -> flush(st, key, st.bufs[key]) end)
+  end
 
-  defp flush(st, key, %{batch: nil, n: n, rule: %{batch: b}} = buf) when n > 0 do
-    if n >= b["max_items"] or buf.bytes >= b["max_bytes"] or
-         now() - buf.since >= b["max_delay_ms"] do
+  defp flush(st, key, %{n: n, rule: %{batch: b}} = buf) do
+    due? =
+      n >= b["max_items"] or buf.bytes >= b["max_bytes"] or
+        now() - buf.since >= b["max_delay_ms"]
+
+    if due? and held(st, buf.signal) == 0 and slot?(st, key) do
       {items, bytes, buf} = take(buf, b, [], 0, 0)
-      batch = %{items: items, bytes: bytes, attempt: 0, ref: nil}
+      batch = %{items: items, bytes: bytes, attempt: 0, ref: nil, wait: nil}
       send_batch(%{st | bufs: Map.put(st.bufs, key, %{buf | batch: batch, since: now()})}, key)
     else
       st
     end
   end
 
-  defp flush(st, _key, _buf), do: st
+  defp first(buf), do: buf.items |> :queue.get() |> elem(0)
+
+  # a batch that waits for its retry keeps its slot
+  defp slot?(st, {rule_id, signal, _via}) do
+    busy = for {{^rule_id, ^signal, _}, %{batch: %{}}} <- st.bufs, do: 1
+    length(busy) < opt(st, :max_requests)
+  end
+
+  # how long the signal still has to wait
+  defp held(st, signal), do: max(Map.get(st.hold, signal, now()) - now(), 0)
 
   # the oldest items, at least one, within the rule's bounds
   defp take(buf, b, items, n, bytes) do
@@ -300,7 +351,7 @@ defmodule Ket.Otel.Forward.Worker do
     end
   end
 
-  defp send_batch(st, key) do
+  defp send_batch(st, {_rule_id, _signal, via} = key) do
     %{batch: batch, rule: rule, signal: signal} = buf = st.bufs[key]
     items = Enum.map(batch.items, &elem(&1, 2))
     inst = compression(st.arg.inst, rule.batch["compression"])
@@ -309,7 +360,6 @@ defmodule Ket.Otel.Forward.Worker do
     task =
       Task.Supervisor.async_nolink(st.tasks, fn ->
         sent = items |> Pipeline.aggregate(rule) |> Enum.map(&elem(&1, 0))
-        via = items |> Enum.flat_map(& &1.via) |> Enum.uniq()
 
         Export.send_now(
           inst,
@@ -343,10 +393,11 @@ defmodule Ket.Otel.Forward.Worker do
         st |> done(key, buf) |> count(rule.id, "sent", n)
 
       {:retry, after_ms} ->
-        wait = min(after_ms || backoff(st, batch.attempt), @max_wait_ms)
-        Process.send_after(self(), {:retry, key}, wait)
+        ms = pause(st, after_ms, batch.attempt)
+        hold = if after_ms, do: Map.put(st.hold, signal, now() + ms), else: st.hold
+        batch = %{batch | ref: nil, wait: retry_in(key, ms)}
 
-        %{st | bufs: Map.put(st.bufs, key, %{buf | batch: %{batch | ref: nil}})}
+        %{st | hold: hold, bufs: Map.put(st.bufs, key, %{buf | batch: batch})}
         |> problem(rule.id, "the destination is unavailable, retrying")
         |> give_up()
 
@@ -367,8 +418,20 @@ defmodule Ket.Otel.Forward.Worker do
     end
   end
 
-  defp backoff(st, attempt),
-    do: opt(st, :backoff_ms, 1_000) * Integer.pow(2, min(attempt - 1, 10))
+  # the vendor's own Retry-After, else a growing pause
+  defp pause(st, nil, attempt) do
+    ms = opt(st, :backoff_ms) * Integer.pow(2, min(attempt - 1, 10))
+    min(ms, opt(st, :max_wait_ms))
+  end
+
+  defp pause(st, after_ms, _attempt),
+    do: after_ms |> max(opt(st, :backoff_ms)) |> min(opt(st, :max_lag_ms))
+
+  defp retry_in(key, ms) do
+    wait = make_ref()
+    Process.send_after(self(), {:retry, key, wait}, ms)
+    wait
+  end
 
   defp done(st, key, %{n: 0}), do: %{st | bufs: Map.delete(st.bufs, key)}
   defp done(st, key, buf), do: %{st | bufs: Map.put(st.bufs, key, %{buf | batch: nil})}
@@ -462,7 +525,7 @@ defmodule Ket.Otel.Forward.Worker do
     lost = sum(st.counts, "dropped.lag")
 
     if lost > 0 do
-      until = DateTime.add(DateTime.utc_now(), @degraded_s, :second)
+      until = DateTime.add(DateTime.utc_now(), opt(st, :degraded_s), :second)
       Integrations.degrade(inst.id, "forwarding fell behind: #{lost} items were dropped", until)
     end
 

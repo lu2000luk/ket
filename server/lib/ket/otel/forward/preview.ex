@@ -7,6 +7,10 @@ defmodule Ket.Otel.Forward.Preview do
   Stored items are what the environment's PII policy left, with metric attributes and structured log bodies as text;
   a `raw` rule therefore shows the scrubbed form here (a pasted request shows the real one). Ket's own telemetry and
   KRM's are not in the sample: they are never forwarded.
+
+  For a reader who may not see PII the sample is masked before the rules run (`mask/3`), not the answer after: a
+  `rename` would carry a value past a mask that goes by its key, and a filter would answer questions about it. The
+  rules then see `[masked]`.
   """
 
   alias Ket.Compliance.PII
@@ -30,9 +34,9 @@ defmodule Ket.Otel.Forward.Preview do
 
   @doc """
   Runs `rules` (`Rule.parse/1` fields, in order) of the install `destination` over `sample`: `%{"otlp" => request}` or
-  `%{"minutes", "limit"}` (stored items). `opts`: `:mask` (a PII policy: contents are masked with it and the
-  attributes in `:masked_keys` hidden), `:conn`, `:database`, `:now`. `{:ok, %{items, matched, sampled_out, sent, unmatched, rejected, estimate}}`; `estimate` is nil
-  for a pasted request.
+  `%{"minutes", "limit"}` (stored items). `opts`: `:mask` (a PII policy: the sample's contents are masked with
+  it and the values under `:masked_keys` hidden), `:conn`, `:database`, `:now`. `{:ok, %{items, matched, sampled_out,
+  sent, unmatched, rejected, estimate}}`; `estimate` is nil for a pasted request.
   """
   @spec run(String.t(), String.t(), [map()], map(), keyword()) ::
           {:ok, map()} | {:error, Error.t()}
@@ -42,10 +46,11 @@ defmodule Ket.Otel.Forward.Preview do
     with {:ok, cfg} <- EnvConfig.fetch(env_id),
          {:ok, {_, dest}} <- Ket.ID.decode(destination),
          {:ok, {entries, rejected}} <- sample(sample, env_id, cfg, rules, opts) do
+      entries = mask(entries, opts[:mask], opts[:masked_keys] || MapSet.new())
       route = %{policy: cfg.pii_policy, destination: dest}
       routed = entries |> Enum.map(&Pipeline.route(&1, rules, route)) |> Enum.with_index()
       sent = sent(routed)
-      items = items(entries, routed, sent, mask(opts))
+      items = items(entries, routed, sent)
 
       with {:ok, estimate} <- estimate(sample, env_id, entries, sent, opts) do
         out = Enum.count(routed, &match?({{:sampled_out, _, _}, _}, &1))
@@ -98,7 +103,7 @@ defmodule Ket.Otel.Forward.Preview do
         do: {item, Enum.map(sources, &elem(indexes, &1))}
   end
 
-  defp items(entries, routed, sent, mask) do
+  defp items(entries, routed, sent) do
     # the first source of a combined point shows it, the others point there
     after_of =
       for {item, [first | rest]} <- sent, i <- [first | rest], into: %{}, do: {i, {first, item}}
@@ -114,8 +119,8 @@ defmodule Ket.Otel.Forward.Preview do
         time: DateTime.from_unix!(div(item.time_ns, 1000), :microsecond),
         rule: rule(route),
         dropped_by: dropped_by(route),
-        before: item |> content() |> mask.(),
-        after: if(result && first == i, do: result |> content() |> mask.()),
+        before: content(item),
+        after: if(result && first == i, do: content(result)),
         merged_into: if(first != i, do: first)
       }
     end
@@ -156,20 +161,39 @@ defmodule Ket.Otel.Forward.Preview do
     Map.merge(base, own)
   end
 
-  # contents for a reader without pii:read: the detectors' findings, and the attributes the env marks as PII
-  defp mask(opts) do
-    keys = opts[:masked_keys] || MapSet.new()
-    if policy = opts[:mask], do: &hide(&1, keys, policy), else: &Function.identity/1
+  # an entry's contents, also as received (`fwd`, `fwd.raw`)
+  @contents ~w(attrs resource_attrs resource events links body status_message)a
+
+  defp mask(entries, nil, _keys), do: entries
+
+  defp mask(entries, policy, keys) do
+    hide = fn m ->
+      for {k, v} <- m, into: %{}, do: {k, if(k in @contents, do: hide(v, keys, policy), else: v)}
+    end
+
+    for {kind, c} <- entries do
+      fwd =
+        Map.new(hide.(c[:fwd] || %{}), fn {k, v} -> {k, if(k == :raw, do: hide.(v), else: v)} end)
+
+      {kind, c |> hide.() |> Map.put(:fwd, fwd)}
+    end
   end
 
-  defp hide(content, keys, policy) do
-    flagged = &Map.new(&1, fn {k, v} -> {k, if(k in keys, do: "[masked]", else: v)} end)
-
-    content
-    |> Map.update!("attributes", flagged)
-    |> Map.update!("resource", flagged)
-    |> PII.mask(policy)
+  # the detectors' findings and, at any depth, the values under the keys the project marks as PII
+  defp hide(text, keys, policy) when is_binary(text) do
+    case Jason.decode(text) do
+      {:ok, v} when is_map(v) or is_list(v) -> v |> hide(keys, policy) |> Jason.encode!()
+      _ -> PII.mask(text, policy)
+    end
   end
+
+  defp hide(v, keys, policy), do: v |> flagged(keys) |> PII.mask(policy)
+
+  defp flagged(%{} = m, keys),
+    do: Map.new(m, fn {k, v} -> {k, if(k in keys, do: "[masked]", else: flagged(v, keys))} end)
+
+  defp flagged(l, keys) when is_list(l), do: Enum.map(l, &flagged(&1, keys))
+  defp flagged(v, _keys), do: v
 
   # --- the sample -----------------------------------------------------------------------------------------------------
 

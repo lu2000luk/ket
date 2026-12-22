@@ -18,7 +18,8 @@ defmodule Ket.Otel do
 
   Collector forwarding (21 §5.2, #402, `Ket.Otel.Forward`): while the environment has enabled forward rules the
   entries carry the forwarders' mark (`fwd`), which they read from the same WAL. With the `otel` setting `store:
-  forward_only` the entries are appended as `{:otel_forward, entry}`, which no batcher stores.
+  forward_only` the entries are appended as `{:otel_forward, entry}`, which no batcher stores; those no forwarder
+  takes (a loop, a signal without a rule) are answered 200 and counted as dropped (`Ket.Otel.Forward.refused/4`).
 
   Protobuf messages are the ones `opentelemetry_exporter` generates with gpb from opentelemetry-proto (already a
   dependency of #125): `#{inspect(Ket.Otel.Decode)}` names them.
@@ -131,13 +132,19 @@ defmodule Ket.Otel do
          :ok <- enabled(settings, auth),
          :ok <- origin(auth, cfg, req[:origin]),
          {:ok, data} <- decompress(req, max_bytes(auth)),
-         ctx = auth |> ctx(cfg, settings, format) |> Map.put(:forward, forward(auth, cfg, req)),
+         {forward, refused} = forward(auth, cfg, signal, req),
+         ctx = auth |> ctx(cfg, settings, format) |> Map.put(:forward, forward),
          {:ok, result} <- decode(signal, format, data, ctx, heap(auth)),
          {:ok, result} <- route(auth, result),
          :ok <- rate(auth, req.ip, result.items),
          result = series(auth.env_id, result, settings),
-         :ok <- append(auth.env_id, result.entries, store?(auth, settings)) do
+         stored? = store?(auth, settings),
+         :ok <- append(auth.env_id, result.entries, stored?) do
       warn(auth.env_id, signal, result)
+
+      if refused,
+        do: Forward.refused(auth.env_id, signal, refused, {length(result.entries), stored?})
+
       {:ok, Decode.response(signal, format, result.rejected, message(result)), mime(format)}
     end
   end
@@ -171,14 +178,18 @@ defmodule Ket.Otel do
     end
   end
 
-  # what the normalizer keeps for the forwarders (nil: nothing is forwarded). Telemetry this environment already
-  # forwarded comes back when a destination is Ket itself or a chain of peers: it is not forwarded again
-  defp forward(%{kind: :krm}, _cfg, _req), do: nil
-  defp forward(_auth, %{forward: %{on: false}}, _req), do: nil
+  # what the normalizer keeps for the forwarders (nil: nothing is forwarded), and why not. Telemetry this environment
+  # already forwarded comes back when a destination is Ket itself or a chain of peers: it is not forwarded again
+  defp forward(%{kind: :krm}, _cfg, _signal, _req), do: {nil, nil}
 
-  defp forward(auth, cfg, req) do
+  defp forward(auth, %{forward: f}, signal, req) do
     via = Forward.via(req[:via])
-    if Forward.loop?(via, auth.env_id), do: nil, else: %{raw: cfg.forward.raw, via: via}
+
+    cond do
+      Atom.to_string(signal) not in f.signals -> {nil, "unmatched"}
+      Forward.loop?(via, auth.env_id) -> {nil, "loop"}
+      true -> {%{raw: f.raw, via: via}, nil}
+    end
   end
 
   defp store?(%{kind: :krm}, _settings), do: true

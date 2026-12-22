@@ -2,7 +2,7 @@ defmodule Ket.Otel.Forward.Stats do
   @moduledoc """
   Item counts of the forward rules (21 §5.2): the forwarders add theirs every `report_ms` (`add/2`) to
   `forward_rule_counts`, one row per rule, 5-minute bucket and outcome (`sent`, `sampled_out`, `dropped.<reason>`),
-  summed over nodes and kept 7 days; `read/2` answers `forward_rules.stats`. Forwarding is at least once, so a node
+  summed over nodes and kept `KET_FORWARD_STATS_DAYS` (7) days; `read/2` answers `forward_rules.stats`. Forwarding is at least once, so a node
   restart or a rule change can count an item twice.
   """
   use Ecto.Schema
@@ -12,9 +12,13 @@ defmodule Ket.Otel.Forward.Stats do
   alias Ket.Repo
 
   @bucket_s 300
-  @keep_days 7
   # window => {length, point}
-  @windows %{"1h" => {3_600, 300}, "24h" => {86_400, 3_600}, "7d" => {604_800, 21_600}}
+  @windows %{
+    "1h" => {3_600, 300},
+    "24h" => {86_400, 3_600},
+    "7d" => {604_800, 21_600},
+    "30d" => {2_592_000, 86_400}
+  }
   @reasons ~w(lag rejected error)
 
   @primary_key false
@@ -54,16 +58,18 @@ defmodule Ket.Otel.Forward.Stats do
         conflict_target: [:rule_id, :bucket, :outcome]
       )
 
-      cutoff = DateTime.add(now, -@keep_days, :day)
+      cutoff = DateTime.add(now, -keep_days(), :day)
       Repo.delete_all(from(c in __MODULE__, where: c.rule_id in ^live and c.bucket < ^cutoff))
     end
 
     :ok
   end
 
+  defp keep_days, do: Application.get_env(:ket, :boot, [])[:forward_stats_days] || 7
+
   @doc """
   The counts of a rule over `window`: `%{matched, sampled_out, sent, dropped, dropped_by, points}` (`points`: the same
-  numbers per 5 minutes, hour or 6 hours, oldest first, without empty ones).
+  numbers per 5 minutes, hour, 6 hours or day, oldest first, without empty ones).
   """
   @spec read(String.t(), String.t(), DateTime.t()) :: map()
   def read(rule_id, window, now \\ DateTime.utc_now()) do
