@@ -143,6 +143,11 @@ defmodule Ket.Analytics.Dialect do
   @callback lookup(expr :: sql, from_list :: sql, to_list :: sql) :: sql
   @callback list_concat(a :: sql, b :: sql) :: sql
   @callback json_array_field(col :: sql, key :: String.t(), field :: String.t()) :: sql
+  @doc """
+  JSON column (or JSON text column when `text?`) `col` without the top-level `keys` (literals): a limit on sensitive
+  information (14 §14.1). A key that was there may stay with a null value.
+  """
+  @callback json_drop(col :: sql, keys :: [String.t()], text? :: boolean) :: sql
   @callback json_row(columns :: [String.t()]) :: sql
   @callback star_except(columns :: [String.t()]) :: sql
   # a keyset seek: the row `lhs` sorts after `rhs` (lists of expressions, same length)

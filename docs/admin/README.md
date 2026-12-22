@@ -30,6 +30,7 @@ Connections:
 Privacy and compliance:
 
 - [Consent and cookies](consent.md): consent modes, regions, the banner, Google Consent Mode
+- [Data request forms](../guides/data-request-form.md): privacy requests from the people who use your app
 - [Compliance](compliance/README.md): records, contracts and audits for an install
 
 When something goes wrong: [Troubleshooting](troubleshooting.md).

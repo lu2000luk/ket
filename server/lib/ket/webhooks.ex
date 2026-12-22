@@ -84,7 +84,8 @@ defmodule Ket.Webhooks do
                   flag.rollout_halted flag.scheduled_change_failed approval.requested approval.decided flag.stale
                   flag.code_refs_removed flag.archive_ended flag.stale_digest flags.rules_changed policy.halted
                   ai.budget.threshold feedback.created dsr.logically_complete dsr.completed dsr.failed
-                  dsr.export_ready message.sent crm_sync.failing crm_sync.recovered broadcast.run_planned
+                  dsr.export_ready dsr.overdue dsr.form_flood dsr_submission.received
+                  dsr_submission.verified dsr_submission.needs_review message.sent crm_sync.failing crm_sync.recovered broadcast.run_planned
                   broadcast.run_started broadcast.winner_selected broadcast.run_completed broadcast.run_failed
                   ad_spend.sync_failed ad_spend.source_degraded ad_spend.api_version_sunsetting
                   release.deployed flag.changed script.deployed incident.firing incident.resolved
@@ -591,6 +592,88 @@ defmodule Ket.Webhooks do
         logically_done_at: "2026-11-21T10:20:00.000000Z",
         completed_at: nil,
         error: nil
+      }
+    },
+    "dsr.overdue" => %{
+      description:
+        "A data subject request (or a form submission nobody accepted yet) is still open 7 days before its " <>
+          "deadline (`stage` due_soon) or at it (`stage` overdue). `id` is the `dsr_` or `dss_` id.",
+      example: %{
+        id: "dsr_01h455vb4pex5vsknk084sn02q",
+        stage: "due_soon",
+        type: "erase",
+        status: "processing",
+        submission_id: "dss_01h455vb4pex5vsknk084sn02q",
+        jurisdiction: "gdpr",
+        requested_at: "2026-11-21T10:00:00.000000Z",
+        deadline_at: "2026-12-21T10:00:00.000000Z"
+      }
+    },
+    "dsr.form_flood" => %{
+      description:
+        "A data request form got more submissions in an hour than its `protection.rate.form_per_hour`: it answers " <>
+          "429 until the hour's count falls. At most one event per form and hour.",
+      example: %{
+        form_id: "dsf_01h455vb4pex5vsknk084sn02q",
+        slug: "privacy",
+        limit: 500,
+        window: "2026-11-21T10"
+      }
+    },
+    "dsr_submission.received" => %{
+      description:
+        "Someone submitted a data request form. The identity they gave is not in the event: read it with " <>
+          "dsr_submissions.get (pii:read).",
+      example: %{
+        id: "dss_01h455vb4pex5vsknk084sn02q",
+        form_id: "dsf_01h455vb4pex5vsknk084sn02q",
+        status: "unverified",
+        request_type: "access",
+        jurisdiction: "gdpr",
+        verified_via: [],
+        dsr_id: nil,
+        source: "page",
+        reason: nil,
+        deadline_at: "2026-12-21T10:00:00.000000Z",
+        inserted_at: "2026-11-21T10:00:00.000000Z",
+        verified_at: nil
+      }
+    },
+    "dsr_submission.verified" => %{
+      description:
+        "The requester of a submission proved who they are (email link or code, user token, or your app said so).",
+      example: %{
+        id: "dss_01h455vb4pex5vsknk084sn02q",
+        form_id: "dsf_01h455vb4pex5vsknk084sn02q",
+        status: "verified",
+        request_type: "access",
+        jurisdiction: "gdpr",
+        verified_via: ["email"],
+        dsr_id: nil,
+        source: "page",
+        reason: nil,
+        deadline_at: "2026-12-21T10:00:00.000000Z",
+        inserted_at: "2026-11-21T10:00:00.000000Z",
+        verified_at: "2026-11-21T10:05:00.000000Z"
+      }
+    },
+    "dsr_submission.needs_review" => %{
+      description:
+        "A submission waits for a member: `reason` says why (identifiers of different people, an uploaded file, manual " <>
+          "review asked by the form, nothing verified). Accept or reject it with dsr_submissions.accept / reject.",
+      example: %{
+        id: "dss_01h455vb4pex5vsknk084sn02q",
+        form_id: "dsf_01h455vb4pex5vsknk084sn02q",
+        status: "needs_review",
+        request_type: "access",
+        jurisdiction: "gdpr",
+        verified_via: ["email"],
+        dsr_id: nil,
+        source: "page",
+        reason: "the form asks for manual review",
+        deadline_at: "2026-12-21T10:00:00.000000Z",
+        inserted_at: "2026-11-21T10:00:00.000000Z",
+        verified_at: "2026-11-21T10:05:00.000000Z"
       }
     },
     "crm_sync.failing" => %{

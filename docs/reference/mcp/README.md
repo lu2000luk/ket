@@ -15,7 +15,7 @@ keeps read tools only and `?profile=docs` serves the docs tools only. Usage: [MC
 | [agent](agent.md) | 9 |
 | [ai](ai.md) | 151 |
 | [cohorts](cohorts.md) | 13 |
-| [compliance](compliance.md) | 33 |
+| [compliance](compliance.md) | 51 |
 | [computed](computed.md) | 5 |
 | [connectors](connectors.md) | 10 |
 | [crashes](crashes.md) | 50 |

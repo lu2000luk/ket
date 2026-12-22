@@ -26,7 +26,7 @@ defmodule Ket.Ops.Dsr.Get do
     summary: "Read a data subject request",
     description: """
     Reads one data subject request: type, status (received, resolving, processing, logically_complete, complete,
-    failed, canceled), deadline, the tasks of every store holding subject data (state, rows affected, attempts,
+    failed, canceled, rejected), jurisdiction, deadline, the tasks of every store holding subject data (state, rows affected, attempts,
     error), report_url (the completion report, a link valid 15 minutes) and, for access requests, export_ready
     (download it with dsr.download). subject.value is null for callers without pii:read.
     """,

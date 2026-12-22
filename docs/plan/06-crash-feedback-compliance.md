@@ -1374,6 +1374,8 @@ CREATE TABLE subject_suppressions (                 -- object/restrict + erasure
 
 Data request form (R-32, 14 Part C): admins publish a form (hosted page `/p/v1/dsr/…`, widget, Op `dsr_submissions.create`) whose verified submissions become requests of this pipeline; it adds the types `opt_out_sale`, `limit_sensitive`, `appeal` and `manual`, a `jurisdiction` per request with deadline defaults, and the store `app:dsr_submissions`.
 
+As built (Milestone H, #274): the types `opt_out_sale`, `limit_sensitive`, `appeal` and `manual`, `jurisdiction` (the older `region` values are its aliases), `submission_id`, `contact`, the status `rejected`, `dsr.update_status` and the `dsr.overdue` event come from the data request form (14 §14, §18).
+
 #### 5.6.2 The store registry
 
 ```elixir

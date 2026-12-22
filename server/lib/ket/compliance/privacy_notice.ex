@@ -29,6 +29,8 @@ defmodule Ket.Compliance.PrivacyNotice do
     "user_kv" => "per-user settings stored by the app",
     "computed" => "per-user computed values",
     "dsr_records" => "your privacy requests",
+    "dsr_submissions" => "privacy request forms that led to no request",
+    "dsr_submissions_spam" => "privacy request forms held back as spam",
     "agent_transcripts" => "conversations with AI assistants in the product"
   }
   # kinds that hold no end-user data: staff audit trail, build artifacts

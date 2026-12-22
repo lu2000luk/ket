@@ -60,7 +60,10 @@ defmodule Ket.Compliance.Retention do
      "app DB User Store keys and per-user shard state, by days without a write (off by default)"},
     {"computed", nil, 1, 3650,
      "app DB per-user computed values, by days without a write (off by default)"},
-    {"dsr_records", 1095, 365, 3650, "app DB data subject requests"}
+    {"dsr_records", 1095, 365, 3650,
+     "app DB data subject requests; the identity and answers of accepted form submissions"},
+    {"dsr_submissions", 90, 1, 3650, "app DB expired and rejected data request form submissions"},
+    {"dsr_submissions_spam", 7, 1, 365, "app DB data request form submissions held as spam"}
   ]
 
   @names Enum.map(@kinds, &elem(&1, 0))

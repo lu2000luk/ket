@@ -27,6 +27,7 @@ defmodule Ket.Application do
       Ket.ConfigVars,
       Ket.Connectors,
       Ket.Crashes,
+      Ket.DataRequests,
       Ket.Docs,
       Ket.Experiments,
       Ket.Feedback,
@@ -322,7 +323,8 @@ defmodule Ket.Application do
       Ket.Grafana.jobs(),
       Ket.Feedback.jobs(),
       Ket.Forges.jobs(),
-      Ket.Docs.jobs()
+      Ket.Docs.jobs(),
+      Ket.DataRequests.jobs()
     ]
 
   # tests exercise the plug directly; the listener would collide on the fixed port
