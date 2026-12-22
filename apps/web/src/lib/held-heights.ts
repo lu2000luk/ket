@@ -74,6 +74,17 @@ const rest = ({ group = 0, lead, host, extra }: Held) => {
   return Math.max(0, group - (topOf(host) - top) - extra);
 };
 
+/** What replaced the first placeholder of a run and those after it that are gone, when it is one block for each. */
+const blocksOf = (h: Held): Element[] => {
+  if (h.prev && !h.prev.isConnected) return [];
+  const next = [...h.run, h.after].find((e) => e?.isConnected) ?? null;
+  const n = h.run.indexOf(next as Element);
+  const out: Element[] = [];
+  let e = h.prev ? h.prev.nextElementSibling : h.parent.firstElementChild;
+  for (; e && e !== next; e = e.nextElementSibling) out.push(e);
+  return out.length === (n < 0 ? h.run.length : n) + 1 ? out : [];
+};
+
 /** Watches `root` until the returned function is called. `name` tells a second root on the page apart. */
 export function holdHeights(root: HTMLElement, name = ""): () => void {
   let heights = read();
@@ -119,20 +130,17 @@ export function holdHeights(root: HTMLElement, name = ""): () => void {
       ks.map((k) => heights.get(k + suffix)).find((x) => x !== undefined);
     let h = known(keys);
     if (h === undefined) {
-      // only the height of a group is known (one block replaced it, or its parts answered together): the first of the
-      // group makes up the difference, or the last when the first has a height of its own
+      // only the height of a group is known (its placeholders became another number of blocks): the last one takes what
+      // the others leave
       const { run: others, keys: ks, extra } = lead ?? held;
       const at = others.indexOf(host);
       for (let n = others.length; n > Math.max(0, at); n--) {
         const all = known(ks, `+${n}`);
         const end = others[n - 1];
         if (all === undefined || !end) continue;
-        if (!lead) h = all - bottomOf(end) + bottomOf(el);
-        else if (host === end) {
-          held.group = all + extra;
-          h = rest(held);
-        } else return;
-        h = Math.max(0, h);
+        if (host !== end) return;
+        held.group = all + extra;
+        h = rest(held);
         break;
       }
     }
@@ -147,8 +155,9 @@ export function holdHeights(root: HTMLElement, name = ""): () => void {
   };
 
   /**
-   * The height the placeholder should have had: its own when it is still there, or of what replaced it. `+n`: it and
-   * the n placeholders after it are gone, so only their height together is known, counted on the first of them.
+   * The height the placeholder should have had: its own when it is still there, or of what replaced it. When the n
+   * placeholders after it are gone too, each block is matched to its placeholder, or, when there are more or fewer
+   * blocks, `+n` is their height together, counted on the first of them.
    */
   const measure = (h: Held): [px: number, suffix: string] | null => {
     if (h.el.isConnected) return [heightOf(h.el), ""];
@@ -157,7 +166,12 @@ export function holdHeights(root: HTMLElement, name = ""): () => void {
     const next = [...h.run, h.after].find((e) => e?.isConnected);
     // what stood above it was replaced too (a card with its own menu): from where the placeholder started
     const gone = h.prev && !h.prev.isConnected;
-    if (gone && h.lead) return null;
+    if (gone && h.lead) {
+      const block = h.lead.host.isConnected
+        ? null
+        : blocksOf(h.lead)[h.lead.run.indexOf(h.host) + 1];
+      return block ? [heightOf(block) - h.extra, ""] : null;
+    }
     const first = h.prev && !gone ? h.prev.nextElementSibling : h.parent.firstElementChild;
     const last = next ? next.previousElementSibling : h.parent.lastElementChild;
     const n = h.run.indexOf(next as Element);
@@ -165,6 +179,8 @@ export function holdHeights(root: HTMLElement, name = ""): () => void {
     // nothing came in its place
     if (next === first || !first || !last) return [0, suffix];
     const top = gone ? topOf(h.parent) + h.offset : topOf(first);
+    const block = suffix && blocksOf(h)[0];
+    if (block) return [heightOf(block) - h.extra, ""];
     return [bottomOf(last) - top - h.extra, suffix];
   };
 

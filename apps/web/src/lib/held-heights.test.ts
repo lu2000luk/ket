@@ -119,7 +119,7 @@ it("placeholders side by side that answer one after the other keep their total",
   expect((root.firstElementChild as HTMLElement).style.height).toBe("180px");
   stop();
 
-  // together: only their total is known, and the one that still waits takes what the other left
+  // together, one block for each
   localStorage.clear();
   root.innerHTML = two;
   flow();
@@ -132,8 +132,30 @@ it("placeholders side by side that answer one after the other keep their total",
   root.innerHTML = two;
   flow();
   stop = holdHeights(root);
+  const each = [...root.children].map((el) => (el as HTMLElement).style.height);
+  expect(each).toEqual(["180px", "60px"]);
+  stop();
+
+  // into three blocks: only their total is known, and the one that still waits takes what the other left
+  localStorage.clear();
+  root.innerHTML = two;
+  flow();
+  stop = holdHeights(root);
+  answer("180");
+  answer("60");
+  const third = document.createElement("section");
+  third.dataset.h = "20";
+  root.append(third);
+  flow();
+  await tick();
+  await new Promise((r) => setTimeout(r, 350));
+  stop();
+  root.innerHTML = two;
+  flow();
+  stop = holdHeights(root);
+  expect((root.lastElementChild as HTMLElement).style.height).toBe("160px");
   answer("180");
   await tick();
-  expect((root.lastElementChild as HTMLElement).style.height).toBe("60px");
+  expect((root.lastElementChild as HTMLElement).style.height).toBe("80px");
   stop();
 });
