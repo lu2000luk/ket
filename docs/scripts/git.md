@@ -170,7 +170,7 @@ the member who created it; their permissions are checked on every sync. After th
 sends the `git_remote.failing` webhook event, and `git_remote.recovered` after the next clean one.
 
 To make the forge the source of truth instead, with Ket pushing its own changes there first, see
-[Forges](../guides/forges.md).
+[Keep your scripts on a git forge](../guides/git-forge-primary.md).
 
 ## Limits
 

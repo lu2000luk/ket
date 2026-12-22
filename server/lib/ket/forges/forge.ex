@@ -10,14 +10,36 @@ defmodule Ket.Forges.Forge do
   run_id, workflow, job, branch, sha, expired, digest}`; commit `%{sha, parent_sha, author_name, author_email,
   authored_at, message, url}`. Webhook events (`events/2`): `{:release, release}`, `{:release_deleted, tag}`,
   `{:tags, [tag]}`, `{:deployment, %{environment, sha, url, at}}`, `{:ci_success, %{branch, sha, run_id, at}}`,
-  `{:installation, id}`, `:sync` (something changed: poll now).
+  `{:installation, id}`, `:push` (a branch moved, was created or deleted), `:sync` (something changed: poll now).
 
-  Seams for the forge-primary git source (#268–#270): `commit_files/4`, `create_pr/3`, `pr/3`, `reviews/3`,
-  `approve/3`, `merge/4`, `post_status/4` and `protection/3` join this behaviour there.
+  The write half (14 §7.3, `Ket.GitSource`): `remote/2` (clone URL, page, default branch), `git_auth/1` (the user and
+  password of git over HTTPS), `protection/3` (`review`: the forge takes changes of the branch, also from these
+  credentials, only through a pull/merge request, false where its API does not say who is exempt; `signed`: it wants signed commits; false when the credentials cannot read the rules),
+  `commit_files/3` (one commit through the forge's commit API) and `create_pr/3`. A `t:commit/0` carries the head it
+  was made on, which every forge that can checks.
+
+  Seams for the PR lifecycle (#269): `pr/3`, `reviews/3`, `approve/3`, `merge/4` and `post_status/4` join this
+  behaviour there.
   """
 
   @type inst :: Ket.Integrations.Kind.install()
   @type result(t) :: {:ok, t} | {:error, String.t()}
+  @typedoc "`old` is the file's blob id on `parent` (nil for a new file); `content` nil deletes it."
+  @type file :: %{
+          path: String.t(),
+          mode: String.t(),
+          content: binary() | nil,
+          old: String.t() | nil
+        }
+  @typedoc "`create`: `branch` does not exist yet and starts at `parent`."
+  @type commit :: %{
+          branch: String.t(),
+          parent: String.t(),
+          create: boolean(),
+          message: String.t(),
+          author: %{name: String.t(), email: String.t()},
+          files: [file()]
+        }
 
   @callback auth(inst()) :: result([{String.t(), String.t()}])
   @callback base(inst()) :: String.t()
@@ -36,6 +58,35 @@ defmodule Ket.Forges.Forge do
   @callback repo_of(map()) :: String.t() | nil
   @callback poll_seconds() :: pos_integer()
   @callback check(inst()) :: map()
+  @callback remote(inst(), String.t()) ::
+              result(%{
+                clone_url: String.t(),
+                web_url: String.t() | nil,
+                default_branch: String.t() | nil
+              })
+  @callback git_auth(inst()) :: result({String.t(), String.t()})
+  @callback protection(inst(), String.t(), String.t()) ::
+              result(%{review: boolean(), signed: boolean()})
+  @callback commit_files(inst(), String.t(), commit()) :: result(String.t())
+  @callback create_pr(inst(), String.t(), %{
+              title: String.t(),
+              body: String.t(),
+              source: String.t(),
+              target: String.t()
+            }) :: result(%{number: pos_integer(), url: String.t() | nil})
+
+  @doc "The items of a paged rule list; one the credentials cannot read counts as empty."
+  @spec rules(result([map()]) | {:ok, [map()], map()}) :: [map()]
+  def rules({:ok, list, _meta}), do: list
+  def rules({:ok, list}) when is_list(list), do: list
+  def rules(_unreadable), do: []
+
+  @doc "`message` with the member as co-author, for a commit the forge itself authors and signs."
+  @spec co_authored(commit()) :: String.t()
+  def co_authored(c),
+    do:
+      String.trim_trailing(c.message) <>
+        "\n\nCo-authored-by: #{c.author.name} <#{c.author.email}>\n"
 
   @doc false
   defmacro __using__(opts) do
@@ -46,7 +97,7 @@ defmodule Ket.Forges.Forge do
       @forge_kind Keyword.fetch!(opts, :kind)
 
       @impl Ket.Integrations.Kind
-      def capabilities, do: ["release_source", "artifact_source"]
+      def capabilities, do: ["release_source", "artifact_source", "git_source"]
 
       @impl Ket.Integrations.Kind
       def test(inst, _opts), do: Ket.Forges.test(__MODULE__, inst)

@@ -43,8 +43,8 @@ defmodule Ket.Backups.Tables do
   @project ~w(annotation_settings annotations ai_catalog_overrides ai_eval_datasets ai_evaluators ai_model_aliases ai_presets ai_prompts
     ai_satisfaction_models ai_search_providers behavior_spaces clients cohorts computed_definitions config_vars
     connectors dashboards debug_artifact_uploads debug_artifacts digests elixir_hook_versions event_definitions
-    flag_code_refs flag_lifecycle_states flags forge_sources git_objects git_repos group_types insights
-    legal_documents legal_parties legal_settings legal_templates message_templates metrics offers
+    flag_code_refs flag_lifecycle_states flags forge_pull_requests forge_sources git_objects git_repos git_sources
+    group_types insights legal_documents legal_parties legal_settings legal_templates message_templates metrics offers
     project_counters project_grants property_definitions registries releases script_versions scripts secrets
     subscription_topics surveys ui_items event_permissions)
   @org ~w(alert_deliveries audit_checkpoints audit_sinks ket_shares memberships oauth_codes oauth_grants sso_connections
@@ -64,6 +64,8 @@ defmodule Ket.Backups.Tables do
     "api_key_usage" => {:via, "key_id", "api_keys", "id"},
     "experiment_results" => {:via, "experiment_id", "experiments", "id"},
     "git_ref_log" => {:via, "repo_id", "git_repos", "id"},
+    "git_forge_writes" => {:via, "source_id", "git_sources", "id"},
+    "git_source_refs" => {:via, "source_id", "git_sources", "id"},
     "git_refs" => {:via, "repo_id", "git_repos", "id"},
     "integration_runs" => {:via, "integration_id", "integrations", "id"},
     "forward_rule_counts" => {:via, "rule_id", "forward_rules", "id"},

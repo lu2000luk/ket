@@ -69,7 +69,7 @@ defmodule Ket.Scripts.GitRemotes do
   defp run(r, trigger) do
     project = Tenancy.get_project(r.project_id)
 
-    case project && creator(r, project) do
+    case project && creator(r.created_by, project) do
       {:ok, actor} ->
         mirror(r, project, actor, trigger)
 
@@ -83,9 +83,13 @@ defmodule Ket.Scripts.GitRemotes do
     end
   end
 
-  # the link acts as its creator, whose permissions count on every sync (03 §21.6): a member, or the key (a sat's
-  # rotation family) it was created with, with its grants as they are now (R-19)
-  defp creator(%Remote{created_by: "mem_" <> _ = id}, project) do
+  @doc """
+  The actor a link (or a forge-primary source, 14 §7.2) created by `created_by` acts as, its permissions counted anew
+  on every sync (03 §21.6): the member, or the key (a sat's rotation family) it was created with, with its grants as
+  they are now (R-19). `{:error, why}` when they can no longer write scripts of `project`.
+  """
+  @spec creator(String.t() | nil, map()) :: {:ok, Actor.t()} | {:error, String.t()}
+  def creator("mem_" <> _ = id, project) do
     actor = %Actor{kind: :member, id: id, org_id: project.org_id}
 
     cond do
@@ -95,7 +99,7 @@ defmodule Ket.Scripts.GitRemotes do
     end
   end
 
-  defp creator(%Remote{created_by: "key_" <> _ = id}, project) do
+  def creator("key_" <> _ = id, project) do
     case Ket.Keys.family_actor(project.org_id, id) do
       {:ok, actor} ->
         if Git.can_write?(actor, project),
@@ -107,10 +111,10 @@ defmodule Ket.Scripts.GitRemotes do
     end
   end
 
-  defp creator(%Remote{created_by: "system"}, project),
+  def creator("system", project),
     do: {:ok, %Actor{kind: :system, id: "system", org_id: project.org_id}}
 
-  defp creator(_r, _project),
+  def creator(_created_by, _project),
     do: {:error, "the link was not created by a member: enable it again as a member"}
 
   # tmp is a random private temp dir

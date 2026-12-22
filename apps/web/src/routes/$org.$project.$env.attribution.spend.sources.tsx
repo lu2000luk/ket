@@ -266,8 +266,9 @@ function TemplateDialog({ onClose }: { onClose: () => void }) {
     setError(null);
     const vars = { title: tp.title ?? "", id: tp.id ?? "", version: tp.version ?? 1 };
     try {
-      if (writes)
-        await api.op("git_commits.create", {
+      let pending = false;
+      if (writes) {
+        const res = await api.op<Out<"git_commits.create">>("git_commits.create", {
           project_id: project.id,
           branch: branch.replace("refs/heads/", ""),
           message: t(
@@ -278,20 +279,28 @@ function TemplateDialog({ onClose }: { onClose: () => void }) {
           // 409 when the branch moved since the status was read: never overwrite a newer edit
           ...(q.data?.commit ? { parent: q.data.commit } : {}),
         });
+        // the script waits on the forge: its source can be added once the pull request is merged
+        pending = toast.pullRequest(res.forge);
+      }
       for (const [name, value] of Object.entries(values)) if (value) await setSecret(name, value);
-      if (!tp.source_id)
+      if (!tp.source_id && !pending)
         await api.op("ad_spend_sources.create", { env_id: env.id, template: tp.id });
       await Promise.all([
         invalidateOp(qc, "ad_spend_sources.list"),
         invalidateOp(qc, "secrets.list"),
         invalidateOp(qc, "git_trees.get"),
       ]);
-      toast.success(
-        t(
-          !tp.source_id ? "ads.tpl_done" : writes ? "ads.tpl_updated_done" : "ads.tpl_secrets_done",
-          vars,
-        ),
-      );
+      if (!pending)
+        toast.success(
+          t(
+            !tp.source_id
+              ? "ads.tpl_done"
+              : writes
+                ? "ads.tpl_updated_done"
+                : "ads.tpl_secrets_done",
+            vars,
+          ),
+        );
       onClose();
     } catch (err) {
       setError(errorMessage(err));

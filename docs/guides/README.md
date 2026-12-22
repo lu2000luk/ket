@@ -37,6 +37,7 @@ settings, see the [reference](../reference/README.md).
 - [Ket as a non-collector](ket-as-non-collector.md): PostHog imports, `events.source`, overlap, the primary
   analytics source
 - [Git forges](forges.md): GitHub, GitLab, Bitbucket, Gitea and Forgejo as release and debug file sources
+- [Keep your scripts on a git forge](git-forge-primary.md): the forge as the primary repository, Ket follows and writes through it
 - [Form platforms](form-platforms.md): Typeform, Tally, Google Forms and others as survey sources
 - [Ket to Ket](ket-to-ket.md): sharing data and Ops with another Ket instance, by key or pairing code
 

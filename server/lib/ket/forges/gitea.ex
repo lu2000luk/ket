@@ -7,7 +7,7 @@ defmodule Ket.Forges.Gitea do
   """
   use Ket.Forges.Forge, kind: "gitea"
 
-  alias Ket.Forges.{GitHub, HTTP}
+  alias Ket.Forges.{Forge, GitHub, HTTP, Releases}
 
   @impl Ket.Integrations.Kind
   def meta,
@@ -265,6 +265,79 @@ defmodule Ket.Forges.Gitea do
     end
   end
 
+  # --- writes (14 §7.3) --------------------------------------------------------------------------------------------
+
+  defp post(inst, path, json) do
+    with {:ok, h} <- auth(inst),
+         do: HTTP.request("POST", base(inst), path, headers: h, json: json, tries: 1)
+  end
+
+  @impl Ket.Forges.Forge
+  def remote(inst, repo) do
+    with {:ok, %{body: b}} <- get(inst, "/repos/#{repo}") do
+      {:ok,
+       %{clone_url: b["clone_url"], web_url: b["html_url"], default_branch: b["default_branch"]}}
+    end
+  end
+
+  # the token is the password; the server ignores the user name then
+  @impl Ket.Forges.Forge
+  def git_auth(inst) do
+    with {:ok, [{_, "token " <> token}]} <- auth(inst), do: {:ok, {"x-access-token", token}}
+  end
+
+  @impl Ket.Forges.Forge
+  def protection(inst, repo, branch) do
+    rules =
+      inst
+      |> paged("/repos/#{repo}/branch_protections", [], 500)
+      |> Forge.rules()
+      |> Enum.filter(&Releases.glob?(&1["rule_name"] || &1["branch_name"] || "", branch))
+
+    {:ok,
+     %{
+       review: Enum.any?(rules, &(&1["enable_push"] == false)),
+       signed: Enum.any?(rules, &(&1["require_signed_commits"] == true))
+     }}
+  end
+
+  # several files in one commit; the server refuses a file whose blob is not `sha` any more
+  @impl Ket.Forges.Forge
+  def commit_files(inst, repo, c) do
+    files =
+      for f <- c.files do
+        op = %{path: f.path, operation: operation(f)}
+        op = if f.old, do: Map.put(op, :sha, f.old), else: op
+        if f.content, do: Map.put(op, :content, Base.encode64(f.content)), else: op
+      end
+
+    body = %{message: c.message, author: c.author, files: files}
+
+    # a new branch starts at a commit, which the API takes as `branch`
+    body =
+      if c.create,
+        do: Map.merge(body, %{branch: c.parent, new_branch: c.branch}),
+        else: Map.put(body, :branch, c.branch)
+
+    case post(inst, "/repos/#{repo}/contents", body) do
+      {:ok, %{body: %{"commit" => %{"sha" => sha}}}} -> {:ok, sha}
+      {:ok, _} -> {:error, "unexpected answer of the contents API"}
+      error -> error
+    end
+  end
+
+  defp operation(%{content: nil}), do: "delete"
+  defp operation(%{old: nil}), do: "create"
+  defp operation(_), do: "update"
+
+  @impl Ket.Forges.Forge
+  def create_pr(inst, repo, pr) do
+    body = %{title: pr.title, body: pr.body, head: pr.source, base: pr.target}
+
+    with {:ok, %{body: b}} <- post(inst, "/repos/#{repo}/pulls", body),
+         do: {:ok, %{number: b["number"], url: b["html_url"]}}
+  end
+
   # --- webhooks ---------------------------------------------------------------------------------------------------
 
   @impl Ket.Forges.Forge
@@ -284,6 +357,7 @@ defmodule Ket.Forges.Gitea do
   defp event("release", %{"release" => r}), do: [{:release, release(r)}]
   defp event("create", %{"ref_type" => "tag"}), do: [:sync]
   defp event("push", %{"ref" => "refs/tags/" <> _}), do: [:sync]
+  defp event("push", %{"ref" => "refs/heads/" <> _}), do: [:push]
 
   defp event("workflow_run", %{
          "action" => "completed",
@@ -352,6 +426,16 @@ defmodule Ket.Forges.Forgejo do
   defdelegate commit_paths(inst, repo, sha), to: Gitea
   @impl Ket.Forges.Forge
   defdelegate check(inst), to: Gitea
+  @impl Ket.Forges.Forge
+  defdelegate remote(inst, repo), to: Gitea
+  @impl Ket.Forges.Forge
+  defdelegate git_auth(inst), to: Gitea
+  @impl Ket.Forges.Forge
+  defdelegate protection(inst, repo, branch), to: Gitea
+  @impl Ket.Forges.Forge
+  defdelegate commit_files(inst, repo, commit), to: Gitea
+  @impl Ket.Forges.Forge
+  defdelegate create_pr(inst, repo, pr), to: Gitea
   @impl Ket.Forges.Forge
   defdelegate repo_of(body), to: Gitea
   @impl Ket.Forges.Forge

@@ -1,0 +1,1 @@
+{"files": [{"name": "index.ts", "path": "scripts/hello/index.ts", "sha": "8ab686eafeb1f44702738c8b0f24f2567c36da6d", "type": "file"}], "commit": {"sha": "2d2cb1f1b1a2f0f5a1c7a1d7b0b8e5a3c5d1e2f3", "html_url": "https://code.example.com/acme/app/commit/2d2cb1f1b1a2f0f5a1c7a1d7b0b8e5a3c5d1e2f3", "message": "add welcome-mail"}, "verification": {"verified": false}}

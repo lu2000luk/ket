@@ -1,14 +1,18 @@
 defmodule Ket.Git.Client do
   @moduledoc """
-  Smart-HTTP protocol v2 client for linked remotes (03 §21.6), through `Ket.Egress` (SSRF guard; private networks
-  allowed, OD-29). `ls_refs/3` lists a remote's branches; `fetch/4` fetches commits with `deepen 1` (when the server
-  supports `shallow`) and indexes the pack with `Ket.Git.Pack.read/2`, the same reader as pushes.
+  Smart-HTTP client for linked remotes (03 §21.6) and forge-primary repositories (14 §7), through `Ket.Egress` (SSRF
+  guard; private networks allowed, OD-29). Reads speak protocol v2: `ls_refs/3` lists a remote's branches,
+  `remote_refs/3` its branches, tags and default branch; `fetch/4` fetches commits with `deepen 1` (when the server
+  supports `shallow`) and indexes the pack with `Ket.Git.Pack.read/2`, the same reader as pushes; `fetch_pack/5`
+  fetches the full history the haves lack. `push/5` updates refs over receive-pack (v0, push has no v2) as a
+  compare-and-swap: it never forces, a moved ref answers `{:stale, sha}`.
 
   Auth is HTTP Basic `<user>:<token>` (`{user, token}`, or nil for a public repository). HTTPS only; `config :ket,
   Ket.Git.Client, allow_http: true, allow_hosts: [..]` lets tests talk to a local server. Redirects are not followed
   (use the clone URL). Errors are `{:error, message}` safe to store and show: never the token or a response body.
 
-  Limits: the fetch response ≤ 50 MiB + 1 MiB (the push limit), 100k objects, 120 s per request.
+  Limits: the fetch response ≤ 50 MiB + 1 MiB (the push limit; `max_pack` of `fetch_pack/5`), 100k objects, 120 s per
+  request.
   """
   alias Ket.Git.{Object, Pack, PktLine}
 
@@ -16,6 +20,7 @@ defmodule Ket.Git.Client do
   @max_refs_body 8 * 1024 * 1024
   @timeout 120_000
   @agent "git/2.47.0 (ket)"
+  @push_agent "ket/1"
 
   @type auth :: {String.t(), String.t()} | nil
 
@@ -44,6 +49,230 @@ defmodule Ket.Git.Client do
       refs(lines)
     end
   end
+
+  @doc """
+  Every branch and tag of the remote and its default branch: `{:ok, %{heads: %{name => sha}, tags: %{name => sha},
+  default: name | nil}}` (names without `refs/heads/` and `refs/tags/`; an empty repository has none).
+  """
+  @spec remote_refs(String.t(), auth(), keyword()) ::
+          {:ok,
+           %{
+             heads: %{String.t() => Object.sha()},
+             tags: %{String.t() => Object.sha()},
+             default: String.t() | nil
+           }}
+          | {:error, String.t()}
+  def remote_refs(url, auth, opts \\ []) do
+    body = [
+      PktLine.line("command=ls-refs"),
+      PktLine.delim(),
+      PktLine.line("symrefs"),
+      for(p <- ["HEAD", "refs/heads/", "refs/tags/"], do: PktLine.line("ref-prefix " <> p)),
+      PktLine.flush()
+    ]
+
+    with {:ok, base} <- base(url),
+         {:ok, _caps} <- advertise(base, auth, opts),
+         {:ok, resp} <- post(base, auth, body, @max_refs_body, opts),
+         {:ok, lines, _, _} <- section(resp) do
+      {:ok, Enum.reduce(lines, %{heads: %{}, tags: %{}, default: nil}, &ref_line/2)}
+    end
+  end
+
+  defp ref_line(line, acc) do
+    with [hex, name | attrs] <- String.split(line, " "),
+         {:ok, sha} <- Object.from_hex(hex) do
+      case name do
+        "refs/heads/" <> b ->
+          put_in(acc, [:heads, b], sha)
+
+        "refs/tags/" <> t ->
+          put_in(acc, [:tags, t], sha)
+
+        "HEAD" ->
+          %{acc | default: Enum.find_value(attrs, &symref/1)}
+
+        _ ->
+          acc
+      end
+    else
+      _ -> acc
+    end
+  end
+
+  defp symref("symref-target:refs/heads/" <> b), do: b
+  defp symref(_), do: nil
+
+  @max_haves 256
+
+  @doc """
+  Fetches the whole history of `wants` the `haves` (at most 256 are sent) do not reach: `{:ok, pack}`, to be stored
+  with `Ket.Git.ReceivePack.ingest/3`. Opts: `max_pack` (bytes, default 50 MiB), `timeout`.
+  """
+  @spec fetch_pack(String.t(), auth(), [Object.sha()], [Object.sha()], keyword()) ::
+          {:ok, binary()} | {:error, String.t()}
+  def fetch_pack(url, auth, wants, haves, opts \\ []) do
+    body = [
+      PktLine.line("command=fetch"),
+      PktLine.delim(),
+      PktLine.line("ofs-delta"),
+      PktLine.line("no-progress"),
+      for(w <- Enum.uniq(wants), do: PktLine.line("want " <> Object.hex(w))),
+      for(
+        h <- haves |> Enum.uniq() |> Enum.take(@max_haves),
+        do: PktLine.line("have " <> Object.hex(h))
+      ),
+      PktLine.line("done"),
+      PktLine.flush()
+    ]
+
+    with {:ok, base} <- base(url),
+         {:ok, _caps} <- advertise(base, auth, opts),
+         {:ok, resp} <-
+           post(base, auth, body, Keyword.get(opts, :max_pack, @max_pack) + 1_048_576, opts),
+         do: packfile(resp, [])
+  end
+
+  # -- push ---------------------------------------------------------------------------------------------------------
+
+  @type command :: %{name: String.t(), old: Object.sha() | nil, new: Object.sha() | nil}
+
+  @doc """
+  Pushes `commands` (`old: nil` creates, `new: nil` deletes) with `pack` (iodata; ignored when every command deletes)
+  as one atomic push. `{:ok, messages}` when the remote updated every ref; `{:stale, sha | nil}` when a ref is not at
+  its `old` value there (nothing was sent); `{:rejected, reason, messages}` when it refused (`reason` is the `ng` or
+  `unpack` reason, `messages` its `remote:` lines); `{:error, message}` on a transport failure, after which the
+  caller must read the ref again: the remote may have applied the push.
+  """
+  @spec push(String.t(), auth(), [command()], iodata(), keyword()) ::
+          {:ok, String.t()}
+          | {:stale, Object.sha() | nil}
+          | {:rejected, String.t(), String.t()}
+          | {:error, String.t()}
+  def push(url, auth, commands, pack, opts \\ []) do
+    with {:ok, base} <- base(url),
+         {:ok, refs, caps} <- push_refs(base, auth, opts),
+         :ok <- expected(commands, refs),
+         {:ok, send} <- push_caps(caps, commands),
+         body = [
+           push_lines(commands, send),
+           PktLine.flush(),
+           if(Enum.all?(commands, &is_nil(&1.new)), do: [], else: pack)
+         ],
+         {:ok, resp} <-
+           post(base, auth, body, 1_048_576, Keyword.put(opts, :service, "git-receive-pack")) do
+      report(resp, "side-band-64k" in send)
+    end
+  end
+
+  # the v0 advertisement of receive-pack: every ref, the capabilities after a NUL on the first
+  defp push_refs(base, auth, opts) do
+    url = base <> "/info/refs?service=git-receive-pack"
+
+    with {:ok, resp} <- request("GET", url, auth, [], "", @max_refs_body, opts),
+         {:ok, lines, _, rest} <- section(resp),
+         {:ok, lines} <- after_service(lines, rest) do
+      caps =
+        case lines do
+          [first | _] ->
+            first |> :binary.split(<<0>>) |> Enum.at(1, "") |> String.split(" ", trim: true)
+
+          [] ->
+            []
+        end
+
+      refs =
+        for line <- lines,
+            [hex, name] <- [line |> :binary.split(<<0>>) |> hd() |> String.split(" ", parts: 2)],
+            {:ok, sha} <- [Object.from_hex(hex)],
+            into: %{},
+            do: {name, sha}
+
+      {:ok, refs, caps}
+    end
+  end
+
+  defp after_service(["# service=" <> _ | _], rest) do
+    with {:ok, lines, _, _} <- section(rest), do: {:ok, lines}
+  end
+
+  defp after_service(lines, _rest), do: {:ok, lines}
+
+  defp expected(commands, refs) do
+    Enum.find_value(commands, :ok, fn c ->
+      at = Map.get(refs, c.name)
+      if at != c.old, do: {:stale, at}
+    end)
+  end
+
+  defp push_caps(caps, commands) do
+    deletes? = Enum.any?(commands, &is_nil(&1.new))
+
+    cond do
+      "report-status" not in caps ->
+        {:error, "the remote's push endpoint sends no report-status"}
+
+      deletes? and "delete-refs" not in caps ->
+        {:error, "the remote does not allow deleting branches over git"}
+
+      length(commands) > 1 and "atomic" not in caps ->
+        {:error, "the remote does not support atomic pushes"}
+
+      true ->
+        wanted =
+          ["report-status", "side-band-64k"] ++ if(length(commands) > 1, do: ["atomic"], else: [])
+
+        {:ok, Enum.filter(wanted, &(&1 in caps))}
+    end
+  end
+
+  defp push_lines([first | rest], caps) do
+    [
+      PktLine.line([command(first), 0, " ", Enum.join(caps ++ ["agent=" <> @push_agent], " ")])
+      | Enum.map(rest, &PktLine.line(command(&1)))
+    ]
+  end
+
+  defp command(c), do: [hex(c.old), " ", hex(c.new), " ", c.name]
+
+  defp hex(nil), do: Object.hex(Object.zero())
+  defp hex(sha), do: Object.hex(sha)
+
+  defp report(resp, side_band?) do
+    with {:ok, data, messages} <- if(side_band?, do: demux(resp, [], []), else: {:ok, resp, ""}),
+         {:ok, lines, _, _} <- section(data) do
+      reason =
+        Enum.find_value(lines, fn
+          "unpack ok" -> nil
+          "unpack " <> why -> "unpack failed: " <> why
+          "ng " <> ng -> ng |> String.split(" ", parts: 2) |> Enum.at(1, "refused")
+          _ -> nil
+        end)
+
+      cond do
+        reason -> {:rejected, reason, messages}
+        "unpack ok" in lines -> {:ok, messages}
+        true -> {:error, "the remote sent no push report"}
+      end
+    end
+  end
+
+  # band 1 is the report, band 2 the `remote:` lines, band 3 a fatal error
+  defp demux(bin, data, msgs) do
+    case PktLine.next(bin) do
+      {{:data, <<1, d::binary>>}, rest} -> demux(rest, [data, d], msgs)
+      {{:data, <<2, m::binary>>}, rest} -> demux(rest, data, [msgs, m])
+      {{:data, <<3, m::binary>>}, _} -> {:rejected, clean(m), clean(IO.iodata_to_binary(msgs))}
+      {sep, _} when sep in [:flush, :response_end] -> demuxed(data, msgs)
+      :more when data != [] -> demuxed(data, msgs)
+      _ -> {:error, "truncated answer to the push"}
+    end
+  end
+
+  defp demuxed(data, msgs),
+    do: {:ok, IO.iodata_to_binary(data), msgs |> IO.iodata_to_binary() |> clean()}
+
+  defp clean(text), do: text |> String.replace_invalid() |> String.trim() |> String.slice(0, 2000)
 
   @doc """
   Fetches the commits `wants` (and their trees and blobs) at depth 1: `{:ok, %{sha => Pack.object()}}`. Opts:
@@ -139,12 +368,14 @@ defmodule Ket.Git.Client do
   defp caps(lines, _rest), do: lines
 
   defp post(base, auth, body, max, opts) do
+    service = Keyword.get(opts, :service, "git-upload-pack")
+
     headers = [
-      {"content-type", "application/x-git-upload-pack-request"},
-      {"accept", "application/x-git-upload-pack-result"}
+      {"content-type", "application/x-#{service}-request"},
+      {"accept", "application/x-#{service}-result"}
     ]
 
-    request("POST", base <> "/git-upload-pack", auth, headers, body, max, opts)
+    request("POST", base <> "/" <> service, auth, headers, body, max, opts)
   end
 
   defp request(method, url, auth, headers, body, max, opts) do

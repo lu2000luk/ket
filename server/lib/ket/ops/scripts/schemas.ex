@@ -368,7 +368,8 @@ defmodule Ket.Ops.Scripts.DeployResult do
         items: %Schema{type: :string},
         description:
           "e.g. the version sets per-user overrides (ctx.user.flags.set) of a flag whose allow_user_overrides is off here: they are stored but ignored"
-      }
+      },
+      forge: Ket.Ops.Git.Schemas.Forge
     }
   })
 end

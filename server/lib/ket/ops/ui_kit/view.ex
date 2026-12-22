@@ -172,7 +172,8 @@ defmodule Ket.Ops.UiKit.View do
         branch: %Schema{type: :string},
         commit: GitSchemas.Commit,
         messages: %Schema{type: :array, items: %Schema{type: :string}},
-        deploy_request_id: %Schema{type: :string, nullable: true}
+        deploy_request_id: %Schema{type: :string, nullable: true},
+        forge: GitSchemas.Forge
       }
     })
   end

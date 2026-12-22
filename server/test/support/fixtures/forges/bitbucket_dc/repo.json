@@ -1,0 +1,1 @@
+{"slug": "app", "id": 1, "name": "app", "project": {"key": "ACME", "id": 1, "name": "Acme"}, "links": {"clone": [{"href": "ssh://git@bitbucket.example.com:7999/acme/app.git", "name": "ssh"}, {"href": "https://bitbucket.example.com/scm/acme/app.git", "name": "http"}], "self": [{"href": "https://bitbucket.example.com/projects/ACME/repos/app/browse"}]}}

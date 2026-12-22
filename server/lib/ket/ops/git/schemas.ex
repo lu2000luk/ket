@@ -4,6 +4,7 @@ defmodule Ket.Ops.Git.Schemas do
   alias Ket.Error
   alias Ket.Git
   alias Ket.Git.{Object, Store}
+  alias Ket.GitSource
   alias Ket.Ops.Scripts.Schemas, as: ScriptSchemas
   alias Ket.Scripts.GitDeploy
   alias OpenApiSpex.Schema
@@ -64,6 +65,38 @@ defmodule Ket.Ops.Git.Schemas do
       ]
     }
 
+  defmodule Forge do
+    @moduledoc false
+    require OpenApiSpex
+
+    OpenApiSpex.schema(%{
+      title: "GitForgeWrite",
+      type: :object,
+      nullable: true,
+      description:
+        "set when the project's primary repository is on a forge: what the forge took before Ket did",
+      properties: %{
+        repository: %Schema{type: :string, description: "the repository's path on the forge"},
+        branch: %Schema{type: :string, description: "the forge's branch"},
+        sha: %Schema{type: :string, nullable: true, description: "the forge's commit"},
+        url: %Schema{type: :string, nullable: true, description: "the commit's page"},
+        pull_request: %Schema{
+          type: :object,
+          nullable: true,
+          description:
+            "the pull or merge request the change became because the branch is protected or moved: nothing changed in Ket yet",
+          properties: %{
+            id: %Schema{type: :string, description: "`fpr_` id"},
+            number: %Schema{type: :integer, description: "as the forge counts"},
+            url: %Schema{type: :string, nullable: true, description: "its page"},
+            source_branch: %Schema{type: :string, description: "the branch that holds the change"},
+            target_branch: %Schema{type: :string, description: "the branch it is for"}
+          }
+        }
+      }
+    })
+  end
+
   defmodule Ref do
     @moduledoc false
     require OpenApiSpex
@@ -75,7 +108,8 @@ defmodule Ket.Ops.Git.Schemas do
         name: %Schema{type: :string, description: "full ref name, e.g. `refs/heads/main`"},
         sha: %Schema{type: :string, description: "40-hex object id"},
         updated_by: %Schema{type: :string},
-        updated_at: %Schema{type: :string, format: :"date-time"}
+        updated_at: %Schema{type: :string, format: :"date-time"},
+        forge: Forge
       }
     })
   end
@@ -187,7 +221,8 @@ defmodule Ket.Ops.Git.Schemas do
           type: :string,
           nullable: true,
           description: "`dpr_` id when the deploy waits for approval"
-        }
+        },
+        forge: Forge
       }
     })
   end
@@ -205,6 +240,35 @@ defmodule Ket.Ops.Git.Schemas do
       updated_by: r.updated_by,
       updated_at: r.updated_at
     }
+
+  @doc false
+  # what the forge took (`Ket.GitSource`), or nil in a project whose primary repository is Ket's
+  def render_forge(nil), do: nil
+
+  def render_forge(%GitSource.Forward{source: s, pull_request: pr} = f) do
+    %{
+      repository: s.repository,
+      branch: if(pr, do: pr.source_branch, else: f.branch),
+      sha: f.forge_sha,
+      url: GitSource.commit_url(s, f.forge_sha, GitSource.kind(s)),
+      pull_request: pr && Map.take(pr, [:id, :number, :url, :source_branch, :target_branch])
+    }
+  end
+
+  @doc false
+  # audit changes with the forge's side of the write
+  def forge_changes(changes, nil), do: changes
+
+  def forge_changes(changes, f) do
+    changes
+    |> Map.put(:forge_sha, [nil, f.forge_sha])
+    |> Map.merge(if f.pull_request, do: %{pull_request: [nil, f.pull_request.id]}, else: %{})
+  end
+
+  @doc false
+  # the forge's half of a write: what `prepare/3` sent there, or sent now when the Op runs inside another transaction
+  def forwarded(opts, fun),
+    do: if(Keyword.has_key?(opts, :forward), do: {:ok, opts[:forward]}, else: fun.())
 
   @doc false
   def render_repo(repo, target) do

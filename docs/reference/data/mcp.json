@@ -202716,6 +202716,355 @@
     {
       "_meta": {
         "io.ket/core": false,
+        "io.ket/op": "forge_pull_requests.get",
+        "io.ket/permission": "scripts:read",
+        "io.ket/risk": "read",
+        "io.ket/toolset": "scripts"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Get a forge pull request"
+      },
+      "description": "Get a forge pull request.\n\nOne pull or merge request that a change made in Ket became on the project's forge repository: its number and url\nthere, both branches, the head commit, who made the change and why it could not go to the target branch itself.\n\nRisk: read. Permission: scripts:read.\nExample input: {\"id\":\"fpr_01h455vb4pex5vsknk084sn02q\",\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "`fpr_` id",
+            "type": "string"
+          },
+          "project_id": {
+            "description": "Project id (`prj_...`)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "id"
+        ],
+        "type": "object"
+      },
+      "name": "forge_pull_requests_get",
+      "outputSchema": {
+        "properties": {
+          "created_at": {
+            "description": "when Ket opened or first saw it",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_by": {
+            "description": "who made the change in Ket",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "head_sha": {
+            "description": "the source branch's commit",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "`fpr_` id",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "integration_id": {
+            "description": "the forge integration it was opened with",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "number": {
+            "description": "as the forge counts (GitLab: iid)",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "opened_by_ket": {
+            "description": "false: someone opened it on the forge",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "project_id": {
+            "description": "the project",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reason": {
+            "description": "why the write could not go to target_branch itself",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "repository": {
+            "description": "the repository's path on the forge",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source_branch": {
+            "description": "the branch that holds the change",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "description": "as Ket last saw it",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "target_branch": {
+            "description": "the branch it is for",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "description": "its title, the commit message's first line",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updated_at": {
+            "description": "when Ket last changed it",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "url": {
+            "description": "its page on the forge",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Get a forge pull request"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "forge_pull_requests.list",
+        "io.ket/permission": "scripts:read",
+        "io.ket/risk": "read",
+        "io.ket/toolset": "scripts"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "List the project's forge pull requests"
+      },
+      "description": "List the project's forge pull requests.\n\nPull and merge requests that changes made in Ket became on the project's forge repository, newest first: the\ntarget branch is protected there, or had moved (on_conflict branch). `reason` says why. Filter by state or\ntarget_branch. `limit` per page (default 50), pass `next` as `after`.\n\nRisk: read. Permission: scripts:read.\nExample input: {\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\",\"state\":\"open\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "after": {
+            "description": "`next` of the previous page",
+            "type": "string"
+          },
+          "limit": {
+            "description": "page size (default 50)",
+            "maximum": 200,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "project_id": {
+            "description": "Project id (`prj_...`)",
+            "type": "string"
+          },
+          "state": {
+            "description": "only those in this state",
+            "enum": [
+              "open",
+              "merged",
+              "closed"
+            ],
+            "type": "string"
+          },
+          "target_branch": {
+            "description": "the forge's branch",
+            "maxLength": 200,
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id"
+        ],
+        "type": "object"
+      },
+      "name": "forge_pull_requests_list",
+      "outputSchema": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pull_requests": {
+            "description": "newest first",
+            "items": {
+              "properties": {
+                "created_at": {
+                  "description": "when Ket opened or first saw it",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "created_by": {
+                  "description": "who made the change in Ket",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "head_sha": {
+                  "description": "the source branch's commit",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "id": {
+                  "description": "`fpr_` id",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "integration_id": {
+                  "description": "the forge integration it was opened with",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "number": {
+                  "description": "as the forge counts (GitLab: iid)",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "opened_by_ket": {
+                  "description": "false: someone opened it on the forge",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "project_id": {
+                  "description": "the project",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "reason": {
+                  "description": "why the write could not go to target_branch itself",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "repository": {
+                  "description": "the repository's path on the forge",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "source_branch": {
+                  "description": "the branch that holds the change",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "state": {
+                  "description": "as Ket last saw it",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "target_branch": {
+                  "description": "the branch it is for",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "title": {
+                  "description": "its title, the commit message's first line",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "updated_at": {
+                  "description": "when Ket last changed it",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "url": {
+                  "description": "its page on the forge",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "List the project's forge pull requests"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
         "io.ket/op": "git.blame",
         "io.ket/permission": "scripts:read",
         "io.ket/risk": "read",
@@ -203196,7 +203545,7 @@
         "readOnlyHint": false,
         "title": "Create a git branch"
       },
-      "description": "Create a git branch.\n\nCreates branch `name` at revision `from` (default `HEAD`). Names follow `git check-ref-format`, at most 100\nbytes; `env/` is reserved for environments. The repository holds at most `max_branches` branches (default 100).\nScript directories of the commit are built first (deduped by tree); a failed build refuses the branch.\n\nRisk: write. Permission: scripts:write.\nExample input: {\"from\":\"main\",\"name\":\"feature/pricing\",\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\"}",
+      "description": "Create a git branch.\n\nCreates branch `name` at revision `from` (default `HEAD`). Names follow `git check-ref-format`, at most 100\nbytes; `env/` is reserved for environments. The repository holds at most `max_branches` branches (default 100).\nScript directories of the commit are built first (deduped by tree); a failed build refuses the branch. When the\nprimary repository is on a forge the branch is created there first (`forge`).\n\nRisk: write. Permission: scripts:write.\nExample input: {\"from\":\"main\",\"name\":\"feature/pricing\",\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\"}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -203228,6 +203577,87 @@
       "name": "git_branches_create",
       "outputSchema": {
         "properties": {
+          "forge": {
+            "description": "set when the project's primary repository is on a forge: what the forge took before Ket did",
+            "properties": {
+              "branch": {
+                "description": "the forge's branch",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "pull_request": {
+                "description": "the pull or merge request the change became because the branch is protected or moved: nothing changed in Ket yet",
+                "properties": {
+                  "id": {
+                    "description": "`fpr_` id",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "number": {
+                    "description": "as the forge counts",
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "source_branch": {
+                    "description": "the branch that holds the change",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "target_branch": {
+                    "description": "the branch it is for",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "url": {
+                    "description": "its page",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "repository": {
+                "description": "the repository's path on the forge",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "sha": {
+                "description": "the forge's commit",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "url": {
+                "description": "the commit's page",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
           "name": {
             "description": "full ref name, e.g. `refs/heads/main`",
             "type": [
@@ -203274,7 +203704,7 @@
         "readOnlyHint": false,
         "title": "Delete a git branch"
       },
-      "description": "Delete a git branch.\n\nDeletes branch `name`. The default branch, protected branches and `env/*` branches cannot be deleted. Its commits\nstay reachable from the ref log for 90 days before GC.\n\nRisk: destructive. Permission: scripts:write.\nExample input: {\"name\":\"feature/pricing\",\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\"}",
+      "description": "Delete a git branch.\n\nDeletes branch `name`. The default branch, protected branches and `env/*` branches cannot be deleted. Its commits\nstay reachable from the ref log for 90 days before GC. When the primary repository is on a forge the branch is\ndeleted there first (`forge`).\n\nRisk: destructive. Permission: scripts:write.\nExample input: {\"name\":\"feature/pricing\",\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\"}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -203301,6 +203731,87 @@
       "name": "git_branches_delete",
       "outputSchema": {
         "properties": {
+          "forge": {
+            "description": "set when the project's primary repository is on a forge: what the forge took before Ket did",
+            "properties": {
+              "branch": {
+                "description": "the forge's branch",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "pull_request": {
+                "description": "the pull or merge request the change became because the branch is protected or moved: nothing changed in Ket yet",
+                "properties": {
+                  "id": {
+                    "description": "`fpr_` id",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "number": {
+                    "description": "as the forge counts",
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "source_branch": {
+                    "description": "the branch that holds the change",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "target_branch": {
+                    "description": "the branch it is for",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "url": {
+                    "description": "its page",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "repository": {
+                "description": "the repository's path on the forge",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "sha": {
+                "description": "the forge's commit",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "url": {
+                "description": "the commit's page",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
           "name": {
             "description": "full ref name, e.g. `refs/heads/main`",
             "type": [
@@ -203347,7 +203858,7 @@
         "readOnlyHint": false,
         "title": "Promote a revision to an environment"
       },
-      "description": "Promote a revision to an environment.\n\nMoves `env/<env>` of this environment to the tree of `from` (e.g. `env/staging`): a fast-forward when the env\nbranch is an ancestor, otherwise a merge commit with `from`'s tree. Then the usual push pipeline: builds (cached by\ntree), the deploy of the changed scripts (`canary` for a canary), or a pending deploy request when the env needs\napproval or the caller lacks scripts:grant for new capabilities.\n\nRisk: write. Permission: scripts:deploy.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"from\":\"env/staging\"}",
+      "description": "Promote a revision to an environment.\n\nMoves `env/<env>` of this environment to the tree of `from` (e.g. `env/staging`): a fast-forward when the env\nbranch is an ancestor, otherwise a merge commit with `from`'s tree. Then the usual push pipeline: builds (cached by\ntree), the deploy of the changed scripts (`canary` for a canary), or a pending deploy request when the env needs\napproval or the caller lacks scripts:grant for new capabilities. With a forge as primary repository the branch\nmoves there first; a protected one gets a pull request (`forge.pull_request`) and deploys when it is merged.\n\nRisk: write. Permission: scripts:deploy.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"from\":\"env/staging\"}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -203389,6 +203900,87 @@
             "description": "`dpr_` id when the deploy waits for approval",
             "type": [
               "string",
+              "null"
+            ]
+          },
+          "forge": {
+            "description": "set when the project's primary repository is on a forge: what the forge took before Ket did",
+            "properties": {
+              "branch": {
+                "description": "the forge's branch",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "pull_request": {
+                "description": "the pull or merge request the change became because the branch is protected or moved: nothing changed in Ket yet",
+                "properties": {
+                  "id": {
+                    "description": "`fpr_` id",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "number": {
+                    "description": "as the forge counts",
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "source_branch": {
+                    "description": "the branch that holds the change",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "target_branch": {
+                    "description": "the branch it is for",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "url": {
+                    "description": "its page",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "repository": {
+                "description": "the repository's path on the forge",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "sha": {
+                "description": "the forge's commit",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "url": {
+                "description": "the commit's page",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
               "null"
             ]
           },
@@ -203455,7 +204047,7 @@
         "readOnlyHint": false,
         "title": "Commit files to a branch"
       },
-      "description": "Commit files to a branch.\n\nWrites files (`content` utf-8 or base64, optional `mode`), removes them (`delete: true`) or renames them\n(`from_path`) on `branch` as one commit; the REST alternative to a push. The parent is the branch head; pass\n`parent` to fail (409, details `head` and `conflicts`) if it moved, plus `rebase` to commit on the new head when\nthe changed paths are untouched there. A missing branch is created from `from` (a revision; omitted = a root\ncommit); `create` refuses an existing one. Author defaults to the caller.\nChanged `scripts/<slug>/` dirs are built first (a failed build refuses the commit). On `env/<env>` the commit is\na deploy (`canary` for a canary), or a pending deploy request when the env needs approval or the caller lacks\nscripts:deploy or scripts:grant; env branches are never created here.\n\nRisk: write. Permission: scripts:write.\nExample input: {\"branch\":\"main\",\"files\":[{\"content\":\"export default {}\\n\",\"path\":\"scripts/welcome-mail/index.ts\"}],\"message\":\"add welcome-mail\\n\",\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\"}",
+      "description": "Commit files to a branch.\n\nWrites files (`content` utf-8 or base64, optional `mode`), removes them (`delete: true`) or renames them\n(`from_path`) on `branch` as one commit; the REST alternative to a push. The parent is the branch head; pass\n`parent` to fail (409 `stale_base`, details `head`, `conflicts`) if it moved, plus `rebase` to commit on the new\nhead when the changed paths are untouched there. A missing branch is created from `from` (a revision; omitted = a\nroot commit); `create` refuses an existing one. Author defaults to the caller.\nChanged `scripts/<slug>/` dirs are built first (a failed build refuses the commit). On `env/<env>` the commit is\na deploy (`canary` for a canary), or a pending deploy request when the env needs approval or the caller lacks\nscripts:deploy or scripts:grant; env branches are never created here. With a forge as primary repository the\ncommit goes there first; on a protected branch it becomes a pull request (`forge.pull_request`) instead.\n\nRisk: write. Permission: scripts:write.\nExample input: {\"branch\":\"main\",\"files\":[{\"content\":\"export default {}\\n\",\"path\":\"scripts/welcome-mail/index.ts\"}],\"message\":\"add welcome-mail\\n\",\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\"}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -203555,6 +204147,15 @@
             "minLength": 1,
             "type": "string"
           },
+          "on_conflict": {
+            "description": "with `parent`, when the branch moved: fail (default), rebase (see `rebase`), or, with a forge as primary repository, branch: push the commit on `parent` as a new branch and open a pull request",
+            "enum": [
+              "fail",
+              "rebase",
+              "branch"
+            ],
+            "type": "string"
+          },
           "parent": {
             "description": "expected head of the branch (40-hex); the commit fails with 409 when it moved",
             "type": "string"
@@ -203564,7 +204165,7 @@
             "type": "string"
           },
           "rebase": {
-            "description": "with `parent`: when the branch moved but none of the changed paths differ between `parent` and the head, commit on the head instead of failing",
+            "description": "with `parent`: when the branch moved but none of the changed paths differ between `parent` and the head, commit on the head instead of failing (same as on_conflict rebase)",
             "type": "boolean"
           }
         },
@@ -203678,6 +204279,87 @@
           "deploy_request_id": {
             "type": [
               "string",
+              "null"
+            ]
+          },
+          "forge": {
+            "description": "set when the project's primary repository is on a forge: what the forge took before Ket did",
+            "properties": {
+              "branch": {
+                "description": "the forge's branch",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "pull_request": {
+                "description": "the pull or merge request the change became because the branch is protected or moved: nothing changed in Ket yet",
+                "properties": {
+                  "id": {
+                    "description": "`fpr_` id",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "number": {
+                    "description": "as the forge counts",
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "source_branch": {
+                    "description": "the branch that holds the change",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "target_branch": {
+                    "description": "the branch it is for",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "url": {
+                    "description": "its page",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "repository": {
+                "description": "the repository's path on the forge",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "sha": {
+                "description": "the forge's commit",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "url": {
+                "description": "the commit's page",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
               "null"
             ]
           },
@@ -204051,6 +204733,87 @@
           "refs": {
             "items": {
               "properties": {
+                "forge": {
+                  "description": "set when the project's primary repository is on a forge: what the forge took before Ket did",
+                  "properties": {
+                    "branch": {
+                      "description": "the forge's branch",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "pull_request": {
+                      "description": "the pull or merge request the change became because the branch is protected or moved: nothing changed in Ket yet",
+                      "properties": {
+                        "id": {
+                          "description": "`fpr_` id",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "number": {
+                          "description": "as the forge counts",
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "source_branch": {
+                          "description": "the branch that holds the change",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "target_branch": {
+                          "description": "the branch it is for",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "url": {
+                          "description": "its page",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "type": [
+                        "object",
+                        "null"
+                      ]
+                    },
+                    "repository": {
+                      "description": "the repository's path on the forge",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "sha": {
+                      "description": "the forge's commit",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "url": {
+                      "description": "the commit's page",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
                 "name": {
                   "description": "full ref name, e.g. `refs/heads/main`",
                   "type": [
@@ -204108,7 +204871,7 @@
         "readOnlyHint": false,
         "title": "Update git refs"
       },
-      "description": "Update git refs.\n\nCreates, moves or deletes refs (`refs/heads/*`, `refs/tags/*`) to objects already in the repository, like a git\npush without a pack. Per ref: `old` (expected current id, 40 zeros = must not exist), `new` (null deletes).\nChanged `scripts/<slug>/` dirs are built first (deduped by tree; a failed build answers ng). Moving\n`env/<env>` (fast-forward only) deploys the diff to that env, or writes a pending deploy request when the env\nneeds approval or the caller lacks scripts:deploy or scripts:grant. Non-fast-forward moves need `force`, never\non protected branches; the default branch and env branches cannot be deleted; `refs/ket/*` is refused. Each ref\nanswers ok or ng with a reason and messages; `atomic` fails all refs together (409 with details.refs).\n\nRisk: write. Permission: scripts:write.\nExample input: {\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\",\"refs\":[{\"name\":\"refs/heads/feature/x\",\"new\":\"3b18e512dba79e4c8300dd08aeb37f8e728b8dad\",\"old\":\"0000000000000000000000000000000000000000\"}]}",
+      "description": "Update git refs.\n\nCreates, moves or deletes refs (`refs/heads/*`, `refs/tags/*`) to objects already in the repository, like a git\npush without a pack. Per ref: `old` (expected current id, 40 zeros = must not exist), `new` (null deletes).\nChanged `scripts/<slug>/` dirs are built first (deduped by tree; a failed build answers ng). Moving\n`env/<env>` (fast-forward only) deploys the diff to that env, or writes a pending deploy request when the env\nneeds approval or the caller lacks scripts:deploy or scripts:grant. Non-fast-forward moves need `force`, never\non protected branches; the default branch and env branches cannot be deleted; `refs/ket/*` is refused. Each ref\nanswers ok or ng with a reason and messages; `atomic` fails all refs together (409 with details.refs). With a\nforge as primary repository (git_source.get) every ref answers `primary is <url>`: push there.\n\nRisk: write. Permission: scripts:write.\nExample input: {\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\",\"refs\":[{\"name\":\"refs/heads/feature/x\",\"new\":\"3b18e512dba79e4c8300dd08aeb37f8e728b8dad\",\"old\":\"0000000000000000000000000000000000000000\"}]}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -204205,6 +204968,87 @@
                   "description": "`dpr_` id when the deploy waits for approval",
                   "type": [
                     "string",
+                    "null"
+                  ]
+                },
+                "forge": {
+                  "description": "set when the project's primary repository is on a forge: what the forge took before Ket did",
+                  "properties": {
+                    "branch": {
+                      "description": "the forge's branch",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "pull_request": {
+                      "description": "the pull or merge request the change became because the branch is protected or moved: nothing changed in Ket yet",
+                      "properties": {
+                        "id": {
+                          "description": "`fpr_` id",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "number": {
+                          "description": "as the forge counts",
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "source_branch": {
+                          "description": "the branch that holds the change",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "target_branch": {
+                          "description": "the branch it is for",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "url": {
+                          "description": "its page",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "type": [
+                        "object",
+                        "null"
+                      ]
+                    },
+                    "repository": {
+                      "description": "the repository's path on the forge",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "sha": {
+                      "description": "the forge's commit",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "url": {
+                      "description": "the commit's page",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "type": [
+                    "object",
                     "null"
                   ]
                 },
@@ -206352,6 +207196,1085 @@
         "type": "object"
       },
       "title": "Update git settings"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "git_source.get",
+        "io.ket/permission": "scripts:read",
+        "io.ket/risk": "read",
+        "io.ket/toolset": "scripts"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Get the project's git source"
+      },
+      "description": "Get the project's git source.\n\nWhere the project's primary git repository is. Mode forge: on GitHub, GitLab, Bitbucket, Gitea or Forgejo; Ket\nfollows it, every write from Ket goes there first, and a push to a branch mapped to an environment deploys. Shows\nthe settings, the sync state (last error, failures in a row), what each branch was last followed as, and writes\nthat are queued, on their way or failed. `source` null or mode ket: Ket's own repository is the primary.\n\nRisk: read. Permission: scripts:read.\nExample input: {\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "project_id": {
+            "description": "Project id (`prj_...`)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id"
+        ],
+        "type": "object"
+      },
+      "name": "git_source_get",
+      "outputSchema": {
+        "properties": {
+          "source": {
+            "description": "null when the project never had one",
+            "properties": {
+              "alert_after": {
+                "description": "failed syncs in a row that alert",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "branch_map": {
+                "description": "forge branches to local ones, first match wins; empty: `env/<env>` to that environment, the default branch to Ket's default branch, every other branch to the same name",
+                "items": {
+                  "properties": {
+                    "auto_deploy": {
+                      "description": "with `env`: deploy (default), as a canary, or always a deploy request",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "canary_percent": {
+                      "description": "traffic share of `auto_deploy: canary` (default 10)",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "env": {
+                      "description": "environment slug (or `$1`): a push to the branch deploys there",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "forge": {
+                      "description": "forge branch or glob (`*` captures)",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "local": {
+                      "description": "branch in Ket (or a template with `$1`), when it is no environment",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "branch_prefix": {
+                "description": "start of the branches Ket opens pull requests from",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "branches": {
+                "description": "at most 100 followed branches, failed ones first",
+                "items": {
+                  "properties": {
+                    "commit": {
+                      "description": "Ket's commit for it",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "error": {
+                      "description": "why Ket could not follow it, null when it did",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "forge": {
+                      "description": "branch on the forge",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "local": {
+                      "description": "branch in Ket",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "sha": {
+                      "description": "the forge's commit",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "synced_at": {
+                      "description": "when Ket last looked at this head",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "clone_url": {
+                "description": "its git URL over HTTPS",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "created_at": {
+                "description": "when it was first set",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "created_by": {
+                "description": "syncs act as this member or key",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "default_branch": {
+                "description": "on the forge",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "failures": {
+                "description": "failed syncs in a row",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "fetch_timeout_s": {
+                "description": "how long the download of one sync may take",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "id": {
+                "description": "`gsr_` id",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "integration_id": {
+                "description": "the forge integration it connects with",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "kind": {
+                "description": "the integration's kind",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "last_error": {
+                "description": "why the last sync failed",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "last_sync_at": {
+                "description": "when the last sync ended",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "last_trigger": {
+                "description": "what started the last sync: webhook, poll, manual, updated",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "max_fetch_mib": {
+                "description": "largest download of one sync",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "mode": {
+                "description": "forge: the forge's repository is the primary one; ket: Ket's own is again",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "path_prefix": {
+                "description": "folder that holds `scripts/`, empty: the root",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "poll_seconds": {
+                "description": "how often Ket looks without a webhook; 0: never",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "project_id": {
+                "description": "the project",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "protected": {
+                "description": "what a write to a protected branch becomes",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "repository": {
+                "description": "the repository's path on the forge",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "status": {
+                "description": "of the last sync; new: none yet",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "updated_at": {
+                "description": "last change of settings or state",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "web_url": {
+                "description": "its page",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "write_log_days": {
+                "description": "how long finished writes are kept",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "write_timeout_s": {
+                "description": "how long one request to the forge may take",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "write_via": {
+                "description": "how writes are sent; auto: push, the commit API where commits must be signed",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "writes": {
+                "description": "the latest 20 writes to the forge that are queued, on their way or failed",
+                "items": {
+                  "properties": {
+                    "branch": {
+                      "description": "branch on the forge",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "created_at": {
+                      "description": "when the change was made",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "created_by": {
+                      "description": "who made the change",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "error": {
+                      "description": "why the last try failed",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "id": {
+                      "description": "`gfw_` id",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "message": {
+                      "description": "commit message",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "status": {
+                      "description": "queued: waits for the job; pending: sent, no answer yet; failed: given up",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Get the project's git source"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "git_source.sync",
+        "io.ket/permission": "scripts:deploy",
+        "io.ket/risk": "egress",
+        "io.ket/toolset": "scripts"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true,
+        "readOnlyHint": false,
+        "title": "Follow the forge now"
+      },
+      "description": "Follow the forge now.\n\nBrings Ket's copy to where the branches and tags of the project's forge repository are, like a push webhook does:\nper ref ok (moved; an environment's branch deployed or wrote a deploy request, see messages), ng with the reason\n(say a failed build), skipped or deleted. `wait: false` queues it. 409 when the primary repository is Ket's own.\n\nRisk: egress. Permission: scripts:deploy.\nExample input: {\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "confirmation_id": {
+            "description": "`prp_` id of an approved proposal: repeats a call that answered confirmation_required",
+            "type": "string"
+          },
+          "project_id": {
+            "description": "Project id (`prj_...`)",
+            "type": "string"
+          },
+          "wait": {
+            "description": "run the sync and answer its result (default true); false queues it",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "project_id"
+        ],
+        "type": "object"
+      },
+      "name": "git_source_sync",
+      "outputSchema": {
+        "properties": {
+          "error": {
+            "description": "why the sync failed",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "refs": {
+            "description": "branches and tags that changed, waited or failed, at most 200",
+            "items": {
+              "properties": {
+                "commit": {
+                  "description": "Ket's commit for it",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "deploy_request_id": {
+                  "description": "`dpr_` id when the deploy waits for approval",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "forge": {
+                  "description": "the forge's branch, or `refs/tags/<tag>`",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "local": {
+                  "description": "branch or tag in Ket",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "messages": {
+                  "description": "builds and deploys it caused",
+                  "items": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
+                "reason": {
+                  "description": "why it was refused, skipped or waits",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "sha": {
+                  "description": "the forge's commit",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "status": {
+                  "description": "ok: moved; skipped: Ket has no such environment or cannot store the name; waiting: a write from Ket is on its way; deleted, forgotten: gone from the forge",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "status": {
+            "description": "busy: another sync or write of the project is running",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Follow the forge now"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "git_source.update",
+        "io.ket/permission": "scripts:deploy",
+        "io.ket/risk": "egress",
+        "io.ket/toolset": "scripts"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true,
+        "readOnlyHint": false,
+        "title": "Set the project's git source"
+      },
+      "description": "Set the project's git source.\n\nMakes a repository on a forge the project's primary one (mode forge), or changes how Ket works with it. Ket\nchecks the repository with the integration's credentials, takes over its branches and tags (they win over Ket's\nown) and follows every push: a branch mapped to an environment by branch_map deploys like a push to Ket. From\nthen on pushes to Ket are refused, linked remotes are switched off, and commits, branches and deploys made in Ket\ngo to the forge first. Mode ket makes Ket's repository the primary again. Needs scripts:deploy on every\nenvironment and integrations:read; syncs act as whoever saved this last. Omitted fields keep their value.\n\nRisk: egress. Permission: scripts:deploy.\nExample input: {\"branch_map\":[{\"env\":\"production\",\"forge\":\"production\"},{\"forge\":\"main\",\"local\":\"main\"},{\"forge\":\"*\",\"local\":\"$1\"}],\"integration\":\"github\",\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\",\"repository\":\"acme/app\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "alert_after": {
+            "description": "failed syncs in a row before `git_source.failing` is sent (default 3)",
+            "maximum": 1000,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "branch_map": {
+            "description": "forge branches to local ones, first match wins; empty: `env/<env>` to that environment, the default branch to Ket's default branch, every other branch to the same name",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "auto_deploy": {
+                  "description": "with `env`: deploy (default), as a canary, or always a deploy request",
+                  "enum": [
+                    "off",
+                    "canary",
+                    "stable"
+                  ],
+                  "type": "string"
+                },
+                "canary_percent": {
+                  "description": "traffic share of `auto_deploy: canary` (default 10)",
+                  "maximum": 100,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "env": {
+                  "description": "environment slug (or `$1`): a push to the branch deploys there",
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                "forge": {
+                  "description": "forge branch or glob (`*` captures)",
+                  "maxLength": 200,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "local": {
+                  "description": "branch in Ket (or a template with `$1`), when it is no environment",
+                  "maxLength": 100,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "forge"
+              ],
+              "type": "object"
+            },
+            "maxItems": 50,
+            "type": "array"
+          },
+          "branch_prefix": {
+            "description": "start of the branches Ket opens pull requests from (default `ket/`)",
+            "maxLength": 40,
+            "minLength": 1,
+            "type": "string"
+          },
+          "confirmation_id": {
+            "description": "`prp_` id of an approved proposal: repeats a call that answered confirmation_required",
+            "type": "string"
+          },
+          "fetch_timeout_s": {
+            "description": "how long that download may take (default 600)",
+            "maximum": 3600,
+            "minimum": 30,
+            "type": "integer"
+          },
+          "integration": {
+            "description": "the forge install (`int_` id or name; kinds github, gitlab, bitbucket, bitbucket_dc, gitea, forgejo) visible from the project; required on first set",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "max_fetch_mib": {
+            "description": "largest history one sync may download (default 200)",
+            "maximum": 2000,
+            "minimum": 10,
+            "type": "integer"
+          },
+          "mode": {
+            "description": "forge (default on first set): the forge's repository is the primary one; ket: back to Ket's own, which keeps what it has",
+            "enum": [
+              "forge",
+              "ket"
+            ],
+            "type": "string"
+          },
+          "path_prefix": {
+            "description": "folder of the repository that holds scripts/ (default: its root)",
+            "maxLength": 500,
+            "type": "string"
+          },
+          "poll_seconds": {
+            "description": "how often to look at the forge besides its webhooks, checked once a minute (default 60; 0: webhooks only)",
+            "maximum": 86400,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "project_id": {
+            "description": "Project id (`prj_...`)",
+            "type": "string"
+          },
+          "protected": {
+            "description": "a write to a protected branch becomes a branch and a pull request (default) or fails with forge_protected",
+            "enum": [
+              "pull_request",
+              "refuse"
+            ],
+            "type": "string"
+          },
+          "repository": {
+            "description": "owner/name (GitLab group/subgroup/project, Data Center PROJECT/slug), see forges.repos; required on first set",
+            "maxLength": 300,
+            "type": "string"
+          },
+          "write_log_days": {
+            "description": "days to keep the record of finished writes (default 90)",
+            "maximum": 3650,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "write_timeout_s": {
+            "description": "how long a call of a write may take (default 60)",
+            "maximum": 300,
+            "minimum": 5,
+            "type": "integer"
+          },
+          "write_via": {
+            "description": "how Ket's writes reach the forge: git push, its commit API (commits it signs), or auto: push unless the branch requires signed commits",
+            "enum": [
+              "auto",
+              "push",
+              "api"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id"
+        ],
+        "type": "object"
+      },
+      "name": "git_source_update",
+      "outputSchema": {
+        "properties": {
+          "source": {
+            "description": "null when the project never had one",
+            "properties": {
+              "alert_after": {
+                "description": "failed syncs in a row that alert",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "branch_map": {
+                "description": "forge branches to local ones, first match wins; empty: `env/<env>` to that environment, the default branch to Ket's default branch, every other branch to the same name",
+                "items": {
+                  "properties": {
+                    "auto_deploy": {
+                      "description": "with `env`: deploy (default), as a canary, or always a deploy request",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "canary_percent": {
+                      "description": "traffic share of `auto_deploy: canary` (default 10)",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "env": {
+                      "description": "environment slug (or `$1`): a push to the branch deploys there",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "forge": {
+                      "description": "forge branch or glob (`*` captures)",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "local": {
+                      "description": "branch in Ket (or a template with `$1`), when it is no environment",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "branch_prefix": {
+                "description": "start of the branches Ket opens pull requests from",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "branches": {
+                "description": "at most 100 followed branches, failed ones first",
+                "items": {
+                  "properties": {
+                    "commit": {
+                      "description": "Ket's commit for it",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "error": {
+                      "description": "why Ket could not follow it, null when it did",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "forge": {
+                      "description": "branch on the forge",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "local": {
+                      "description": "branch in Ket",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "sha": {
+                      "description": "the forge's commit",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "synced_at": {
+                      "description": "when Ket last looked at this head",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "clone_url": {
+                "description": "its git URL over HTTPS",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "created_at": {
+                "description": "when it was first set",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "created_by": {
+                "description": "syncs act as this member or key",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "default_branch": {
+                "description": "on the forge",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "failures": {
+                "description": "failed syncs in a row",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "fetch_timeout_s": {
+                "description": "how long the download of one sync may take",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "id": {
+                "description": "`gsr_` id",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "integration_id": {
+                "description": "the forge integration it connects with",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "kind": {
+                "description": "the integration's kind",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "last_error": {
+                "description": "why the last sync failed",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "last_sync_at": {
+                "description": "when the last sync ended",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "last_trigger": {
+                "description": "what started the last sync: webhook, poll, manual, updated",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "max_fetch_mib": {
+                "description": "largest download of one sync",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "mode": {
+                "description": "forge: the forge's repository is the primary one; ket: Ket's own is again",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "path_prefix": {
+                "description": "folder that holds `scripts/`, empty: the root",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "poll_seconds": {
+                "description": "how often Ket looks without a webhook; 0: never",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "project_id": {
+                "description": "the project",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "protected": {
+                "description": "what a write to a protected branch becomes",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "repository": {
+                "description": "the repository's path on the forge",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "status": {
+                "description": "of the last sync; new: none yet",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "updated_at": {
+                "description": "last change of settings or state",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "web_url": {
+                "description": "its page",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "write_log_days": {
+                "description": "how long finished writes are kept",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "write_timeout_s": {
+                "description": "how long one request to the forge may take",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "write_via": {
+                "description": "how writes are sent; auto: push, the commit API where commits must be signed",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "writes": {
+                "description": "the latest 20 writes to the forge that are queued, on their way or failed",
+                "items": {
+                  "properties": {
+                    "branch": {
+                      "description": "branch on the forge",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "created_at": {
+                      "description": "when the change was made",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "created_by": {
+                      "description": "who made the change",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "error": {
+                      "description": "why the last try failed",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "id": {
+                      "description": "`gfw_` id",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "message": {
+                      "description": "commit message",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "status": {
+                      "description": "queued: waits for the job; pending: sent, no answer yet; failed: given up",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Set the project's git source"
     },
     {
       "_meta": {
@@ -210935,7 +212858,7 @@
         "readOnlyHint": false,
         "title": "Deploy a script version"
       },
-      "description": "Deploy a script version.\n\nMakes a ready version the live one of its script in the environment: stable (replaces the current stable) or\ncanary (a share of users, sticky per user, rollout_bp basis points; needs a stable first). If the version asks\nfor capabilities beyond the current grant (for example connectors.main: write), the caller needs scripts:grant\nand agents get confirmation_required listing them. In-flight invocations finish on the old version; new ones\nuse the new one. Returns once every node runs it; recorded as a commit on env/<env>. In a protected env it\nreturns a pending deploy_request instead (ready: false). Undo with scripts.rollback.\n\nRisk: write. Permission: scripts:deploy.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"script_id\":\"welcome-mail\",\"version_id\":\"scv_01h455vb4pex5vsknk084sn02q\"}",
+      "description": "Deploy a script version.\n\nMakes a ready version the live one of its script in the environment: stable (replaces the current stable) or\ncanary (a share of users, sticky per user, rollout_bp basis points; needs a stable first). If the version asks\nfor capabilities beyond the current grant (for example connectors.main: write), the caller needs scripts:grant\nand agents get confirmation_required listing them. In-flight invocations finish on the old version; new ones\nuse the new one. Returns once every node runs it; recorded as a commit on env/<env>. In a protected env it\nreturns a pending deploy_request instead (ready: false). With a forge as primary repository the commit goes there\nfirst; a protected branch gets a pull request (forge.pull_request) and deploys once merged. Undo with\nscripts.rollback.\n\nRisk: write. Permission: scripts:deploy.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"script_id\":\"welcome-mail\",\"version_id\":\"scv_01h455vb4pex5vsknk084sn02q\"}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -211289,6 +213212,87 @@
                   "null"
                 ]
               }
+            ]
+          },
+          "forge": {
+            "description": "set when the project's primary repository is on a forge: what the forge took before Ket did",
+            "properties": {
+              "branch": {
+                "description": "the forge's branch",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "pull_request": {
+                "description": "the pull or merge request the change became because the branch is protected or moved: nothing changed in Ket yet",
+                "properties": {
+                  "id": {
+                    "description": "`fpr_` id",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "number": {
+                    "description": "as the forge counts",
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "source_branch": {
+                    "description": "the branch that holds the change",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "target_branch": {
+                    "description": "the branch it is for",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "url": {
+                    "description": "its page",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "repository": {
+                "description": "the repository's path on the forge",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "sha": {
+                "description": "the forge's commit",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "url": {
+                "description": "the commit's page",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
             ]
           },
           "ready": {
@@ -212614,6 +214618,87 @@
               }
             ]
           },
+          "forge": {
+            "description": "set when the project's primary repository is on a forge: what the forge took before Ket did",
+            "properties": {
+              "branch": {
+                "description": "the forge's branch",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "pull_request": {
+                "description": "the pull or merge request the change became because the branch is protected or moved: nothing changed in Ket yet",
+                "properties": {
+                  "id": {
+                    "description": "`fpr_` id",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "number": {
+                    "description": "as the forge counts",
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "source_branch": {
+                    "description": "the branch that holds the change",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "target_branch": {
+                    "description": "the branch it is for",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "url": {
+                    "description": "its page",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "repository": {
+                "description": "the repository's path on the forge",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "sha": {
+                "description": "the forge's commit",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "url": {
+                "description": "the commit's page",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
           "ready": {
             "description": "true: committed, the handler registry is installed on every node and the version was prewarmed",
             "type": [
@@ -212991,6 +215076,87 @@
                   "null"
                 ]
               }
+            ]
+          },
+          "forge": {
+            "description": "set when the project's primary repository is on a forge: what the forge took before Ket did",
+            "properties": {
+              "branch": {
+                "description": "the forge's branch",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "pull_request": {
+                "description": "the pull or merge request the change became because the branch is protected or moved: nothing changed in Ket yet",
+                "properties": {
+                  "id": {
+                    "description": "`fpr_` id",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "number": {
+                    "description": "as the forge counts",
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "source_branch": {
+                    "description": "the branch that holds the change",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "target_branch": {
+                    "description": "the branch it is for",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "url": {
+                    "description": "its page",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "repository": {
+                "description": "the repository's path on the forge",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "sha": {
+                "description": "the forge's commit",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "url": {
+                "description": "the commit's page",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
             ]
           },
           "ready": {
@@ -213374,6 +215540,87 @@
               }
             ]
           },
+          "forge": {
+            "description": "set when the project's primary repository is on a forge: what the forge took before Ket did",
+            "properties": {
+              "branch": {
+                "description": "the forge's branch",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "pull_request": {
+                "description": "the pull or merge request the change became because the branch is protected or moved: nothing changed in Ket yet",
+                "properties": {
+                  "id": {
+                    "description": "`fpr_` id",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "number": {
+                    "description": "as the forge counts",
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "source_branch": {
+                    "description": "the branch that holds the change",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "target_branch": {
+                    "description": "the branch it is for",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "url": {
+                    "description": "its page",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "repository": {
+                "description": "the repository's path on the forge",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "sha": {
+                "description": "the forge's commit",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "url": {
+                "description": "the commit's page",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
           "ready": {
             "description": "true: committed, the handler registry is installed on every node and the version was prewarmed",
             "type": [
@@ -213414,7 +215661,7 @@
         "readOnlyHint": false,
         "title": "Roll a script back"
       },
-      "description": "Roll a script back.\n\nStable track: deploys an earlier version again (to_version_id, default the one the current deployment\nreplaced) and marks the current deployment rolled_back. No build runs: the version's stored bundle is reused,\nso it is live on every node within about 2 s. Canary track: ends the canary (rolled_back); all users get the\nstable version. A version with more capabilities than the current grant needs scripts:grant.\n\nRisk: write. Permission: scripts:deploy.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"script_id\":\"welcome-mail\"}",
+      "description": "Roll a script back.\n\nStable track: deploys an earlier version again (to_version_id, default the one the current deployment\nreplaced) and marks the current deployment rolled_back. No build runs: the version's stored bundle is reused,\nso it is live on every node within about 2 s. Canary track: ends the canary (rolled_back); all users get the\nstable version. A version with more capabilities than the current grant needs scripts:grant. With a forge as\nprimary repository the rollback is live at once and its commit follows there.\n\nRisk: write. Permission: scripts:deploy.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"script_id\":\"welcome-mail\"}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -213757,6 +216004,87 @@
                   "null"
                 ]
               }
+            ]
+          },
+          "forge": {
+            "description": "set when the project's primary repository is on a forge: what the forge took before Ket did",
+            "properties": {
+              "branch": {
+                "description": "the forge's branch",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "pull_request": {
+                "description": "the pull or merge request the change became because the branch is protected or moved: nothing changed in Ket yet",
+                "properties": {
+                  "id": {
+                    "description": "`fpr_` id",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "number": {
+                    "description": "as the forge counts",
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "source_branch": {
+                    "description": "the branch that holds the change",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "target_branch": {
+                    "description": "the branch it is for",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "url": {
+                    "description": "its page",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "repository": {
+                "description": "the repository's path on the forge",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "sha": {
+                "description": "the forge's commit",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "url": {
+                "description": "the commit's page",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
             ]
           },
           "ready": {
@@ -216751,6 +219079,87 @@
               "null"
             ]
           },
+          "forge": {
+            "description": "set when the project's primary repository is on a forge: what the forge took before Ket did",
+            "properties": {
+              "branch": {
+                "description": "the forge's branch",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "pull_request": {
+                "description": "the pull or merge request the change became because the branch is protected or moved: nothing changed in Ket yet",
+                "properties": {
+                  "id": {
+                    "description": "`fpr_` id",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "number": {
+                    "description": "as the forge counts",
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "source_branch": {
+                    "description": "the branch that holds the change",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "target_branch": {
+                    "description": "the branch it is for",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "url": {
+                    "description": "its page",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "repository": {
+                "description": "the repository's path on the forge",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "sha": {
+                "description": "the forge's commit",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "url": {
+                "description": "the commit's page",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
           "item": {
             "allOf": [
               {
@@ -217138,6 +219547,87 @@
           "deploy_request_id": {
             "type": [
               "string",
+              "null"
+            ]
+          },
+          "forge": {
+            "description": "set when the project's primary repository is on a forge: what the forge took before Ket did",
+            "properties": {
+              "branch": {
+                "description": "the forge's branch",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "pull_request": {
+                "description": "the pull or merge request the change became because the branch is protected or moved: nothing changed in Ket yet",
+                "properties": {
+                  "id": {
+                    "description": "`fpr_` id",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "number": {
+                    "description": "as the forge counts",
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "source_branch": {
+                    "description": "the branch that holds the change",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "target_branch": {
+                    "description": "the branch it is for",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "url": {
+                    "description": "its page",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "repository": {
+                "description": "the repository's path on the forge",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "sha": {
+                "description": "the forge's commit",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "url": {
+                "description": "the commit's page",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
               "null"
             ]
           },
@@ -217838,6 +220328,87 @@
           "deploy_request_id": {
             "type": [
               "string",
+              "null"
+            ]
+          },
+          "forge": {
+            "description": "set when the project's primary repository is on a forge: what the forge took before Ket did",
+            "properties": {
+              "branch": {
+                "description": "the forge's branch",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "pull_request": {
+                "description": "the pull or merge request the change became because the branch is protected or moved: nothing changed in Ket yet",
+                "properties": {
+                  "id": {
+                    "description": "`fpr_` id",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "number": {
+                    "description": "as the forge counts",
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "source_branch": {
+                    "description": "the branch that holds the change",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "target_branch": {
+                    "description": "the branch it is for",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "url": {
+                    "description": "its page",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "repository": {
+                "description": "the repository's path on the forge",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "sha": {
+                "description": "the forge's commit",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "url": {
+                "description": "the commit's page",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
               "null"
             ]
           },
@@ -220172,6 +222743,87 @@
           "deploy_request_id": {
             "type": [
               "string",
+              "null"
+            ]
+          },
+          "forge": {
+            "description": "set when the project's primary repository is on a forge: what the forge took before Ket did",
+            "properties": {
+              "branch": {
+                "description": "the forge's branch",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "pull_request": {
+                "description": "the pull or merge request the change became because the branch is protected or moved: nothing changed in Ket yet",
+                "properties": {
+                  "id": {
+                    "description": "`fpr_` id",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "number": {
+                    "description": "as the forge counts",
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "source_branch": {
+                    "description": "the branch that holds the change",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "target_branch": {
+                    "description": "the branch it is for",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "url": {
+                    "description": "its page",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "repository": {
+                "description": "the repository's path on the forge",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "sha": {
+                "description": "the forge's commit",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "url": {
+                "description": "the commit's page",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
               "null"
             ]
           },

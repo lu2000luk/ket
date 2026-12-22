@@ -110,7 +110,8 @@ export function DeployDialog({
         void navigate({
           href: `/${org.slug}/${project.slug}/${targetEnv.slug}/deploy-requests/${dr.id}`,
         });
-      } else toast.success(t("deploy.done", { env: targetEnv.name }));
+      } else if (!toast.pullRequest(res.forge))
+        toast.success(t("deploy.done", { env: targetEnv.name }));
     } catch (err) {
       setError(errorMessage(err));
       const list = err instanceof ApiError ? err.details.capabilities : undefined;

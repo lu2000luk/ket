@@ -34,7 +34,7 @@ defmodule Ket.Forges.HTTP do
 
   @doc """
   One JSON call: `path` is appended to `base` (or an absolute URL on the same host). Opts: `headers:` (auth),
-  `json:`, `query:`, `etag:`, `accept:`, `tries:`. `{:ok, %{status, headers, body}}` for 2xx (body decoded),
+  `json:`, `form:` (a list of `{name, value}` pairs, urlencoded), `query:`, `etag:`, `accept:`, `tries:`. `{:ok, %{status, headers, body}}` for 2xx (body decoded),
   `{:ok, :not_modified}`, or `{:error, message}` with the forge's own message.
   """
   @spec request(String.t(), String.t(), String.t(), keyword()) ::
@@ -48,9 +48,17 @@ defmodule Ket.Forges.HTTP do
           Keyword.get(opts, :headers, []) ++ etag(opts[:etag])
 
       {body, headers} =
-        if opts[:json] != nil,
-          do: {Jason.encode!(opts[:json]), [{"content-type", "application/json"} | headers]},
-          else: {"", headers}
+        cond do
+          opts[:json] != nil ->
+            {Jason.encode!(opts[:json]), [{"content-type", "application/json"} | headers]}
+
+          opts[:form] != nil ->
+            {URI.encode_query(opts[:form]),
+             [{"content-type", "application/x-www-form-urlencoded"} | headers]}
+
+          true ->
+            {"", headers}
+        end
 
       attempt(method, url, headers, body, Keyword.get(opts, :tries, @tries), 0)
     end

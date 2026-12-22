@@ -130,6 +130,10 @@ Received by org-level endpoints only (`webhooks.create {org_id, ...}` without `e
 | `backup.verify_failed` | yes | A backup failed its verification (after upload, the weekly deep check or backups.verify): the stored file does not match what was written or does not decode. |
 | `environment.created` | yes | An environment was created in one of the org's projects. |
 | `environment.deleted` | yes | Not sent yet (no Op emits it in this version). An environment was deleted with its data (shredded). |
+| `forge_pr.opened` | yes | A change made in Ket to a project whose primary repository is on a forge became a pull or merge request there, because `target_branch` is protected or moved: `url`, `number`, both branches. |
+| `git_source.failing` | yes | Following a project's primary forge repository failed `alert_after` times in a row; `error` is the last failure. What is deployed stays as it is. |
+| `git_source.recovered` | yes | A failing forge git source synced cleanly again. |
+| `git_source.write_failed` | yes | A change that is live in Ket already (a rollback, a canary's end, a deleted script) could not be committed to the primary forge repository and is given up: commit it there by hand, or the next push to `branch` undoes it. |
 | `integration.failing` | yes | An integration failed 3 health checks in a row; `error` is the last failure, `project_id`/`env_id` its scope (null for an org integration). |
 | `integration.recovered` | yes | A failing integration passed its health check again. |
 | `legal_document.expiring` | yes | A legal document's renewal reminder is due: `expires_at` is at most `renewal_days` away. Sent once per document (again after `expires_at` or `renewal_days` changed). |
@@ -1187,6 +1191,21 @@ Received by org-level endpoints only (`webhooks.create {org_id, ...}` without `e
 }
 ```
 
+### `forge_pr.opened`
+
+```json
+{
+  "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+  "number": 42,
+  "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+  "pull_request_id": "fpr_01h455vb4pex5vsknk084sn02q",
+  "repository": "acme/app",
+  "source_branch": "ket/ada/3b18e512db",
+  "target_branch": "main",
+  "url": "https://github.com/acme/app/pull/42"
+}
+```
+
 ### `git_remote.failing`
 
 ```json
@@ -1208,6 +1227,44 @@ Received by org-level endpoints only (`webhooks.create {org_id, ...}` without `e
   "remote_id": "rmt_01h455vb4pex5vsknk084sn02q",
   "status": "ok",
   "url": "https://github.com/acme/app.git"
+}
+```
+
+### `git_source.failing`
+
+```json
+{
+  "error": "acme/app: refused the credentials",
+  "failures": 3,
+  "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+  "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+  "repository": "acme/app"
+}
+```
+
+### `git_source.recovered`
+
+```json
+{
+  "error": null,
+  "failures": 0,
+  "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+  "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+  "repository": "acme/app"
+}
+```
+
+### `git_source.write_failed`
+
+```json
+{
+  "branch": "env/production",
+  "error": "env/production is protected on acme/app: GH006",
+  "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+  "message": "rollback scripts/welcome-mail (stable)",
+  "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+  "repository": "acme/app",
+  "write_id": "gfw_01h455vb4pex5vsknk084sn02q"
 }
 ```
 

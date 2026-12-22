@@ -1,0 +1,1 @@
+{"pagelen": 100, "size": 2, "values": [{"id": 1, "kind": "push", "branch_match_kind": "glob", "pattern": "main", "users": [], "groups": []}, {"id": 2, "kind": "push", "branch_match_kind": "glob", "pattern": "release/*", "users": [{"display_name": "Ada"}], "groups": []}]}

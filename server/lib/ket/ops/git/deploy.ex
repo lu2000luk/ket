@@ -396,8 +396,12 @@ defmodule Ket.Ops.DeployRequests.Reject do
 end
 
 defmodule Ket.Ops.Git.BranchesPromote do
-  @moduledoc "Op `git_branches.promote` (03 §18, §21.4): moves an env branch to another revision's tree."
+  @moduledoc """
+  Op `git_branches.promote` (03 §18, §21.4): moves an env branch to another revision's tree, on the project's forge
+  first (14 §7.3).
+  """
   alias Ket.Git.{Apply, Object, Store, Walk}
+  alias Ket.GitSource
   alias Ket.Ops.Git.Schemas
   alias Ket.Scripts.GitDeploy
   alias OpenApiSpex.Schema
@@ -436,7 +440,8 @@ defmodule Ket.Ops.Git.BranchesPromote do
     Moves `env/<env>` of this environment to the tree of `from` (e.g. `env/staging`): a fast-forward when the env
     branch is an ancestor, otherwise a merge commit with `from`'s tree. Then the usual push pipeline: builds (cached by
     tree), the deploy of the changed scripts (`canary` for a canary), or a pending deploy request when the env needs
-    approval or the caller lacks scripts:grant for new capabilities.
+    approval or the caller lacks scripts:grant for new capabilities. With a forge as primary repository the branch
+    moves there first; a protected one gets a pull request (`forge.pull_request`) and deploys when it is merged.
     """,
     permission: "scripts:deploy",
     resource_key: {:branch, :list},
@@ -467,11 +472,21 @@ defmodule Ket.Ops.Git.BranchesPromote do
   def prepare(actor, input, opts) do
     t = opts[:target]
 
-    with {:ok, sha} <- Schemas.resolve(actor, t, GitDeploy.repo(t.project_id), input.from) do
-      GitDeploy.prebuild(actor, Schemas.project(t), [sha])
-      {:ok, opts}
+    with {:ok, sha} <- Schemas.resolve(actor, t, GitDeploy.repo(t.project_id), input.from),
+         {:ok, f} <- forward(actor, input, t, sha) do
+      if f == nil, do: GitDeploy.prebuild(actor, Schemas.project(t), [sha])
+      {:ok, Keyword.put(opts, :forward, f)}
     end
   end
+
+  defp forward(actor, input, t, from) do
+    opts = [message: message(t, input.from), options: options(input)]
+    build = &target(actor, t, &1, from, input.from)
+    GitSource.write(actor, Schemas.project(t), "env/" <> t.env.slug, opts, build)
+  end
+
+  defp options(input), do: %{message: input.message, canary: input.canary}
+  defp message(t, rev), do: "promote #{rev} to env/#{t.env.slug}"
 
   @impl true
   def run(actor, input, opts) do
@@ -481,39 +496,68 @@ defmodule Ket.Ops.Git.BranchesPromote do
     head = Store.ref(repo, GitDeploy.env_ref(t.env.slug))
 
     with {:ok, from} <- Schemas.resolve(actor, t, repo, input.from),
-         {:ok, fc} <- Schemas.commit(pid, from),
-         {:ok, hc} <- Schemas.commit(pid, head.sha),
-         new = target(actor, t, head.sha, hc, from, fc, input.from),
-         {:ok, r} <-
+         {:ok, f} <- Schemas.forwarded(opts, fn -> forward(actor, input, t, from) end),
+         {:ok, r} <- move(actor, t, input, head, from, f) do
+      changes = %{ref: [Object.hex(head.sha), r.new], from: [nil, input.from]}
+      out = r |> Map.put(:forge, Schemas.render_forge(f))
+      {:ok, out, Schemas.forge_changes(changes, f)}
+    end
+  end
+
+  defp move(actor, t, input, head, from, nil) do
+    with {:ok, new} <- target(actor, t, head.sha, from, input.from),
+         do:
            Schemas.single(
              Apply.ref_update(
                actor,
                Schemas.project(t),
                [%{name: head.name, old: head.sha, new: new}],
                effects: GitDeploy,
-               options: %{message: input.message, canary: input.canary}
+               options: options(input)
              )
-           ) do
-      {:ok, r, %{ref: [Object.hex(head.sha), r.new], from: [nil, input.from]}}
-    end
+           )
   end
 
-  defp target(actor, t, head, hc, from, fc, rev) do
-    cond do
-      hc.tree == fc.tree ->
-        head
+  # the change waits in a pull request
+  defp move(_actor, _t, _input, head, _from, %{pull_request: %{}} = f) do
+    hex = Object.hex(head.sha)
 
-      Walk.ancestor?(&Store.bodies(t.project_id, &1), head, from) ->
-        from
+    {:ok,
+     %{
+       name: head.name,
+       old: hex,
+       new: hex,
+       status: "ok",
+       reason: nil,
+       messages: f.messages,
+       deploy_request_id: nil
+     }}
+  end
 
-      true ->
-        GitDeploy.write_commit(
-          t.project_id,
-          fc.tree,
-          [head, from],
-          actor.id,
-          "promote #{rev} to env/#{t.env.slug}"
-        )
+  defp move(actor, t, input, _head, _from, f) do
+    with {:ok, r} <-
+           GitSource.land(actor, Schemas.project(t), f,
+             effects: GitDeploy,
+             options: options(input)
+           ),
+         do: {:ok, %{r | messages: f.messages ++ r.messages}}
+  end
+
+  defp target(actor, t, head, from, rev) do
+    pid = t.project_id
+
+    with {:ok, fc} <- Schemas.commit(pid, from),
+         {:ok, hc} <- Schemas.commit(pid, head) do
+      cond do
+        hc.tree == fc.tree ->
+          {:ok, head}
+
+        Walk.ancestor?(&Store.bodies(pid, &1), head, from) ->
+          {:ok, from}
+
+        true ->
+          {:ok, GitDeploy.write_commit(pid, fc.tree, [head, from], actor.id, message(t, rev))}
+      end
     end
   end
 end

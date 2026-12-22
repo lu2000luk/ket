@@ -19,7 +19,8 @@ DELETE /api/v1/projects/{project_id}/git/branches/{name}
 | MCP tool | [`git_branches_delete`](../../mcp/scripts.md#git_branches_delete) |
 
 Deletes branch `name`. The default branch, protected branches and `env/*` branches cannot be deleted. Its commits
-stay reachable from the ref log for 90 days before GC.
+stay reachable from the ref log for 90 days before GC. When the primary repository is on a forge the branch is
+deleted there first (`forge`).
 
 ## Parameters
 

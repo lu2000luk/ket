@@ -42,7 +42,8 @@ defmodule Ket.Users.Jobs.SquashJobTest do
              messaging: 20,
              audience_sync: 2,
              ad_spend: 3,
-             forges: 2
+             forges: 2,
+             git_source: 3
            ]
 
     assert [
@@ -126,6 +127,7 @@ defmodule Ket.Users.Jobs.SquashJobTest do
              {"11 * * * *", Ket.Grafana.Sync},
              {"*/5 * * * *", Ket.Feedback.Jobs.FormPoll},
              {"* * * * *", Ket.Forges.Jobs.Poll},
+             {"* * * * *", Ket.GitSource.Jobs.Poll},
              {"29 4 * * *", Ket.Docs.Jobs.Refresh},
              {"41 * * * *", Ket.DataRequests.Jobs.Sweep},
              {"27 * * * *", Ket.Peering.Jobs.Sweep},

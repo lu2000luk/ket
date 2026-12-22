@@ -11,7 +11,7 @@ defmodule Ket.Forges.GitHub do
   """
   use Ket.Forges.Forge, kind: "github"
 
-  alias Ket.Forges.{HTTP, Tokens}
+  alias Ket.Forges.{Forge, HTTP, Tokens}
 
   @default "https://api.github.com"
   @events ~w(release create push deployment_status workflow_run installation)
@@ -378,6 +378,107 @@ defmodule Ket.Forges.GitHub do
     end
   end
 
+  # --- writes (14 §7.3) --------------------------------------------------------------------------------------------
+
+  defp send_json(inst, method, path, json) do
+    # one try: a repeated write could commit twice (the caller re-reads the branch)
+    with {:ok, h} <- auth(inst),
+         do: HTTP.request(method, base(inst), path, headers: h, json: json, tries: 1)
+  end
+
+  @impl Ket.Forges.Forge
+  def remote(inst, repo) do
+    with {:ok, %{body: b}} <- get(inst, "/repos/#{repo}") do
+      {:ok,
+       %{clone_url: b["clone_url"], web_url: b["html_url"], default_branch: b["default_branch"]}}
+    end
+  end
+
+  @impl Ket.Forges.Forge
+  def git_auth(inst) do
+    with {:ok, [{_, "Bearer " <> token}]} <- auth(inst), do: {:ok, {"x-access-token", token}}
+  end
+
+  # rulesets answer with the rules that apply to the branch name (it need not exist); classic protection needs admin
+  # rights. Both list a required pull request whoever may bypass it, so `review` is left to the push
+  @impl Ket.Forges.Forge
+  def protection(inst, repo, branch) do
+    name = URI.encode(branch)
+    rules = Forge.rules(paged(inst, "/repos/#{repo}/rules/branches/#{name}", [], 200))
+    types = MapSet.new(rules, & &1["type"])
+
+    classic =
+      case get(inst, "/repos/#{repo}/branches/#{name}/protection", tries: 1) do
+        {:ok, %{body: %{} = b}} -> b
+        _ -> %{}
+      end
+
+    {:ok,
+     %{
+       review: false,
+       signed:
+         "required_signatures" in types or
+           get_in(classic, ["required_signatures", "enabled"]) == true
+     }}
+  end
+
+  # the Git Database API: blobs, a tree on the parent's, a commit, then the ref, moved fast-forward only. A commit of
+  # a GitHub App carries GitHub's signature only when it sets no author, so the member is its co-author
+  @impl Ket.Forges.Forge
+  def commit_files(inst, repo, c) do
+    git = "/repos/#{repo}/git"
+
+    with {:ok, %{body: %{"tree" => %{"sha" => base_tree}}}} <-
+           get(inst, "#{git}/commits/#{c.parent}"),
+         {:ok, entries} <- HTTP.collect(c.files, &tree_entry(inst, git, &1)),
+         {:ok, %{body: %{"sha" => tree}}} <-
+           send_json(inst, "POST", git <> "/trees", %{base_tree: base_tree, tree: entries}),
+         {:ok, %{body: %{"sha" => sha}}} <-
+           send_json(inst, "POST", git <> "/commits", commit_body(inst, c, tree)),
+         {:ok, _} <- move_ref(inst, git, c, sha) do
+      {:ok, sha}
+    else
+      {:ok, _} -> {:error, "unexpected answer of the Git Database API"}
+      error -> error
+    end
+  end
+
+  defp tree_entry(_inst, _git, %{content: nil} = f),
+    do: {:ok, [%{path: f.path, mode: f.mode, type: "blob", sha: nil}]}
+
+  defp tree_entry(inst, git, f) do
+    blob = %{content: Base.encode64(f.content), encoding: "base64"}
+
+    with {:ok, %{body: %{"sha" => sha}}} <- send_json(inst, "POST", git <> "/blobs", blob),
+         do: {:ok, [%{path: f.path, mode: f.mode, type: "blob", sha: sha}]}
+  end
+
+  defp commit_body(inst, c, tree) do
+    body = %{message: c.message, tree: tree, parents: [c.parent]}
+
+    if (inst.config["auth"] || "app") == "app",
+      do: %{body | message: Forge.co_authored(c)},
+      else: Map.put(body, :author, c.author)
+  end
+
+  defp move_ref(inst, git, %{create: true} = c, sha),
+    do: send_json(inst, "POST", git <> "/refs", %{ref: "refs/heads/" <> c.branch, sha: sha})
+
+  defp move_ref(inst, git, c, sha),
+    do:
+      send_json(inst, "PATCH", "#{git}/refs/heads/#{URI.encode(c.branch)}", %{
+        sha: sha,
+        force: false
+      })
+
+  @impl Ket.Forges.Forge
+  def create_pr(inst, repo, pr) do
+    body = %{title: pr.title, body: pr.body, head: pr.source, base: pr.target}
+
+    with {:ok, %{body: b}} <- send_json(inst, "POST", "/repos/#{repo}/pulls", body),
+         do: {:ok, %{number: b["number"], url: b["html_url"]}}
+  end
+
   # --- webhooks ---------------------------------------------------------------------------------------------------
 
   @impl Ket.Forges.Forge
@@ -394,6 +495,7 @@ defmodule Ket.Forges.GitHub do
   defp event("release", %{"release" => r}), do: [{:release, release(r)}]
   defp event("create", %{"ref_type" => "tag"}), do: [:sync]
   defp event("push", %{"ref" => "refs/tags/" <> _}), do: [:sync]
+  defp event("push", %{"ref" => "refs/heads/" <> _}), do: [:push]
 
   defp event("deployment_status", %{
          "deployment_status" => %{"state" => "success"} = s,

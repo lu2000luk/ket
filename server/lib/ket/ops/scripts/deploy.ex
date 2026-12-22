@@ -1,32 +1,65 @@
 defmodule Ket.Ops.Scripts.DeployOps do
   @moduledoc false
   # the shared run of scripts.deploy / rollback / promote / pause / resume: the Deployments call, the result
-  # `{deployment, ready}` (or `{deploy_request, ready: false}` in a protected env) and the audit changes
+  # `{deployment, ready}` (or `{deploy_request, ready: false}` in a protected env) and the audit changes. With a forge
+  # as primary repository a deploy is committed there first (`forward/3`, 14 §7.3)
+  alias Ket.GitSource
   alias Ket.Ops.Git.DeployRequest
+  alias Ket.Ops.Git.Schemas, as: GitSchemas
   alias Ket.Ops.Scripts.Schemas
+  alias Ket.Scripts.{Deployments, FlagLint, GitDeploy, Version}
   alias Ket.Scripts.DeployRequest, as: Request
-  alias Ket.Scripts.{FlagLint, Version}
 
-  def run(fun, actor, input, opts) do
-    params = Ket.Op.params(input) |> Map.update(:track, nil, &(&1 && String.to_existing_atom(&1)))
+  def run(fun, actor, input, opts), do: run(fun, actor, input, opts, nil)
 
-    case apply(Ket.Scripts.Deployments, fun, [actor, opts[:target], params]) do
-      {:ok, %Request{} = r} ->
-        {:ok,
-         %{deployment: nil, deploy_request: DeployRequest.render(r), ready: false, warnings: []},
-         %{deploy_request_id: [nil, r.id], script_id: [nil, params[:script_id]]}}
+  # `f`: what the forge took of it
+  def run(_fun, _actor, input, _opts, %GitSource.Forward{pull_request: %{}} = f) do
+    {:ok,
+     %{
+       deployment: nil,
+       deploy_request: nil,
+       ready: false,
+       warnings: f.messages,
+       forge: GitSchemas.render_forge(f)
+     }, GitSchemas.forge_changes(%{script_id: [nil, input.script_id]}, f)}
+  end
 
-      {:ok, d} ->
-        rendered(d)
+  def run(fun, actor, input, opts, f) do
+    params = Map.put(params(input), :commit, f && f.sha)
 
-      error ->
-        error
+    with {:ok, d} <- apply(Deployments, fun, [actor, opts[:target], params]) do
+      :ok = GitSource.settle(f)
+      {out, changes} = rendered(d, params)
+      out = Map.put(out, :forge, GitSchemas.render_forge(f))
+      {:ok, out, GitSchemas.forge_changes(changes, f)}
     end
   end
 
-  defp rendered(d) do
-    {:ok,
-     %{
+  defp params(input),
+    do: Ket.Op.params(input) |> Map.update(:track, nil, &(&1 && String.to_existing_atom(&1)))
+
+  # the commit of the deploy on the forge's env branch; Ket's checks run first (`Deployments.preview/3`)
+  def forward(actor, input, t) do
+    if GitSource.active(t.project_id), do: send_commit(actor, input, t), else: {:ok, nil}
+  end
+
+  defp send_commit(actor, input, t) do
+    with {:ok, p} <- Deployments.preview(actor, t, params(input)) do
+      opts = [message: p.message, check: false]
+
+      GitSource.write(actor, GitSchemas.project(t), "env/" <> t.env.slug, opts, fn head ->
+        {:ok, GitDeploy.dirs_commit(t.project_id, head, %{p.slug => p.tree}, actor.id, p.message)}
+      end)
+    end
+  end
+
+  defp rendered(%Request{} = r, params) do
+    {%{deployment: nil, deploy_request: DeployRequest.render(r), ready: false, warnings: []},
+     %{deploy_request_id: [nil, r.id], script_id: [nil, params[:script_id]]}}
+  end
+
+  defp rendered(d, _params) do
+    {%{
        deployment: Schemas.render_deployment(d),
        deploy_request: nil,
        ready: true,
@@ -86,7 +119,9 @@ defmodule Ket.Ops.Scripts.Deploy do
     for capabilities beyond the current grant (for example connectors.main: write), the caller needs scripts:grant
     and agents get confirmation_required listing them. In-flight invocations finish on the old version; new ones
     use the new one. Returns once every node runs it; recorded as a commit on env/<env>. In a protected env it
-    returns a pending deploy_request instead (ready: false). Undo with scripts.rollback.
+    returns a pending deploy_request instead (ready: false). With a forge as primary repository the commit goes there
+    first; a protected branch gets a pull request (forge.pull_request) and deploys once merged. Undo with
+    scripts.rollback.
     """,
     permission: "scripts:deploy",
     resource_key: {:script, {Ket.Ops.Scripts.Schemas, :slug}},
@@ -140,12 +175,25 @@ defmodule Ket.Ops.Scripts.Deploy do
     ]
 
   @impl true
-  def run(actor, input, opts), do: DeployOps.run(:deploy, actor, input, opts)
+  def prepare(actor, input, opts) do
+    with {:ok, f} <- DeployOps.forward(actor, input, opts[:target]),
+         do: {:ok, Keyword.put(opts, :forward, f)}
+  end
+
+  @impl true
+  def run(actor, input, opts) do
+    with {:ok, f} <-
+           Ket.Ops.Git.Schemas.forwarded(opts, fn ->
+             DeployOps.forward(actor, input, opts[:target])
+           end),
+         do: DeployOps.run(:deploy, actor, input, opts, f)
+  end
 end
 
 defmodule Ket.Ops.Scripts.Rollback do
   @moduledoc "Op `scripts.rollback` (03 §9.5, §18)."
   alias Ket.Ops.Scripts.{DeployOps, DeployResult, Schemas}
+  alias Ket.Scripts.GitDeploy
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -177,7 +225,8 @@ defmodule Ket.Ops.Scripts.Rollback do
     Stable track: deploys an earlier version again (to_version_id, default the one the current deployment
     replaced) and marks the current deployment rolled_back. No build runs: the version's stored bundle is reused,
     so it is live on every node within about 2 s. Canary track: ends the canary (rolled_back); all users get the
-    stable version. A version with more capabilities than the current grant needs scripts:grant.
+    stable version. A version with more capabilities than the current grant needs scripts:grant. With a forge as
+    primary repository the rollback is live at once and its commit follows there.
     """,
     permission: "scripts:deploy",
     resource_key: {:script, {Ket.Ops.Scripts.Schemas, :slug}},
@@ -201,8 +250,25 @@ defmodule Ket.Ops.Scripts.Rollback do
       }
     ]
 
+  # only the pick of a version in a protected env is a deploy that waits; any other rollback must not wait for a forge
   @impl true
-  def run(actor, input, opts), do: DeployOps.run(:rollback, actor, input, opts)
+  def prepare(actor, input, opts) do
+    with {:ok, f} <- forward(actor, input, opts[:target]),
+         do: {:ok, Keyword.put(opts, :forward, f)}
+  end
+
+  defp forward(actor, input, t) do
+    if input.to_version_id && input.track != "canary" && GitDeploy.protected?(t.env),
+      do: DeployOps.forward(actor, input, t),
+      else: {:ok, nil}
+  end
+
+  @impl true
+  def run(actor, input, opts) do
+    with {:ok, f} <-
+           Ket.Ops.Git.Schemas.forwarded(opts, fn -> forward(actor, input, opts[:target]) end),
+         do: DeployOps.run(:rollback, actor, input, opts, f)
+  end
 end
 
 defmodule Ket.Ops.Scripts.Promote do

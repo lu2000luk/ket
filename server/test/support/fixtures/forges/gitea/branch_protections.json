@@ -1,0 +1,4 @@
+[
+  {"rule_name": "main", "branch_name": "main", "enable_push": false, "required_approvals": 1, "require_signed_commits": false},
+  {"rule_name": "signed/*", "branch_name": "signed/*", "enable_push": true, "required_approvals": 0, "require_signed_commits": true}
+]
