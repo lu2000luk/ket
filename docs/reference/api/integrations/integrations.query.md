@@ -20,7 +20,8 @@ POST /api/v1/orgs/{org_id}/integrations/{id}/query
 
 Runs a query through an install whose kind is a data source (integrations.kinds `queries`), in env_id when
 given, with the kind's limits (rows, lines, traces) and the egress guard. The result is the kind's own shape.
-Observability kinds (jaeger, zipkin, tempo, loki, prometheus) also answer normalized queries: `shape` plus its
+Observability kinds (jaeger, zipkin, tempo, loki, prometheus, openobserve, signoz, uptrace, hyperdx,
+otel_clickhouse, elastic_apm) also answer normalized queries: `shape` plus its
 fields (trace_get: trace_id; trace_search: service, span_name, status, min/max_duration_ms, attributes;
 log_search: contains, regex, min_severity, trace_id, services; metric_range: name, aggregation, matchers, by,
 step_s; labels: signal, name; from_ms/to_ms default the last hour).
