@@ -1,0 +1,108 @@
+{
+  "dashboard": {
+    "__inputs": [
+      {
+        "description": "",
+        "label": "Ket Prometheus",
+        "name": "DS_KET_PROMETHEUS",
+        "pluginId": "prometheus",
+        "pluginName": "Prometheus",
+        "type": "datasource"
+      }
+    ],
+    "annotations": {
+      "list": []
+    },
+    "editable": true,
+    "graphTooltip": 1,
+    "ket": {
+      "live": false,
+      "live_step": 5,
+      "live_window_s": 900,
+      "variables": {
+        "range": "24h"
+      }
+    },
+    "links": [],
+    "panels": [
+      {
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${DS_KET_PROMETHEUS}"
+        },
+        "fieldConfig": {
+          "defaults": {
+            "unit": "bytes"
+          },
+          "overrides": []
+        },
+        "gridPos": {
+          "h": 8,
+          "w": 12,
+          "x": 0,
+          "y": 0
+        },
+        "id": 1,
+        "ket": {
+          "hash": "90f1c1d371a4bbf0",
+          "tile": {
+            "config": {
+              "by": "memory",
+              "limit": 5,
+              "monitor": "krm_01h455vb4pex5vsknk084sn02q"
+            },
+            "h": 3,
+            "id": "t1",
+            "title": "Tile 1",
+            "type": "top_processes",
+            "w": 6
+          }
+        },
+        "options": {
+          "showHeader": true
+        },
+        "targets": [
+          {
+            "datasource": {
+              "type": "prometheus",
+              "uid": "${DS_KET_PROMETHEUS}"
+            },
+            "expr": "topk(5, max by (monitor, process_name, process_pid) (process_memory_usage_bytes{monitor=~\"web-1\\\\.example\"}))",
+            "format": "table",
+            "instant": true,
+            "range": false,
+            "refId": "A"
+          }
+        ],
+        "title": "Tile 1",
+        "transformations": [
+          {
+            "id": "organize",
+            "options": {
+              "excludeByName": {
+                "Time": true
+              }
+            }
+          }
+        ],
+        "type": "table"
+      }
+    ],
+    "refresh": "",
+    "schemaVersion": 39,
+    "tags": [
+      "ket"
+    ],
+    "templating": {
+      "list": []
+    },
+    "time": {
+      "from": "now-24h",
+      "to": "now"
+    },
+    "timezone": "browser",
+    "title": "Board",
+    "uid": "dsh_01h455vb4pex5vsknk084sn02q"
+  },
+  "notes": []
+}

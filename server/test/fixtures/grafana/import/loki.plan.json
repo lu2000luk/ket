@@ -1,0 +1,73 @@
+{
+  "datasources": [
+    {
+      "key": "loki-main",
+      "mapping": "loki",
+      "name": "loki-main",
+      "panels": 2,
+      "type": "loki"
+    }
+  ],
+  "name": "App logs",
+  "tiles": [
+    {
+      "construct": null,
+      "key": "g1",
+      "notes": [],
+      "panel_type": "timeseries",
+      "section": null,
+      "status": "ok",
+      "tile": {
+        "config": {
+          "legend": "{{level}}",
+          "logql": "sum by (level) (count_over_time({service_name=~\"$service\"} |= \"$search\" [$__auto]))"
+        },
+        "h": 3,
+        "id": "g1",
+        "title": "Lines by level",
+        "type": "log_volume",
+        "viz": {
+          "mode": "bar",
+          "unit": "short"
+        },
+        "w": 12
+      },
+      "title": "Lines by level"
+    },
+    {
+      "construct": null,
+      "key": "g2",
+      "notes": [],
+      "panel_type": "logs",
+      "section": null,
+      "status": "ok",
+      "tile": {
+        "config": {
+          "limit": 200,
+          "logql": "{service_name=~\"$service\"} | level=\"error\""
+        },
+        "h": 4,
+        "id": "g2",
+        "title": "Errors",
+        "type": "log_stream",
+        "w": 12
+      },
+      "title": "Errors"
+    }
+  ],
+  "variables": {
+    "param_sources": {
+      "service": {
+        "kind": "loki_label",
+        "label": "service_name",
+        "multi": true
+      }
+    },
+    "params": {
+      "search": "",
+      "service": "api|web"
+    },
+    "range": "1h"
+  },
+  "warnings": []
+}

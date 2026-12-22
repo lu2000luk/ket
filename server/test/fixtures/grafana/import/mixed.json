@@ -1,0 +1,166 @@
+{
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      }
+    ]
+  },
+  "editable": true,
+  "graphTooltip": 1,
+  "links": [],
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Requests and errors",
+      "datasource": {
+        "type": "datasource",
+        "uid": "-- Mixed --"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "targets": [
+        {
+          "expr": "sum(rate(http_requests_total{region=\"$region\"}[$__rate_interval]))",
+          "legendFormat": "requests",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prom-main"
+          }
+        },
+        {
+          "expr": "sum(count_over_time({service_name=\"api\"} |= \"error\" [$__auto]))",
+          "legendFormat": "errors",
+          "refId": "B",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki-main"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 0
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 2,
+      "type": "text",
+      "title": "Runbook",
+      "gridPos": {
+        "h": 6,
+        "w": 12,
+        "x": 0,
+        "y": 8
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "Call the on-call **first**."
+      }
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Signups",
+      "datasource": {
+        "type": "yesoreyeram-infinity-datasource",
+        "uid": "ket-infinity"
+      },
+      "gridPos": {
+        "h": 6,
+        "w": 12,
+        "x": 12,
+        "y": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "yesoreyeram-infinity-datasource",
+            "uid": "ket-infinity"
+          },
+          "type": "json",
+          "source": "url",
+          "parser": "backend",
+          "format": "timeseries",
+          "url": "https://ket.example.com/api/v1/environments/env_1/insights/frame",
+          "url_options": {
+            "method": "POST",
+            "body_type": "raw",
+            "body_content_type": "application/json",
+            "data": "{\"ketql\": \"SELECT toStartOfHour(timestamp) AS time, count() AS n FROM events GROUP BY time\", \"from\": ${__from}, \"to\": ${__to}, \"records\": true}"
+          },
+          "root_selector": "records",
+          "columns": []
+        }
+      ]
+    }
+  ],
+  "refresh": "30s",
+  "schemaVersion": 39,
+  "tags": [
+    "fixture"
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "region",
+        "type": "custom",
+        "query": "Europe : eu,America : us",
+        "includeAll": false,
+        "current": {
+          "text": "America",
+          "value": "us"
+        }
+      },
+      {
+        "name": "host",
+        "type": "adhoc",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prom-main"
+        }
+      }
+    ]
+  },
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "Service",
+  "uid": "fix-mixed",
+  "version": 3
+}

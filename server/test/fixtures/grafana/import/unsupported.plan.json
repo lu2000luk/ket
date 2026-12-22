@@ -1,0 +1,169 @@
+{
+  "datasources": [
+    {
+      "key": "db",
+      "mapping": "skip",
+      "name": "db",
+      "panels": 1,
+      "type": "mysql"
+    },
+    {
+      "key": "loki-main",
+      "mapping": "loki",
+      "name": "loki-main",
+      "panels": 1,
+      "type": "loki"
+    },
+    {
+      "key": "prom-main",
+      "mapping": "prometheus",
+      "name": "prom-main",
+      "panels": 3,
+      "type": "prometheus"
+    }
+  ],
+  "name": "Odds and ends",
+  "tiles": [
+    {
+      "construct": "subqueries",
+      "key": "g1",
+      "notes": [
+        "PromQL: unsupported subqueries"
+      ],
+      "panel_type": "timeseries",
+      "section": null,
+      "status": "unsupported",
+      "tile": {
+        "config": {
+          "construct": "subqueries",
+          "language": "promql",
+          "query": "max_over_time(rate(http_requests_total[5m])[1h:1m])",
+          "reason": "PromQL: unsupported subqueries",
+          "tile": "metric"
+        },
+        "h": 3,
+        "id": "g1",
+        "title": "Subquery",
+        "type": "unsupported",
+        "w": 6
+      },
+      "title": "Subquery"
+    },
+    {
+      "construct": "pattern",
+      "key": "g2",
+      "notes": [
+        "LogQL: unsupported `| pattern`"
+      ],
+      "panel_type": "timeseries",
+      "section": null,
+      "status": "unsupported",
+      "tile": {
+        "config": {
+          "construct": "pattern",
+          "language": "logql",
+          "query": "sum(count_over_time({app=\"x\"} | pattern \"<_> <status>\" [5m]))",
+          "reason": "LogQL: unsupported `| pattern`",
+          "tile": "log_volume"
+        },
+        "h": 3,
+        "id": "g2",
+        "title": "Log pattern",
+        "type": "unsupported",
+        "w": 6
+      },
+      "title": "Log pattern"
+    },
+    {
+      "construct": null,
+      "key": "g3",
+      "notes": [
+        "left out `holt_winters(up[10m], 0.5, 0.5)`: PromQL: unsupported holt_winters"
+      ],
+      "panel_type": "timeseries",
+      "section": null,
+      "status": "approximate",
+      "tile": {
+        "config": {
+          "promql": "up"
+        },
+        "h": 3,
+        "id": "g3",
+        "title": "One of two",
+        "type": "metric",
+        "viz": {
+          "mode": "line",
+          "unit": "short"
+        },
+        "w": 6
+      },
+      "title": "One of two"
+    },
+    {
+      "construct": null,
+      "key": "g4",
+      "notes": [
+        "Ket has no piechart chart"
+      ],
+      "panel_type": "piechart",
+      "section": null,
+      "status": "text",
+      "tile": {
+        "h": 3,
+        "id": "g4",
+        "text": "**Share**\n\nKet has no piechart chart.",
+        "title": "Share",
+        "type": "text",
+        "w": 6
+      },
+      "title": "Share"
+    },
+    {
+      "construct": null,
+      "key": "g5",
+      "notes": [
+        "its data source db is not a Prometheus, Loki or Tempo"
+      ],
+      "panel_type": "timeseries",
+      "section": null,
+      "status": "text",
+      "tile": {
+        "h": 3,
+        "id": "g5",
+        "text": "**Orders**\n\nits data source db is not a Prometheus, Loki or Tempo.",
+        "title": "Orders",
+        "type": "text",
+        "w": 6
+      },
+      "title": "Orders"
+    },
+    {
+      "construct": null,
+      "key": "g6",
+      "notes": [
+        "a library panel's queries are not in the file: export it with Share, \"Export for sharing externally\""
+      ],
+      "panel_type": "unknown",
+      "section": null,
+      "status": "text",
+      "tile": {
+        "h": 3,
+        "id": "g6",
+        "text": "**Shared panel**\n\na library panel's queries are not in the file: export it with Share, \"Export for sharing externally\".",
+        "title": "Shared panel",
+        "type": "text",
+        "w": 6
+      },
+      "title": "Shared panel"
+    }
+  ],
+  "variables": {
+    "params": {
+      "top": "a"
+    },
+    "range": "24h"
+  },
+  "warnings": [
+    "$top is free text: Ket lists values of label_values() queries only"
+  ]
+}

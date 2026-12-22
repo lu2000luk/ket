@@ -23,22 +23,29 @@ defmodule Ket.Grafana do
     * **Live push** (`Ket.Grafana.LivePush`): with `live_push` on, the install's `live_metrics` KRM series go to
       Grafana Live every second and the node dashboard gains streaming panels.
 
+  Any dashboard of a project also moves both ways as Grafana JSON (26 §19, #560): `Ket.Grafana.Export` writes one
+  (`dashboards.export_grafana`), `Ket.Grafana.Import` reads one (`dashboards.import_grafana`, `import_grafana_preview`).
+
   Seams: the dashboards regenerate hourly and on "Sync now" (shortcut: no trigger on monitor or runtime changes
   yet, the hourly job picks them up); the Nodes page links (`/nodes`) are #557's route.
   """
   use Boundary,
     deps: [
+      Ket.Config,
+      Ket.Egress,
       Ket.Error,
       Ket.ID,
+      Ket.Insights,
       Ket.Integrations,
       Ket.Keys,
       Ket.Krm,
       Ket.Obs,
+      Ket.Obs.Tiles,
       Ket.Repo,
       Ket.Tenancy,
       Ket.Types.JSON
     ],
-    exports: [Dashboard, Generate, LivePush, Sync]
+    exports: [Dashboard, Export, Generate, Import, LivePush, Sync]
 
   import Ecto.Query, only: [from: 2]
 

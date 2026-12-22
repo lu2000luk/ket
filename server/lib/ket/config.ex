@@ -114,6 +114,8 @@ defmodule Ket.Config do
     symcache_max_bytes: [type: :pos_integer, default: 10 * 1024 * 1024 * 1024],
     webhooks_allow_private_network: [type: :boolean, default: false],
     exports_allow_private_network: [type: :boolean, default: false],
+    grafana_import_max_kb: [type: :pos_integer, default: 8192],
+    grafana_import_timeout_ms: [type: :pos_integer, default: 15_000],
     connectors_allow_local_files: [type: :boolean, default: false],
     storage_url: [type: :string, default: "file:///var/lib/ket/objects"],
     ai_resp_cache_mb: [type: :pos_integer, default: 256],
@@ -272,6 +274,8 @@ defmodule Ket.Config do
     {:webhooks_allow_private_network, "KET_WEBHOOKS_ALLOW_PRIVATE_NETWORK", :bool, false},
     # batch export destinations may be private hosts (02 §12.1; loopback and metadata stay blocked)
     {:exports_allow_private_network, "KET_EXPORTS_ALLOW_PRIVATE_NETWORK", :bool, false},
+    {:grafana_import_max_kb, "KET_GRAFANA_IMPORT_MAX_KB", :pos_int, false},
+    {:grafana_import_timeout_ms, "KET_GRAFANA_IMPORT_TIMEOUT_MS", :pos_int, false},
     # sqlite connectors may open local files (03 §12.2; off: in Docker paths rarely exist, a typo could open Ket's)
     {:connectors_allow_local_files, "KET_CONNECTORS_ALLOW_LOCAL_FILES", :bool, false},
     # object storage (01 §7.6): file:///<absolute dir> (Ket.Storage.FS); an S3 backend is not built yet
@@ -327,6 +331,8 @@ defmodule Ket.Config do
     workerd_memory_max: :restart,
     webhooks_allow_private_network: :live,
     exports_allow_private_network: :live,
+    grafana_import_max_kb: :live,
+    grafana_import_timeout_ms: :live,
     symbolizer_threads: :restart,
     wal_max_bytes: :restart,
     scripts_wal_hook_max_bytes: :restart,

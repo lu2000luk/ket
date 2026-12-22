@@ -1,0 +1,116 @@
+{
+  "dashboard": {
+    "__inputs": [
+      {
+        "description": "",
+        "label": "Ket Prometheus",
+        "name": "DS_KET_PROMETHEUS",
+        "pluginId": "prometheus",
+        "pluginName": "Prometheus",
+        "type": "datasource"
+      }
+    ],
+    "annotations": {
+      "list": []
+    },
+    "editable": true,
+    "graphTooltip": 1,
+    "ket": {
+      "live": false,
+      "live_step": 5,
+      "live_window_s": 900,
+      "variables": {
+        "range": "24h"
+      }
+    },
+    "links": [],
+    "panels": [
+      {
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${DS_KET_PROMETHEUS}"
+        },
+        "fieldConfig": {
+          "defaults": {
+            "custom": {
+              "drawStyle": "line",
+              "fillOpacity": 0,
+              "lineWidth": 1
+            }
+          },
+          "overrides": []
+        },
+        "gridPos": {
+          "h": 8,
+          "w": 12,
+          "x": 0,
+          "y": 0
+        },
+        "id": 1,
+        "ket": {
+          "hash": "cd560f545557693d",
+          "tile": {
+            "config": {
+              "construct": "subqueries",
+              "language": "promql",
+              "query": "max_over_time(up[1h:1m])",
+              "reason": "PromQL: unsupported subqueries",
+              "tile": "metric"
+            },
+            "h": 3,
+            "id": "t1",
+            "title": "Tile 1",
+            "type": "unsupported",
+            "w": 6
+          }
+        },
+        "options": {
+          "legend": {
+            "displayMode": "list",
+            "placement": "bottom",
+            "showLegend": true
+          },
+          "tooltip": {
+            "mode": "multi",
+            "sort": "desc"
+          }
+        },
+        "targets": [
+          {
+            "datasource": {
+              "type": "prometheus",
+              "uid": "${DS_KET_PROMETHEUS}"
+            },
+            "expr": "max_over_time(up[1h:1m])",
+            "range": true,
+            "refId": "A"
+          }
+        ],
+        "title": "Tile 1",
+        "type": "timeseries"
+      }
+    ],
+    "refresh": "",
+    "schemaVersion": 39,
+    "tags": [
+      "ket"
+    ],
+    "templating": {
+      "list": []
+    },
+    "time": {
+      "from": "now-24h",
+      "to": "now"
+    },
+    "timezone": "browser",
+    "title": "Board",
+    "uid": "dsh_01h455vb4pex5vsknk084sn02q"
+  },
+  "notes": [
+    {
+      "note": "Ket could not run this query (PromQL: unsupported subqueries): exported as it was",
+      "tile_id": "t1",
+      "title": "Tile 1"
+    }
+  ]
+}

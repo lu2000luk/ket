@@ -1,0 +1,617 @@
+{
+  "dashboard": {
+    "__inputs": [
+      {
+        "description": "",
+        "label": "Ket Loki",
+        "name": "DS_KET_LOKI",
+        "pluginId": "loki",
+        "pluginName": "Loki",
+        "type": "datasource"
+      },
+      {
+        "description": "",
+        "label": "Ket Prometheus",
+        "name": "DS_KET_PROMETHEUS",
+        "pluginId": "prometheus",
+        "pluginName": "Prometheus",
+        "type": "datasource"
+      }
+    ],
+    "annotations": {
+      "list": []
+    },
+    "editable": true,
+    "graphTooltip": 1,
+    "ket": {
+      "live": false,
+      "live_step": 5,
+      "live_window_s": 900,
+      "variables": {
+        "range": "24h"
+      }
+    },
+    "links": [],
+    "panels": [
+      {
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${DS_KET_PROMETHEUS}"
+        },
+        "fieldConfig": {
+          "defaults": {
+            "custom": {
+              "drawStyle": "line",
+              "fillOpacity": 0,
+              "lineWidth": 1
+            },
+            "unit": "percentunit"
+          },
+          "overrides": []
+        },
+        "gridPos": {
+          "h": 8,
+          "w": 12,
+          "x": 0,
+          "y": 0
+        },
+        "id": 1,
+        "ket": {
+          "hash": "c7e3bc418bca0cbe",
+          "tile": {
+            "config": {
+              "aggregation": "avg",
+              "by": [
+                "monitor",
+                "state"
+              ],
+              "matchers": [
+                [
+                  "monitor",
+                  "=~",
+                  "${monitor}"
+                ],
+                [
+                  "state",
+                  "!=",
+                  "idle"
+                ]
+              ],
+              "name": "system.cpu.utilization",
+              "signal": "krm"
+            },
+            "h": 3,
+            "id": "t1",
+            "title": "Tile 1",
+            "type": "metric",
+            "w": 6
+          }
+        },
+        "options": {
+          "legend": {
+            "displayMode": "list",
+            "placement": "bottom",
+            "showLegend": true
+          },
+          "tooltip": {
+            "mode": "multi",
+            "sort": "desc"
+          }
+        },
+        "targets": [
+          {
+            "datasource": {
+              "type": "prometheus",
+              "uid": "${DS_KET_PROMETHEUS}"
+            },
+            "expr": "avg by (monitor, state) (system_cpu_utilization_ratio{monitor=~\"${monitor}\",state!=\"idle\"})",
+            "legendFormat": "{{monitor}} {{state}}",
+            "range": true,
+            "refId": "A"
+          }
+        ],
+        "title": "Tile 1",
+        "type": "timeseries"
+      },
+      {
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${DS_KET_PROMETHEUS}"
+        },
+        "fieldConfig": {
+          "defaults": {
+            "custom": {
+              "drawStyle": "line",
+              "fillOpacity": 0,
+              "lineWidth": 1
+            },
+            "unit": "Bps"
+          },
+          "overrides": []
+        },
+        "gridPos": {
+          "h": 8,
+          "w": 12,
+          "x": 12,
+          "y": 0
+        },
+        "id": 2,
+        "ket": {
+          "hash": "ab8887876f4890d3",
+          "tile": {
+            "config": {
+              "aggregation": "rate",
+              "by": [
+                "direction"
+              ],
+              "matchers": [
+                [
+                  "monitor",
+                  "=",
+                  "krm_01h455vb4pex5vsknk084sn02q"
+                ]
+              ],
+              "name": "system.network.io",
+              "signal": "krm"
+            },
+            "h": 3,
+            "id": "t2",
+            "title": "Tile 2",
+            "type": "metric",
+            "w": 6
+          }
+        },
+        "options": {
+          "legend": {
+            "displayMode": "list",
+            "placement": "bottom",
+            "showLegend": true
+          },
+          "tooltip": {
+            "mode": "multi",
+            "sort": "desc"
+          }
+        },
+        "targets": [
+          {
+            "datasource": {
+              "type": "prometheus",
+              "uid": "${DS_KET_PROMETHEUS}"
+            },
+            "expr": "avg by (direction) (rate(system_network_io_bytes_total{monitor=\"web-1.example\"}[$__rate_interval]))",
+            "legendFormat": "{{direction}}",
+            "range": true,
+            "refId": "A"
+          }
+        ],
+        "title": "Tile 2",
+        "type": "timeseries"
+      },
+      {
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${DS_KET_PROMETHEUS}"
+        },
+        "fieldConfig": {
+          "defaults": {
+            "custom": {
+              "drawStyle": "line",
+              "fillOpacity": 0,
+              "lineWidth": 1
+            },
+            "unit": "percentunit"
+          },
+          "overrides": []
+        },
+        "gridPos": {
+          "h": 8,
+          "w": 12,
+          "x": 0,
+          "y": 8
+        },
+        "id": 3,
+        "ket": {
+          "hash": "0953466acf97fc0d",
+          "tile": {
+            "config": {
+              "aggregation": "p95",
+              "name": "system.memory.utilization",
+              "signal": "krm"
+            },
+            "h": 3,
+            "id": "t3",
+            "title": "Tile 3",
+            "type": "metric",
+            "w": 6
+          }
+        },
+        "options": {
+          "legend": {
+            "displayMode": "list",
+            "placement": "bottom",
+            "showLegend": true
+          },
+          "tooltip": {
+            "mode": "multi",
+            "sort": "desc"
+          }
+        },
+        "targets": [
+          {
+            "datasource": {
+              "type": "prometheus",
+              "uid": "${DS_KET_PROMETHEUS}"
+            },
+            "expr": "avg (quantile_over_time(0.95, system_memory_utilization_ratio[$__rate_interval]))",
+            "range": true,
+            "refId": "A"
+          }
+        ],
+        "title": "Tile 3",
+        "type": "timeseries"
+      },
+      {
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${DS_KET_PROMETHEUS}"
+        },
+        "fieldConfig": {
+          "defaults": {
+            "custom": {
+              "drawStyle": "line",
+              "fillOpacity": 0,
+              "lineWidth": 1
+            }
+          },
+          "overrides": []
+        },
+        "gridPos": {
+          "h": 8,
+          "w": 12,
+          "x": 12,
+          "y": 8
+        },
+        "id": 4,
+        "ket": {
+          "hash": "4fe731ed16be73f8",
+          "tile": {
+            "config": {
+              "aggregation": "avg",
+              "by": [
+                "service.name"
+              ],
+              "name": "http.server.request.duration"
+            },
+            "h": 3,
+            "id": "t4",
+            "title": "Tile 4",
+            "type": "metric",
+            "w": 6
+          }
+        },
+        "options": {
+          "legend": {
+            "displayMode": "list",
+            "placement": "bottom",
+            "showLegend": true
+          },
+          "tooltip": {
+            "mode": "multi",
+            "sort": "desc"
+          }
+        },
+        "targets": [
+          {
+            "datasource": {
+              "type": "prometheus",
+              "uid": "${DS_KET_PROMETHEUS}"
+            },
+            "expr": "sum by (service_name) (rate(http_server_request_duration_seconds_sum[$__rate_interval])) / sum by (service_name) (rate(http_server_request_duration_seconds_count[$__rate_interval]))",
+            "legendFormat": "{{service_name}}",
+            "range": true,
+            "refId": "A"
+          }
+        ],
+        "title": "Tile 4",
+        "type": "timeseries"
+      },
+      {
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${DS_KET_PROMETHEUS}"
+        },
+        "fieldConfig": {
+          "defaults": {
+            "custom": {
+              "drawStyle": "line",
+              "fillOpacity": 0,
+              "lineWidth": 1
+            }
+          },
+          "overrides": []
+        },
+        "gridPos": {
+          "h": 8,
+          "w": 12,
+          "x": 0,
+          "y": 16
+        },
+        "id": 5,
+        "ket": {
+          "hash": "0ee1c97cef43407b",
+          "tile": {
+            "config": {
+              "matchers": [
+                [
+                  "queue",
+                  "=",
+                  "${queue}"
+                ]
+              ],
+              "name": "queue.depth",
+              "source": "tempo"
+            },
+            "h": 3,
+            "id": "t5",
+            "title": "Tile 5",
+            "type": "metric",
+            "w": 6
+          }
+        },
+        "options": {
+          "legend": {
+            "displayMode": "list",
+            "placement": "bottom",
+            "showLegend": true
+          },
+          "tooltip": {
+            "mode": "multi",
+            "sort": "desc"
+          }
+        },
+        "targets": [
+          {
+            "datasource": {
+              "type": "prometheus",
+              "uid": "${DS_KET_PROMETHEUS}"
+            },
+            "expr": "sum (queue_depth{queue=~\"${queue}\"})",
+            "range": true,
+            "refId": "A"
+          }
+        ],
+        "title": "Tile 5",
+        "type": "timeseries"
+      },
+      {
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${DS_KET_PROMETHEUS}"
+        },
+        "fieldConfig": {
+          "defaults": {
+            "custom": {
+              "drawStyle": "line",
+              "fillOpacity": 0,
+              "lineWidth": 1
+            }
+          },
+          "overrides": []
+        },
+        "gridPos": {
+          "h": 8,
+          "w": 12,
+          "x": 12,
+          "y": 16
+        },
+        "id": 6,
+        "ket": {
+          "hash": "87b24900a35693fa",
+          "tile": {
+            "config": {
+              "name": "never.seen"
+            },
+            "h": 3,
+            "id": "t6",
+            "title": "Tile 6",
+            "type": "metric",
+            "w": 6
+          }
+        },
+        "options": {
+          "legend": {
+            "displayMode": "list",
+            "placement": "bottom",
+            "showLegend": true
+          },
+          "tooltip": {
+            "mode": "multi",
+            "sort": "desc"
+          }
+        },
+        "targets": [
+          {
+            "datasource": {
+              "type": "prometheus",
+              "uid": "${DS_KET_PROMETHEUS}"
+            },
+            "expr": "sum (never_seen)",
+            "range": true,
+            "refId": "A"
+          }
+        ],
+        "title": "Tile 6",
+        "type": "timeseries"
+      },
+      {
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${DS_KET_PROMETHEUS}"
+        },
+        "fieldConfig": {
+          "defaults": {
+            "custom": {
+              "drawStyle": "line",
+              "fillOpacity": 0,
+              "lineWidth": 1
+            }
+          },
+          "overrides": []
+        },
+        "gridPos": {
+          "h": 8,
+          "w": 12,
+          "x": 0,
+          "y": 24
+        },
+        "id": 7,
+        "ket": {
+          "hash": "462afe277c4bb8a7",
+          "tile": {
+            "config": {
+              "legend": "all",
+              "promql": "sum(rate(http_requests_total[5m]))"
+            },
+            "h": 3,
+            "id": "t7",
+            "title": "Tile 7",
+            "type": "metric",
+            "w": 6
+          }
+        },
+        "options": {
+          "legend": {
+            "displayMode": "list",
+            "placement": "bottom",
+            "showLegend": true
+          },
+          "tooltip": {
+            "mode": "multi",
+            "sort": "desc"
+          }
+        },
+        "targets": [
+          {
+            "datasource": {
+              "type": "prometheus",
+              "uid": "${DS_KET_PROMETHEUS}"
+            },
+            "expr": "sum(rate(http_requests_total[5m]))",
+            "legendFormat": "all",
+            "range": true,
+            "refId": "A"
+          }
+        ],
+        "title": "Tile 7",
+        "type": "timeseries"
+      },
+      {
+        "datasource": {
+          "type": "datasource",
+          "uid": "-- Mixed --"
+        },
+        "fieldConfig": {
+          "defaults": {
+            "custom": {
+              "drawStyle": "line",
+              "fillOpacity": 0,
+              "lineWidth": 1
+            }
+          },
+          "overrides": []
+        },
+        "gridPos": {
+          "h": 8,
+          "w": 12,
+          "x": 12,
+          "y": 24
+        },
+        "id": 8,
+        "ket": {
+          "hash": "0f98129e562ab39c",
+          "tile": {
+            "config": {
+              "queries": [
+                {
+                  "lang": "promql",
+                  "legend": "{{job}}",
+                  "query": "up"
+                },
+                {
+                  "lang": "logql",
+                  "query": "sum(count_over_time({level=\"error\"} [$__auto]))"
+                }
+              ]
+            },
+            "h": 3,
+            "id": "t8",
+            "title": "Tile 8",
+            "type": "metric",
+            "w": 6
+          }
+        },
+        "options": {
+          "legend": {
+            "displayMode": "list",
+            "placement": "bottom",
+            "showLegend": true
+          },
+          "tooltip": {
+            "mode": "multi",
+            "sort": "desc"
+          }
+        },
+        "targets": [
+          {
+            "datasource": {
+              "type": "prometheus",
+              "uid": "${DS_KET_PROMETHEUS}"
+            },
+            "expr": "up",
+            "legendFormat": "{{job}}",
+            "range": true,
+            "refId": "A"
+          },
+          {
+            "datasource": {
+              "type": "loki",
+              "uid": "${DS_KET_LOKI}"
+            },
+            "expr": "sum(count_over_time({level=\"error\"} [$__auto]))",
+            "queryType": "range",
+            "refId": "B"
+          }
+        ],
+        "title": "Tile 8",
+        "type": "timeseries"
+      }
+    ],
+    "refresh": "",
+    "schemaVersion": 39,
+    "tags": [
+      "ket"
+    ],
+    "templating": {
+      "list": []
+    },
+    "time": {
+      "from": "now-24h",
+      "to": "now"
+    },
+    "timezone": "browser",
+    "title": "Board",
+    "uid": "dsh_01h455vb4pex5vsknk084sn02q"
+  },
+  "notes": [
+    {
+      "note": "reads the source tempo in Ket: exported over Ket's own data",
+      "tile_id": "t5",
+      "title": "Tile 5"
+    },
+    {
+      "note": "no never.seen points in the last 7 days: its Prometheus name is a guess, without the unit",
+      "tile_id": "t6",
+      "title": "Tile 6"
+    }
+  ]
+}

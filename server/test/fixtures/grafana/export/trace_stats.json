@@ -1,0 +1,308 @@
+{
+  "dashboard": {
+    "__inputs": [
+      {
+        "description": "",
+        "label": "Ket Tempo",
+        "name": "DS_KET_TEMPO",
+        "pluginId": "tempo",
+        "pluginName": "Tempo",
+        "type": "datasource"
+      }
+    ],
+    "annotations": {
+      "list": []
+    },
+    "editable": true,
+    "graphTooltip": 1,
+    "ket": {
+      "live": false,
+      "live_step": 5,
+      "live_window_s": 900,
+      "variables": {
+        "range": "24h"
+      }
+    },
+    "links": [],
+    "panels": [
+      {
+        "datasource": {
+          "type": "tempo",
+          "uid": "${DS_KET_TEMPO}"
+        },
+        "fieldConfig": {
+          "defaults": {
+            "custom": {
+              "drawStyle": "line",
+              "fillOpacity": 0,
+              "lineWidth": 1
+            },
+            "unit": "reqps"
+          },
+          "overrides": [
+            {
+              "matcher": {
+                "id": "byFrameRefID",
+                "options": "C"
+              },
+              "properties": [
+                {
+                  "id": "unit",
+                  "value": "s"
+                },
+                {
+                  "id": "custom.axisPlacement",
+                  "value": "right"
+                }
+              ]
+            }
+          ]
+        },
+        "gridPos": {
+          "h": 8,
+          "w": 12,
+          "x": 0,
+          "y": 0
+        },
+        "id": 1,
+        "ket": {
+          "hash": "f1a4a9b34c164fe6",
+          "tile": {
+            "config": {},
+            "h": 3,
+            "id": "t1",
+            "title": "Tile 1",
+            "type": "trace_stats",
+            "w": 6
+          }
+        },
+        "options": {
+          "legend": {
+            "displayMode": "list",
+            "placement": "bottom",
+            "showLegend": true
+          },
+          "tooltip": {
+            "mode": "multi",
+            "sort": "desc"
+          }
+        },
+        "targets": [
+          {
+            "datasource": {
+              "type": "tempo",
+              "uid": "${DS_KET_TEMPO}"
+            },
+            "legendFormat": "spans/s",
+            "metricsQueryType": "range",
+            "query": "{ } | rate()",
+            "queryType": "traceql",
+            "refId": "A"
+          },
+          {
+            "datasource": {
+              "type": "tempo",
+              "uid": "${DS_KET_TEMPO}"
+            },
+            "legendFormat": "errors/s",
+            "metricsQueryType": "range",
+            "query": "{ status = error } | rate()",
+            "queryType": "traceql",
+            "refId": "B"
+          },
+          {
+            "datasource": {
+              "type": "tempo",
+              "uid": "${DS_KET_TEMPO}"
+            },
+            "legendFormat": "p95",
+            "metricsQueryType": "range",
+            "query": "{ } | quantile_over_time(duration, .95)",
+            "queryType": "traceql",
+            "refId": "C"
+          }
+        ],
+        "title": "Tile 1",
+        "type": "timeseries"
+      },
+      {
+        "datasource": {
+          "type": "tempo",
+          "uid": "${DS_KET_TEMPO}"
+        },
+        "fieldConfig": {
+          "defaults": {
+            "custom": {
+              "drawStyle": "line",
+              "fillOpacity": 0,
+              "lineWidth": 1
+            },
+            "unit": "reqps"
+          },
+          "overrides": [
+            {
+              "matcher": {
+                "id": "byFrameRefID",
+                "options": "C"
+              },
+              "properties": [
+                {
+                  "id": "unit",
+                  "value": "s"
+                },
+                {
+                  "id": "custom.axisPlacement",
+                  "value": "right"
+                }
+              ]
+            }
+          ]
+        },
+        "gridPos": {
+          "h": 8,
+          "w": 12,
+          "x": 12,
+          "y": 0
+        },
+        "id": 2,
+        "ket": {
+          "hash": "eafbc90e6b265012",
+          "tile": {
+            "config": {
+              "breakdown": "span_name",
+              "min_duration_ms": 100,
+              "service": "api"
+            },
+            "h": 3,
+            "id": "t2",
+            "title": "Tile 2",
+            "type": "trace_stats",
+            "w": 6
+          }
+        },
+        "options": {
+          "legend": {
+            "displayMode": "list",
+            "placement": "bottom",
+            "showLegend": true
+          },
+          "tooltip": {
+            "mode": "multi",
+            "sort": "desc"
+          }
+        },
+        "targets": [
+          {
+            "datasource": {
+              "type": "tempo",
+              "uid": "${DS_KET_TEMPO}"
+            },
+            "metricsQueryType": "range",
+            "query": "{ resource.service.name = \"api\" && duration >= 100ms } | rate() by (name)",
+            "queryType": "traceql",
+            "refId": "A"
+          },
+          {
+            "datasource": {
+              "type": "tempo",
+              "uid": "${DS_KET_TEMPO}"
+            },
+            "metricsQueryType": "range",
+            "query": "{ resource.service.name = \"api\" && status = error && duration >= 100ms } | rate() by (name)",
+            "queryType": "traceql",
+            "refId": "B"
+          },
+          {
+            "datasource": {
+              "type": "tempo",
+              "uid": "${DS_KET_TEMPO}"
+            },
+            "metricsQueryType": "range",
+            "query": "{ resource.service.name = \"api\" && duration >= 100ms } | quantile_over_time(duration, .95) by (name)",
+            "queryType": "traceql",
+            "refId": "C"
+          }
+        ],
+        "title": "Tile 2",
+        "type": "timeseries"
+      },
+      {
+        "datasource": {
+          "type": "tempo",
+          "uid": "${DS_KET_TEMPO}"
+        },
+        "fieldConfig": {
+          "defaults": {
+            "custom": {
+              "drawStyle": "line",
+              "fillOpacity": 0,
+              "lineWidth": 1
+            }
+          },
+          "overrides": []
+        },
+        "gridPos": {
+          "h": 8,
+          "w": 12,
+          "x": 0,
+          "y": 8
+        },
+        "id": 3,
+        "ket": {
+          "hash": "477fadf7bcb9d6c9",
+          "tile": {
+            "config": {
+              "traceql": "{ status = error } | rate()"
+            },
+            "h": 3,
+            "id": "t3",
+            "title": "Tile 3",
+            "type": "trace_stats",
+            "w": 6
+          }
+        },
+        "options": {
+          "legend": {
+            "displayMode": "list",
+            "placement": "bottom",
+            "showLegend": true
+          },
+          "tooltip": {
+            "mode": "multi",
+            "sort": "desc"
+          }
+        },
+        "targets": [
+          {
+            "datasource": {
+              "type": "tempo",
+              "uid": "${DS_KET_TEMPO}"
+            },
+            "metricsQueryType": "range",
+            "query": "{ status = error } | rate()",
+            "queryType": "traceql",
+            "refId": "A"
+          }
+        ],
+        "title": "Tile 3",
+        "type": "timeseries"
+      }
+    ],
+    "refresh": "",
+    "schemaVersion": 39,
+    "tags": [
+      "ket"
+    ],
+    "templating": {
+      "list": []
+    },
+    "time": {
+      "from": "now-24h",
+      "to": "now"
+    },
+    "timezone": "browser",
+    "title": "Board",
+    "uid": "dsh_01h455vb4pex5vsknk084sn02q"
+  },
+  "notes": []
+}
