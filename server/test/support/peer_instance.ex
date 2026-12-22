@@ -5,7 +5,8 @@ defmodule Ket.Test.PeerInstance do
   replaced by `id`. So one test plays both sides through real HTTP, keys and Ops.
 
   `become/2` changes the id (a reinstalled peer), `patch/2` runs a function over every JSON answer of
-  `/api/v1/peering/*` (a newer or odd peer), `calls/1` lists `%{method, path, headers, status}` in order.
+  `/api/v1/peering/*` (a newer or odd peer), `down/2` makes it answer 503 (`:refuse`: nothing is done, `:lose`: it is
+  done and only the answer is lost; `false`: up again), `calls/1` lists `%{method, path, headers, status}` in order.
   """
   # test-only code: unchecked boundary
   use Boundary, check: [in: false, out: false]
@@ -19,7 +20,7 @@ defmodule Ket.Test.PeerInstance do
   def start(id \\ Ecto.UUID.generate()) do
     # loopback stays blocked for everybody else
     Application.put_env(:ket, Ket.Peering, allow_hosts: ["127.0.0.1"])
-    {:ok, agent} = Agent.start(fn -> %{id: id, patch: nil, calls: []} end)
+    {:ok, agent} = Agent.start(fn -> %{id: id, patch: nil, down: false, calls: []} end)
 
     {:ok, bandit} =
       Bandit.start_link(plug: {__MODULE__, agent}, port: 0, ip: :loopback, startup_log: false)
@@ -38,6 +39,7 @@ defmodule Ket.Test.PeerInstance do
 
   def become(%{agent: a}, id), do: Agent.update(a, &%{&1 | id: id})
   def patch(%{agent: a}, fun), do: Agent.update(a, &%{&1 | patch: fun})
+  def down(%{agent: a}, how), do: Agent.update(a, &%{&1 | down: how})
   def calls(%{agent: a}), do: Agent.get(a, &Enum.reverse(&1.calls))
 
   @impl Plug
@@ -45,9 +47,11 @@ defmodule Ket.Test.PeerInstance do
 
   @impl Plug
   def call(conn, agent) do
-    conn
-    |> register_before_send(&answer(&1, agent))
-    |> KetWeb.PathDispatch.call(KetWeb.PathDispatch.init([]))
+    conn = register_before_send(conn, &answer(&1, agent))
+
+    if Agent.get(agent, & &1.down) == :refuse,
+      do: send_resp(conn, 503, ""),
+      else: KetWeb.PathDispatch.call(conn, KetWeb.PathDispatch.init([]))
   end
 
   defp answer(conn, agent) do
@@ -55,7 +59,8 @@ defmodule Ket.Test.PeerInstance do
       Map.take(conn, [:method, :status])
       |> Map.merge(%{path: conn.request_path, headers: conn.req_headers})
 
-    %{id: id, patch: patch} = Agent.get(agent, & &1)
+    %{id: id, patch: patch, down: down} = Agent.get(agent, & &1)
+    conn = if down == :lose, do: %{conn | status: 503}, else: conn
     Agent.update(agent, &%{&1 | calls: [call | &1.calls]})
 
     body =

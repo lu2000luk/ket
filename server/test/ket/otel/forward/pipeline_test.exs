@@ -124,6 +124,7 @@ defmodule Ket.Otel.Forward.PipelineTest do
       [span] = spans([span()])
       [log] = logs([log()])
       [point] = metric(sum([{%{"tier" => "gold"}, 5, 3.0}]))
+      event = Item.event(%{"event" => "buy", "ts" => 1, "app_user_id" => "u1"}, nil)
 
       cases = [
         {"signal", span, ~s("traces")},
@@ -150,7 +151,9 @@ defmodule Ket.Otel.Forward.PipelineTest do
         {"attrs", log, {"http.route", ~s("/cart")}},
         {"attrs", point, {"tier", ~s("gold")}},
         {"metric.kind", point, ~s("sum")},
-        {"metric.unit", point, ~s("1")}
+        {"metric.unit", point, ~s("1")},
+        {"name", event, ~s("buy")},
+        {"user", event, ~s("u1")}
       ]
 
       for {var, entry, expect} <- cases do
@@ -160,10 +163,12 @@ defmodule Ket.Otel.Forward.PipelineTest do
             value -> {var, value}
           end
 
-        assert {:send, _, _} = route(entry, rule(%{"filter" => "#{path} == #{value}"})),
+        rule = &rule(%{"signals" => Rule.signals(), "filter" => &1})
+
+        assert {:send, _, _} = route(entry, rule.("#{path} == #{value}")),
                "#{path} == #{value}"
 
-        assert {:unmatched, :filter} = route(entry, rule(%{"filter" => "#{path} != #{value}"})),
+        assert {:unmatched, :filter} = route(entry, rule.("#{path} != #{value}")),
                "#{path} != #{value}"
       end
 
@@ -207,7 +212,9 @@ defmodule Ket.Otel.Forward.PipelineTest do
   test "definitions are validated with the field named" do
     for {d, field} <- [
           {%{"name" => ""}, "name"},
-          {%{"signals" => ["events"]}, "signals"},
+          {%{"signals" => ["profiles"]}, "signals"},
+          {%{"sample_pct" => 50, "signals" => ["alerts"]}, "sample_pct"},
+          {%{"pii" => %{"mode" => "raw"}, "signals" => ["events"]}, "pii.mode"},
           {%{"filter" => "nope == 1"}, "filter"},
           {%{"filter" => "service =="}, "filter"},
           {%{"filter" => ~s|inCohort("x")|}, "filter"},

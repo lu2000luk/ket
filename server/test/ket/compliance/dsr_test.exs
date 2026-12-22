@@ -7,7 +7,7 @@ defmodule Ket.Compliance.DSRTest do
 
   alias Ket.{Actor, Ops, Storage, Tenancy}
   alias Ket.AI.Conversation
-  alias Ket.Compliance.{DeleteBatcher, DSR, ExportSink, Subject, Suppression}
+  alias Ket.Compliance.{DeleteBatcher, DSR, ExportSink, Subject, Suppression, Tombstones}
   alias Ket.Compliance.DSR.{CH, Request}
   alias Ket.Feedback.Entry
   alias Ket.QueryFixture, as: F
@@ -321,6 +321,11 @@ defmodule Ket.Compliance.DSRTest do
       r = erase(c)
       assert r.status == "logically_complete"
       assert Enum.all?(DSR.tasks(r.id), &(&1.state == "done"))
+
+      # Ket instances that hold copies read who is gone (21 §9.2)
+      salt = Tombstones.salt(c.env.id)
+      hashes = c.env.id |> Tombstones.list({0, ""}, 100) |> Enum.map(& &1.subject_hash)
+      assert Tombstones.hash(salt, "u_1") in hashes and Tombstones.hash(salt, "a_1") in hashes
 
       assert Enum.filter(counts(c, set), fn {_, n} -> n > 0 end) == []
       # consent proof is pseudonymized, not deleted (OD-22)
