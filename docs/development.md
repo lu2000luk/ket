@@ -104,6 +104,7 @@ Benchmark harnesses and the micro-benchmark gate are described in [bench/README.
 - `apps/web/`: TanStack Start dashboard SPA
 - `native/symbolizer/`: `ket-symbolizer`, the Rust crash symbolication sidecar (source maps, dSYM/ELF/PE/PDB/Breakpad, ProGuard)
 - `packages/`, `runtime/`: pnpm workspace packages and the workerd runtime (spikes in `runtime/spikes/`)
+- `packages/grafana-datasource/`: the Grafana plugin (React editors, a Go backend with its own Go pin)
 - `deploy/`: `docker/Dockerfile` (OTP release image), `compose/` (single node, dev deps, ClickHouse cluster and S3 test stacks)
 - `scripts/`: `dmix` (mix in Docker), `ci/` (docs and plan checkers), `spikes/`
 - `bench/`: k6 and fixtures; `docs/`: the plan (`docs/plan/`) and spike reports (`docs/spikes/`), markdown only

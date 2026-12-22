@@ -305,6 +305,31 @@ jobs:
       - working-directory: packages/sdk-go/otel
         run: go vet ./... && go test ./...
 
+  # 12 §7.1 (#240): the Grafana data source plugin: editors (node), Go backend (packages/grafana-datasource/mise.toml),
+  # the zip for every platform. Loading it in a real Grafana is a manual smoke check.
+  grafana-datasource:
+    if: inputs.jobs == 'all' || contains(format(',{0},', inputs.jobs), ',grafana-datasource,')
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: packages/grafana-datasource
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: jdx/mise-action@v5.2.10
+        with:
+          install_args: node pnpm
+      - run: mise trust && mise install go
+      - run: pnpm install --frozen-lockfile --filter @ket/grafana-datasource
+        working-directory: .
+      - run: pnpm typecheck && pnpm test
+      - run: test -z "$(mise x -- gofmt -l pkg)" && mise x -- go vet ./... && mise x -- go test ./...
+      - run: mise x -- pnpm package
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: ket-grafana-datasource
+          path: packages/grafana-datasource/out/*.zip
+          if-no-files-found: error
+
   # #409, #408: the Kotlin SDK with Android tracing (Robolectric), the dev.ket.tracing plugin and the Java agent
   # extension; then the 21 §6.3 mobile tracing size budgets
   sdk-kotlin:

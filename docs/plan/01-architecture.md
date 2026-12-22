@@ -320,6 +320,7 @@ ket/
 │  ├─ api-client/               # @ket/api: TS client generated from OpenAPI
 │  ├─ ui/                       # shared coss-based components (web dashboard, embeds, feedback widgets)
 │  ├─ cli/                      # @ket/cli: login, scripts push/test/deploy, sourcemap upload
+│  ├─ grafana-datasource/       # Grafana data source plugin `ket-ket-datasource`: React editors, Go backend with its own Go pin (12 §7.1)
 │  ├─ krm/                      # KetResourceMonitor agent: Rust crate `krm` (Cargo, no package.json), proto/krm.proto shared with ket_wire (R-45, 26 §3)
 │  └─ cloudflare-tail/          # Cloudflare Tail Worker template forwarding TraceItems to Ket as OTLP/JSON logs (R-47, 28 §19)
 ├─ deploy/
