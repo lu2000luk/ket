@@ -1,0 +1,211 @@
+defmodule Ket.Cloudflare do
+  @moduledoc """
+  Cloudflare (R-47, plan 28): Ket as an OTLP destination of Workers Observability, and the `cloudflare` integration
+  kind that holds an API token.
+
+  - **Destinations** (#580, 28 Part A): `Ket.Cloudflare.Destinations` keeps one row and one bound `ket_sk_` key per
+    signal; `Ket.Cloudflare.Otel` authenticates that key on `/otlp/v1/traces | logs`, dedupes resent requests, maps
+    Cloudflare's attributes and applies the destination's limit and sampling. No install or Cloudflare token needed.
+  - **Connection** (#579, 28 §7–§8.3): `Ket.Cloudflare.Kind`, the API client (`Client`: bearer API tokens only), the
+    token check (`TokenCheck`) and `connect/4`, which stores a checked token as an install of the org.
+
+  Later rows plug in here: destinations written through the API and worker settings (#581) on `Client` and
+  `cloudflare_destinations.cloudflare_ref`; Logpush (#582) on the `cloudflare_logpush` key binding and
+  `Ket.Test.FakeCloudflare.send_logpush/4`; metrics (#584) on `Client.graphql/4`.
+  """
+  use Boundary,
+    deps: [
+      Ket.Config,
+      Ket.Egress,
+      Ket.Error,
+      Ket.ID,
+      Ket.Ingest,
+      Ket.Integrations,
+      Ket.Keys,
+      Ket.Otel,
+      Ket.Repo,
+      Ket.Tenancy,
+      Ket.Types.JSON
+    ],
+    exports: [Client, Destination, Destinations, Kind, Otel, TokenCheck]
+
+  import Ecto.Query, only: [from: 2]
+
+  alias Ket.Cloudflare.{Client, State, TokenCheck, Valkey}
+  alias Ket.{Error, Integrations, Repo}
+  alias Ket.Integrations.Integration
+
+  @max_accounts 20
+
+  @doc "Supervised children: the ETS tables and counter flush, and the Valkey connection when `KET_VALKEY_URL` is set."
+  @spec child_specs() :: [Supervisor.child_spec() | module()]
+  def child_specs, do: [State | if(Valkey.url(), do: [Valkey], else: [])]
+
+  @doc "The value of config key `key` (`Ket.Config`: env var, instance setting or default)."
+  @spec setting(atom()) :: term()
+  def setting(key),
+    do: Keyword.get(Application.get_env(:ket, :boot, []), key) || Ket.Config.default(key)
+
+  @doc "The most accounts one install may use."
+  def max_accounts, do: @max_accounts
+
+  @doc """
+  Stores a checked token (`TokenCheck.run/2`) as a `cloudflare` install of `target`'s org, or replaces the token of
+  install `attrs.id`. `attrs`: `token`, `name` (default `cloudflare`), `account_ids` (default every account the token
+  reaches), `env_id` (the Ket env Cloudflare data goes to by default), `id`. A replacement token must reach the
+  accounts the install uses. `{:ok, install, changes}`.
+  """
+  @spec connect(map(), map(), map(), String.t()) ::
+          {:ok, Integration.t(), map()} | {:error, Error.t() | Ecto.Changeset.t()}
+  def connect(target, %{id: id} = attrs, check, _created_by) when is_binary(id) do
+    target = %{org_id: target.org_id}
+
+    with {:ok, token} <- TokenCheck.clean(attrs.token),
+         {:ok, i} <- install(target, id),
+         ids = attrs[:account_ids] || i.config["account_ids"],
+         {:ok, ids} <- accounts(ids, check),
+         :ok <- own_env(attrs[:env_id], target.org_id) do
+      config = %{"token_kind" => check.kind, "account_ids" => ids}
+      config = if attrs[:env_id], do: Map.put(config, "env_id", attrs[:env_id]), else: config
+
+      Integrations.update(target, i.id, %{
+        config: config,
+        credentials: %{"token" => token}
+      })
+    end
+  end
+
+  def connect(target, attrs, check, created_by) do
+    target = %{org_id: target.org_id}
+
+    with {:ok, token} <- TokenCheck.clean(attrs.token),
+         :ok <- room(target.org_id),
+         {:ok, ids} <- accounts(attrs[:account_ids], check),
+         :ok <- own_env(attrs[:env_id], target.org_id),
+         config = %{
+           "token_kind" => check.kind,
+           "account_ids" => ids,
+           "env_id" => attrs[:env_id]
+         },
+         {:ok, i, _} <-
+           Integrations.create(
+             target,
+             %{
+               kind: "cloudflare",
+               name: attrs[:name] || "cloudflare",
+               config: config,
+               credentials: %{"token" => token}
+             },
+             created_by
+           ) do
+      {:ok, i, %{kind: [nil, i.kind], name: [nil, i.name], config: [nil, i.config]}}
+    end
+  end
+
+  defp room(org_id) do
+    max = setting(:cloudflare_max_installs)
+
+    n =
+      Repo.aggregate(
+        from(i in Integration,
+          where: i.org_id == ^org_id and i.kind == "cloudflare" and is_nil(i.deleted_at)
+        ),
+        :count
+      )
+
+    if n < max,
+      do: :ok,
+      else:
+        {:error,
+         Error.new(
+           :conflict,
+           "This organization already has #{n} Cloudflare connections, the most KET_CLOUDFLARE_MAX_INSTALLS " <>
+             "allows. Remove one, or raise the limit.",
+           %{reason: "max_installs", limit: max}
+         )}
+  end
+
+  # nil = every account the token reaches; a list must be within them
+  defp accounts(ids, check) do
+    reach = Enum.map(check.accounts, & &1.id)
+    ids = if ids in [nil, []], do: reach, else: Enum.uniq(ids)
+
+    cond do
+      ids -- reach != [] ->
+        invalid(
+          "account_not_visible",
+          "This token does not reach account #{Enum.join(ids -- reach, ", ")}. Add the account to the token's " <>
+            "account resources at Cloudflare, or leave it out."
+        )
+
+      length(ids) > @max_accounts ->
+        invalid(
+          "too_many_accounts",
+          "This token reaches #{length(ids)} accounts; one connection uses at most #{@max_accounts}. Name the " <>
+            "accounts to use in account_ids."
+        )
+
+      true ->
+        {:ok, ids}
+    end
+  end
+
+  defp own_env(nil, _org_id), do: :ok
+
+  defp own_env(env_id, org_id) do
+    with %{project_id: pid} <- Ket.Tenancy.get_environment(env_id),
+         %{org_id: ^org_id} <- Ket.Tenancy.get_project(pid) do
+      :ok
+    else
+      _ -> invalid("unknown_env", "env_id is not an environment of this organization.")
+    end
+  end
+
+  defp invalid(reason, message),
+    do: {:error, Error.new(:invalid_input, message, %{reason: reason})}
+
+  @doc "The `cloudflare` install `ref` (id or name) visible from `target`."
+  @spec install(map(), String.t()) :: {:ok, Integration.t()} | {:error, Error.t()}
+  def install(target, ref) do
+    case Integrations.get(target, ref) do
+      {:ok, %{kind: "cloudflare"} = i} ->
+        {:ok, i}
+
+      {:ok, i} ->
+        invalid("wrong_kind", "#{i.name} is a #{i.kind} integration, not a cloudflare one.")
+
+      error ->
+        error
+    end
+  end
+
+  @doc "What `cloudflare.status` shows of an install: health, reach and the token's API limits, never the token."
+  @spec connection_view(Integration.t()) :: map()
+  def connection_view(%Integration{} = i) do
+    %{
+      id: i.id,
+      name: i.name,
+      org_id: i.org_id,
+      project_id: i.project_id,
+      status: to_string(i.status),
+      failures: i.failures,
+      last_error: i.last_error,
+      last_check_at: i.last_check_at,
+      enabled: i.enabled,
+      token_set: "token" in Integrations.credential_keys(i),
+      token_kind: i.config["token_kind"],
+      account_ids: i.config["account_ids"] || [],
+      env_id: i.config["env_id"],
+      rate_limit: rate_limit(i)
+    }
+  end
+
+  defp rate_limit(i) do
+    with {:ok, %{credentials: %{"token" => token}}} <- Integrations.resolved(i, i.env_id),
+         %{} = limits <- Client.limits(token) do
+      limits
+    else
+      _ -> nil
+    end
+  end
+end
