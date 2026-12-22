@@ -568,7 +568,7 @@ defmodule Ket.Scripts.ExternalTest do
 
   test "410 pauses the route and marks the integration failing; resume and a success recover it",
        c do
-    %{deployment: d} = live(c, [@hook])
+    %{deployment: d, install: i} = live(c, [@hook])
     answer(c, "/webhook/orders", [{410, [], "gone"}, {200, [], ""}])
     assert :ok = fire(c)
     assert_receive {:ran, %{status: :error}}, 5_000
@@ -576,6 +576,8 @@ defmodule Ket.Scripts.ExternalTest do
     assert %{status: :paused, reason: "410 Gone: " <> _} = Repo.get!(Deployment, d.id)
     assert :none = fire(c)
     assert status(c) == :failing
+    # the kind has no health check: the periodic one leaves the delivery's verdict alone
+    assert %{status: :failing} = i |> Repo.reload!() |> Integrations.check()
 
     assert {:ok, _} =
              Ops.run("scripts.resume", c.admin, %{env_id: c.env, script_id: "orders"})

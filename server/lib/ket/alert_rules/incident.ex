@@ -39,5 +39,5 @@ defmodule Ket.AlertRules.Incident do
   end
 
   @doc "The incident sources."
-  def sources, do: ~w(ket_rule crash_rule grafana alertmanager uptime_kuma sentry)
+  def sources, do: ~w(ket_rule crash_rule grafana alertmanager uptime_kuma cap sentry)
 end

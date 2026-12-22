@@ -1,0 +1,661 @@
+{
+  "name": "Sign-up form",
+  "expires": null,
+  "stats": {
+    "challenges": 875,
+    "verified": 684,
+    "failed": 191,
+    "avgLatency": 850,
+    "rateLimited": 8
+  },
+  "prevStats": {
+    "challenges": 0,
+    "verified": 0,
+    "failed": 0,
+    "avgLatency": 0,
+    "rateLimited": 0
+  },
+  "chartData": {
+    "duration": "last91days",
+    "bucketSize": 86400,
+    "data": [
+      {
+        "bucket": 1790121600,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1790208000,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1790294400,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1790380800,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1790467200,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1790553600,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1790640000,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1790726400,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1790812800,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1790899200,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1790985600,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1791072000,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1791158400,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1791244800,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1791331200,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1791417600,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1791504000,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1791590400,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1791676800,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1791763200,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1791849600,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1791936000,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1792022400,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1792108800,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1792195200,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1792281600,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1792368000,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1792454400,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1792540800,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1792627200,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1792713600,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1792800000,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1792886400,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1792972800,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1793059200,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1793145600,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1793232000,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1793318400,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1793404800,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1793491200,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1793577600,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1793664000,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1793750400,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1793836800,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1793923200,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1794009600,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1794096000,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1794182400,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1794268800,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1794355200,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1794441600,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1794528000,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1794614400,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1794700800,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1794787200,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1794873600,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1794960000,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1795046400,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1795132800,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1795219200,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1795305600,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1795392000,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1795478400,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1795564800,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1795651200,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1795737600,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1795824000,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1795910400,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1795996800,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1796083200,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1796169600,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1796256000,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1796342400,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1796428800,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1796515200,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1796601600,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1796688000,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1796774400,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1796860800,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1796947200,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1797033600,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1797120000,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1797206400,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1797292800,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1797379200,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1797465600,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1797552000,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1797638400,
+        "challenges": 100,
+        "verified": 50,
+        "failed": 50,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1797724800,
+        "challenges": 400,
+        "verified": 300,
+        "failed": 100,
+        "rateLimited": 5
+      },
+      {
+        "bucket": 1797811200,
+        "challenges": 220,
+        "verified": 199,
+        "failed": 21,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1797897600,
+        "challenges": 155,
+        "verified": 135,
+        "failed": 20,
+        "rateLimited": 3
+      }
+    ]
+  }
+}

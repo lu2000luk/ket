@@ -1,10 +1,11 @@
 defmodule Ket.Integrations.ImportsGoldenTest do
   # #243 (11 §8): the import reads and the source filter per analytics dialect, pinned in
-  # test/support/golden/<dialect>/imports (KET_GOLDEN_UPDATE=1 rewrites them): the prefer_sdk lookup, and insights
-  # and web analytics counting one collector (12 §9.4: the AST's source, or the env's primary analytics source).
+  # test/support/golden/<dialect>/imports (KET_GOLDEN_UPDATE=1 rewrites them): the prefer_sdk lookup, the
+  # imported_aggregates read (#242), and insights and web analytics counting one collector (12 §9.4: the AST's source,
+  # or the env's primary analytics source).
   use ExUnit.Case, async: true
 
-  alias Ket.Integrations.Imports.Dedupe
+  alias Ket.Integrations.Imports.{Aggregates, Dedupe}
   alias Ket.Query
   alias Ket.Query.Validate
   alias Ket.Test.Golden
@@ -24,6 +25,24 @@ defmodule Ket.Integrations.ImportsGoldenTest do
     Golden.check!("imports", :dedupe, fn ->
       [Dedupe.statement({@env, "ket"}, ["u1", "u2"], ["$pageview"], from, to)]
     end)
+  end
+
+  test "imported aggregates" do
+    range = {~U[2026-12-21 10:20:00.000Z], ~U[2026-12-22 10:20:00.000Z]}
+
+    for {name, metrics, opts} <- [
+          {:totals, ["cap.solve_rate", "cap.avg_latency"], []},
+          {:series, ["cap.country"],
+           [
+             interval: "day",
+             group_by: ["country", "integration"],
+             filters: %{"site_key" => ["k1"]}
+           ]}
+        ] do
+      Golden.check!("imports", {:aggregates, name}, fn ->
+        [Aggregates.statement({@env, "ket"}, metrics, range, opts)]
+      end)
+    end
   end
 
   test "source filters" do

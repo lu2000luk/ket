@@ -5,7 +5,8 @@ defmodule Ket.Integrations.Schema do
   only). Properties: `type` `string` (`enum`, `minLength`, `maxLength`, `pattern`, `format` `uri` | `email`),
   `integer` / `number` (`minimum`, `maximum`), `boolean`, `array` (`items` of one of these, `minItems`,
   `maxItems`) or `object` (`additionalProperties` a string property: headers and other string maps), plus `title`,
-  `description`, `default`, `examples` and `writeOnly` (a credential). Unknown keys are refused.
+  `description`, `default`, `examples`, `writeOnly` (a credential) and `x-open` (display only: an optional setting the
+  create form shows at once). Unknown keys are refused.
   """
 
   @max_object 64

@@ -141,6 +141,8 @@ interface Prop {
   minimum?: number;
   maximum?: number;
   examples?: unknown[];
+  /** An optional setting the create form shows at once instead of behind its chip. */
+  "x-open"?: boolean;
 }
 interface KindSchema {
   properties?: Record<string, Prop>;
@@ -175,7 +177,10 @@ export function schemaFields(
         ...base,
         kind: "secret" as const,
         // an optional credential not stored yet waits behind its chip
-        optional: !required.has(name) && !opts.set?.includes(name),
+        optional:
+          !required.has(name) &&
+          !opts.set?.includes(name) &&
+          !(p["x-open"] && !opts.set && !opts.partial),
         // a stored credential keeps the kit's "leave empty to keep" placeholder
         placeholder: opts.set?.includes(name) ? undefined : "",
         help: p.description ?? t("integrations.secret_ref_help"),

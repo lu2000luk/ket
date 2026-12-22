@@ -982,6 +982,8 @@ defmodule Ket.Ops do
     Ket.Ops.Insights.Update,
     Ket.Ops.Insights.Web,
     Ket.Ops.Insights.WebLive,
+    Ket.Ops.Cap.Verify,
+    Ket.Ops.ImportedMetrics.Query,
     Ket.Ops.Integrations.Backfill,
     Ket.Ops.Integrations.CancelRun,
     Ket.Ops.Integrations.CheckNow,

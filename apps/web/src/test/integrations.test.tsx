@@ -124,6 +124,10 @@ describe("schema forms", () => {
     expect(
       splitChanges(webhookSchema, { url: "https://a.example", secret: "s3", name: "x" }),
     ).toEqual({ name: "x", config: { url: "https://a.example" }, credentials: { secret: "s3" } });
+    // the setting a create form starts with is behind its chip once the install exists
+    const link = { properties: { link: { type: "string", writeOnly: true, "x-open": true } } };
+    expect(schemaFields(link)[0]?.optional).toBe(false);
+    expect(schemaFields(link, { set: [] })[0]?.optional).toBe(true);
     expect(filterKinds(kinds, "annot", null).map((k) => k.kind)).toEqual(["grafana"]);
     expect(filterKinds(kinds, "", "alert_sink").map((k) => k.kind)).toEqual(["webhook"]);
   });

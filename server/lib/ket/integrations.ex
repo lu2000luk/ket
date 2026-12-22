@@ -54,10 +54,12 @@ defmodule Ket.Integrations do
       EnvOverride,
       Forms,
       Imports,
+      Imports.Aggregates,
       Integration,
       Kind,
       Kinds,
       Kinds.BackupTargets,
+      Kinds.Cap,
       Kinds.Grafana,
       Kinds.Otlp,
       Obs,
@@ -68,6 +70,7 @@ defmodule Ket.Integrations do
       ScriptSource,
       Jobs.Annotate,
       Jobs.Health,
+      Jobs.Heartbeat,
       Jobs.Pull,
       Jobs.Receive,
       Jobs.Run
@@ -79,7 +82,7 @@ defmodule Ket.Integrations do
 
   alias Ket.{Actor, Error, Keys, Repo, Vault, Webhooks}
   alias Ket.Integrations.{Annotations, EnvOverride, Integration, Kinds, Obs, Run, Schema}
-  alias Ket.Integrations.Jobs.Health
+  alias Ket.Integrations.Jobs.{Health, Heartbeat}
   alias Ket.Integrations.Jobs.Pull
   alias Ket.Integrations.Jobs.Receive
   alias Ket.Integrations.Jobs.Run, as: RunJob
@@ -87,7 +90,8 @@ defmodule Ket.Integrations do
   @capabilities ~w(notification_channel alert_sink alert_source script_source data_source event_source annotation_sink
     telemetry_sink status_target backup_target benchmark_source release_source artifact_source git_source
     survey_source ad_spend platform_metrics platform_edge platform_scale platform_events otel_pull otel_backfill
-    otel_federated otel_push_setup dashboard_sink ket_peer)
+    otel_federated otel_push_setup dashboard_sink ket_peer token_verification)
+  @script_sources Ket.Integrations.ScriptSource.kinds()
   @failing_after 3
   @secret_ref ~r"\Ahttps://ket-secret\.invalid/([A-Za-z_][A-Za-z0-9_-]{0,63})\z"
   @min_mask 6
@@ -102,8 +106,9 @@ defmodule Ket.Integrations do
   @spec capabilities() :: [String.t()]
   def capabilities, do: @capabilities
 
-  @doc "Oban queue `integrations` (import runs, inbound requests) and the 5-minute health check (`Ket.Jobs`)."
-  def jobs, do: [queues: [integrations: 5], crontab: [Health.cron(), Pull.cron()]]
+  @doc "Oban queue `integrations` (import runs, inbound requests), the health check, poll and heartbeat ticks."
+  def jobs,
+    do: [queues: [integrations: 5], crontab: [Health.cron(), Pull.cron(), Heartbeat.cron()]]
 
   @doc "Children of every node: the annotations listener on the internal event bus (12 §7.4)."
   def child_specs,
@@ -409,13 +414,20 @@ defmodule Ket.Integrations do
     Repo.transact_write(fn ->
       with {:ok, new} <- Repo.update(cs),
            :ok <- sync_inbound(new, old_config, mod),
-           do: {:ok, new}
+           do: late_inbound(new, mod)
     end)
     |> case do
       {:ok, new} -> {:ok, new, changes}
       error -> error
     end
   end
+
+  # an install made before its kind received requests (`prometheus` before #247) gets its endpoint when it is saved
+  defp late_inbound(%Integration{whk_id: nil} = i, mod) do
+    with {:ok, i, _secret} <- attach_inbound(i, mod), do: {:ok, i}
+  end
+
+  defp late_inbound(i, _mod), do: {:ok, i}
 
   defp status_on_toggle(cs, true, false), do: Ecto.Changeset.put_change(cs, :status, :disabled)
 
@@ -599,7 +611,7 @@ defmodule Ket.Integrations do
 
   @doc """
   One health check of `i` (the job and Op `integrations.check_now`): records `last_check_at`, the run row and the
-  status transition (3 failures in a row → `failing` + `integration.failing`; a success after `failing` →
+  status transition (3 failures in a row → `failing` + `integration.failing`; the first check after `failing` that does not fail →
   `integration.recovered`). Returns the updated install; `:skip` checks change nothing but `last_check_at`.
   """
   @spec check(Integration.t()) :: Integration.t()
@@ -623,8 +635,29 @@ defmodule Ket.Integrations do
     record_health(i, result, started)
   end
 
-  defp mask_result({:error, msg}, creds), do: {:error, mask(msg, creds)}
+  defp mask_result({tag, msg}, creds) when tag in [:error, :degraded], do: {tag, mask(msg, creds)}
   defp mask_result(other, _creds), do: other
+
+  # nothing is left to check (the failing part was taken out of the settings): `failing` would stay for good. A script
+  # source is never checked, its `failing` comes from deliveries (`report/3`) and ends with one that works
+  defp record_health(%{status: :failing, kind: kind} = i, :skip, started)
+       when kind not in @script_sources do
+    Repo.transact_write(fn ->
+      {:ok, updated} =
+        i
+        |> Ecto.Changeset.change(
+          status: :unknown,
+          failures: 0,
+          last_error: nil,
+          last_check_at: started
+        )
+        |> Repo.update()
+
+      transition(:failing, :unknown, updated)
+      {:ok, updated}
+    end)
+    |> elem(1)
+  end
 
   defp record_health(i, :skip, started) do
     {:ok, i} = i |> Ecto.Changeset.change(last_check_at: started) |> Repo.update()
@@ -645,14 +678,18 @@ defmodule Ket.Integrations do
         finished_at: DateTime.utc_now()
       })
 
-      i
-      |> Ecto.Changeset.change(
-        status: :degraded,
-        failures: 0,
-        last_error: msg,
-        last_check_at: started
-      )
-      |> Repo.update()
+      {:ok, updated} =
+        i
+        |> Ecto.Changeset.change(
+          status: :degraded,
+          failures: 0,
+          last_error: msg,
+          last_check_at: started
+        )
+        |> Repo.update()
+
+      transition(i.status, :degraded, updated)
+      {:ok, updated}
     end)
     |> elem(1)
   end
@@ -665,7 +702,7 @@ defmodule Ket.Integrations do
     # a pulling observability install whose data is stale is `degraded` (21 §4.2)
     {status, error} =
       cond do
-        ok? -> fresh(i)
+        ok? -> fresh(i, started)
         failures >= @failing_after -> {:failing, error}
         true -> {i.status, error}
       end
@@ -699,31 +736,47 @@ defmodule Ket.Integrations do
   end
 
   # re-read: the install may have been marked while its health request ran
-  defp fresh(i) do
-    now = DateTime.utc_now()
-
+  defp fresh(i, now) do
     marked =
       from(x in Integration,
-        where: x.id == ^i.id and x.degraded_until > ^now,
+        where: x.id == ^i.id and x.degraded_until > ^DateTime.utc_now(),
         select: x.degraded_reason
       )
 
     case Repo.one(marked) do
-      nil -> freshness(i)
+      nil -> freshness(i, now)
       reason -> {:degraded, reason}
     end
   end
 
-  defp freshness(i) do
+  defp freshness(i, now) do
     with {:ok, mod} <- Kinds.fetch(i.kind),
-         {:degraded, msg} <- Obs.freshness(mod, i) do
-      {:degraded, msg}
+         :ok <- not_degraded(Obs.freshness(mod, i)),
+         :ok <- polled(i, DateTime.to_unix(now, :millisecond)) do
+      {:ok, nil}
     else
+      {:degraded, msg} -> {:degraded, msg}
       _ -> {:ok, nil}
     end
   end
 
-  defp transition(:failing, :ok, i), do: event("integration.recovered", i)
+  defp not_degraded({:degraded, _} = d), do: d
+  defp not_degraded(_), do: :ok
+
+  # a polled import whose last good run is three intervals old
+  defp polled(i, now) do
+    pulled = (i.cursor || %{})["pulled_at"]
+    every = poll_ms(i)
+
+    if every != nil and is_integer(pulled) and now - pulled > 3 * every,
+      do:
+        {:degraded,
+         "the last import is #{div(now - pulled, 1000)} s old (limit #{div(3 * every, 1000)} s)"},
+      else: :ok
+  end
+
+  # `degraded` too: an alert on `integration.failing` ends only with this event
+  defp transition(:failing, new, i) when new != :failing, do: event("integration.recovered", i)
   defp transition(old, :failing, i) when old != :failing, do: event("integration.failing", i)
   defp transition(_old, _new, _i), do: :ok
 
@@ -790,8 +843,9 @@ defmodule Ket.Integrations do
 
   @doc """
   Starts the due live pulls (the 1-minute `Ket.Integrations.Jobs.Pull`, 21 §4.2): a `sync` run of every enabled,
-  not failing install with `otel_pull` whose `pull_signals` is set and whose last pull is `interval_s` old. Returns
-  how many started (an install with a running import run is skipped).
+  not failing install with `otel_pull` whose `pull_signals` is set and whose last pull is `interval_s` old, or with
+  `event_source` whose kind polls (`c:Ket.Integrations.Kind.poll_interval_s/2`) and is due. Returns how many started
+  (an install with a running import run is skipped).
   """
   @spec start_due_pulls(non_neg_integer()) :: non_neg_integer()
   def start_due_pulls(now \\ System.system_time(:millisecond)) do
@@ -810,9 +864,136 @@ defmodule Ket.Integrations do
   defp pull_due?(i, now) do
     pulled = (i.cursor || %{})["pulled_at"]
 
-    "otel_pull" in (i.provides || []) and (i.config["pull_signals"] || []) != [] and
-      (not is_integer(pulled) or now - pulled >= Obs.interval_ms(i) - 5_000)
+    every =
+      if "otel_pull" in (i.provides || []) and (i.config["pull_signals"] || []) != [],
+        do: Obs.interval_ms(i),
+        else: poll_ms(i)
+
+    every != nil and (not is_integer(pulled) or now - pulled >= every - 5_000)
   end
+
+  defp poll_ms(i) do
+    with true <- "event_source" in (i.provides || []),
+         {:ok, mod} <- Kinds.fetch(i.kind),
+         true <- Code.ensure_loaded?(mod) and function_exported?(mod, :poll_interval_s, 2),
+         s when is_integer(s) <- mod.poll_interval_s(i.config, credential_keys(i)) do
+      s * 1000
+    else
+      _ -> nil
+    end
+  end
+
+  # --- Ket's health out ---------------------------------------------------------------------------------------------
+
+  @doc """
+  Reports Ket's health to every enabled `status_target` install that is due (the 1-minute
+  `Ket.Integrations.Jobs.Heartbeat`, 12 §10.1). `beat` is `%{up?, text, ping_ms}` (default: `cluster_health/0`, read
+  only when an install is due). The outcome is kept in the cursor (`pushed_at`, `push_error`), not as a run. Returns
+  how many reported.
+  """
+  @spec push_heartbeats(map() | nil) :: non_neg_integer()
+  def push_heartbeats(beat \\ nil) do
+    now = System.system_time(:millisecond)
+
+    due =
+      from(i in Integration, where: i.enabled and is_nil(i.deleted_at), order_by: i.id)
+      |> Repo.all()
+      |> Enum.filter(&heartbeat_due?(&1, now))
+
+    if due != [] do
+      beat = beat || cluster_health()
+
+      due
+      |> Task.async_stream(&push_heartbeat(&1, beat, now),
+        max_concurrency: 16,
+        timeout: 40_000,
+        on_timeout: :kill_task
+      )
+      |> Stream.run()
+    end
+
+    length(due)
+  end
+
+  defp heartbeat_due?(i, now) do
+    pushed = (i.cursor || %{})["pushed_at"]
+
+    with true <- "status_target" in (i.provides || []),
+         {:ok, mod} <- Kinds.fetch(i.kind),
+         true <- Code.ensure_loaded?(mod) and function_exported?(mod, :heartbeat, 2),
+         true <- "push_url" in credential_keys(i) do
+      every = (i.config["push_interval_s"] || 60) * 1000
+      not is_integer(pushed) or now - pushed >= every - 5_000
+    else
+      _ -> false
+    end
+  end
+
+  defp push_heartbeat(i, beat, now) do
+    result =
+      with {:ok, mod} <- Kinds.fetch(i.kind),
+           {:ok, inst} <- resolved(i, i.env_id) do
+        guarded(inst, fn -> mod.heartbeat(inst, beat) end)
+      else
+        {:error, %Error{message: m}} -> {:error, m}
+      end
+
+    error = if result != :ok, do: elem(result, 1)
+    # the row again: an import run may have moved the cursor meanwhile
+    fresh = Repo.get!(Integration, i.id)
+
+    save_cursor(
+      i.id,
+      Map.merge(fresh.cursor || %{}, %{"pushed_at" => now, "push_error" => error})
+    )
+  end
+
+  @doc """
+  The health of the whole cluster as a heartbeat: down when a node's readiness checks (`Ket.Health`) fail or it does
+  not answer, `text` naming node and checks (a node shutting down counts only when no other is ready); `ping_ms` is one round trip to the app database and the analytics
+  database.
+  """
+  @spec cluster_health() :: %{up?: boolean(), text: String.t(), ping_ms: non_neg_integer()}
+  def cluster_health do
+    nodes = [node() | Node.list()]
+    # Ket.Health depends on contexts that depend on this one: named at run time
+    health = Module.concat(["Ket", "Health"])
+
+    down =
+      nodes
+      |> Enum.zip(:erpc.multicall(nodes, health, :report, [], 8_000))
+      |> unready()
+
+    t0 = System.monotonic_time(:millisecond)
+    _ = Repo.query("SELECT 1")
+    ping_analytics()
+    ping = System.monotonic_time(:millisecond) - t0
+
+    %{up?: down == [], text: if(down == [], do: "OK", else: Enum.join(down, "; ")), ping_ms: ping}
+  end
+
+  @doc false
+  # what is wrong with the nodes, from `[{node, erpc result of Ket.Health.report/0}]`
+  def unready(answers) do
+    ready? = Enum.any?(answers, &match?({_, {:ok, {true, _, _}}}, &1))
+
+    Enum.flat_map(answers, fn
+      {_node, {:ok, {true, _, _}}} -> []
+      # a rolling deploy: the other nodes serve
+      {_node, {:ok, {false, %{draining: :down}, _}}} when ready? -> []
+      {node, {:ok, {false, checks, _}}} -> ["#{node}: #{failing(checks)}"]
+      {node, _} -> ["#{node}: no answer"]
+    end)
+  end
+
+  # the readiness checks judge the store; here only its time counts
+  defp ping_analytics do
+    Ket.Analytics.ping(:read, 2_000)
+  catch
+    :exit, _ -> :error
+  end
+
+  defp failing(checks), do: Enum.map_join(for({k, :down} <- checks, do: k), ", ", &to_string/1)
 
   # --- runs ---------------------------------------------------------------------------------------------------------
 

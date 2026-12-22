@@ -94,6 +94,7 @@ export const opsAlertsEn = {
   "oa.source_events": "Events",
   "oa.source_connector": "Connectors",
   "oa.source_krm": "Resource monitors",
+  "oa.source_imported": "Imported numbers",
   "oa.krm_metric": "Monitor metric",
 
   // routes and quiet hours
@@ -150,6 +151,7 @@ export const opsAlertsEn = {
   "oa.source_grafana": "Grafana",
   "oa.source_alertmanager": "Alertmanager",
   "oa.source_uptime_kuma": "Uptime Kuma",
+  "oa.source_cap": "Cap",
   "oa.source_sentry": "Sentry",
   "oa.no_incidents": "No incidents",
   "oa.ack": "Acknowledge",

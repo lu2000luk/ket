@@ -123,7 +123,7 @@ defmodule Ket.Integrations.GrafanaTest do
 
   describe "alerts in" do
     test "the fixtures, signed without a timestamp header, open and resolve incidents", c do
-      assert {:ok, %{inbound: %{scheme: "grafana", url: url}, inbound_secret: secret}} =
+      assert {:ok, %{id: id, inbound: %{scheme: "grafana", url: url}, inbound_secret: secret}} =
                grafana(c, prj(c), "grafana", %{})
 
       firing = fixture("alert-firing.json")
@@ -135,7 +135,7 @@ defmodule Ket.Integrations.GrafanaTest do
       assert [burn, latency] = grafana_incidents(c.org)
       assert {burn.state, burn.severity} == {:firing, "warning"}
       assert {latency.state, latency.severity} == {:firing, "critical"}
-      assert latency.dedup_key == "grafana:57c6d9296de2ad39"
+      assert latency.dedup_key == "grafana:#{id}:57c6d9296de2ad39"
       assert latency.project_id == c.project
       assert latency.summary == "p95 above 1 s for 5 minutes"
 
@@ -260,7 +260,7 @@ defmodule Ket.Integrations.GrafanaTest do
       assert attrs.summary == "d"
       assert attrs.labels["n"] == "3"
       # no fingerprint: a stable hash of the labels
-      assert "grafana:" <> key = attrs.dedup_key
+      assert "grafana:int_x:" <> key = attrs.dedup_key
       assert byte_size(key) == 16
 
       assert attrs.dedup_key ==

@@ -1470,7 +1470,15 @@ function SettingsForm({
 
 // --- incidents -----------------------------------------------------------------------------------------------------
 
-const SOURCES = ["ket_rule", "crash_rule", "grafana", "alertmanager", "uptime_kuma", "sentry"];
+const SOURCES = [
+  "ket_rule",
+  "crash_rule",
+  "grafana",
+  "alertmanager",
+  "uptime_kuma",
+  "cap",
+  "sentry",
+];
 
 function Incidents({ scope, writable }: { scope: AlertScope; writable: boolean }) {
   const [state] = useUrlFilter("state");

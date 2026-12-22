@@ -577,6 +577,20 @@ Triage an anomaly finding. Permission `insights:write`, risk write (idempotent) 
 | `id` | string | yes | `fnd_` id |
 | `status` | "open" \| "acknowledged" \| "dismissed" \| "resolved" | yes |  |
 
+### `imported_metrics_query`
+
+Query imported metrics. Permission `insights:read`, risk read (read-only, idempotent) · REST: [`imported_metrics.query`](../api/insights/imported_metrics.query.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `date_range` | object |  | the bucket that `from` falls in counts whole |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `filters` | object |  |  |
+| `group_by` | "integration" \| "site_key" \| "country" \| "monitor"[] |  | one series per value of these dimensions |
+| `interval` | "hour" \| "day" \| "week" \| "month" |  | also return one point per UTC interval |
+| `limit` | integer |  | series per metric, the largest first (default 50) |
+| `metrics` | string[] | yes | cap.avg_latency (ms): average time to solve a Cap challenge; cap.challenges (count): Cap challenges attempted (solved and failed); cap.country (count): Cap challenges per country; cap.failed (count): Cap challenges failed; cap.failed_ratio (ratio): share of Cap challenges failed; cap.rate_limited (count): requests Cap rate-limited; cap.solve_rate (ratio): share of Cap challenges solved; cap.verified (count): Cap challenges solved; uptime.ping (ms): average Uptime Kuma response time; uptime.up (ratio): share of Uptime Kuma checks that were up |
+
 ### `insights_ask`
 
 Ask a question, get an insight. Permission `insights:read`, risk read (read-only, idempotent) · REST: [`insights.ask`](../api/insights/insights.ask.md).

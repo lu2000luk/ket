@@ -20,6 +20,7 @@ defmodule Ket.AlertRules.Metrics do
       monitor state metrics `krm.offline`, `krm.check`, `krm.buffer`, `krm.config` (#556);
     * Railway (`Ket.AlertRules.Railway`, 27 §8.3, #565): `railway.deploy`, `railway.cluster`, `railway.budget`
       and `railway.cost`;
+    * imported numbers (`Ket.AlertRules.Imported`, 12 §8, #242): `import.cap.failed_ratio` and `import.value`;
     * event metrics (`kind: event`): types of the internal event bus (`Ket.Webhooks` events), handled by
       `Ket.AlertRules.on_event/3`, never evaluated here.
 
@@ -48,7 +49,7 @@ defmodule Ket.AlertRules.Metrics do
   """
   import Ecto.Query, only: [from: 2]
 
-  alias Ket.AlertRules.{Krm, NodeMetrics, Railway, Rule}
+  alias Ket.AlertRules.{Imported, Krm, NodeMetrics, Railway, Rule}
   alias Ket.Backups.Lifecycle
   alias Ket.Error
   alias Ket.Query.Prop
@@ -400,7 +401,7 @@ defmodule Ket.AlertRules.Metrics do
               )
           }
 
-    analytics ++ node ++ app ++ Krm.catalog() ++ Railway.catalog() ++ events
+    analytics ++ node ++ app ++ Krm.catalog() ++ Railway.catalog() ++ Imported.catalog() ++ events
   end
 
   @doc "The catalog entry of `key`."
@@ -436,6 +437,7 @@ defmodule Ket.AlertRules.Metrics do
          :ok <- comparison(m, absence_default(rule, agg)),
          :ok <- keys(plain_filters(m, rule.filters || %{}), m.filters, "filters"),
          :ok <- filter_values(m.key, rule.filters || %{}),
+         :ok <- Imported.validate(m, rule.filters || %{}),
          :ok <- event_filters(m, agg, rule.filters || %{}),
          :ok <- any_label(m, rule),
          :ok <- keys(if(m[:any_label], do: [], else: rule.group_by || []), m.group_by, "group_by"),
@@ -561,6 +563,9 @@ defmodule Ket.AlertRules.Metrics do
 
   # -- values ---------------------------------------------------------------------------------------------------------
 
+  # the sources with their own catalog module
+  @modules %{"krm" => Krm, "railway" => Railway, "imported" => Imported}
+
   @doc """
   The rule's value per group at `now` over its window. `envs` are the environments a rule of env scope covers
   (`[%{id, project_id}]`). Opts: `conn`, `database` (analytics), `nodes` (a `NodeMetrics` name).
@@ -572,13 +577,23 @@ defmodule Ket.AlertRules.Metrics do
     agg = rule.aggregation || m.default
 
     case m.source do
-      "analytics" -> analytics(rule, raw(rule.metric), agg, envs, now, opts)
-      "node" -> {:ok, node(rule, m, agg, now, opts)}
-      "krm" -> Krm.values(%{rule | aggregation: agg}, envs, now, opts)
-      "railway" -> Railway.values(%{rule | aggregation: agg}, envs, now, opts)
-      "appdb" -> appdb()
-      "connector" -> connector_query(rule, envs, now)
-      source -> {:ok, local(source, rule, now)}
+      "analytics" ->
+        analytics(rule, raw(rule.metric), agg, envs, now, opts)
+
+      "node" ->
+        {:ok, node(rule, m, agg, now, opts)}
+
+      s when is_map_key(@modules, s) ->
+        @modules[s].values(%{rule | aggregation: agg}, envs, now, opts)
+
+      "appdb" ->
+        appdb()
+
+      "connector" ->
+        connector_query(rule, envs, now)
+
+      source ->
+        {:ok, local(source, rule, now)}
     end
   end
 

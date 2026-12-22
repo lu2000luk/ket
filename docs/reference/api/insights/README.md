@@ -51,6 +51,7 @@
 | [`findings.settings_get`](findings.settings_get.md) | `GET /api/v1/environments/{env_id}/findings-settings` | Get anomaly detection settings |
 | [`findings.settings_update`](findings.settings_update.md) | `PATCH /api/v1/environments/{env_id}/findings-settings` | Change anomaly detection settings |
 | [`findings.update`](findings.update.md) | `PATCH /api/v1/environments/{env_id}/findings/{id}` | Triage an anomaly finding |
+| [`imported_metrics.query`](imported_metrics.query.md) | `POST /api/v1/environments/{env_id}/imported-metrics/query` | Query imported metrics |
 | [`insights.ask`](insights.ask.md) | `POST /api/v1/environments/{env_id}/insights/ask` | Ask a question, get an insight |
 | [`insights.cache_clear`](insights.cache_clear.md) | `DELETE /api/v1/environments/{env_id}/query_cache` | Clear an environment's query cache |
 | [`insights.cache_stats`](insights.cache_stats.md) | `GET /api/v1/environments/{env_id}/query_cache` | Inspect an environment's query cache |

@@ -54,6 +54,7 @@ defmodule Ket.AlertRules do
     ],
     exports: [
       Delivery,
+      Imported,
       Incident,
       Krm,
       Metrics,
@@ -997,16 +998,33 @@ defmodule Ket.AlertRules do
   @doc "`resolve_external/3` returning the incidents it resolved (an alert source forwards them, 12 §4.7)."
   @spec close_external(String.t(), String.t(), String.t()) :: [Incident.t()]
   def close_external(org_id, source, dedup_key) do
+    from(i in Incident,
+      where:
+        i.org_id == ^org_id and i.source == ^source and i.dedup_key == ^dedup_key and
+          i.state != :resolved
+    )
+    |> Repo.all()
+    |> close()
+  end
+
+  @doc """
+  Resolves the open incidents of integration `integration_id` for which `done?` is true and returns them: a source
+  whose own API says an alert is over, or an alert that never sends its end (12 §10.1, §8).
+  """
+  @spec settle_external(String.t(), (Incident.t() -> boolean())) :: [Incident.t()]
+  def settle_external(integration_id, done?) do
+    from(i in Incident,
+      where: i.integration_id == ^integration_id and i.state != :resolved
+    )
+    |> Repo.all()
+    |> Enum.filter(done?)
+    |> close()
+  end
+
+  defp close(incidents) do
     now = DateTime.utc_now()
 
-    for i <-
-          Repo.all(
-            from(i in Incident,
-              where:
-                i.org_id == ^org_id and i.source == ^source and i.dedup_key == ^dedup_key and
-                  i.state != :resolved
-            )
-          ) do
+    for i <- incidents do
       i = update!(i, state: :resolved, resolved_at: now)
       annotate(i, :resolved)
       i

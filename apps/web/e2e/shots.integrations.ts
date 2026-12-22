@@ -131,6 +131,108 @@ export const KINDS = [
   ),
 ];
 
+// the kinds of #242 and #247, with the settings their forms show
+const text = (title: string, description?: string, extra: Record<string, unknown> = {}) => ({
+  type: "string",
+  title,
+  ...(description ? { description } : {}),
+  ...extra,
+});
+const SECRET = { writeOnly: true };
+const FORWARD = {
+  type: "boolean",
+  title: "Notify through the default alert routes",
+  default: false,
+};
+KINDS.push(
+  {
+    ...channel(
+      "cap",
+      "Cap",
+      "Challenge statistics from a share link or API key, token checks in scripts, security notices as incidents.",
+      {
+        properties: {
+          share_link: text("Share links", "One per site key, separated by commas", {
+            ...SECRET,
+            "x-open": true,
+          }),
+          url: {
+            ...url("Cap server URL", false),
+            description: "Needed with an API key; default: the share link's server",
+            examples: ["https://cap.example.com"],
+          },
+          api_key: text("API key", "Read-only is enough", SECRET),
+          site_keys: {
+            type: "array",
+            title: "Site keys",
+            description:
+              "Only these are imported with the API key and accepted in token checks; default: all",
+            items: { type: "string" },
+          },
+          secret: text(
+            "Site key secret",
+            "For token checks. Several keys: <site key>=<secret>, separated by commas",
+            SECRET,
+          ),
+          poll_interval_s: {
+            type: "integer",
+            title: "Poll every (seconds)",
+            minimum: 60,
+            maximum: 86_400,
+            default: 300,
+          },
+          backfill: text("History at the first import", undefined, {
+            enum: ["last91days", "alltime", "none"],
+            default: "last91days",
+          }),
+          forward: FORWARD,
+        },
+      },
+    ),
+    category: "analytics",
+    capabilities: ["event_source", "alert_source", "token_verification"],
+    syncs: true,
+  },
+  {
+    ...channel(
+      "uptime_kuma",
+      "Uptime Kuma",
+      "Monitor alerts in as incidents, a status page's history on dashboards, Ket's health out to a push monitor.",
+      {
+        properties: {
+          push_url: {
+            ...url("Push URL"),
+            description: "From a Kuma monitor of type Push: Ket reports its health there",
+          },
+          url: { ...url("Uptime Kuma URL", false), description: "Needed for a status page" },
+          status_page: text(
+            "Status page slug",
+            "A published status page: its monitors' history is imported",
+          ),
+          severity: text("Severity", undefined, {
+            enum: ["critical", "error", "warning", "info"],
+            default: "critical",
+          }),
+          forward: FORWARD,
+        },
+      },
+    ),
+    category: "status",
+    capabilities: ["alert_source", "event_source", "status_target"],
+    syncs: true,
+  },
+  {
+    ...channel(
+      "alertmanager_receiver",
+      "Alertmanager receiver",
+      "Prometheus Alertmanager notifications in as incidents.",
+      { properties: { forward: FORWARD } },
+    ),
+    category: "observability",
+    capabilities: ["alert_source"],
+  },
+);
+
 const install = (o: Record<string, unknown>): Record<string, unknown> => ({
   org_id: ORG,
   project_id: null,
@@ -302,6 +404,47 @@ const GRAFANA = install({
   credential_keys: ["token"],
 });
 
+const inbound = (scheme: string) => ({
+  whk_id: "whk_01status",
+  url: "/i/v1/hooks/whk_01status",
+  scheme,
+  signature_header: null,
+  timestamp_header: null,
+  previous_expires_at: null,
+  deliveries: [
+    { status: "received", reason: null, ip: "10.0.4.12", body_bytes: 812, inserted_at: ago(12) },
+    { status: "received", reason: null, ip: "10.0.4.12", body_bytes: 790, inserted_at: ago(16) },
+  ],
+});
+
+const TOOLS = [
+  install({
+    id: "int_03cap",
+    project_id: APP,
+    scope: "project",
+    kind: "cap",
+    name: "cap",
+    provides: ["event_source", "alert_source", "token_verification"],
+    config: { url: "https://cap.acme.dev", poll_interval_s: 300, backfill: "last91days" },
+    credential_keys: ["secret", "share_link"],
+    inbound: inbound("cap"),
+  }),
+  install({
+    id: "int_03kuma",
+    project_id: APP,
+    env_id: "env_staging",
+    scope: "environment",
+    kind: "uptime_kuma",
+    name: "status",
+    provides: ["alert_source", "event_source", "status_target"],
+    config: { url: "https://status.acme.dev", status_page: "main", severity: "critical" },
+    credential_keys: ["push_url"],
+    status: "degraded",
+    last_error: "the last import is 412 s old (limit 180 s)",
+    inbound: inbound("basic"),
+  }),
+];
+
 const gfd = (key: string, title: string, o: Record<string, unknown> = {}) => ({
   id: `gfd_${key}`,
   integration_id: "int_02grafana",
@@ -447,6 +590,29 @@ export const INTEGRATION_SHOTS: Shot[] = [
     area: AREA,
     route: "/acme/app/staging/settings/integrations/int_01pager",
     ops: ops(PROJECT_INSTALLS),
+    widths: WIDTHS,
+  },
+  {
+    name: "cap-create",
+    area: AREA,
+    route: "/acme/app/staging/settings/integrations",
+    ops: { ...ops(TOOLS), "connectors.list": { connectors: [], next: null } },
+    click: "Add integration",
+    steps: [{ click: "Cap" }],
+    widths: WIDTHS,
+  },
+  {
+    name: "cap-detail",
+    area: AREA,
+    route: "/acme/app/staging/settings/integrations/int_03cap",
+    ops: ops(TOOLS),
+    widths: WIDTHS,
+  },
+  {
+    name: "kuma-detail",
+    area: AREA,
+    route: "/acme/app/staging/settings/integrations/int_03kuma",
+    ops: ops(TOOLS),
     widths: WIDTHS,
   },
   {

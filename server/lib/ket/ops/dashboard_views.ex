@@ -129,8 +129,23 @@ defmodule Ket.Ops.Dashboards.ViewShape do
   defp perms(_t), do: []
 
   @doc false
+  # `Views.content/1` in an environment: Ket's own web layout shows the Cap block only where Cap data can exist
+  def content(layout, target) do
+    c = Views.content(layout)
+    if layout.row, do: c, else: %{c | tiles: used(c.tiles, target)}
+  end
+
+  defp used(tiles, target) do
+    if Enum.any?(tiles, &cap?/1) and not Ket.Integrations.any_enabled?(target, ["cap"]),
+      do: Enum.reject(tiles, &cap?/1),
+      else: tiles
+  end
+
+  defp cap?(tile), do: tile["widget"] == "cap.overview"
+
+  @doc false
   def render(layout, actor, target, include_default \\ false) do
-    %{tiles: tiles, variables: vars} = Views.content(layout)
+    %{tiles: tiles, variables: vars} = content(layout, target)
     d = layout.default
     visible? = visibility(actor, target)
     {shown, hidden} = Enum.split_with(tiles, visible?)
@@ -157,7 +172,7 @@ defmodule Ket.Ops.Dashboards.ViewShape do
       do:
         Map.put(out, :default, %{
           version: d.version,
-          tiles: Enum.filter(d.tiles, visible?),
+          tiles: d.tiles |> used(target) |> Enum.filter(visible?),
           variables: d.variables
         }),
       else: out

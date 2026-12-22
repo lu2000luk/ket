@@ -47,8 +47,11 @@ what it can provide. Ket ships these today:
 | `hf_bucket` | backup target | Namespace, bucket, prefix, HFAK S3 key from a Hugging Face token (credential); see [Backups](../../hosting/backups.md#hugging-face-storage-buckets-hf_bucket) |
 | `grafana` | alert source, annotation sink, notifications | Grafana URL, service-account token (credential), dashboard UID, annotated events, extra tags, forward, signature and timestamp headers, IRM webhook URL (credential); see [Grafana](grafana.md) |
 | `posthog` | event source | Inbound destination URL (bearer secret), environment, overlap, consent basis, include/exclude/rename; history from a batch export bucket (access key credentials) or HogQL (personal API key credential); see [Ket as a non-collector](../../guides/ket-as-non-collector.md) |
+| `cap` | event source, alert source, token checks | Share links or server URL and API key, site key secret (credentials), site keys, poll interval, history; see [Cap](cap.md) |
+| `uptime_kuma` | alert source, event source, status target | Push URL (credential), server URL and status page slug, severity, intervals; see [Uptime Kuma](uptime-kuma.md) |
+| `alertmanager_receiver` | alert source | Forward; see [Alertmanager](alertmanager.md) |
 | `otlp` | telemetry sink | Endpoint, protocol, compression, headers (credential), signals, sample ratio, bridge spans, AI content, service name; see [OpenTelemetry](../../guides/opentelemetry.md#exporting-to-your-own-backend) |
-| `prometheus`, `loki`, `tempo` | data source | Base URL, tenant (`X-Scope-OrgID`), bearer token or username/password (credentials); see [Prometheus, Loki and Tempo](prometheus-loki-tempo.md) |
+| `prometheus`, `loki`, `tempo` | data source (`prometheus`: alert source too) | Base URL, tenant (`X-Scope-OrgID`), bearer token or username/password (credentials); see [Prometheus, Loki and Tempo](prometheus-loki-tempo.md) |
 | `ket` | another Ket instance's data and Ops | Address, share key (credential); see [Ket to Ket](../../guides/ket-to-ket.md) |
 | `cloudflare` | telemetry source | API token (credential), account IDs; connect with `cloudflare.connect`; see [Cloudflare Workers](../../guides/cloudflare.md) |
 | `jaeger`, `zipkin` | traces: pull, backfill, live queries; telemetry sink | Base URL, bearer token or username/password (credentials), export endpoint; see [OpenTelemetry](../../guides/opentelemetry.md) |
@@ -96,7 +99,7 @@ also test settings before saving them (`integrations.test` with `kind`, `config`
 
 Every five minutes Ket checks each enabled install whose kind has a cheap health check. Three failed checks in a
 row mark it `failing` and send the organization webhook event `integration.failing`; the next success marks it
-`ok` and sends `integration.recovered`. Notification kinds have no free check (a check would post a message), so
+`ok` (or `degraded` when only a part of it works) and sends `integration.recovered`. Notification kinds have no free check (a check would post a message), so
 a check only records its time and their status stays `unknown`; use "Send test" to try one. Health runs are kept
 2 days, other runs 30 days.
 
@@ -111,13 +114,16 @@ Incoming webhook schemes added for integrations, also usable for plain incoming 
 
 | Scheme | Check |
 |---|---|
+| `basic` | HTTP Basic credentials equal to the secret `<user>:<password>`, in the `Authorization` header or the URL |
 | `bearer` | `Authorization: Bearer <secret>`, compared in constant time |
 | `grafana` | hex HMAC-SHA256 of the body in `X-Grafana-Alerting-Signature` (or your `signature_header`); with `timestamp_header` set, the HMAC covers `<timestamp>:<body>` and the time must be within 5 minutes |
 | `cap` | `Cap-Signature: t=<unix>,v1=<hex HMAC-SHA256 of "<t>.<body>">`, within 5 minutes, replays refused |
 
 ## Imports and runs
 
-Kinds that import data have "Sync now" (`integrations.sync_now`) and `integrations.backfill` (`from`, `to`). One
+Kinds that import data have "Sync now" (`integrations.sync_now`) and `integrations.backfill` (`from`, `to`). Kinds
+that poll do so on their own every `poll_interval_s`; a kind that also takes webhooks polls early when one arrives.
+Imported counts that belong to no user (Cap, Uptime Kuma) are read with `imported_metrics.query`. One
 import runs at a time per install; `integrations.cancel_run` stops a running one. `integration_runs.list` shows
 every run with its stats and error.
 
@@ -128,7 +134,7 @@ Everything on these pages is an Op, so it is also in the REST API, MCP and scrip
 `integrations.kinds`, `integrations.list`, `integrations.get`, `integrations.create`, `integrations.update`,
 `integrations.delete`, `integrations.test`, `integrations.health`, `integrations.check_now`,
 `integrations.sync_now`, `integrations.backfill`, `integrations.cancel_run`, `integration_runs.list`,
-`integrations.query`, `integrations.rotate_inbound_secret`.
+`integrations.query`, `integrations.rotate_inbound_secret`, `imported_metrics.query`, `cap.verify`.
 
 They live under `/api/v1/orgs/:org_id/integrations`; pass `project_id` (and `env_id`) to work on a project or
 environment. Permissions: `integrations:read`, `integrations:write` and `integrations:delete` (developers and up

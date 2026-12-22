@@ -112,7 +112,8 @@ defmodule Ket.Integrations.Kinds.DataSources do
     @moduledoc "Kind `prometheus` (12 §7.2): Prometheus, Mimir, Thanos, VictoriaMetrics, Grafana Cloud Metrics."
     @behaviour Ket.Integrations.Kind
     @behaviour Ket.Integrations.Obs
-    alias Ket.Integrations.Kinds.DataSources
+    alias Ket.Integrations.AlertSource
+    alias Ket.Integrations.Kinds.{AlertmanagerReceiver, DataSources}
     alias Ket.Integrations.Obs
     alias Ket.Integrations.Obs.Common
     alias Ket.Integrations.Obs.Prometheus, as: Vendor
@@ -122,7 +123,9 @@ defmodule Ket.Integrations.Kinds.DataSources do
       do: %{
         title: "Prometheus",
         category: :observability,
-        description: "PromQL queries in dashboards, alert rules and scripts.",
+        description:
+          "PromQL queries in dashboards, alert rules and scripts; its Alertmanager's alerts in as incidents.",
+        inbound: [scheme: :bearer],
         docs: "docs/admin/integrations/prometheus-loki-tempo.md"
       }
 
@@ -132,11 +135,15 @@ defmodule Ket.Integrations.Kinds.DataSources do
         Common.config_schema(
           __MODULE__,
           "https://prometheus-prod-01-eu-west-0.grafana.net/api/prom",
-          Vendor.config_properties()
+          Map.put(Vendor.config_properties(), "forward", AlertSource.forward_property())
         )
 
     @impl Ket.Integrations.Kind
-    def capabilities, do: ["data_source" | Obs.capabilities(Vendor.matrix())]
+    def capabilities, do: ["data_source", "alert_source" | Obs.capabilities(Vendor.matrix())]
+
+    # its Alertmanager's webhook receiver (12 §7.2, §10.3)
+    @impl Ket.Integrations.Kind
+    defdelegate receive(install, request, opts), to: AlertmanagerReceiver
 
     @impl Ket.Integrations.Kind
     def test(install, _opts) do
