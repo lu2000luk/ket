@@ -20,7 +20,7 @@ defmodule Ket.Compliance.Retention.Stores do
   """
   require Logger
 
-  alias Ket.Compliance.{DSR, ObjectRefs, Retention, Suppression}
+  alias Ket.Compliance.{DSR, ObjectRefs, Retention, Suppression, Tombstones}
   alias Ket.Error
 
   # kind => [{table, timestamp expression}]
@@ -251,6 +251,7 @@ defmodule Ket.Compliance.Retention.Stores do
 
     # expired erasure watermarks (06 §5.6.5: 30 days)
     Suppression.prune(now)
+    Tombstones.prune(now)
 
     {:ok,
      %{

@@ -25,6 +25,7 @@ defmodule Ket.Integrations.Imports do
   alias Ket.Integrations
   alias Ket.Integrations.Imports.Dedupe
 
+  # not `ket`: what a peer collected counts like the env's own events (nobody collected it twice)
   @event_kinds ~w(posthog)
   @batch 1000
   @identity ~w($identify $create_alias $set)
@@ -167,10 +168,14 @@ defmodule Ket.Integrations.Imports do
       }
 
       ev
-      |> Map.merge(%{"uuid" => uuid(inst.id, sid), "properties" => props})
+      |> Map.merge(%{"uuid" => event_uuid(inst, sid), "properties" => props})
       |> consent(cfg["consent_basis"], name)
     end
   end
+
+  # a peer's events keep the uuid they have there (21 §9.2), so what it also pushed or another install synced dedupes
+  defp event_uuid(%{kind: "ket"}, sid), do: sid
+  defp event_uuid(inst, sid), do: uuid(inst.id, sid)
 
   defp keep?(name, cfg) do
     include = cfg["include"] || []

@@ -353,7 +353,13 @@ defmodule Ket.Obs.Tiles do
   end
 
   defp remote_names(target),
-    do: for(%{name: n} <- Federation.sources(target), n != "local", do: n)
+    do:
+      for(
+        %{name: n} = s <- Federation.sources(target),
+        n != "local",
+        Federation.default?(s),
+        do: n
+      )
 
   defp local_only(%{"source" => s}) when s not in [nil, "all", "local"],
     do:

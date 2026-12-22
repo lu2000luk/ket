@@ -789,7 +789,7 @@ defmodule Ket.Integrations do
 
   @doc """
   Starts the due live pulls (the 1-minute `Ket.Integrations.Jobs.Pull`, 21 §4.2): a `sync` run of every enabled,
-  not failing install with `otel_pull` whose `pull_signals` is set and whose last pull is `interval_s` old. Returns
+  not failing install with `otel_pull` whose `pull_signals` is set (or a `ket` install with a continuous `sync`) and whose last pull is `interval_s` old. Returns
   how many started (an install with a running import run is skipped).
   """
   @spec start_due_pulls(non_neg_integer()) :: non_neg_integer()
@@ -809,9 +809,14 @@ defmodule Ket.Integrations do
   defp pull_due?(i, now) do
     pulled = (i.cursor || %{})["pulled_at"]
 
-    "otel_pull" in (i.provides || []) and (i.config["pull_signals"] || []) != [] and
-      (not is_integer(pulled) or now - pulled >= Obs.interval_ms(i) - 5_000)
+    live?(i) and (not is_integer(pulled) or now - pulled >= Obs.interval_ms(i) - 5_000)
   end
+
+  # another Ket instance (21 §9.2) maps its environments itself, the rest pull signals
+  defp live?(%{kind: "ket"} = i),
+    do: Enum.any?(i.config["sync"] || [], &(&1["continuous"] != false))
+
+  defp live?(i), do: "otel_pull" in (i.provides || []) and (i.config["pull_signals"] || []) != []
 
   # --- runs ---------------------------------------------------------------------------------------------------------
 

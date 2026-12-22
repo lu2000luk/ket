@@ -58,7 +58,8 @@ defmodule Ket.Compliance do
       Subject,
       Subprocessors,
       Subprocessors.Source,
-      Suppression
+      Suppression,
+      Tombstones
     ]
 
   alias Ket.Compliance.Jobs.{

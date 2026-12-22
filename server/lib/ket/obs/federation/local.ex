@@ -16,12 +16,16 @@ defmodule Ket.Obs.Federation.Local do
   @doc "Answers `query` for `env_id`: `{:ok, result}` or `{:error, message}`. `opts` are the readers' options."
   @spec answer(String.t(), Query.t(), keyword()) :: {:ok, map()} | {:error, String.t()}
   def answer(env_id, query, opts) do
-    case run(env_id, query, opts) do
+    case fetch(env_id, query, opts) do
       {:ok, _} = ok -> ok
       {:error, %Error{code: :not_found}} -> {:error, "trace not found"}
       {:error, %Error{message: m}} -> {:error, m}
     end
   end
+
+  @doc "`answer/3` with the reader's `%Ket.Error{}`."
+  @spec fetch(String.t(), Query.t(), keyword()) :: {:ok, map()} | {:error, Error.t()}
+  def fetch(env_id, query, opts), do: run(env_id, query, opts)
 
   defp run(env_id, %Query.TraceGet{} = q, opts) do
     filters = Map.merge(%{links: []}, range(q.from_ms, q.to_ms))

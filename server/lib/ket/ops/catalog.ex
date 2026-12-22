@@ -157,9 +157,9 @@ defmodule Ket.Ops.Catalog do
       "inputSchema" => input,
       "annotations" => %{
         "title" => op.summary,
-        "readOnlyHint" => op.risk == :read and op.name != "ops.call",
+        "readOnlyHint" => reads?(op),
         "destructiveHint" => op.risk in [:destructive, :irreversible],
-        "idempotentHint" => op.idempotent or op.risk == :read,
+        "idempotentHint" => op.idempotent or (op.risk == :read and op.name != "ket_peers.op"),
         "openWorldHint" => op.risk == :egress
       },
       "_meta" => %{
@@ -204,9 +204,13 @@ defmodule Ket.Ops.Catalog do
     |> Map.put("required", required)
   end
 
+  @doc "Whether every call of `op` only reads: not `ops.call` and `ket_peers.op`, whose risk is the called Op's."
+  @spec reads?(Ket.Op.t()) :: boolean()
+  def reads?(op), do: op.risk == :read and op.name not in ["ops.call", "ket_peers.op"]
+
   # 07 §4.7 path C: a call the confirmation gate may stop takes the id of the proposal a member approved
   defp confirmable(props, op) do
-    if op.risk != :read or op.confirm != :never or op.name == "ops.call",
+    if op.confirm != :never or not reads?(op),
       do:
         Map.put(props, "confirmation_id", %{
           "type" => "string",
