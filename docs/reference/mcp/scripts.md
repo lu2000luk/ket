@@ -463,6 +463,7 @@ Set the project's git source. Permission `scripts:deploy`, risk egress (open wor
 | `branch_map` | object[] |  | forge branches to local ones, first match wins; empty: `env/<env>` to that environment, the default branch to Ket's default branch, every other branch to the same name |
 | `branch_prefix` | string |  | start of the branches Ket opens pull requests from (default `ket/`) |
 | `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `fetch_timeout_s` | integer |  | how long that download may take (default 600) |
 | `integration` | string |  | the forge install (`int_` id or name; kinds github, gitlab, bitbucket, bitbucket_dc, gitea, forgejo) visible from the project; required on first set |
 | `max_fetch_mib` | integer |  | largest history one sync may download (default 200) |
 | `mode` | "forge" \| "ket" |  | forge (default on first set): the forge's repository is the primary one; ket: back to Ket's own, which keeps what it has |

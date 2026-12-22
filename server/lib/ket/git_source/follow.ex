@@ -9,7 +9,8 @@ defmodule Ket.GitSource.Follow do
   2. Without a path prefix one `fetch` brings the whole missing history (`have` lines name what is here) and commits
      and tags are stored as they are, so the shas are the forge's. With one, each tip's subtree becomes a Ket commit
      (`Ket.Git.Mirror`, as linked remotes do) and tags are left out.
-  3. The script directories of the new commits are built, then each branch moves in its own transaction through
+  3. The script directories of the new commits are built, then each branch moves (only from where it was before the
+     listing: a Ket write that landed since stays) in its own transaction through
      `Ket.Git.Apply` (`forge: :follow`, effects `Ket.Scripts.GitDeploy`): a mapped env branch deploys exactly like a
      push to it, with the `auto_deploy` of its map entry. The actor is the member whose Ket write made the commit,
      else the one who set the source up; both need `scripts:write` at that moment. Audit: `git_source.sync` as
@@ -57,18 +58,23 @@ defmodule Ket.GitSource.Follow do
 
   defp missing(message), do: {:error, Error.new(:not_found, message)}
 
-  @doc "The forge's refs (`Ket.Git.Client.remote_refs/3`), its failure explained."
+  @doc """
+  The forge's refs (`Ket.Git.Client.remote_refs/3`), its failure explained, with Ket's own from just before (`locals`):
+  `follow/3` moves a ref only from there, so a write that lands after the listing is never undone.
+  """
   @spec refs(ctx()) :: {:ok, map()} | {:error, Error.t()}
   def refs(c) do
+    locals = Map.new(GitStore.refs(GitDeploy.repo(c.source.project_id)), &{&1.name, &1})
+
     case Client.remote_refs(c.source.clone_url, c.auth, timeout: c.source.write_timeout_s * 1000) do
-      {:ok, refs} -> {:ok, refs}
+      {:ok, refs} -> {:ok, Map.put(refs, :locals, locals)}
       {:error, msg} -> {:error, Error.new(:connector_error, explain(c.source, msg))}
     end
   end
 
-  @doc "A git client failure with what to do about it."
-  @spec explain(Source.t(), String.t()) :: String.t()
-  def explain(s, msg) do
+  @doc "A git client failure with what to do about it; `timeout` is the setting that limits the call."
+  @spec explain(Source.t(), String.t(), :write_timeout_s | :fetch_timeout_s) :: String.t()
+  def explain(s, msg, timeout \\ :write_timeout_s) do
     fix =
       cond do
         msg =~ "refused the credentials" ->
@@ -79,6 +85,12 @@ defmodule Ket.GitSource.Follow do
 
         msg =~ "MiB limit" ->
           "raise max_fetch_mib, or set path_prefix to the folder that holds scripts/"
+
+        msg =~ ~r/timed out|took too long/ and timeout == :fetch_timeout_s ->
+          "raise fetch_timeout_s, or set path_prefix to the folder that holds scripts/ (then Ket downloads no history)"
+
+        msg =~ "timed out" ->
+          "try again; if the forge often takes this long, raise write_timeout_s"
 
         true ->
           "Ket tries again by itself; git_source.sync tries now"
@@ -141,7 +153,7 @@ defmodule Ket.GitSource.Follow do
         repo: repo,
         known:
           Map.new(Repo.all(from r in SourceRef, where: r.source_id == ^s.id), &{&1.name, &1}),
-        locals: Map.new(GitStore.refs(repo), &{&1.name, &1}),
+        locals: remote.locals,
         busy: if(only, do: MapSet.new(), else: busy(s))
       })
 
@@ -295,7 +307,10 @@ defmodule Ket.GitSource.Follow do
           move_all(c, items)
 
         {:error, msg} ->
-          Enum.map(items, &%{&1 | status: "ng", reason: explain(c.source, msg)})
+          Enum.map(
+            items,
+            &%{&1 | status: "ng", reason: explain(c.source, msg, :fetch_timeout_s)}
+          )
       end
     after
       File.rm_rf(tmp)
@@ -303,10 +318,7 @@ defmodule Ket.GitSource.Follow do
   end
 
   defp fetch(%{source: %{path_prefix: ""}} = c, items, tmp) do
-    haves = for {_, %{sha: hex}} <- c.known, {:ok, sha} <- [Object.from_hex(hex || "")], do: sha
-    haves = haves ++ for {n, r} <- c.locals, not String.starts_with?(n, "refs/ket/"), do: r.sha
-
-    with {:ok, missing} <- pull(c, Enum.map(items, &{&1.name, &1.sha}), haves, tmp) do
+    with {:ok, missing} <- pull(c, Enum.map(items, &{&1.name, &1.sha}), haves(c, items), tmp) do
       {:ok,
        for m <- items do
          if m.name in missing,
@@ -320,10 +332,34 @@ defmodule Ket.GitSource.Follow do
     s = c.source
 
     with {:ok, objects} <-
-           Client.fetch(s.clone_url, c.auth, Enum.map(items, & &1.sha), tmp_dir: tmp) do
+           Client.fetch(s.clone_url, c.auth, Enum.map(items, & &1.sha),
+             tmp_dir: tmp,
+             timeout: s.fetch_timeout_s * 1000
+           ) do
       {:ok, Enum.map(items, &subtree(c, &1, objects))}
     end
   end
+
+  @doc false
+  # the commits here to name in a fetch of `items`, best first, since the client sends only some: where the moved refs
+  # were, then branches, then tags
+  def haves(%{known: known, locals: locals}, items) do
+    names = for m <- items, n <- Enum.uniq([m.name, m.local]), do: n
+    all = Enum.uniq(Map.keys(known) ++ Map.keys(locals))
+
+    {heads, others} =
+      all |> Enum.reject(&String.starts_with?(&1, "refs/ket/")) |> Enum.split_with(&head?/1)
+
+    Enum.uniq(
+      for n <- names ++ heads ++ others,
+          sha <- [known_sha(known[n]), locals[n] && locals[n].sha],
+          sha != nil,
+          do: sha
+    )
+  end
+
+  defp known_sha(%{sha: hex}) when is_binary(hex), do: Base.decode16!(hex, case: :lower)
+  defp known_sha(_), do: nil
 
   defp subtree(c, m, objects) do
     here = c.locals[m.local]
@@ -352,17 +388,21 @@ defmodule Ket.GitSource.Follow do
     stored = GitStore.existing(pid, Enum.map(tips, &elem(&1, 1)))
     wanted = Enum.reject(tips, fn {_, sha} -> MapSet.member?(stored, sha) end)
     max = c.source.max_fetch_mib * 1024 * 1024
+    timeout = c.source.fetch_timeout_s * 1000
 
     if wanted == [] do
       {:ok, []}
     else
+      have = GitStore.existing(pid, haves)
+
       with {:ok, pack} <-
              Client.fetch_pack(
                c.source.clone_url,
                c.auth,
                Enum.map(wanted, &elem(&1, 1)),
-               Enum.filter(haves, &MapSet.member?(GitStore.existing(pid, haves), &1)),
-               max_pack: max
+               Enum.filter(haves, &MapSet.member?(have, &1)),
+               max_pack: max,
+               timeout: timeout
              ),
            {:ok, %{missing: missing}} <-
              ReceivePack.ingest(
@@ -374,7 +414,7 @@ defmodule Ket.GitSource.Follow do
                tmp_dir: tmp,
                max_objects: 5_000_000,
                max_inflated_bytes: max * 10,
-               deadline: System.monotonic_time(:millisecond) + @index_timeout_ms
+               deadline: System.monotonic_time(:millisecond) + max(timeout, @index_timeout_ms)
              ) do
         {:ok, missing}
       end
@@ -396,7 +436,7 @@ defmodule Ket.GitSource.Follow do
   end
 
   defp moved(c, ready) do
-    updates = for m <- ready, do: %{name: m.local, old: :any, new: m.commit}
+    updates = for m <- ready, do: %{name: m.local, old: here(c, m.local), new: m.commit}
     actor = writer(c, hd(ready))
 
     tx =
@@ -410,8 +450,9 @@ defmodule Ket.GitSource.Follow do
                ) do
           {:ok,
            for {m, res} <- Enum.zip(ready, results) do
+             res = raced(res)
              m = Map.merge(m, Map.take(res, [:status, :reason, :messages, :deploy_request_id]))
-             remember(c, m)
+             if m.status != "waiting", do: remember(c, m)
              if m.status == "ok" and head?(m.name), do: audit(c, actor, m, res)
              m
            end}
@@ -430,6 +471,18 @@ defmodule Ket.GitSource.Follow do
         end
     end
   end
+
+  defp here(c, ref), do: c.locals[ref] && c.locals[ref].sha
+
+  # Ket's ref left where it was when the forge was listed: a write landed since, so the listing is out of date
+  defp raced(%{status: "ng", reason: "ref changed, fetch and retry"} = r),
+    do: %{
+      r
+      | status: "waiting",
+        reason: "a write from Ket landed meanwhile: the next sync looks again"
+    }
+
+  defp raced(r), do: r
 
   # the member whose write made this commit, when Ket pushed it but could not record it (14 §7.3)
   # shortcut: other pushers act as whoever set the source up, until forge users map to members (#269)
@@ -528,19 +581,12 @@ defmodule Ket.GitSource.Follow do
 
     res =
       if verdict == :delete,
-        do:
-          Repo.transact_write(fn ->
-            Apply.ref_update(c.actor, c.project, [%{name: known.local, old: :any, new: nil}],
-              via: :remote,
-              effects: GitDeploy,
-              forge: :follow
-            )
-          end),
+        do: Repo.transact_write(fn -> delete(c, known.local) end),
         else: {:ok, [%{status: "forgotten", reason: nil}]}
 
     case res do
-      {:ok, [%{status: "ng", reason: why}]} ->
-        Map.merge(m, %{status: "ng", reason: why})
+      {:ok, [%{status: status, reason: why}]} when status in ["ng", "waiting"] ->
+        Map.merge(m, %{status: status, reason: why})
 
       {:error, %Error{message: why}} ->
         Map.merge(m, %{status: "ng", reason: why})
@@ -552,6 +598,12 @@ defmodule Ket.GitSource.Follow do
 
         Map.merge(m, %{status: if(status == "ok", do: "deleted", else: status), reason: nil})
     end
+  end
+
+  defp delete(c, ref) do
+    update = %{name: ref, old: here(c, ref), new: nil}
+    opts = [via: :remote, effects: GitDeploy, forge: :follow]
+    with {:ok, [r]} <- Apply.ref_update(c.actor, c.project, [update], opts), do: {:ok, [raced(r)]}
   end
 
   # -- records ------------------------------------------------------------------------------------------------------

@@ -33,6 +33,7 @@ environment and integrations:read; syncs act as whoever saved this last. Omitted
 | `alert_after` | body | integer |  | failed syncs in a row before `git_source.failing` is sent (default 3) |
 | `branch_map` | body | object[] |  | forge branches to local ones, first match wins; empty: `env/<env>` to that environment, the default branch to Ket's default branch, every other branch to the same name |
 | `branch_prefix` | body | string |  | start of the branches Ket opens pull requests from (default `ket/`) |
+| `fetch_timeout_s` | body | integer |  | how long that download may take (default 600) |
 | `integration` | body | string |  | the forge install (`int_` id or name; kinds github, gitlab, bitbucket, bitbucket_dc, gitea, forgejo) visible from the project; required on first set |
 | `max_fetch_mib` | body | integer |  | largest history one sync may download (default 200) |
 | `mode` | body | "forge" \| "ket" |  | forge (default on first set): the forge's repository is the primary one; ket: back to Ket's own, which keeps what it has |
@@ -106,6 +107,7 @@ Response `200`:
     "created_by": "mem_01h455vb4pex5vsknk084sn02q",
     "default_branch": "main",
     "failures": 0,
+    "fetch_timeout_s": 600,
     "id": "gsr_01h455vb4pex5vsknk084sn02q",
     "integration_id": "int_01h455vb4pex5vsknk084sn02q",
     "kind": "github",

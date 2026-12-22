@@ -13,8 +13,8 @@ defmodule Ket.Forges.Forge do
   `{:installation, id}`, `:push` (a branch moved, was created or deleted), `:sync` (something changed: poll now).
 
   The write half (14 §7.3, `Ket.GitSource`): `remote/2` (clone URL, page, default branch), `git_auth/1` (the user and
-  password of git over HTTPS), `protection/3` (`review`: the forge takes changes of the branch only through a
-  pull/merge request; `signed`: it wants signed commits; false when the credentials cannot read the rules),
+  password of git over HTTPS), `protection/3` (`review`: the forge takes changes of the branch, also from these
+  credentials, only through a pull/merge request, false where its API does not say who is exempt; `signed`: it wants signed commits; false when the credentials cannot read the rules),
   `commit_files/3` (one commit through the forge's commit API) and `create_pr/3`. A `t:commit/0` carries the head it
   was made on, which every forge that can checks.
 

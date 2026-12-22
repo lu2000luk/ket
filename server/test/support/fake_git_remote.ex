@@ -171,16 +171,17 @@ defmodule Ket.Test.FakeGitRemote do
     end
   end
 
-  @doc "Makes the bare repo behind `work` refuse HTTP pushes to `branch` like a protected branch on GitHub."
-  def protect!(work, branch) do
+  @github_says "GH006: Protected branch update failed. Changes must be made through a pull request."
+
+  @doc "Makes the bare repo behind `work` refuse HTTP pushes to `branch`, by default like a protected branch on GitHub."
+  def protect!(work, branch, says \\ @github_says) do
     hook = Path.join([String.trim_trailing(work, ".work"), "hooks", "update"])
     File.mkdir_p!(Path.dirname(hook))
 
     File.write!(hook, """
     #!/bin/sh
     [ -n "$FAKE_FORGE" ] && [ "$1" = "refs/heads/#{branch}" ] || exit 0
-    echo "error: GH006: Protected branch update failed for $1." >&2
-    echo "error: Changes must be made through a pull request." >&2
+    echo "error: #{says}" >&2
     exit 1
     """)
 

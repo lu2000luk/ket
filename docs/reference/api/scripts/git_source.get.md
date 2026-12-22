@@ -75,6 +75,7 @@ Response `200`:
     "created_by": "mem_01h455vb4pex5vsknk084sn02q",
     "default_branch": "main",
     "failures": 0,
+    "fetch_timeout_s": 600,
     "id": "gsr_01h455vb4pex5vsknk084sn02q",
     "integration_id": "int_01h455vb4pex5vsknk084sn02q",
     "kind": "github",

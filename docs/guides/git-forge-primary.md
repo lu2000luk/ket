@@ -18,7 +18,7 @@ A [linked remote](../scripts/git.md#linked-remotes) is the smaller step: Ket onl
    | Kind | Needs |
    |---|---|
    | GitHub App | Contents and Pull requests: read and write (the manifest asks for both) |
-   | GitHub fine-grained token | Contents and Pull requests: read and write; Metadata: read; Administration: read if classic branch protection should be known beforehand |
+   | GitHub fine-grained token | Contents and Pull requests: read and write; Metadata: read; Administration: read if classic branch protection requires signed commits |
    | GitLab | `api` and `write_repository`, role Developer or higher |
    | Bitbucket Cloud | repository write, pull request write |
    | Bitbucket Data Center | repository write |
@@ -85,7 +85,7 @@ Ket never force-pushes.
 
 When the forge's rules keep Ket from writing to a branch, the change becomes a branch `ket/<member>/<id>` and a pull or merge request; nothing changes in Ket until it is merged. The answer has `forge.pull_request`, and `forge_pull_requests.list` shows them all. A deploy to an environment whose branch is protected works the same way: merging the request deploys it.
 
-Set `protected: refuse` to get the error `forge_protected` instead. To let Ket write directly, allow its App or token to bypass the rule on the forge.
+Set `protected: refuse` to get the error `forge_protected` instead. To let Ket write directly, allow its App or token to bypass the rule on the forge (on GitHub, "Bypass list" of the ruleset). Ket pushes first and only opens a request when that is refused, so the exemption counts at once. The token of an administrator may be exempt already: use a GitHub App or a token with fewer rights if Ket's changes should always be reviewed.
 
 ## Settings
 
@@ -99,6 +99,7 @@ Set `protected: refuse` to get the error `forge_protected` instead. To let Ket w
 | `poll_seconds` | 60 | 0: webhooks only; up to 86,400 |
 | `write_timeout_s` | 60 | 5 to 300 |
 | `max_fetch_mib` | 200 | 10 to 2,000; the largest history one sync may download |
+| `fetch_timeout_s` | 600 | 30 to 3,600; how long that download may take. 600 MiB need about 160 s at 30 Mbit/s |
 | `alert_after` | 3 | 1 to 1,000 failed syncs in a row before `git_source.failing` is sent |
 | `write_log_days` | 90 | 1 to 3,650; how long Ket keeps its record of finished writes |
 
@@ -112,6 +113,7 @@ Set `protected: refuse` to get the error `forge_protected` instead. To let Ket w
 |---|---|
 | refused the credentials | give the token or App write access to the repository's contents |
 | MiB limit | raise `max_fetch_mib`, or set `path_prefix` |
+| timed out | raise the setting the message names: `fetch_timeout_s` for a large history on a slow link, else `write_timeout_s` |
 | lists no branches any more | the repository is empty or was replaced: Ket keeps what it has until a branch is back |
 | whoever set up this git source can no longer write scripts here | save the source again as a member who can |
 | a branch says a build failed | fix the script on the forge or in Ket; Ket tries the same commit again every ten minutes, and at once when the branch moves |

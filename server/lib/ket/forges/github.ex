@@ -399,8 +399,8 @@ defmodule Ket.Forges.GitHub do
     with {:ok, [{_, "Bearer " <> token}]} <- auth(inst), do: {:ok, {"x-access-token", token}}
   end
 
-  # rulesets answer with the rules that apply to the branch name (it need not exist); classic protection needs
-  # admin rights, so an unreadable one shows only when the push is refused
+  # rulesets answer with the rules that apply to the branch name (it need not exist); classic protection needs admin
+  # rights. Both list a required pull request whoever may bypass it, so `review` is left to the push
   @impl Ket.Forges.Forge
   def protection(inst, repo, branch) do
     name = URI.encode(branch)
@@ -415,7 +415,7 @@ defmodule Ket.Forges.GitHub do
 
     {:ok,
      %{
-       review: "pull_request" in types or is_map(classic["required_pull_request_reviews"]),
+       review: false,
        signed:
          "required_signatures" in types or
            get_in(classic, ["required_signatures", "enabled"]) == true

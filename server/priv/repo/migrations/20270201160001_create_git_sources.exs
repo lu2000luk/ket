@@ -28,6 +28,7 @@ defmodule Ket.Repo.Migrations.CreateGitSources do
       add :poll_seconds, :integer, null: false, default: 60
       add :write_timeout_s, :integer, null: false, default: 60
       add :max_fetch_mib, :integer, null: false, default: 200
+      add :fetch_timeout_s, :integer, null: false, default: 600
       add :alert_after, :integer, null: false, default: 3
       add :write_log_days, :integer, null: false, default: 90
       enum(:status, ~w(new ok error), null: false, default: "new")

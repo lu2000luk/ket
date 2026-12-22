@@ -8,8 +8,8 @@ defmodule Ket.GitSource.ForgePrimaryTest do
 
   alias Ket.{Actor, Error, GitSource, Integrations, Ops, Tenancy, Webhooks}
   alias Ket.Git.{Object, Store}
+  alias Ket.GitSource.{Follow, PullRequest, Source, SourceRef, Write}
   alias Ket.GitSource.Jobs.{Poll, Sync}
-  alias Ket.GitSource.{PullRequest, Source, SourceRef, Write}
   alias Ket.Scripts.{Deployment, DeployRequest, GitDeploy, Version}
   alias Ket.Tenancy.{Member, Membership}
   alias Ket.Test.FakeForge
@@ -466,20 +466,7 @@ defmodule Ket.GitSource.ForgePrimaryTest do
     assert {:error, %Error{details: %{reason: "forge_protected"}}} =
              op(c, "git_commits.create", save)
 
-    # the rules say so beforehand: no push is tried
     op!(c, "git_source.update", %{protected: "pull_request"})
-    Repo.delete_all(PullRequest)
-    git(c, ["branch", "-D", b])
-
-    FakeForge.route(
-      c.fake,
-      "GET",
-      "/repos/acme/app/rules/branches/main",
-      {200, Enum.take(FakeForge.fixture("github/rules_branches"), 2)}
-    )
-
-    assert %{forge: %{pull_request: %{}}} = op!(c, "git_commits.create", save)
-    assert [%{reason: "main only takes pull requests", source_branch: b}] = Repo.all(PullRequest)
 
     # no pull request, no branch left behind
     Repo.delete_all(PullRequest)
@@ -495,6 +482,68 @@ defmodule Ket.GitSource.ForgePrimaryTest do
     assert {:error, %Error{message: msg}} = op(c, "git_commits.create", save)
     assert msg =~ "Resource not accessible"
     assert Enum.filter(branches(c), &String.starts_with?(&1, "ket/")) == []
+  end
+
+  test "a rule Ket's credentials bypass does not stop a save, whatever `protected` says", c do
+    primary!(c, %{protected: "refuse"})
+
+    FakeForge.route(
+      c.fake,
+      "GET",
+      "/repos/acme/app/rules/branches/main",
+      {200, Enum.take(FakeForge.fixture("github/rules_branches"), 2)}
+    )
+
+    out =
+      op!(c, "git_commits.create", %{branch: "main", message: "v2", files: files("// v2\n")})
+
+    assert out.forge.pull_request == nil and forge(c, "main") == out.commit.sha
+  end
+
+  test "a hook that refuses the change itself is not a protected branch", c do
+    p = primary!(c)
+    Fake.protect!(c.work, "main", "commit message needs a ticket; pre-receive hook declined")
+
+    assert {:error, %Error{message: msg, details: %{reason: "forge_rejected"}}} =
+             op(c, "git_commits.create", %{
+               branch: "main",
+               message: "v2",
+               files: files("// v2\n")
+             })
+
+    assert msg =~ "needs a ticket"
+    assert forge(c, "main") == p.main and Repo.all(PullRequest) == []
+  end
+
+  test "a write that lands after the forge was listed is not undone", c do
+    primary!(c)
+    s = GitSource.active(c.prj.id)
+    {:ok, forge} = Follow.connect(s, "poll")
+
+    save = fn text ->
+      op!(c, "git_commits.create", %{branch: "main", message: "s", files: files(text)}).commit.sha
+    end
+
+    # listed before the write reached the forge
+    {:ok, remote} = Follow.refs(forge)
+    v2 = save.("// v2\n")
+    assert {:ok, [_ | _] = refs} = Follow.follow(forge, remote, nil)
+    assert Enum.all?(refs, &(&1.status == "unchanged"))
+    assert head(c, "main") == v2
+
+    # listed with someone else's commit, which the write then went on
+    theirs = Fake.commit!(c.work, "main", file("// theirs\n", "other"))
+    git(c, ["update-ref", "refs/heads/main", v2])
+    {:ok, before} = Follow.refs(forge)
+    git(c, ["update-ref", "refs/heads/main", theirs])
+    {:ok, remote} = Follow.refs(forge)
+    v3 = save.("// v3\n")
+    stale = %{remote | locals: before.locals}
+    assert {:ok, refs} = Follow.follow(forge, stale, nil)
+    assert %{status: "waiting"} = Enum.find(refs, &(&1.name == "refs/heads/main"))
+    assert head(c, "main") == v3 and forge(c, "main") == v3
+    assert %{status: "ok"} = sync!(c)
+    assert head(c, "main") == v3
   end
 
   test "branches are created, promoted and deleted on the forge first", c do

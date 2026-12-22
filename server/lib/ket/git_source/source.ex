@@ -24,6 +24,7 @@ defmodule Ket.GitSource.Source do
     field :poll_seconds, :integer, default: 60
     field :write_timeout_s, :integer, default: 60
     field :max_fetch_mib, :integer, default: 200
+    field :fetch_timeout_s, :integer, default: 600
     field :alert_after, :integer, default: 3
     field :write_log_days, :integer, default: 90
     field :status, Ecto.Enum, values: [:new, :ok, :error], default: :new

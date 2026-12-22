@@ -29,7 +29,7 @@ defmodule Ket.GitSource.Forward do
   @tries 3
   @lock_retries 5
 
-  @protected ~r/GH006|GH013|protected|rule violations|not allowed to (force )?push|you can only (push|merge)|permission denied to update branch|branch permission|pull requests? (is|are) required|must be made through a (pull|merge) request|pre-receive hook declined|hook declined/i
+  @protected ~r/GH006|GH013|protected|rule violations|not allowed to (force )?push|you can only (push|merge)|permission denied to update branch|branch permission|pull requests? (is|are) required|through (a )?(pull|merge) requests?|approving review is required|required status check/i
   @stale ~r/fast.?forward|fetch first|stale|has changed since|does not match|not the (current )?(tip|head)|cannot lock ref|already exists|branch has (moved|changed)|failed to update ref|incorrect old value/i
 
   defstruct [
@@ -229,7 +229,7 @@ defmodule Ket.GitSource.Forward do
            c.mod.protection(c.inst, c.source.repository, w.forge_branch)
          end) do
       {:ok, rules} -> rules
-      # the push finds out
+      # the push finds out, as it does on forges whose rules do not say who may bypass them (GitHub)
       {:error, _} -> %{review: false, signed: false}
     end
   end
@@ -426,13 +426,20 @@ defmodule Ket.GitSource.Forward do
          {:ok, shas} <- GitStore.write(pid, trees ++ [{:commit, body}]) do
       {:ok, List.last(shas)}
     else
-      {:error, msg} when is_binary(msg) -> {:error, connector(Follow.explain(c.source, msg))}
-      {:error, _} -> {:error, Error.new(:internal, "object storage failed")}
+      {:error, msg} when is_binary(msg) ->
+        {:error, connector(Follow.explain(c.source, msg, :fetch_timeout_s))}
+
+      {:error, _} ->
+        {:error, Error.new(:internal, "object storage failed")}
     end
   end
 
   defp forge_objects(_c, nil), do: {:ok, %{}}
-  defp forge_objects(c, parent), do: Client.fetch(c.source.clone_url, c.auth, [parent])
+
+  defp forge_objects(c, parent) do
+    opts = [timeout: c.source.fetch_timeout_s * 1000]
+    Client.fetch(c.source.clone_url, c.auth, [parent], opts)
+  end
 
   defp forge_tree(objects, sha) do
     with %{type: :commit, body: body} <- objects[sha],
@@ -557,8 +564,10 @@ defmodule Ket.GitSource.Forward do
   defp made(%{source: %{path_prefix: ""}} = c, sha, hex) do
     {:ok, theirs} = Object.from_hex(hex)
     tree = Changes.tree(c.project.id, sha)
+    # its parent first: the forge made its commit on that one
+    haves = Changes.commit(c.project.id, sha).parents ++ known_shas(c)
 
-    case Follow.pull(c, [{"refs/heads/new", theirs}], [sha | known_shas(c)]) do
+    case Follow.pull(c, [{"refs/heads/new", theirs}], haves) do
       {:ok, []} ->
         # another change slipped in between: build what the branch holds now
         if Changes.tree(c.project.id, theirs) != tree,
@@ -573,7 +582,8 @@ defmodule Ket.GitSource.Forward do
          )}
 
       {:error, msg} ->
-        {:error, connector(Follow.explain(c.source, msg) <> " The forge has commit #{hex}.")}
+        why = Follow.explain(c.source, msg, :fetch_timeout_s)
+        {:error, connector(why <> " The forge has commit #{hex}.")}
     end
   end
 

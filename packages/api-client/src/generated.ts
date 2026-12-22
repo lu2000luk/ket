@@ -6214,6 +6214,8 @@ export interface Schemas {
       default_branch?: string | null;
       /** failed syncs in a row */
       failures?: number;
+      /** how long the download of one sync may take */
+      fetch_timeout_s?: number;
       /** `gsr_` id */
       id?: string;
       /** the forge integration it connects with */
@@ -22600,6 +22602,8 @@ export interface Ops {
       }>;
       /** start of the branches Ket opens pull requests from (default `ket/`) */
       branch_prefix?: string;
+      /** how long that download may take (default 600) */
+      fetch_timeout_s?: number;
       /** the forge install (`int_` id or name; kinds github, gitlab, bitbucket, bitbucket_dc, gitea, forgejo) visible from the project; required on first set */
       integration?: string;
       /** largest history one sync may download (default 200) */

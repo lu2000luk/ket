@@ -9,6 +9,7 @@ defmodule Ket.GitSource.Jobs.Sync do
     max_attempts: 1,
     unique: [keys: [:project_id], period: :infinity, states: [:available, :scheduled, :retryable]]
 
+  alias Ket.GitSource
   alias Ket.GitSource.Follow
 
   @doc "Queues a sync of `project_id`; `trigger` is `webhook`, `poll`, `manual` or `updated`."
@@ -16,8 +17,12 @@ defmodule Ket.GitSource.Jobs.Sync do
   def enqueue(project_id, trigger),
     do: %{project_id: project_id, trigger: trigger} |> new() |> Oban.insert()
 
+  # the download and its indexing may each take `fetch_timeout_s`, builds and deploys come on top
   @impl true
-  def timeout(_job), do: :timer.minutes(15)
+  def timeout(%Oban.Job{args: %{"project_id" => id}}) do
+    fetch = if s = GitSource.active(id), do: s.fetch_timeout_s, else: 0
+    :timer.minutes(15) + 2 * :timer.seconds(fetch)
+  end
 
   @impl Oban.Worker
   def perform(%Oban.Job{args: %{"project_id" => id} = args}) do
@@ -58,8 +63,12 @@ defmodule Ket.GitSource.Jobs.WriteBack do
 
   alias Ket.GitSource
 
+  # it follows the branch first, which may download
   @impl true
-  def timeout(_job), do: :timer.minutes(10)
+  def timeout(%Oban.Job{args: %{"write" => id}}) do
+    fetch = if s = GitSource.source_of(id), do: s.fetch_timeout_s, else: 0
+    :timer.minutes(10) + 2 * :timer.seconds(fetch)
+  end
 
   @impl Oban.Worker
   def perform(%Oban.Job{args: %{"write" => id}, attempt: n, max_attempts: max}),

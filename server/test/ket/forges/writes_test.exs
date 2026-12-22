@@ -79,11 +79,12 @@ defmodule Ket.Forges.WritesTest do
     assert GitHub.git_auth(i) == {:ok, {"x-access-token", "t"}}
 
     get(c, "/repos/acme/app/rules/branches/main", "github/rules_branches")
-    assert GitHub.protection(i, "acme/app", "main") == {:ok, %{review: true, signed: true}}
+    assert GitHub.protection(i, "acme/app", "main") == {:ok, %{review: false, signed: true}}
 
     get(c, "/repos/acme/app/branches/old/protection", "github/branch_protection")
-    assert GitHub.protection(i, "acme/app", "old") == {:ok, %{review: true, signed: false}}
-    # neither readable: the push finds out
+    assert GitHub.protection(i, "acme/app", "old") == {:ok, %{review: false, signed: false}}
+
+    # who may bypass a required pull request is not listed: the push finds out, as when neither is readable
     assert GitHub.protection(i, "acme/app", "free") == {:ok, %{review: false, signed: false}}
 
     git = "/repos/acme/app/git"

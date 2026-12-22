@@ -42654,6 +42654,12 @@
                 "x-struct": null,
                 "x-validate": null
               },
+              "fetch_timeout_s": {
+                "description": "how long the download of one sync may take",
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
               "id": {
                 "description": "`gsr_` id",
                 "type": "string",
@@ -184666,6 +184672,7 @@
                         "created_by": "mem_01h455vb4pex5vsknk084sn02q",
                         "default_branch": "main",
                         "failures": 0,
+                        "fetch_timeout_s": 600,
                         "id": "gsr_01h455vb4pex5vsknk084sn02q",
                         "integration_id": "int_01h455vb4pex5vsknk084sn02q",
                         "kind": "github",
@@ -184832,6 +184839,14 @@
                     "x-struct": null,
                     "x-validate": null
                   },
+                  "fetch_timeout_s": {
+                    "description": "how long that download may take (default 600)",
+                    "maximum": 3600,
+                    "minimum": 30,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "integration": {
                     "description": "the forge install (`int_` id or name; kinds github, gitlab, bitbucket, bitbucket_dc, gitea, forgejo) visible from the project; required on first set",
                     "maxLength": 200,
@@ -184965,6 +184980,7 @@
                         "created_by": "mem_01h455vb4pex5vsknk084sn02q",
                         "default_branch": "main",
                         "failures": 0,
+                        "fetch_timeout_s": 600,
                         "id": "gsr_01h455vb4pex5vsknk084sn02q",
                         "integration_id": "int_01h455vb4pex5vsknk084sn02q",
                         "kind": "github",

@@ -103,6 +103,10 @@ defmodule Ket.Ops.GitSource.Schemas do
           description: "how long one request to the forge may take"
         },
         max_fetch_mib: %Schema{type: :integer, description: "largest download of one sync"},
+        fetch_timeout_s: %Schema{
+          type: :integer,
+          description: "how long the download of one sync may take"
+        },
         alert_after: %Schema{type: :integer, description: "failed syncs in a row that alert"},
         write_log_days: %Schema{type: :integer, description: "how long finished writes are kept"},
         status: %Schema{
@@ -217,6 +221,7 @@ defmodule Ket.Ops.GitSource.Schemas do
       poll_seconds: 60,
       write_timeout_s: 60,
       max_fetch_mib: 200,
+      fetch_timeout_s: 600,
       alert_after: 3,
       write_log_days: 90,
       status: "ok",
@@ -246,8 +251,8 @@ defmodule Ket.Ops.GitSource.Schemas do
     s
     |> Map.take(
       ~w(id project_id integration_id repository web_url clone_url default_branch path_prefix branch_map
-         branch_prefix poll_seconds write_timeout_s max_fetch_mib alert_after write_log_days last_error failures
-         last_trigger last_sync_at
+         branch_prefix poll_seconds write_timeout_s max_fetch_mib fetch_timeout_s alert_after write_log_days last_error
+         failures last_trigger last_sync_at
          created_by updated_at)a
     )
     |> Map.merge(%{
@@ -548,6 +553,12 @@ defmodule Ket.Ops.GitSource.Update do
           minimum: 10,
           maximum: 2_000,
           description: "largest history one sync may download (default 200)"
+        },
+        fetch_timeout_s: %Schema{
+          type: :integer,
+          minimum: 30,
+          maximum: 3_600,
+          description: "how long that download may take (default 600)"
         },
         alert_after: %Schema{
           type: :integer,

@@ -57,7 +57,7 @@ defmodule Ket.GitSource do
   alias Ket.Scripts.GitDeploy
 
   @fields ~w(path_prefix branch_map write_via protected branch_prefix poll_seconds write_timeout_s max_fetch_mib
-             alert_after write_log_days)a
+             fetch_timeout_s alert_after write_log_days)a
 
   @doc "Queue `git_source` (its own: a deploy never waits behind an artifact import) and the every-minute poll."
   def jobs, do: [queues: [git_source: 3], crontab: [Poll.cron()]]
@@ -71,6 +71,14 @@ defmodule Ket.GitSource do
   @doc "The project's git source while the forge is primary, else nil."
   @spec active(String.t()) :: Source.t() | nil
   def active(project_id), do: Repo.get_by(Source, project_id: project_id, mode: :forge)
+
+  @doc false
+  # the git source of write `write_id`, or nil
+  def source_of(write_id) do
+    Repo.one(
+      from s in Source, join: w in Write, on: w.source_id == s.id, where: w.id == ^write_id
+    )
+  end
 
   @doc "The branch map of `s` in force (`Ket.GitSource.BranchMap.entries/3`)."
   @spec branch_map(Source.t(), Git.Repository.t()) :: [map()]

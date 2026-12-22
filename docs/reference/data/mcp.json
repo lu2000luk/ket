@@ -184614,6 +184614,13 @@
                   "null"
                 ]
               },
+              "fetch_timeout_s": {
+                "description": "how long the download of one sync may take",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
               "id": {
                 "description": "`gsr_` id",
                 "type": [
@@ -185038,6 +185045,12 @@
             "description": "`prp_` id of an approved proposal: repeats a call that answered confirmation_required",
             "type": "string"
           },
+          "fetch_timeout_s": {
+            "description": "how long that download may take (default 600)",
+            "maximum": 3600,
+            "minimum": 30,
+            "type": "integer"
+          },
           "integration": {
             "description": "the forge install (`int_` id or name; kinds github, gitlab, bitbucket, bitbucket_dc, gitea, forgejo) visible from the project; required on first set",
             "maxLength": 200,
@@ -185269,6 +185282,13 @@
               },
               "failures": {
                 "description": "failed syncs in a row",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "fetch_timeout_s": {
+                "description": "how long the download of one sync may take",
                 "type": [
                   "number",
                   "null"
