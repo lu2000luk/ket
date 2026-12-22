@@ -209260,7 +209260,7 @@
     "/api/v1/environments/{env_id}/krm/agent/ingest": {
       "post": {
         "callbacks": {},
-        "description": "The KRM agent's metric batch (POST /krm/v1/ingest with its ket_krm_ token and scope ingest; not for members or\nmodels): a krm.v1 Batch as application/x-krm-batch+protobuf or as JSON (proto JSON mapping), zstd or gzip\nContent-Encoding, ≤ 8 MiB decoded and ≤ 50 000 points. A batch_id already accepted in the last 15 minutes\nanswers duplicate: true; new series past max_series (per monitor) or max_series_per_env are refused and\ncounted. Over 10 batches/s per monitor is 429, ingest backpressure 503 with Retry-After. Points land in\nkrm_samples (rolled up to 1 m, 1 h and 1 d), logs in otel_logs with source krm (scope logs). Not audited.\n",
+        "description": "The KRM agent's metric batch (POST /krm/v1/ingest with its ket_krm_ token and scope ingest; not for members or\nmodels): a krm.v1 Batch as application/x-krm-batch+protobuf or as JSON (proto JSON mapping), zstd or gzip\nContent-Encoding, ≤ 8 MiB decoded and ≤ 50 000 points. A batch_id already accepted in the last 15 minutes\nanswers duplicate: true; new series past max_series (per monitor) or max_series_per_env are refused and\ncounted. Over 10 batches/s per monitor is 429, ingest backpressure 503 with Retry-After. Points land in\nkrm_samples (rolled up to 1 m, 1 h and 1 d), logs in otel_logs with source krm (scope logs), and\notlp (what apps sent to the agent's local receiver) where the OTLP receiver puts it. Not audited.\n",
         "operationId": "krm.ingest",
         "parameters": [
           {
@@ -209307,6 +209307,17 @@
                   "logs": {
                     "items": {
                       "description": "OTLP ResourceLogs (JSON)",
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "otlp": {
+                    "items": {
+                      "description": "an OTLP export request the agent forwards: signal (metrics | logs | traces), body (base64 protobuf)",
                       "type": "object",
                       "x-struct": null,
                       "x-validate": null

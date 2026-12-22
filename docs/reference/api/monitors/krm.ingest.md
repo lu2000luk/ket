@@ -22,7 +22,8 @@ models): a krm.v1 Batch as application/x-krm-batch+protobuf or as JSON (proto JS
 Content-Encoding, ≤ 8 MiB decoded and ≤ 50 000 points. A batch_id already accepted in the last 15 minutes
 answers duplicate: true; new series past max_series (per monitor) or max_series_per_env are refused and
 counted. Over 10 batches/s per monitor is 429, ingest backpressure 503 with Retry-After. Points land in
-krm_samples (rolled up to 1 m, 1 h and 1 d), logs in otel_logs with source krm (scope logs). Not audited.
+krm_samples (rolled up to 1 m, 1 h and 1 d), logs in otel_logs with source krm (scope logs), and
+otlp (what apps sent to the agent's local receiver) where the OTLP receiver puts it. Not audited.
 
 ## Parameters
 
@@ -33,6 +34,7 @@ krm_samples (rolled up to 1 m, 1 h and 1 d), logs in otel_logs with source krm (
 | `config_version` | body | string |  |  |
 | `defs` | body | object[] |  |  |
 | `logs` | body | object[] |  |  |
+| `otlp` | body | object[] |  |  |
 | `part` | body | integer |  |  |
 | `parts` | body | integer |  |  |
 | `points` | body | object[] |  |  |

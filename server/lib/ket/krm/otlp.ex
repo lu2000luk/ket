@@ -1,6 +1,6 @@
 defmodule Ket.Krm.Otlp do
   @moduledoc """
-  OTLP mode (26 §8.3, #552): a `ket_krm_` token on the OTLP receiver (`POST /otlp/v1/metrics | logs`,
+  OTLP mode (26 §8.3, #552): a `ket_krm_` token on the OTLP receiver (`POST /otlp/v1/metrics | logs | traces`,
   `KetWeb.Edge.Otlp`) lands in the same tables as the native protocol.
 
   `authenticate/3` answers an auth of kind `:krm` whose `route` the receiver (`Ket.Otel.export/1`) runs on the
@@ -11,11 +11,14 @@ defmodule Ket.Krm.Otlp do
       `os.type`, `host.arch`, `service.name` and `ket.krm.monitor`, so the series hash is the native one. A gauge or
       non-monotonic sum is a gauge, a monotonic sum a counter (delta temporality is summed per series on the ingest
       node), a summary or histogram an aggregated gauge (avg = sum / count; quantiles 0, 0.95 and 1 are min, p95 and
-      max). Other monitors' points are rejected (`partial_success`).
+      max). Other monitors' points are rejected (`partial_success`). An application's metrics (a resource
+      `service.name` other than `krm`: what the agent's local receiver forwards, 26 §7.5) stay `otel_metrics` rows,
+      so their histograms keep the buckets.
     * logs: `otel_logs` rows with `source = 'krm'`.
+    * traces: `otel_spans` rows (from the local receiver).
 
-  Traces are refused; `metrics` needs the token scope `otlp`, `logs` also `logs`. Native batches send their logs
-  here too (`logs/4`).
+  Every kept row's resource says `ket.krm.monitor` = the token's monitor. All need the token scope `otlp`, `logs`
+  also `logs`. Native batches send their logs (`logs/4`) and what the local receiver took (`forward/4`) here too.
   """
 
   alias Ket.Error
@@ -38,9 +41,6 @@ defmodule Ket.Krm.Otlp do
          do: {:ok, otel_auth(auth, signal, m)}
   end
 
-  defp allowed(_auth, :traces),
-    do: {:error, Error.new(:forbidden, "a ket_krm_ token sends metrics and logs only")}
-
   defp allowed(auth, signal) do
     needed = if signal == :logs, do: ["otlp", "logs"], else: ["otlp"]
 
@@ -61,7 +61,8 @@ defmodule Ket.Krm.Otlp do
     }
 
   defp route(:metrics, m), do: &metrics(m, &1)
-  defp route(:logs, m), do: &logs_route(m, &1)
+  defp route(:logs, m), do: &kept(m, &1)
+  defp route(:traces, m), do: &kept(m, &1)
 
   @doc false
   # native batch logs (serialized `ResourceLogs`, or their JSON) through the receiver
@@ -78,19 +79,26 @@ defmodule Ket.Krm.Otlp do
           {Jason.encode!(%{"resourceLogs" => logs}), "application/json"}
       end
 
+    with :ok <- export(auth, m, :logs, body, type), do: {:ok, length(logs)}
+  end
+
+  @doc false
+  # an encoded export request that the agent's local receiver took (26 §7.5), from a native batch
+  @spec forward(map(), Monitor.t(), Ket.Otel.signal(), binary()) :: :ok | {:error, Error.t()}
+  def forward(auth, m, signal, body),
+    do: export(auth, m, signal, body, "application/x-protobuf")
+
+  defp export(auth, m, signal, body, type) do
     req = %{
-      signal: :logs,
-      auth: otel_auth(auth, :logs, m),
+      signal: signal,
+      auth: otel_auth(auth, signal, m),
       ip: nil,
       content_type: type,
       encoding: nil,
       body: body
     }
 
-    case Ket.Otel.export(req) do
-      {:ok, _body, _type} -> {:ok, length(logs)}
-      {:error, _} = e -> e
-    end
+    with {:ok, _body, _type} <- Ket.Otel.export(req), do: :ok
   end
 
   defp varint(n) when n < 0x80, do: n
@@ -98,26 +106,21 @@ defmodule Ket.Krm.Otlp do
   defp varint(n),
     do: [Bitwise.bor(Bitwise.band(n, 0x7F), 0x80) | List.wrap(varint(Bitwise.bsr(n, 7)))]
 
-  defp logs_route(m, result) do
+  defp kept(m, result) do
     _ = Ket.Krm.contact(m)
+    {:ok, %{result | entries: Enum.map(result.entries, &own(&1, m.name))}}
+  end
 
-    entries =
-      Enum.map(result.entries, fn
-        {:otel_log, c} ->
-          {:otel_log,
-           %{c | resource_attrs: with_monitor(c.resource_attrs, m.name)}
-           |> Map.put(:source, "krm")}
-
-        e ->
-          e
-      end)
-
-    {:ok, %{result | entries: entries}}
+  # a row for the OTLP tables, under the token's monitor
+  defp own({kind, c}, monitor) do
+    c = %{c | resource_attrs: with_monitor(c.resource_attrs, monitor)}
+    {kind, if(kind == :otel_log, do: Map.put(c, :source, "krm"), else: c)}
   end
 
   defp metrics(m, result) do
     now = System.os_time(:millisecond)
-    {mapped, other} = result.entries |> Enum.map(&series(m, &1)) |> Enum.split_with(&is_tuple/1)
+    {apps, own} = Enum.split_with(result.entries, &app?/1)
+    {mapped, other} = own |> Enum.map(&series(m, &1)) |> Enum.split_with(&is_tuple/1)
 
     hashes =
       mapped
@@ -151,8 +154,13 @@ defmodule Ket.Krm.Otlp do
         end
       )
 
+    entries = entries ++ Enum.map(apps, &own(&1, m.name))
     {:ok, %{result | entries: entries, rejected: result.rejected + rejected, reasons: reasons}}
   end
+
+  # an application's point and not the agent's
+  defp app?({:otel_metric, c}), do: resource(c.resource_attrs)["service.name"] not in [nil, "krm"]
+  defp app?(_entry), do: false
 
   # a normalized OTLP point of this monitor → `{series_def without hash, columns}`; anything else → :other
   defp series(%Monitor{name: name}, {:otel_metric, c}) do

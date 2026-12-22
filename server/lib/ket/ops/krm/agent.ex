@@ -2,6 +2,7 @@ defmodule Ket.Ops.Krm.Agent do
   @moduledoc false
   # shared parts of the agent API Ops (26 §9.3): only a `ket_krm_` token reaches them, through `KetWeb.Krm`, which
   # passes the authenticated token as `opts[:krm]`
+  alias Ket.Krm.Secrets
   alias Ket.Ops.Krm.Schemas
   alias OpenApiSpex.Schema
 
@@ -21,7 +22,14 @@ defmodule Ket.Ops.Krm.Agent do
     do: {:error, Ket.Error.new(:forbidden, "the KRM agent API takes a ket_krm_ token on /krm/v1")}
 
   @doc false
-  def config(v), do: %{id: v.id, version: v.version, sha256: v.sha256, config: v.config}
+  # `sha256` is the stored version's, whose secrets are still references
+  def config(v),
+    do: %{
+      id: v.id,
+      version: v.version,
+      sha256: v.sha256,
+      config: Secrets.resolve(v.config, v.env_id)
+    }
 
   @doc false
   def config_schema,
@@ -453,6 +461,13 @@ defmodule Ket.Ops.Krm.Ingest do
           items: Schemas.json("ref, ts_ms, value; min, max, count, p95 for an aggregated point")
         },
         logs: %Schema{type: :array, items: Schemas.json("OTLP ResourceLogs (JSON)")},
+        otlp: %Schema{
+          type: :array,
+          items:
+            Schemas.json(
+              "an OTLP export request the agent forwards: signal (metrics | logs | traces), body (base64 protobuf)"
+            )
+        },
         stats: Schemas.json("the agent's buffer and collection counters"),
         part: %Schema{type: :integer},
         parts: %Schema{type: :integer}
@@ -493,7 +508,8 @@ defmodule Ket.Ops.Krm.Ingest do
     Content-Encoding, ≤ 8 MiB decoded and ≤ 50 000 points. A batch_id already accepted in the last 15 minutes
     answers duplicate: true; new series past max_series (per monitor) or max_series_per_env are refused and
     counted. Over 10 batches/s per monitor is 429, ingest backpressure 503 with Retry-After. Points land in
-    krm_samples (rolled up to 1 m, 1 h and 1 d), logs in otel_logs with source krm (scope logs). Not audited.
+    krm_samples (rolled up to 1 m, 1 h and 1 d), logs in otel_logs with source krm (scope logs), and
+    otlp (what apps sent to the agent's local receiver) where the OTLP receiver puts it. Not audited.
     """,
     permission: "monitors:write",
     scope: :environment,

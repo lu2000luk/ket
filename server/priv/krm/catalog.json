@@ -185,6 +185,71 @@
         "windows",
         "freebsd"
       ]
+    },
+    {
+      "default_enabled": true,
+      "description": "Commands whose output is read as metrics: a number, JSON, Prometheus text or a Nagios plugin",
+      "filters": [],
+      "max_items": 100,
+      "name": "exec",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ]
+    },
+    {
+      "default_enabled": true,
+      "description": "Prometheus, OpenMetrics and JSON endpoints; the scraped series keep their own names",
+      "filters": [],
+      "max_items": 100,
+      "name": "scrape",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ]
+    },
+    {
+      "default_enabled": true,
+      "description": "HTTP, TCP, ping, DNS and TLS checks from this machine",
+      "filters": [],
+      "max_items": 200,
+      "name": "checks",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ]
+    },
+    {
+      "default_enabled": true,
+      "description": "Tailed files, the systemd journal and Windows event channels",
+      "filters": [],
+      "max_items": 0,
+      "name": "logs",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ]
+    },
+    {
+      "default_enabled": false,
+      "description": "Local OTLP receiver whose data travels through KRM's buffer",
+      "filters": [],
+      "max_items": 0,
+      "name": "otlp_local",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ]
     }
   ],
   "common_labels": [
@@ -1060,6 +1125,556 @@
       "prometheus": "krm_buffer_dropped_points_total",
       "stability": "ket",
       "unit": "{point}"
+    },
+    {
+      "collector": "exec",
+      "default_interval_ms": 60000,
+      "description": "1 when the command exited 0 and its output was read (Nagios: exited 0, 1 or 2)",
+      "kind": "gauge",
+      "labels": [
+        "exec"
+      ],
+      "name": "krm.exec.up",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "krm_exec_up",
+      "stability": "ket",
+      "unit": "{up}"
+    },
+    {
+      "collector": "exec",
+      "default_interval_ms": 60000,
+      "description": "Exit code of the last run",
+      "kind": "gauge",
+      "labels": [
+        "exec"
+      ],
+      "name": "krm.exec.exit_code",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "krm_exec_exit_code",
+      "stability": "ket",
+      "unit": "{code}"
+    },
+    {
+      "collector": "exec",
+      "default_interval_ms": 60000,
+      "description": "How long the last run took",
+      "kind": "gauge",
+      "labels": [
+        "exec"
+      ],
+      "name": "krm.exec.duration",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "krm_exec_duration_seconds",
+      "stability": "ket",
+      "unit": "s"
+    },
+    {
+      "collector": "exec",
+      "default_interval_ms": 60000,
+      "description": "The number the command printed, unless the command names its own metric",
+      "kind": "gauge",
+      "labels": [
+        "exec"
+      ],
+      "name": "krm.exec.value",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "krm_exec_value",
+      "stability": "ket",
+      "unit": "{value}"
+    },
+    {
+      "collector": "exec",
+      "default_interval_ms": 60000,
+      "description": "Nagios state: 0 ok, 1 warning, 2 critical, 3 unknown",
+      "kind": "gauge",
+      "labels": [
+        "exec"
+      ],
+      "name": "krm.exec.state",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "krm_exec_state",
+      "stability": "ket",
+      "unit": "{state}"
+    },
+    {
+      "collector": "scrape",
+      "default_interval_ms": 30000,
+      "description": "1 when the last scrape was read",
+      "kind": "gauge",
+      "labels": [
+        "scrape.target",
+        "scrape.url"
+      ],
+      "name": "krm.scrape.up",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "krm_scrape_up",
+      "stability": "ket",
+      "unit": "{up}"
+    },
+    {
+      "collector": "scrape",
+      "default_interval_ms": 30000,
+      "description": "How long the last scrape took",
+      "kind": "gauge",
+      "labels": [
+        "scrape.target",
+        "scrape.url"
+      ],
+      "name": "krm.scrape.duration",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "krm_scrape_duration_seconds",
+      "stability": "ket",
+      "unit": "s"
+    },
+    {
+      "collector": "scrape",
+      "default_interval_ms": 30000,
+      "description": "Samples kept from the last scrape, after relabeling",
+      "kind": "gauge",
+      "labels": [
+        "scrape.target",
+        "scrape.url"
+      ],
+      "name": "krm.scrape.samples",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "krm_scrape_samples",
+      "stability": "ket",
+      "unit": "{sample}"
+    },
+    {
+      "collector": "checks",
+      "default_interval_ms": 60000,
+      "description": "1 while the check passes; 0 after fail_after failures in a row",
+      "kind": "gauge",
+      "labels": [
+        "check",
+        "kind"
+      ],
+      "name": "krm.check.up",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "krm_check_up",
+      "stability": "ket",
+      "unit": "{up}"
+    },
+    {
+      "collector": "checks",
+      "default_interval_ms": 60000,
+      "description": "How long the last run took in total",
+      "kind": "gauge",
+      "labels": [
+        "check",
+        "kind"
+      ],
+      "name": "krm.check.duration",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "krm_check_duration_seconds",
+      "stability": "ket",
+      "unit": "s"
+    },
+    {
+      "collector": "checks",
+      "default_interval_ms": 60000,
+      "description": "HTTP status of the last response",
+      "kind": "gauge",
+      "labels": [
+        "check",
+        "kind"
+      ],
+      "name": "krm.check.status_code",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "krm_check_status_code",
+      "stability": "ket",
+      "unit": "{code}"
+    },
+    {
+      "collector": "checks",
+      "default_interval_ms": 60000,
+      "description": "Name lookup time (http, tcp, tls), or the query time of a dns check",
+      "kind": "gauge",
+      "labels": [
+        "check",
+        "kind"
+      ],
+      "name": "krm.check.dns.duration",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "krm_check_dns_duration_seconds",
+      "stability": "ket",
+      "unit": "s"
+    },
+    {
+      "collector": "checks",
+      "default_interval_ms": 60000,
+      "description": "TCP connect time",
+      "kind": "gauge",
+      "labels": [
+        "check",
+        "kind"
+      ],
+      "name": "krm.check.connect.duration",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "krm_check_connect_duration_seconds",
+      "stability": "ket",
+      "unit": "s"
+    },
+    {
+      "collector": "checks",
+      "default_interval_ms": 60000,
+      "description": "TLS handshake time",
+      "kind": "gauge",
+      "labels": [
+        "check",
+        "kind"
+      ],
+      "name": "krm.check.tls.duration",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "krm_check_tls_duration_seconds",
+      "stability": "ket",
+      "unit": "s"
+    },
+    {
+      "collector": "checks",
+      "default_interval_ms": 60000,
+      "description": "Time from the HTTP request to its response headers",
+      "kind": "gauge",
+      "labels": [
+        "check",
+        "kind"
+      ],
+      "name": "krm.check.first_byte.duration",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "krm_check_first_byte_duration_seconds",
+      "stability": "ket",
+      "unit": "s"
+    },
+    {
+      "collector": "checks",
+      "default_interval_ms": 60000,
+      "description": "Days until the server certificate expires; negative once it has",
+      "kind": "gauge",
+      "labels": [
+        "check",
+        "kind",
+        "issuer"
+      ],
+      "name": "krm.check.tls.days_left",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "krm_check_tls_days_left_days",
+      "stability": "ket",
+      "unit": "d"
+    },
+    {
+      "collector": "checks",
+      "default_interval_ms": 60000,
+      "description": "1 when the certificate chain is trusted and matches the name",
+      "kind": "gauge",
+      "labels": [
+        "check",
+        "kind"
+      ],
+      "name": "krm.check.tls.valid",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "krm_check_tls_valid",
+      "stability": "ket",
+      "unit": "{valid}"
+    },
+    {
+      "collector": "checks",
+      "default_interval_ms": 60000,
+      "description": "Records in the DNS answer",
+      "kind": "gauge",
+      "labels": [
+        "check",
+        "kind"
+      ],
+      "name": "krm.check.dns.answers",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "krm_check_dns_answers",
+      "stability": "ket",
+      "unit": "{record}"
+    },
+    {
+      "collector": "checks",
+      "default_interval_ms": 60000,
+      "description": "Shortest round trip",
+      "kind": "gauge",
+      "labels": [
+        "check",
+        "kind"
+      ],
+      "name": "krm.check.ping.rtt.min",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "krm_check_ping_rtt_min_seconds",
+      "stability": "ket",
+      "unit": "s"
+    },
+    {
+      "collector": "checks",
+      "default_interval_ms": 60000,
+      "description": "Average round trip",
+      "kind": "gauge",
+      "labels": [
+        "check",
+        "kind"
+      ],
+      "name": "krm.check.ping.rtt.avg",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "krm_check_ping_rtt_avg_seconds",
+      "stability": "ket",
+      "unit": "s"
+    },
+    {
+      "collector": "checks",
+      "default_interval_ms": 60000,
+      "description": "Longest round trip",
+      "kind": "gauge",
+      "labels": [
+        "check",
+        "kind"
+      ],
+      "name": "krm.check.ping.rtt.max",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "krm_check_ping_rtt_max_seconds",
+      "stability": "ket",
+      "unit": "s"
+    },
+    {
+      "collector": "checks",
+      "default_interval_ms": 60000,
+      "description": "Share of echo requests without a reply",
+      "kind": "gauge",
+      "labels": [
+        "check",
+        "kind"
+      ],
+      "name": "krm.check.ping.loss",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "krm_check_ping_loss_ratio",
+      "stability": "ket",
+      "unit": "1"
+    },
+    {
+      "collector": "logs",
+      "default_interval_ms": 30000,
+      "description": "Log records sent",
+      "kind": "counter",
+      "labels": [
+        "log"
+      ],
+      "name": "krm.logs.records",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "krm_logs_records_total",
+      "stability": "ket",
+      "unit": "{record}"
+    },
+    {
+      "collector": "logs",
+      "default_interval_ms": 30000,
+      "description": "Log bytes read",
+      "kind": "counter",
+      "labels": [
+        "log"
+      ],
+      "name": "krm.logs.bytes",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "krm_logs_bytes_total",
+      "stability": "ket",
+      "unit": "By"
+    },
+    {
+      "collector": "logs",
+      "default_interval_ms": 30000,
+      "description": "Records dropped by include and exclude",
+      "kind": "counter",
+      "labels": [
+        "log"
+      ],
+      "name": "krm.logs.filtered",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "krm_logs_filtered_total",
+      "stability": "ket",
+      "unit": "{record}"
+    },
+    {
+      "collector": "logs",
+      "default_interval_ms": 30000,
+      "description": "Bytes in the files not read yet",
+      "kind": "gauge",
+      "labels": [
+        "log"
+      ],
+      "name": "krm.logs.lag",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "krm_logs_lag_bytes",
+      "stability": "ket",
+      "unit": "By"
+    },
+    {
+      "collector": "otlp_local",
+      "default_interval_ms": 30000,
+      "description": "Spans, log records and metrics received",
+      "kind": "counter",
+      "labels": [
+        "signal"
+      ],
+      "name": "krm.otlp_local.received",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "krm_otlp_local_received_total",
+      "stability": "ket",
+      "unit": "{item}"
+    },
+    {
+      "collector": "otlp_local",
+      "default_interval_ms": 30000,
+      "description": "Requests refused (malformed, too large, or no room)",
+      "kind": "counter",
+      "labels": [
+        "signal"
+      ],
+      "name": "krm.otlp_local.refused",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "krm_otlp_local_refused_total",
+      "stability": "ket",
+      "unit": "{request}"
     }
   ],
   "version": 1

@@ -48,6 +48,7 @@ defmodule Ket.Krm do
       Ket.Repo,
       Ket.Telemetry,
       Ket.Scripts,
+      Ket.Secrets,
       Ket.Tenancy,
       Ket.Types.JSON,
       Ket.Wire
@@ -68,6 +69,7 @@ defmodule Ket.Krm do
       Read,
       Retention,
       Rollup,
+      Secrets,
       Self,
       SelfReport
     ]

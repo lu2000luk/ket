@@ -15,13 +15,15 @@ defmodule Ket.Krm.Config do
   keys) plus the agent's semantic rules that need no metric catalog: flush 1 s..10 m, intervals 100 ms..1 h, a
   sub-second interval only with an aggregation window of at least 1 s, window between the interval and the flush,
   deadline at most the interval, batch and series limits, ≤ 32 static labels with values ≤ 256 bytes, retention
-  minimums, buffer, transport, worker threads, lock paths and filter regexes. Metric names are the agent's to check
+  minimums, buffer, transport, worker threads, lock paths, filter regexes and the custom collectors
+  (`Ket.Krm.Config.Custom`). Metric names are the agent's to check
   (a rejected push comes back as the ack's `config_error`).
 
   Paths are dotted (`collectors.disk.interval`); a key that holds dots (a metric name under `metrics`, a label key)
   is one step, as in the agent.
   """
   alias Ket.Flags.Schema, as: JsonSchema
+  alias Ket.Krm.Config.Custom
 
   @file_path Path.expand("../../../priv/krm/config.schema.json", __DIR__)
   @external_resource @file_path
@@ -32,7 +34,7 @@ defmodule Ket.Krm.Config do
   @second 1000
 
   # keys whose children are names (metric names, label keys), not schema properties
-  @name_maps ~w(metrics labels rename_labels headers filters)
+  @name_maps ~w(metrics labels rename_labels headers filters json_paths env)
   @metric_leaves ~w(aggregate drop_labels enabled interval stats window raw 1m 1h 1d)
 
   @doc "The bundled JSON Schema, as the crate generated it."
@@ -175,7 +177,8 @@ defmodule Ket.Krm.Config do
         "must be between 1 and 8"
       ),
       lock_problems(c["lock"]),
-      for({name, cc} <- c["collectors"] || %{}, is_map(cc), do: collector(name, cc, flush))
+      for({name, cc} <- c["collectors"] || %{}, is_map(cc), do: collector(name, cc, flush)),
+      Custom.problems(c)
     ])
   end
 

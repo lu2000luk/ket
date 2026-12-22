@@ -6,7 +6,7 @@ defmodule Ket.Obs.PromQL.Krm do
     * **Names** follow the same OpenTelemetry → Prometheus rules (`Ket.Obs.PromQL.Compile.families/1`: a KRM
       `counter` is a monotonic sum, so `system.disk.io` in `By` is `system_disk_io_bytes_total`); they equal the
       `prometheus` names of the agent's catalog (`priv/krm/catalog.json`, a copy of `packages/krm/catalog.json`),
-      whose descriptions are the metadata HELP.
+      whose descriptions are the metadata HELP. A name without a dot (a scraped metric, #549) stays as it is.
     * **Labels**: the series labels (static labels included) named as attribute labels (`host.name` → `host_name`),
       plus `monitor` and `instance` (the monitor's name) and `job="krm"`, so node_exporter-style dashboards filter
       the same way. Railway series (27 §8.4, #565: they carry `railway.service_id`) have `job="railway"` instead
@@ -61,19 +61,27 @@ defmodule Ket.Obs.PromQL.Krm do
   """
   @spec families({String.t(), String.t()}, map(), keyword()) :: {:ok, [map()]} | {:error, term()}
   def families(ed, window, opts) do
-    with {:ok, rows} <- run(opts, statement(:catalog, ed, window)) do
-      {:ok,
-       rows
-       |> Enum.map(fn [metric, kind, unit] ->
-         [
-           metric,
-           if(kind == "counter", do: "sum", else: "gauge"),
-           unit,
-           if(kind == "counter", do: 1, else: 0)
-         ]
-       end)
-       |> Compile.families()
-       |> Enum.map(&Map.put(&1, :help, help(&1.otel)))}
+    with {:ok, rows} <- run(opts, statement(:catalog, ed, window)),
+         do:
+           {:ok, rows |> Enum.flat_map(&named/1) |> Enum.map(&Map.put(&1, :help, help(&1.otel)))}
+  end
+
+  @doc """
+  The families of a catalog row `[metric, kind, unit]`. A name that is a Prometheus name already (no dot: scraped,
+  or printed by a command) stays: a `_total` or a unit after it would break
+  `rate(http_requests_seconds_bucket[5m])`.
+  """
+  @spec named([String.t()]) :: [map()]
+  def named([metric, kind, unit]) do
+    counter? = kind == "counter"
+
+    if metric =~ ~r/\A[A-Za-z_:][A-Za-z0-9_:]*\z/ do
+      type = if counter?, do: "counter", else: "gauge"
+      [%{prom: metric, otel: metric, part: :value, type: type, unit: ""}]
+    else
+      Compile.families([
+        [metric, if(counter?, do: "sum", else: "gauge"), unit, if(counter?, do: 1, else: 0)]
+      ])
     end
   end
 

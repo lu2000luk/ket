@@ -24438,6 +24438,7 @@ export interface Ops {
       /** Environment id (`env_...`) */
       env_id: string;
       logs?: Array<{ [key: string]: unknown }>;
+      otlp?: Array<{ [key: string]: unknown }>;
       part?: number;
       parts?: number;
       points?: Array<{ [key: string]: unknown }>;
