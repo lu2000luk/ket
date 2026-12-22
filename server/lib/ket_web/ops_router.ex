@@ -153,26 +153,8 @@ defmodule KetWeb.OpsRouter do
 
   defp route(conn, rid) do
     case match(conn.method, conn.path_info) do
-      # the stream authenticates and re-checks on its own heartbeat (live boards too, 26 §16.1)
-      {:ok, name, %{"env_id" => env_id}} when is_map_key(@env_streams, name) ->
-        Map.fetch!(@env_streams, name).call(conn, env_id, rid)
-
-      # 03 §22, 04 §15.2: SSE for an EventSource, the Op's JSON answer otherwise
-      {:ok, name, params} when name in ["scripts.scratch_stream", "ai_playground.stream"] ->
-        if event_stream?(conn),
-          do: sse_route(conn, rid, name, params),
-          else: op_route(conn, rid, name, params)
-
-      # 08 §2.14, 15 §6.9: the public share Ops, the token is the credential
-      {:ok, name, _} when name in ["shares.view", "shares.export"] ->
-        share_route(conn, rid, name)
-
-      # 08 §2.14: a share link carries its own credential (the token)
-      {:ok, "report_runs.view" = name, path_params} ->
-        public_route(conn, rid, name, path_params)
-
-      {:ok, name, path_params} ->
-        op_route(conn, rid, name, path_params)
+      {:ok, name, params} ->
+        route_op(conn, rid, name, params)
 
       {:error, :method_not_allowed} ->
         Problem.send(conn, Error.new(:method_not_allowed, "method not allowed on this route"))
@@ -181,6 +163,33 @@ defmodule KetWeb.OpsRouter do
         Problem.send(conn, Error.new(:not_found, "no such route"))
     end
   end
+
+  # the stream authenticates and re-checks on its own heartbeat (live boards too, 26 §16.1)
+  defp route_op(conn, rid, name, %{"env_id" => env_id}) when is_map_key(@env_streams, name),
+    do: Map.fetch!(@env_streams, name).call(conn, env_id, rid)
+
+  # 03 §22, 04 §15.2: SSE for an EventSource, the Op's JSON answer otherwise
+  defp route_op(conn, rid, name, params)
+       when name in ["scripts.scratch_stream", "ai_playground.stream"] do
+    if event_stream?(conn),
+      do: sse_route(conn, rid, name, params),
+      else: op_route(conn, rid, name, params)
+  end
+
+  # 08 §2.14, 15 §6.9: the public share Ops, the token is the credential
+  defp route_op(conn, rid, name, _) when name in ["shares.view", "shares.export"],
+    do: share_route(conn, rid, name)
+
+  # 21 §8.3: pairing requests of other Ket instances, before they have any credential
+  defp route_op(conn, rid, name, params)
+       when name in ["peering.request_create", "peering.request_status"],
+       do: pairing_route(conn, rid, name, params)
+
+  # 08 §2.14: a share link carries its own credential (the token)
+  defp route_op(conn, rid, "report_runs.view" = name, params),
+    do: public_route(conn, rid, name, params)
+
+  defp route_op(conn, rid, name, params), do: op_route(conn, rid, name, params)
 
   # public links and embeds (08 §2.14): the body's share token authenticates a `:share` actor of the share's
   # environment. The per-IP bucket (5/s, burst 200) is charged first, so unknown tokens are throttled too; then
@@ -318,6 +327,49 @@ defmodule KetWeb.OpsRouter do
       {:ok, conn} -> answer(conn, run_op(conn, actor, %{}, op, path_params))
       {:error, %Error{} = e, conn} -> Problem.send(conn, e)
     end
+  end
+
+  # pairing by code (21 §8.3): no credentials; the poll secret comes as a header, so it is in no access log. Bodies are
+  # small, and one address asks at most `KET_PEERING_POLLS_PER_MIN` times a minute, half of them at once (a poll every
+  # 5 s for several pairings)
+  defp pairing_route(conn, rid, name, path_params) do
+    rate = Ket.Peering.pairing_rate()
+
+    with {:ok, conn} <- share_limit(conn, {:pairing_ip, client_ip(conn)}, rate),
+         {:ok, body, _raw, conn} <- read_json(conn, @share_max_body),
+         {:ok, path} <- decode_path(path_params) do
+      input =
+        case {name, header(conn, "ket-poll-secret")} do
+          {"peering.request_status", s} when is_binary(s) -> Map.put(path, "poll_secret", s)
+          _ -> Map.merge(body, path)
+        end
+
+      actor = %Ket.Actor{kind: :system, id: "peering", request_id: rid}
+
+      conn
+      |> put_resp_header("cache-control", "no-store")
+      |> answer(Ops.run(name, actor, input, audit_opts(conn)))
+    else
+      {:error, %Error{} = e} -> Problem.send(conn, e)
+      {:error, %Error{} = e, conn} -> Problem.send(conn, e)
+    end
+  end
+
+  defp header(conn, name), do: conn |> get_req_header(name) |> List.first()
+
+  # what another Ket instance says about its call (21 §8.4), for `Ket.Ops.PeerGate`
+  defp peer(conn) do
+    protocol =
+      case Integer.parse(header(conn, "ket-peering-protocol") || "") do
+        {n, ""} -> n
+        _ -> nil
+      end
+
+    %{
+      instance_id: header(conn, "ket-peer-instance"),
+      protocol: protocol,
+      op_schema: header(conn, "ket-op-schema")
+    }
   end
 
   # authenticate → body → rate limit → idempotency → `fun.(conn, actor, body)`, which answers `{result, mode}`:
@@ -478,9 +530,9 @@ defmodule KetWeb.OpsRouter do
   end
 
   defp limit(conn, actor, cost) do
-    rate = Keyword.get(Application.get_env(:ket, __MODULE__, []), :rate, @default_rate)
+    {key, rate} = bucket(actor)
 
-    case Ingest.RateLimit.check_api({actor.kind, actor.key_id || actor.id}, cost, rate) do
+    case Ingest.RateLimit.check_api(key, cost, rate) do
       {:ok, remaining, reset} ->
         {:ok,
          conn
@@ -497,6 +549,15 @@ defmodule KetWeb.OpsRouter do
 
         {:error, Error.new(:rate_limited, "too many requests", %{retry_after: secs}), conn}
     end
+  end
+
+  # a Ket share has its own rate, shared by its rotated keys (21 §8.1)
+  defp bucket(%{kind: :peer} = actor),
+    do: {{:peer, actor.id}, Ket.Peering.rate(actor.share)}
+
+  defp bucket(actor) do
+    rate = Keyword.get(Application.get_env(:ket, __MODULE__, []), :rate, @default_rate)
+    {{actor.kind, actor.key_id || actor.id}, rate}
   end
 
   defp idempotent(%{method: "GET"} = conn, _actor, _raw, fun), do: answer(conn, elem(fun.(), 0))
@@ -652,12 +713,14 @@ defmodule KetWeb.OpsRouter do
     ArgumentError -> {:error, Error.new(:invalid_input, "malformed percent-encoding in the path")}
   end
 
-  # `proxy`: how the request reached Ket (`proxy_settings.get` shows it to the caller)
-  defp audit_opts(conn),
+  @doc false
+  # `proxy`: how the request reached Ket (`proxy_settings.get` shows it to the caller); the streams pass them too
+  def audit_opts(conn),
     do: [
       ip: client_ip(conn),
       user_agent: conn |> get_req_header("user-agent") |> List.first(),
-      proxy: ClientIP.result(conn)
+      proxy: ClientIP.result(conn),
+      peer: peer(conn)
     ]
 
   @doc false
@@ -778,7 +841,12 @@ defmodule KetWeb.OpsRouter do
 
   # the share token authenticates only on its own route
   defp batch_item(%{"name" => name}, _conn, _actor, rid)
-       when name in ["shares.view", "shares.export"],
+       when name in [
+              "shares.view",
+              "shares.export",
+              "peering.request_create",
+              "peering.request_status"
+            ],
        do: failed(Error.new(:invalid_input, "#{name}: call it on its own route"), rid)
 
   defp batch_item(%{"name" => name} = call, conn, actor, rid) when is_binary(name) do

@@ -332,6 +332,10 @@ defmodule Ket.Scripts.Bridge.Dispatch do
   # the Op's scope id is the invocation's, whatever the script sent (staging must never reach production)
   def run_op(name, call, args, opts \\ []) do
     case ops().fetch(name) do
+      # the peering endpoints (21 §8) have no scope and take another credential
+      {:ok, %{scope: :instance}} ->
+        {:error, Error.new(:not_found, "unknown op #{name}")}
+
       {:ok, op} ->
         field = Map.fetch!(%{org: :org_id, project: :project_id, environment: :env_id}, op.scope)
 

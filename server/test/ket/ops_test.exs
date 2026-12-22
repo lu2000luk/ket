@@ -225,11 +225,12 @@ defmodule Ket.OpsTest do
         assert op.examples != [], "#{op.name}: needs an example"
 
         schema = op.input.schema()
-        id = Map.fetch!(%{org: :org_id, project: :project_id, environment: :env_id}, op.scope)
+        id = %{org: :org_id, project: :project_id, environment: :env_id}[op.scope]
 
         # the public `shares.view`/`shares.export` (08 §2.14): the token names the environment, the router fills
         # env_id in
-        public = op.name in ["shares.view", "shares.export"]
+        # `:instance` Ops (21 §8.3-§8.4) name no target
+        public = op.name in ["shares.view", "shares.export"] or op.scope == :instance
         assert public or id in schema.required, "#{op.name}: input must require #{id}"
         assert schema.additionalProperties == false, "#{op.name}: additionalProperties: false"
         assert Enum.all?(op.sensitive_inputs, &Map.has_key?(schema.properties, &1)), op.name

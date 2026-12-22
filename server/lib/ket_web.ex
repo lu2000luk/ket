@@ -39,6 +39,7 @@ defmodule KetWeb do
       Ket.Obs,
       Ket.Ops,
       Ket.Otel,
+      Ket.Peering,
       Ket.Proxy,
       Ket.Railway,
       Ket.Revenue,
