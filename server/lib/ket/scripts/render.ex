@@ -9,6 +9,10 @@ defmodule Ket.Scripts.Render do
   Limits: input ≤ 16 MiB (JSON), the worker's answer ≤ 8 MiB (the host transport cap), 20 s per render; at most
   `KET_RENDER_MAX_CONCURRENCY` renders per node (default 2), the rest wait up to 10 s, then `render_busy` (429).
 
+  `legal/2` runs the second bundle, `priv/runtime/render/legal.js` (22 §14.5): a legal document's blocks to a PDF
+  with its field boxes, under the same slots and limits. Characters its Inter fonts lack come from the `.ttf` files of
+  `KET_RENDER_FONTS_DIR` (at most 8 MiB together per render).
+
   shortcut: the worker draws SVG and shapes tables; PNG (`@resvg/resvg-wasm`) and PDF (`pdf-lib`) need dependencies
   not yet in the lockfile (plan 15 §6.3 as built). SQL results without a chart are written by the Elixir encoders
   straight from their rows (the worker's answer would cap them at 8 MiB).
@@ -23,6 +27,17 @@ defmodule Ket.Scripts.Render do
   @bundle File.read!(@bundle_path)
   @sha :sha256 |> :crypto.hash(@bundle) |> Base.encode16(case: :lower) |> binary_part(0, 12)
   @key "ket-render:" <> @sha <> ":-"
+
+  @legal_path Path.expand("../../../priv/runtime/render/legal.js", __DIR__)
+  @external_resource @legal_path
+  @legal File.read!(@legal_path)
+  @legal_key "ket-legal:" <>
+               (:sha256
+                |> :crypto.hash(@legal)
+                |> Base.encode16(case: :lower)
+                |> binary_part(0, 12)) <>
+               ":-"
+  @max_fonts 8 * 1024 * 1024
 
   @slots Ket.Scripts.Render.Slots
   @max_input 16 * 1024 * 1024
@@ -54,13 +69,86 @@ defmodule Ket.Scripts.Render do
   `:queue_ms` (default 10 s), `:max_concurrency` (default `KET_RENDER_MAX_CONCURRENCY`).
   """
   @spec render(input(), keyword()) :: {:ok, map()} | {:error, Error.t()}
-  def render(input, opts \\ []) do
+  def render(input, opts \\ []), do: slot({@key, "render.js", @bundle}, input, opts)
+
+  @doc """
+  Lays a legal document out (`runtime/render/src/legal.ts` `LegalInput`: `blocks`, `title`, `lang`, `paper`,
+  `footer`, `id`). `{:ok, %{pdf: binary, pages: n, fields: [box]}}`; the same input is always the same bytes. A
+  character no font can draw is `invalid_input` naming it. Errors and `opts` as `render/2`.
+  """
+  @spec legal(map(), keyword()) ::
+          {:ok, %{pdf: binary(), pages: pos_integer(), fields: [map()]}} | {:error, Error.t()}
+  def legal(input, opts \\ []) do
+    case slot({@legal_key, "legal.js", @legal}, input, opts) do
+      {:ok, %{"missing" => chars}} -> legal_fonts(input, chars, opts)
+      {:ok, out} -> legal_out(out)
+      error -> error
+    end
+  end
+
+  # the characters Inter lacks: once more with the operator's fonts
+  defp legal_fonts(input, chars, opts) do
+    fonts = extra_fonts()
+
+    with [_ | _] <- fonts,
+         {:ok, out} when not is_map_key(out, "missing") <-
+           slot({@legal_key, "legal.js", @legal}, Map.put(input, :fonts, fonts), opts) do
+      legal_out(out)
+    else
+      {:error, _} = e -> e
+      {:ok, %{"missing" => left}} -> missing(left)
+      [] -> missing(chars)
+    end
+  end
+
+  defp legal_out(%{"pdf" => b64, "pages" => pages, "fields" => fields}),
+    do: {:ok, %{pdf: Base.decode64!(b64), pages: pages, fields: fields}}
+
+  defp missing(chars) do
+    {:error,
+     Error.new(
+       :invalid_input,
+       "the PDF fonts cannot draw #{chars |> Enum.take(20) |> Enum.join(" ")}: remove these characters, or put a " <>
+         "TrueType (.ttf) font that has them into KET_RENDER_FONTS_DIR on every node that runs scripts",
+       %{characters: Enum.take(chars, 100)}
+     )}
+  end
+
+  # operator-set directory (`KET_RENDER_FONTS_DIR`), read when a document needs it
+  defp extra_fonts do
+    case Application.get_env(:ket, :boot, [])[:render_fonts_dir] do
+      nil ->
+        []
+
+      dir ->
+        dir
+        |> Path.join("*.ttf")
+        |> Path.wildcard()
+        |> Enum.reduce({[], 0}, &add_font/2)
+        |> elem(0)
+        |> Enum.reverse()
+    end
+  end
+
+  # sobelow_skip ["Traversal.FileModule"]
+  defp add_font(path, {fonts, size}) do
+    case File.read(path) do
+      {:ok, bin} when size + byte_size(bin) <= @max_fonts ->
+        font = %{name: Path.basename(path, ".ttf"), data: Base.encode64(bin)}
+        {[font | fonts], size + byte_size(bin)}
+
+      _ ->
+        {fonts, size}
+    end
+  end
+
+  defp slot(bundle, input, opts) do
     deadline = System.monotonic_time(:millisecond) + Keyword.get(opts, :queue_ms, @queue_ms)
     max = Keyword.get_lazy(opts, :max_concurrency, &max_concurrency/0)
 
     with :ok <- acquire(max, deadline) do
       try do
-        invoke(input, Keyword.get(opts, :deadline_ms, @deadline_ms))
+        invoke(bundle, input, Keyword.get(opts, :deadline_ms, @deadline_ms))
       after
         Registry.unregister(@slots, :render)
       end
@@ -74,17 +162,14 @@ defmodule Ket.Scripts.Render do
   @doc "Renders running on this node now."
   def running, do: Registry.count_match(@slots, :render, :_)
 
-  defp invoke(input, deadline_ms) do
+  defp invoke({key, main, code}, input, deadline_ms) do
     if Bridge.running?() do
-      Bridge.put_bundle(@key, %{
-        "mainModule" => "render.js",
-        "modules" => %{"render.js" => @bundle}
-      })
+      Bridge.put_bundle(key, %{"mainModule" => main, "modules" => %{main => code}})
 
       # a restarting sandbox process means script_unavailable, never a render beside production hooks
       pool = if Router.configured?(:sandbox), do: :sandbox, else: :default
 
-      @key
+      key
       |> Runtime.invoke("render", %{input: input},
         pool: pool,
         deadline_ms: deadline_ms,
