@@ -12,12 +12,13 @@ defmodule Ket.AI.ComplianceSource do
   alias Ket.Compliance.Subprocessors
   alias Ket.Repo
 
-  @vendors %{
-    openai: "OpenAI",
-    anthropic: "Anthropic",
-    google: "Google (Gemini)",
-    openrouter: "OpenRouter"
-  }
+  # by host, not by API format: `openai` is also the format of every OpenAI-compatible server
+  @vendors [
+    {"openai.com", "OpenAI"},
+    {"anthropic.com", "Anthropic"},
+    {"googleapis.com", "Google (Gemini)"},
+    {"openrouter.ai", "OpenRouter"}
+  ]
 
   @impl true
   def subprocessors(org_id), do: providers(org_id) ++ search(org_id)
@@ -32,13 +33,21 @@ defmodule Ket.AI.ComplianceSource do
         do:
           Subprocessors.entry(
             "ai_provider",
-            Map.get(@vendors, p.api_type, p.name),
+            vendor(p),
             p.base_url,
             "AI proxy upstream (#{p.slug})",
             "prompts, completions and files sent through the AI proxy",
             p.env_id || p.project_id || "org",
             region: (p.settings || %{})["region"]
           )
+  end
+
+  defp vendor(p) do
+    host = Subprocessors.host(p.base_url) || ""
+
+    Enum.find_value(@vendors, p.name, fn {domain, name} ->
+      if host == domain or String.ends_with?(host, "." <> domain), do: name
+    end)
   end
 
   defp search(org_id) do

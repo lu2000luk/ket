@@ -332,12 +332,13 @@ defmodule Ket.Ops.Legal.FactChange do
   def example do
     %{
       section: "subprocessors",
-      item: "ai_provider: OpenAI",
+      item: "ai_provider: OpenAI (api.openai.com)",
       change: "added",
       before: nil,
       after: %{
         category: "ai_provider",
         name: "OpenAI",
+        host: "api.openai.com",
         purpose: "AI requests",
         data: "prompts and completions",
         location: "us"
@@ -681,9 +682,13 @@ defmodule Ket.Ops.Legal.DocumentsCreate do
     target = opts[:target]
 
     with {:ok, made} <- if(opts[:made], do: {:ok, opts[:made]}, else: make(actor, input, target)),
-         {:ok, _} <- if(made.new_party, do: Parties.insert(made.new_party), else: {:ok, nil}),
+         do: Documents.or_discard(made.built, fn -> insert(actor, input, made) end)
+  end
+
+  defp insert(actor, input, made) do
+    with {:ok, _} <- if(made.new_party, do: Parties.insert(made.new_party), else: {:ok, nil}),
          {:ok, d} <- Documents.insert(made.document),
-         {:ok, {d, v}} <- version(d, made.built, %{org_id: target.org_id, by: actor.id}) do
+         {:ok, {d, v}} <- version(d, made.built, %{by: actor.id}) do
       changes = %{
         number: [nil, d.number],
         template: [nil, input.template],
@@ -912,12 +917,13 @@ defmodule Ket.Ops.Legal.DocumentsRender do
   @impl true
   def run(actor, input, opts) do
     target = opts[:target]
-    meta = %{org_id: target.org_id, note: input.note, by: actor.id}
+    meta = %{note: input.note, by: actor.id}
 
     with {:ok, d} <- Documents.get(target.project_id, input.id),
          {:ok, built} <-
            if(opts[:built], do: {:ok, opts[:built]}, else: Documents.build(d, target)),
-         {:ok, {new, v}} <- Documents.add_version(d, built, meta) do
+         {:ok, {new, v}} <-
+           Documents.or_discard(built, fn -> Documents.add_version(d, built, meta) end) do
       {:ok, DocumentResult.view(new, v),
        %{version: [d.current_version, v.version], sha256: [nil, v.sha256]}}
     end
@@ -1001,8 +1007,28 @@ defmodule Ket.Ops.Legal.DocumentsCreateFromPdf do
     ]
 
   @impl true
+  # up to 25 MiB to decode, seal and upload: not in the write transaction
+  def prepare(actor, input, opts) do
+    with {:ok, made} <- make(actor, input, opts[:target]),
+         do: {:ok, Keyword.put(opts, :made, made)}
+  end
+
+  @impl true
   def run(actor, input, opts) do
-    target = opts[:target]
+    with {:ok, {d, built}} <-
+           if(opts[:made], do: {:ok, opts[:made]}, else: make(actor, input, opts[:target])),
+         do: Documents.or_discard(built, fn -> insert(actor, d, built) end)
+  end
+
+  defp insert(actor, d, built) do
+    with {:ok, d} <- Documents.insert(d),
+         {:ok, {d, v}} <- Documents.add_version(d, built, %{by: actor.id}) do
+      {:ok, DocumentResult.view(d, v),
+       %{number: [nil, d.number], party_id: [nil, d.party_id], sha256: [nil, v.sha256]}}
+    end
+  end
+
+  defp make(actor, input, target) do
     pid = target.project_id
 
     with {:ok, pdf} <- decode(input.pdf),
@@ -1022,12 +1048,8 @@ defmodule Ket.Ops.Legal.DocumentsCreateFromPdf do
              },
              actor.id
            ),
-         {:ok, d} <- Documents.insert(d),
-         {:ok, {d, v}} <-
-           Documents.add_version(d, built, %{org_id: target.org_id, by: actor.id}) do
-      {:ok, DocumentResult.view(d, v),
-       %{number: [nil, d.number], party_id: [nil, p.id], sha256: [nil, v.sha256]}}
-    end
+         {:ok, built} <- Documents.store(built, d, target.org_id),
+         do: {:ok, {d, built}}
   end
 
   defp decode(b64) do

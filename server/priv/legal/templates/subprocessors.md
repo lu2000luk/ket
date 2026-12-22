@@ -14,9 +14,9 @@ locale: en
 | Sub-processor | Purpose | Personal data | Location |
 |---|---|---|---|
 {%- for s in generated.subprocessors %}
-| {{ s.name }} | {{ s.purpose }} | {{ s.data }} | {{ s.location | default: "on request" }} |
+| {{ s.name }}{% if s.host %} ({{ s.host }}){% endif %} | {{ s.purpose }} | {{ s.data }} | {{ s.location | default: "on request" }} |
 {%- endfor %}
-{% else %}
+{% elsif generated.infrastructure.size == 0 %}
 We currently use no sub-processors.
 {% endif %}
 {% if generated.infrastructure.size > 0 %}

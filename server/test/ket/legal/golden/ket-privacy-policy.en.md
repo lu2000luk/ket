@@ -34,8 +34,9 @@ Service providers process data on our behalf, under contract and only on our ins
 
 | Provider | Purpose | Location |
 |---|---|---|
-| Example \| AI \*Inc\* | AI features | US |
-| Mail Relay GmbH | message delivery | on request |
+| Example \| AI \*Inc\* (api.ai.example) | AI features | US |
+| Mail Relay GmbH (smtp.relay.example) | message delivery | on request |
+| Object storage | attachments and exports | eu-central-1 |
 
 We disclose data to authorities only where the law requires it.
 

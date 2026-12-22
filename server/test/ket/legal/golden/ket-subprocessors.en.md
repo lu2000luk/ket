@@ -4,8 +4,8 @@ Acme Ltd uses the third parties below to process personal data on behalf of its 
 
 | Sub-processor | Purpose | Personal data | Location |
 |---|---|---|---|
-| Example \| AI \*Inc\* | AI features | prompts and answers | US |
-| Mail Relay GmbH | message delivery | email addresses and message text | on request |
+| Example \| AI \*Inc\* (api.ai.example) | AI features | prompts and answers | US |
+| Mail Relay GmbH (smtp.relay.example) | message delivery | email addresses and message text | on request |
 
 ## Infrastructure
 

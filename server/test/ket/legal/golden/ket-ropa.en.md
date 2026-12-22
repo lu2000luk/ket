@@ -23,7 +23,7 @@ Kept under Article 30 GDPR. Status: 2026-12-10. Environment: Production.
 | Data subjects | end users of the apps and websites that use the services |
 | Categories of data | product usage events and sessions, feedback sent by users |
 | Consent | nothing beyond strictly necessary data is collected before you consent |
-| Recipients | Example \| AI \*Inc\*, Mail Relay GmbH |
+| Recipients | Example \| AI \*Inc\* (api.ai.example), Mail Relay GmbH (smtp.relay.example), Object storage (s3.eu-central-1.example) |
 | Transfers to third countries | none other than those of the recipients listed here, under an adequacy decision or the EU Standard Contractual Clauses |
 
 ## 3. Processing as processor (Art 30(2))
@@ -33,7 +33,7 @@ Kept under Article 30 GDPR. Status: 2026-12-10. Environment: Production.
 | Controllers | the customers with a data processing agreement, listed in the register of agreements |
 | Categories of processing | collection, storage, analysis, display and deletion of data about the use of the services |
 | Transfers to third countries | none other than those of the recipients listed here, under an adequacy decision or the EU Standard Contractual Clauses |
-| Sub-processors | Example \| AI \*Inc\*, Mail Relay GmbH |
+| Sub-processors | Example \| AI \*Inc\* (api.ai.example), Mail Relay GmbH (smtp.relay.example), Object storage (s3.eu-central-1.example) |
 
 ## Time limits for erasure
 

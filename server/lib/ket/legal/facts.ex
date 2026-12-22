@@ -3,8 +3,10 @@ defmodule Ket.Legal.Facts do
   What the install does, as one JSON snapshot templates read as `generated.*` and every document version keeps
   (22 §13), so a signed agreement holds the facts it was signed with. `snapshot/2` reads one environment of a project:
 
-    * `subprocessors`: third parties personal data reaches (`Ket.Compliance.Subprocessors`: name, category, purpose,
-      data, location); `infrastructure`: the databases, storage and key services with a host of their own;
+    * `subprocessors`: third parties personal data reaches (`Ket.Compliance.Subprocessors`: name, category, host,
+      purpose, data, location); `infrastructure`: the databases, storage and key services with a host of their own.
+      Both are recipients an agreement must name; hosts inside the install (`localhost`, a container name) are in
+      neither;
     * `toms`: the technical measures by GDPR Art 32 category (`Ket.Compliance.Controls`);
     * `processing`: nature, data subjects, data categories and retention lines of Annex I;
     * `retention` and `purposes`: the env's retention per data kind and the consent purposes its banner lists;
@@ -70,7 +72,7 @@ defmodule Ket.Legal.Facts do
       org_id
       |> Subprocessors.list()
       |> Enum.filter(fn e ->
-        e.host != nil and e.scope |> String.split(", ") |> Enum.any?(&(&1 in scopes))
+        external?(e.host) and e.scope |> String.split(", ") |> Enum.any?(&(&1 in scopes))
       end)
       |> Enum.split_with(&(&1.category in @infrastructure))
 
@@ -114,6 +116,13 @@ defmodule Ket.Legal.Facts do
     }
   end
 
+  # a loopback address or a bare name (`postgres` in a compose file) is the install itself. Private addresses count as
+  # external: a managed database is often reached over one, and a recipient left out is worse than one to delete
+  defp external?(nil), do: false
+  defp external?("127." <> _), do: false
+  defp external?(host) when host in ["::1", "host.docker.internal"], do: false
+  defp external?(host), do: String.contains?(host, [".", ":"])
+
   # an agreement names no Ops: " (`audit.verify`)" goes, other code marks are dropped
   defp plain(text), do: text |> String.replace(~r/ \(`[^`]+`\)/, "") |> String.replace("`", "")
 
@@ -122,6 +131,7 @@ defmodule Ket.Legal.Facts do
     %{
       "category" => e.category,
       "name" => e.name,
+      "host" => e.host,
       "purpose" => e.purpose,
       "data" => e.data,
       "location" => e.region
@@ -130,7 +140,7 @@ defmodule Ket.Legal.Facts do
 
   @doc """
   What changed between two snapshots: `[%{section, change: "added" | "removed" | "changed", item, before, after}]`,
-  lists compared by the name of their entries.
+  lists compared by the name (and host) of their entries.
   """
   @spec diff(map() | nil, map()) :: [map()]
   def diff(old, new) do
@@ -162,11 +172,10 @@ defmodule Ket.Legal.Facts do
 
   defp index(_section, list) do
     Map.new(list, fn e ->
-      key =
-        e["kind"] || e["key"] ||
-          Enum.join(Enum.reject([e["category"], e["name"] || e["title"]], &is_nil/1), ": ")
+      name =
+        Enum.join(Enum.reject([e["category"], e["name"] || e["title"]], &is_nil/1), ": ")
 
-      {key, e}
+      {e["kind"] || e["key"] || if(e["host"], do: "#{name} (#{e["host"]})", else: name), e}
     end)
   end
 end

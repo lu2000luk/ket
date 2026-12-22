@@ -22,6 +22,7 @@ Kept under Article 30 GDPR. Status: {{ doc.date }}. Environment: {{ generated.en
 | Representative in the UK | {{ owner.uk_representative | default: "not applicable" }} |
 | Supervisory authority | {{ owner.supervisory_authority | default: "not recorded" }} |
 
+{% assign recipients = generated.subprocessors | concat: generated.infrastructure %}
 ## 2. Processing as controller (Art 30(1))
 
 | Item | Description |
@@ -31,7 +32,7 @@ Kept under Article 30 GDPR. Status: {{ doc.date }}. Environment: {{ generated.en
 | Data subjects | {{ generated.processing.data_subjects | join: ", " }} |
 | Categories of data | {{ generated.processing.data_categories | join: ", " }} |
 | Consent | {{ generated.consent.description }} |
-| Recipients | {% if generated.subprocessors.size > 0 %}{{ generated.subprocessors | map: "name" | join: ", " }}{% else %}none{% endif %} |
+| Recipients | {% for s in recipients %}{{ s.name }}{% if s.host %} ({{ s.host }}){% endif %}{% unless forloop.last %}, {% endunless %}{% else %}none{% endfor %} |
 | Transfers to third countries | {{ vars.transfers }} |
 {% if vars.activities.size > 0 %}
 
@@ -52,7 +53,7 @@ Other activities:
 | Controllers | {{ vars.controllers }} |
 | Categories of processing | {{ generated.processing.nature }} |
 | Transfers to third countries | {{ vars.transfers }} |
-| Sub-processors | {% if generated.subprocessors.size > 0 %}{{ generated.subprocessors | map: "name" | join: ", " }}{% else %}none{% endif %} |
+| Sub-processors | {% for s in recipients %}{{ s.name }}{% if s.host %} ({{ s.host }}){% endif %}{% unless forloop.last %}, {% endunless %}{% else %}none{% endfor %} |
 {% endif %}
 
 ## Time limits for erasure

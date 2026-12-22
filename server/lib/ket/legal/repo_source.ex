@@ -5,11 +5,12 @@ defmodule Ket.Legal.RepoSource do
   deploy is the review and the pin, and a document records the template version and its commit.
 
   A `Ket.Scripts.GitDeploy` plugin: `check_tree/3` refuses a push to an env branch whose `legal/` files are not valid,
-  `deployed/2` gives each file its `legal_templates` row and version once the commit is live.
+  `deployed/2` gives each file its `legal_templates` row and version once the commit is live. The row is shared by all
+  environments and shows the file of the default one (`Ket.Legal.Facts.env/2`) while that one has it.
   """
   alias Ket.{Error, Repo, Tenancy}
   alias Ket.Git.{Object, Store}
-  alias Ket.Legal.{Builtin, Render, Source, Template, Templates}
+  alias Ket.Legal.{Builtin, Facts, Render, Source, Template, Templates}
   alias Ket.Scripts.GitDeploy
 
   import Ecto.Query, only: [from: 2]
@@ -23,8 +24,10 @@ defmodule Ket.Legal.RepoSource do
     with sha when sha != nil <- deployed_sha(env),
          {:ok, items} <- load(env.project_id, sha),
          %{} = item <- Enum.find(items, &(&1.key == t.key)) do
+      lead? = lead?(env, t.key)
+
       Repo.transact_write(fn ->
-        {_t, v} = Templates.put_item(t.project_id, "repo", item, Object.hex(sha))
+        {_t, v} = Templates.put_item(t.project_id, "repo", item, Object.hex(sha), lead?: lead?)
         {:ok, v}
       end)
     else
@@ -48,6 +51,17 @@ defmodule Ket.Legal.RepoSource do
         sha = deployed_sha(env),
         Map.has_key?(entries(t.project_id, sha), t.key <> ".md"),
         do: env.slug
+  end
+
+  # whether `env` decides what the shared row of `key` shows
+  defp lead?(env, key) do
+    {:ok, default} = Facts.env(env.project_id, nil)
+
+    default.id == env.id or
+      case deployed_sha(default) do
+        nil -> true
+        sha -> not Map.has_key?(entries(env.project_id, sha), key <> ".md")
+      end
   end
 
   defp deployed_sha(env) do
@@ -152,7 +166,9 @@ defmodule Ket.Legal.RepoSource do
   def deployed(env, commit) do
     with {:ok, items} <- load(env.project_id, commit) do
       for item <- items, not taken?(env.project_id, item.key) do
-        Templates.put_item(env.project_id, "repo", item, Object.hex(commit))
+        Templates.put_item(env.project_id, "repo", item, Object.hex(commit),
+          lead?: lead?(env, item.key)
+        )
       end
     end
 

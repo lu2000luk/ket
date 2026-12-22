@@ -191,11 +191,12 @@ For transfers to Sub-processors, the Processor requires measures that give at le
 
 # Annex III: Sub-processors
 
-{% if generated.subprocessors.size > 0 %}
+{% assign recipients = generated.subprocessors | concat: generated.infrastructure %}
+{% if recipients.size > 0 %}
 | Sub-processor | Purpose | Personal data | Location |
 |---|---|---|---|
-{%- for s in generated.subprocessors %}
-| {{ s.name }} | {{ s.purpose }} | {{ s.data }} | {{ s.location | default: "on request" }} |
+{%- for s in recipients %}
+| {{ s.name }}{% if s.host %} ({{ s.host }}){% endif %} | {{ s.purpose }} | {{ s.data }} | {{ s.location | default: "on request" }} |
 {%- endfor %}
 
 Each Sub-processor processes Personal Data for as long as the Processor uses it to provide the Services.

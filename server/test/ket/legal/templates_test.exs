@@ -125,7 +125,7 @@ defmodule Ket.Legal.TemplatesTest do
       %{content: c} = Enum.find(Builtin.all(), &(&1.key == "ket-dpa"))
       body = c["locales"]["en"]["body"]
       off = %{"include_scc" => false}
-      facts = %{@facts | "subprocessors" => []}
+      facts = %{@facts | "subprocessors" => [], "infrastructure" => []}
 
       assert {:ok, md, []} =
                Render.fill(body, Render.data(c, ctx(%{vars: off, facts: facts})), "en")
@@ -138,6 +138,32 @@ defmodule Ket.Legal.TemplatesTest do
       assert {:ok, md, []} = Render.fill(body, Render.data(c, ctx(%{vars: uk})), "en")
       assert md =~ "Clause 17" and md =~ "FDPIC"
       refute md =~ "UK Addendum"
+    end
+  end
+
+  test "a hosted database or storage is a recipient: no text says there is none" do
+    none = %{
+      "ket-dpa" => "engages no Sub-processors",
+      "ket-privacy-policy" => "do not share this data",
+      "ket-ropa" => "| Recipients | none |",
+      "ket-subprocessors" => "no sub-processors"
+    }
+
+    for %{key: key} = i <- Builtin.all(), text = none[key] do
+      out = fn facts ->
+        party = if i.audience == "customer", do: @party
+        data = Render.data(i.content, ctx(%{party: party, facts: Map.merge(@facts, facts)}))
+        {:ok, md, []} = Render.fill(i.content["locales"]["en"]["body"], data, "en")
+        md
+      end
+
+      hosted = out.(%{"subprocessors" => []})
+      assert hosted =~ "Object storage", key
+      refute hosted =~ text, key
+      # the public texts do not tell where the data lies
+      assert hosted =~ "s3.eu-central-1.example" == key in ["ket-dpa", "ket-ropa"], key
+
+      assert out.(%{"subprocessors" => [], "infrastructure" => []}) =~ text, key
     end
   end
 

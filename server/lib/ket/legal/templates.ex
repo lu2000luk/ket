@@ -2,7 +2,7 @@ defmodule Ket.Legal.Templates do
   @moduledoc """
   Legal templates and their versions (22 §12.1). A stored template is edited as a draft (`update/2`), `publish/3`
   makes the next immutable version. Built-in and repo templates are read-only here: their versions come from
-  `Ket.Legal.Builtin` and `Ket.Legal.RepoSource` through `put_item/4`; `duplicate/4` copies one into a stored
+  `Ket.Legal.Builtin` and `Ket.Legal.RepoSource` through `put_item/5`; `duplicate/4` copies one into a stored
   template to edit.
   """
   import Ecto.Query, only: [from: 2, where: 3]
@@ -232,11 +232,13 @@ defmodule Ket.Legal.Templates do
 
   @doc """
   The row and version of a file template (`Ket.Legal.Source` item) of a project, made when missing: a version is
-  found by its digest, so a rollback uses the old one again. Call it in a write transaction.
+  found by its digest, so a rollback uses the old one again. `lead?: false` leaves the name, type, audience and current
+  version of an existing row alone: another environment's file decides what the lists show. Call it in a write
+  transaction.
   """
-  @spec put_item(String.t(), String.t(), Source.item(), String.t() | nil) ::
+  @spec put_item(String.t(), String.t(), Source.item(), String.t() | nil, keyword()) ::
           {Template.t(), TemplateVersion.t()}
-  def put_item(project_id, source, item, commit) do
+  def put_item(project_id, source, item, commit, opts \\ []) do
     attrs = Map.take(item, [:key, :name, :type, :audience]) |> Map.put(:source, source)
 
     # two nodes may install the same row at once: the partial unique index decides, the loser reads the winner's
@@ -260,13 +262,14 @@ defmodule Ket.Legal.Templates do
         )
       ) || insert_version!(t, item.content, item.digest, %{commit: commit})
 
-    t =
-      t
-      |> Template.changeset(attrs)
-      |> Ecto.Changeset.change(version: v.version)
-      |> Repo.update!()
-
-    {t, v}
+    if t.version == 0 or Keyword.get(opts, :lead?, true) do
+      {t
+       |> Template.changeset(attrs)
+       |> Ecto.Changeset.change(version: v.version)
+       |> Repo.update!(), v}
+    else
+      {t, v}
+    end
   end
 
   defp insert_version!(t, content, digest, attrs) do

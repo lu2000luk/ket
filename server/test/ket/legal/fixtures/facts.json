@@ -4,6 +4,7 @@
     {
       "category": "ai_provider",
       "name": "Example | AI *Inc*",
+      "host": "api.ai.example",
       "purpose": "AI features",
       "data": "prompts and answers",
       "location": "US"
@@ -11,6 +12,7 @@
     {
       "category": "destination",
       "name": "Mail Relay GmbH",
+      "host": "smtp.relay.example",
       "purpose": "message delivery",
       "data": "email addresses and message text",
       "location": null
@@ -20,6 +22,7 @@
     {
       "category": "infrastructure",
       "name": "Object storage",
+      "host": "s3.eu-central-1.example",
       "purpose": "attachments and exports",
       "data": "content and attachments",
       "location": "eu-central-1"

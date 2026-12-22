@@ -1,9 +1,9 @@
 defmodule Ket.Legal.Documents do
   @moduledoc """
   Legal documents and their versions (22 §12, §14.5). `build/3` does the slow part outside the write transaction:
-  fill the pinned template version, lay out the PDF; `add_version/3` commits it: the immutable
-  `legal_document_versions` row, the PDF object, the document `ready`. A document changed in between is a conflict,
-  never a version that does not match its data.
+  fill the pinned template version, lay out the PDF, seal and upload it (`store/3`); `add_version/3` commits it: the
+  immutable `legal_document_versions` row, the document `ready`. A document changed in between is a conflict, never a
+  version that does not match its data.
 
   PDFs are at `<org>/<project>/legal/<lgd>/<ldv>/document.pdf`, encrypted with a key of their version
   (`Ket.Legal.Sealed`); `file/1` reads one by its object key for presigned downloads.
@@ -284,7 +284,9 @@ defmodule Ket.Legal.Documents do
         |> Map.merge(%{vars: vars, locale: locale, template_version: n})
 
       cs = Document.changeset(d, patch)
-      cs = if text_changed?(d, cs), do: Ecto.Changeset.change(cs, status: "draft"), else: cs
+      # forced: a render may have made the row `ready` since `d` was read
+      cs =
+        if text_changed?(d, cs), do: Ecto.Changeset.force_change(cs, :status, "draft"), else: cs
 
       cs =
         if Map.has_key?(cs.changes, :expires_at) or Map.has_key?(cs.changes, :renewal_days),
@@ -336,7 +338,7 @@ defmodule Ket.Legal.Documents do
   defp template(d), do: {:ok, Repo.get!(Ket.Legal.Template, d.template_id)}
 
   @doc """
-  Renders the next version of `d` without storing it: `target` has `org_id`, `project_id`; `party` a party that is not
+  Renders the next version of `d` and uploads its PDF, without a row for it: `target` has `org_id`, `project_id`; `party` a party that is not
   stored yet. `{:ok, built}` for `add_version/3`, or an error naming every variable the text needs and nobody filled.
   """
   @spec build(Document.t(), map(), Ket.Legal.Party.t() | nil) ::
@@ -374,16 +376,17 @@ defmodule Ket.Legal.Documents do
              paper: settings.paper,
              footer: "#{d.number} · v#{n}"
            }) do
-      {:ok,
-       Map.merge(out, %{
-         based_on: d.updated_at,
-         version: n,
-         source: "rendered",
-         markdown: md,
-         facts: facts,
-         names: Parties.names(party),
-         vars: d.vars
-       })}
+      out
+      |> Map.merge(%{
+        based_on: d.updated_at,
+        version: n,
+        source: "rendered",
+        markdown: md,
+        facts: facts,
+        names: Parties.names(party),
+        vars: d.vars
+      })
+      |> store(d, target.org_id)
     end
   end
 
@@ -428,10 +431,12 @@ defmodule Ket.Legal.Documents do
      })}
   end
 
-  @doc "Stores a `build/2` (or an upload) as the next version of `d` and makes the document `ready`."
-  @spec add_version(Document.t(), map(), map()) ::
-          {:ok, {Document.t(), DocumentVersion.t()}} | {:error, Error.t()}
-  def add_version(d, built, %{org_id: org_id} = meta) do
+  @doc """
+  Seals the text and uploads the PDF of a built version (`build/3` does; an `upload/1` needs it) for `add_version/3`.
+  Slow (key service, object storage): call it outside the write transaction, and the transaction in `or_discard/2`.
+  """
+  @spec store(map(), Document.t(), String.t()) :: {:ok, map()} | {:error, Error.t()}
+  def store(built, d, org_id) do
     id = Ket.ID.generate("ldv")
     key = Enum.join([org_id, d.project_id, "legal", d.id, id, "document.pdf"], "/")
 
@@ -442,38 +447,13 @@ defmodule Ket.Legal.Documents do
       "file_key" => Sealed.file_key()
     }
 
-    with :ok <- unchanged(d, built),
-         {:ok, sealed} <- Sealed.seal(body, id),
-         {:ok, v} <-
-           %DocumentVersion{
-             id: id,
-             document_id: d.id,
-             version: built.version,
-             source: built.source,
-             template_version: d.template_version,
-             locale: d.locale,
-             sealed: sealed.sealed,
-             kid: sealed.kid,
-             pdf_key: key,
-             sha256: built.sha256,
-             bytes: byte_size(built.pdf),
-             pages: built[:pages],
-             fields: built[:fields] || [],
-             facts: built[:facts],
-             note: meta[:note],
-             created_by: meta[:by]
-           }
-           |> Ecto.Changeset.change()
-           |> Ecto.Changeset.unique_constraint([:document_id, :version])
-           |> Repo.insert()
-           |> raced(d),
+    with {:ok, sealed} <- Sealed.seal(body, id),
          {:ok, _} <- Storage.put(key, Sealed.seal_file(built.pdf, body["file_key"], key)) do
-      d =
-        d
-        |> Ecto.Changeset.change(current_version: built.version, status: "ready")
-        |> Repo.update!()
-
-      {:ok, {d, %{v | body: body}}}
+      {:ok,
+       built
+       |> Map.delete(:pdf)
+       |> Map.merge(%{id: id, body: body, pdf_key: key, bytes: byte_size(built.pdf)})
+       |> Map.merge(sealed)}
     else
       {:error, %Error{}} = e ->
         e
@@ -487,14 +467,60 @@ defmodule Ket.Legal.Documents do
     end
   end
 
+  @doc "The result of `fun`; when it is an error, the uploaded PDF of `built` (or nil) is deleted: no row names it."
+  @spec or_discard(map() | nil, (-> result)) :: result
+        when result: {:ok, term()} | {:error, term()}
+  def or_discard(built, fun) do
+    result = fun.()
+    if built && match?({:error, _}, result), do: Storage.delete(built.pdf_key)
+    result
+  end
+
+  @doc "Makes a `store/3`d build the next version of `d` and the document `ready`. Call it in a write transaction."
+  @spec add_version(Document.t(), map(), map()) ::
+          {:ok, {Document.t(), DocumentVersion.t()}} | {:error, Error.t()}
+  def add_version(d, built, meta) do
+    with {:ok, d} <- ready(d, built),
+         {:ok, v} <-
+           %DocumentVersion{
+             id: built.id,
+             document_id: d.id,
+             version: built.version,
+             source: built.source,
+             template_version: d.template_version,
+             locale: d.locale,
+             sealed: built.sealed,
+             kid: built.kid,
+             pdf_key: built.pdf_key,
+             sha256: built.sha256,
+             bytes: built.bytes,
+             pages: built[:pages],
+             fields: built[:fields] || [],
+             facts: built[:facts],
+             note: meta[:note],
+             created_by: meta[:by]
+           }
+           |> Ecto.Changeset.change()
+           |> Ecto.Changeset.unique_constraint([:document_id, :version])
+           |> Repo.insert()
+           |> raced(d),
+         do: {:ok, {d, %{v | body: built.body}}}
+  end
+
   defp raced({:error, %Ecto.Changeset{}}, d), do: {:error, changed(d)}
   defp raced(ok, _d), do: ok
 
-  # a new document is not in the DB while it is built
-  defp unchanged(_d, %{based_on: nil}), do: :ok
+  # compare-and-set on the row, not on `d`: an update may commit between its read and this write. A new document is
+  # not in the DB while it is built (`based_on` nil)
+  defp ready(d, built) do
+    set = [current_version: built.version, status: "ready", updated_at: DateTime.utc_now()]
+    q = from(x in Document, where: x.id == ^d.id)
+    q = if built.based_on, do: where(q, [x], x.updated_at == ^built.based_on), else: q
 
-  defp unchanged(d, built) do
-    if DateTime.compare(d.updated_at, built.based_on) == :eq, do: :ok, else: {:error, changed(d)}
+    case Repo.update_all(q, set: set) do
+      {1, _} -> {:ok, struct!(d, set)}
+      _ -> {:error, changed(d)}
+    end
   end
 
   defp changed(d),
@@ -563,10 +589,11 @@ defmodule Ket.Legal.Documents do
 
   @doc """
   Marks the documents whose `renewal_days` before `expires_at` have come (once each; not drafts, archived, void,
-  declined or superseded ones) and returns them.
+  declined or superseded ones) and returns them. `announce` runs in the transaction of each mark: a reminder it
+  enqueues is neither lost nor sent twice when the job dies half way.
   """
-  @spec renewals(Date.t()) :: [Document.t()]
-  def renewals(today) do
+  @spec renewals(Date.t(), (Document.t() -> term())) :: [Document.t()]
+  def renewals(today, announce \\ fn _ -> :ok end) do
     from(d in Document,
       where:
         not is_nil(d.renewal_days) and is_nil(d.renewal_notified_at) and
@@ -575,15 +602,23 @@ defmodule Ket.Legal.Documents do
     )
     |> Repo.all()
     |> Enum.filter(
-      &(Date.compare(Date.add(&1.expires_at, -&1.renewal_days), today) != :gt and claim(&1))
+      &(Date.compare(Date.add(&1.expires_at, -&1.renewal_days), today) != :gt and
+          claim(&1, announce))
     )
   end
 
   # compare-and-set: one node announces it
-  defp claim(d) do
+  defp claim(d, announce) do
     q = from(x in Document, where: x.id == ^d.id and is_nil(x.renewal_notified_at))
-    {n, _} = Repo.update_all(q, set: [renewal_notified_at: DateTime.utc_now()])
-    n == 1
+
+    {:ok, claimed?} =
+      Repo.transact_write(fn ->
+        {n, _} = Repo.update_all(q, set: [renewal_notified_at: DateTime.utc_now()])
+        if n == 1, do: announce.(d)
+        {:ok, n == 1}
+      end)
+
+    claimed?
   end
 
   @doc "The project's legal settings (defaults when never saved)."

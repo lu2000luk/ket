@@ -60,13 +60,14 @@ Consent: {{ generated.consent.description }}. You can withdraw consent at any ti
 
 ## Who receives it
 
-{% if generated.subprocessors.size > 0 %}
+{% assign recipients = generated.subprocessors | concat: generated.infrastructure %}
+{% if recipients.size > 0 %}
 Service providers process data on our behalf, under contract and only on our instructions:
 
 | Provider | Purpose | Location |
 |---|---|---|
-{%- for s in generated.subprocessors %}
-| {{ s.name }} | {{ s.purpose }} | {{ s.location | default: "on request" }} |
+{%- for s in recipients %}
+| {{ s.name }}{% if s.host and s.category != "infrastructure" and s.category != "key_management" %} ({{ s.host }}){% endif %} | {{ s.purpose }} | {{ s.location | default: "on request" }} |
 {%- endfor %}
 {% else %}
 We do not share this data with service providers.

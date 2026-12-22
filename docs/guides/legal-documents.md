@@ -66,6 +66,12 @@ A document keeps the template version it was issued from. Pass `update_template:
 latest one. `legal_facts.diff` shows what changed in your install since a document was rendered, for example a new AI
 provider that is missing from a signed DPA.
 
+Sub-processor lists name every host outside the install that receives personal data: AI and search providers, webhook
+endpoints, export destinations, and also a hosted database, ClickHouse or object storage. An AI provider is named after
+the company behind its address, otherwise by the name you gave it, so give an OpenAI-compatible provider the name of its
+company. Hosts such as `localhost` or `postgres` are the install itself and are left out. Check the list before you send
+it.
+
 With `expires_at` and `renewal_days`, the webhook `legal_document.expiring` is sent that many days before the end.
 
 ## Write your own templates
@@ -132,7 +138,8 @@ locale: en
 ```
 
 A push to an environment branch checks the files. Documents use the text of the commit that is deployed to their
-environment, so a deploy is the review.
+environment, so a deploy is the review. When environments hold different texts, `legal_templates.list` shows the one of
+the first production environment.
 
 ## From a script
 
@@ -154,7 +161,8 @@ cannot send, sign or delete.
 
 Contacts, signatories, document texts and PDFs are encrypted at rest when a keyring or KMS is configured
 (`KET_ENCRYPTION_KEYS`, `KET_KMS_URI`). `vault.rewrap` moves them to a new key too. Deleting a counterparty erases its
-people; archived documents keep their text.
+people; archived documents keep their text. The `vars` and the title of a document are stored and shown as they are,
+also without `pii:read`: put people into the counterparty, not into variables.
 
 PDFs use the Inter font, which covers Latin, Greek and Cyrillic. For other scripts, put TrueType fonts into a
 directory and set `KET_RENDER_FONTS_DIR` on every node that runs scripts. `KET_LEGAL_TEMPLATE_MAX_KB` and

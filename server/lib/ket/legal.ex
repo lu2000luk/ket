@@ -86,14 +86,16 @@ defmodule Ket.Legal do
   @doc "Sends `legal_document.expiring` for the documents whose reminder is due on `today`."
   @spec remind(Date.t()) :: :ok
   def remind(today) do
-    for d <- Documents.renewals(today), project = Tenancy.get_project(d.project_id) do
-      Webhooks.enqueue_org(
-        "legal_document.expiring",
-        project.org_id,
-        %Actor{kind: :system},
-        event(d)
-      )
-    end
+    Documents.renewals(today, fn d ->
+      if project = Tenancy.get_project(d.project_id) do
+        Webhooks.enqueue_org(
+          "legal_document.expiring",
+          project.org_id,
+          %Actor{kind: :system},
+          event(d)
+        )
+      end
+    end)
 
     :ok
   end

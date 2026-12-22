@@ -181,8 +181,9 @@ For transfers to Sub-processors, the Processor requires measures that give at le
 
 | Sub-processor | Purpose | Personal data | Location |
 |---|---|---|---|
-| Example \| AI \*Inc\* | AI features | prompts and answers | US |
-| Mail Relay GmbH | message delivery | email addresses and message text | on request |
+| Example \| AI \*Inc\* (api.ai.example) | AI features | prompts and answers | US |
+| Mail Relay GmbH (smtp.relay.example) | message delivery | email addresses and message text | on request |
+| Object storage (s3.eu-central-1.example) | attachments and exports | content and attachments | eu-central-1 |
 
 Each Sub-processor processes Personal Data for as long as the Processor uses it to provide the Services.
 

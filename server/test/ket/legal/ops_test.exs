@@ -5,6 +5,7 @@ defmodule Ket.Legal.OpsTest do
   use Ket.RepoCase, async: false
 
   alias Ket.{Actor, Legal, Ops, Storage, Tenancy, Vault}
+  alias Ket.AI.ProviderRow
   alias Ket.Audit.Entry
   alias Ket.Git.Store
 
@@ -24,6 +25,7 @@ defmodule Ket.Legal.OpsTest do
   alias Ket.Scripts.Capabilities
   alias Ket.Scripts.GitDeploy
   alias Ket.Tenancy.{Member, Membership, ProjectGrant}
+  alias Ket.Webhooks.Endpoint
 
   defmodule FakeRenderer do
     @moduledoc false
@@ -529,10 +531,21 @@ defmodule Ket.Legal.OpsTest do
       {:ok, built} = Legal.Documents.build(d, %{org_id: c.org.id, project_id: c.p})
       {:ok, _} = run(c, "legal_documents.update", %{"id" => id, "title" => "New"})
 
-      assert {:error, %{code: :conflict, message: m}} =
-               Legal.Documents.add_version(Repo.get!(Document, id), built, %{org_id: c.org.id})
+      assert File.exists?(Path.join(c.root, built.pdf_key))
 
-      assert m =~ "render it again"
+      # also when the row was read before the change was committed
+      for d <- [d, Repo.get!(Document, id)] do
+        assert {:error, %{code: :conflict, message: m}} =
+                 Legal.Documents.or_discard(built, fn ->
+                   Legal.Documents.add_version(d, built, %{})
+                 end)
+
+        assert m =~ "render it again"
+      end
+
+      assert %{status: "draft", current_version: 0} = Repo.get!(Document, id)
+      assert count(DocumentVersion) == 0
+      refute File.exists?(Path.join(c.root, built.pdf_key))
     end
 
     test "a new template version reaches a document only when asked", c do
@@ -616,6 +629,38 @@ defmodule Ket.Legal.OpsTest do
     assert Enum.any?(changes, &(&1.section == "purposes" and &1.change == "added"))
   end
 
+  test "facts name each recipient by its own host and leave the install itself out", c do
+    provider = fn slug, name, url ->
+      Repo.insert!(%ProviderRow{
+        org_id: c.org.id,
+        slug: slug,
+        name: name,
+        base_url: url,
+        api_type: :openai
+      })
+    end
+
+    endpoint = fn url ->
+      Repo.insert!(%Endpoint{org_id: c.org.id, url: url, events: ["dsr.completed"], secret: "s"})
+    end
+
+    provider.("oa", "Main", "https://api.openai.com/v1")
+    provider.("ds", "DeepSeek", "https://api.deepseek.com/v1")
+    provider.("local", "Ollama", "http://ollama:11434/v1")
+    endpoint.("https://a.example.com/x")
+
+    assert {:ok, %{facts: old}} = run(c, "legal_facts.get")
+
+    assert for(%{"category" => "ai_provider"} = s <- old["subprocessors"], do: s["name"]) ==
+             ["DeepSeek", "OpenAI"]
+
+    endpoint.("https://b.example.com/x")
+    assert {:ok, %{facts: new}} = run(c, "legal_facts.get")
+
+    assert [%{change: "added", item: "webhook: Webhook endpoint (b.example.com)"}] =
+             Legal.Facts.diff(old, new)
+  end
+
   test "repo templates: a push checks them, documents use the commit each environment has deployed",
        c do
     push = fn env, files ->
@@ -655,6 +700,14 @@ defmodule Ket.Legal.OpsTest do
       assert v.content["locales"]["en"]["body"] == text
       if env == "dev", do: assert(v.commit == Base.encode16(sha, case: :lower))
     end
+
+    # the shared row shows the production file, whichever environment deployed or rendered last
+    assert {:ok, _} = push.("dev", [{"legal/order.md", "---\nname: Draft form\n---\nthird"}])
+
+    assert {:ok, %{name: "Order form", version: 1, content: content}} =
+             run(c, "legal_templates.get", %{"id" => "order"})
+
+    assert content["locales"]["en"]["body"] == "first"
 
     # deployed: neither edited nor deleted in Ket, and its key is taken
     assert {:error, %{message: m}} =
@@ -735,6 +788,11 @@ defmodule Ket.Legal.OpsTest do
 
     {:ok, %{id: id}} = run(c, "legal_documents.create", in_)
     assert Legal.Documents.renewals(today) == []
+    # a reminder that could not be enqueued is still due
+    assert_raise RuntimeError, fn ->
+      Legal.Documents.renewals(~D[2027-01-17], fn _ -> raise "down" end)
+    end
+
     assert [%{id: ^id} = d] = Legal.Documents.renewals(~D[2027-01-17])
     assert Legal.Documents.renewals(~D[2027-01-18]) == []
     refute Map.has_key?(Legal.event(d), :vars)

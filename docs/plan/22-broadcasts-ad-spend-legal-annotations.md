@@ -552,7 +552,7 @@ As built (Milestone H, #424): `Ket.Legal` (`Templates`, `Parties`, `Documents`, 
 
 `Ket.Legal.Facts` collects what the install does, per project (and per env where it differs), as one JSON snapshot that templates read and that each document version stores (so a signed DPA keeps the facts it was signed with).
 
-As built (Milestone H, #424): `Ket.Legal.Facts.snapshot/2` reads what `Ket.Compliance` already knows: `env`, `subprocessors` and `infrastructure` (split by category), `toms`, `processing`, `retention`, `purposes`, `consent` and an empty `cookies`. #425 adds the other sources, overrides, manual entries and the cookie inventory to the same map; a new key is available to templates once it is in `keys/0`.
+As built (Milestone H, #424): `Ket.Legal.Facts.snapshot/2` reads what `Ket.Compliance` already knows: `env`, `subprocessors` and `infrastructure` (split by category, each entry with its `host`; hosts inside the install, loopback or a bare name, are left out; Annex III, the privacy policy and the RoPA print both lists), `toms`, `processing`, `retention`, `purposes`, `consent` and an empty `cookies`. #425 adds the other sources, overrides, manual entries and the cookie inventory to the same map; a new key is available to templates once it is in `keys/0`.
 
 ### 13.1 Sub-processor list
 

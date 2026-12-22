@@ -53,13 +53,14 @@ Response `200`:
       "after": {
         "category": "ai_provider",
         "data": "prompts and completions",
+        "host": "api.openai.com",
         "location": "us",
         "name": "OpenAI",
         "purpose": "AI requests"
       },
       "before": null,
       "change": "added",
-      "item": "ai_provider: OpenAI",
+      "item": "ai_provider: OpenAI (api.openai.com)",
       "section": "subprocessors"
     }
   ],
