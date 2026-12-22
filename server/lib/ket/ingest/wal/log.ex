@@ -102,17 +102,53 @@ defmodule Ket.Ingest.WAL.Log do
   @doc """
   Committed records with `from <= pos < to`, at most `max_records`, oldest first. `next` is where the
   following call starts when `max_records` (or `max_bytes` of records, at least one is read) cut the range short,
-  `:eof` when the range is exhausted. A `from` below the oldest kept segment starts at it.
+  `:eof` when the range is exhausted. A `from` below the oldest kept segment starts at it. With `env` only that
+  environment's records are decoded and returned; the others count toward `max_bytes` alone.
   """
-  @spec read_range(pos() | :start, pos() | :end, pos_integer(), pos_integer() | :infinity) ::
-          {:ok, [entry()], pos() | :eof} | {:error, term()}
-  def read_range(from, to, max_records, max_bytes \\ :infinity)
+  @spec read_range(
+          pos() | :start,
+          pos() | :end,
+          pos_integer(),
+          pos_integer() | :infinity,
+          String.t() | nil
+        ) :: {:ok, [entry()], pos() | :eof} | {:error, term()}
+  def read_range(from, to, max_records, max_bytes \\ :infinity, env \\ nil)
       when is_integer(max_records) and max_records > 0 and
              (max_bytes == :infinity or (is_integer(max_bytes) and max_bytes > 0)) do
     with {:ok, {dir, first, head}} <- lookup(:info) do
       stop = if to == :end, do: head, else: min(to, head)
       start = if from == :start, do: {first, 0}, else: max(from, {first, 0})
-      read(dir, start, stop, {max_records, max_bytes}, [])
+      read({dir, env}, start, stop, {max_records, max_bytes}, [])
+    end
+  end
+
+  @doc "The committed head, `nil` when the log is not running."
+  @spec head() :: pos() | nil
+  def head do
+    case lookup(:info) do
+      {:ok, {_, _, head}} -> head
+      _ -> nil
+    end
+  end
+
+  @doc """
+  Durably stores the state of a `Ket.Ingest.WAL.Group` (its members' cursors) next to the checkpoints, as
+  `<name>.members`: integers, strings, lists, tuples and maps only.
+  """
+  @spec put_members(atom(), term()) :: :ok | {:error, term()}
+  def put_members(name, term) when is_atom(name) do
+    with {:ok, {dir, _, _}} <- lookup(:info),
+         do: write_state(Path.join(dir, "checkpoints"), "#{name}.members", term)
+  end
+
+  @doc "What `put_members/2` stored last; `nil` without one, or when it does not read back."
+  @spec members(atom()) :: term()
+  def members(name) when is_atom(name) do
+    with {:ok, {dir, _, _}} <- lookup(:info),
+         {:ok, term} <- read_state(Path.join([dir, "checkpoints", "#{name}.members"])) do
+      term
+    else
+      _ -> nil
     end
   end
 
@@ -130,12 +166,15 @@ defmodule Ket.Ingest.WAL.Log do
     end
   end
 
-  # a checkpoint file of a pipeline consumer atom under KET_WAL_DIR
-  # sobelow_skip ["Traversal.FileModule"]
-  defp write_checkpoint(ckpt_dir, consumer, pos) do
-    path = Path.join(ckpt_dir, "#{consumer}.ckpt")
+  defp write_checkpoint(ckpt_dir, consumer, pos),
+    do: write_state(ckpt_dir, "#{consumer}.ckpt", pos)
 
-    with :ok <- File.write(path <> ".tmp", frame(:erlang.term_to_binary(pos)), [:sync]),
+  # a file named after a pipeline consumer atom under KET_WAL_DIR
+  # sobelow_skip ["Traversal.FileModule"]
+  defp write_state(ckpt_dir, name, term) do
+    path = Path.join(ckpt_dir, name)
+
+    with :ok <- File.write(path <> ".tmp", frame(:erlang.term_to_binary(term)), [:sync]),
          :ok <- File.rename(path <> ".tmp", path) do
       Ket.Wire.fsync_dir(ckpt_dir)
     end
@@ -254,7 +293,7 @@ defmodule Ket.Ingest.WAL.Log do
   # out of records or bytes (`:infinity`, an atom, compares above every integer)
   defp read(_dir, at, _stop, {n, b}, acc) when n == 0 or b <= 0, do: {:ok, Enum.reverse(acc), at}
 
-  defp read(dir, {seg, off}, stop, left, acc) do
+  defp read({dir, env} = src, {seg, off}, stop, left, acc) do
     path = seg_path(dir, seg)
 
     with {:ok, %File.Stat{size: size}} <- File.stat(path),
@@ -264,13 +303,13 @@ defmodule Ket.Ingest.WAL.Log do
       result =
         try do
           {:ok, _} = :file.position(fd, off)
-          read_segment(fd, {seg, off}, limit, stop, left, acc)
+          read_segment({fd, env}, {seg, off}, limit, stop, left, acc)
         after
           :file.close(fd)
         end
 
       case result do
-        {:segment_end, left, acc} -> read(dir, {seg + 1, 0}, stop, left, acc)
+        {:segment_end, left, acc} -> read(src, {seg + 1, 0}, stop, left, acc)
         result -> result
       end
     end
@@ -278,7 +317,7 @@ defmodule Ket.Ingest.WAL.Log do
 
   # CRC-checked records of this node's own WAL segment; they may hold atoms of an earlier boot, so :safe does not fit
   # sobelow_skip ["Misc.BinToTerm"]
-  defp read_segment(fd, {seg, off} = at, limit, stop, left, acc) do
+  defp read_segment({fd, env} = src, {seg, off} = at, limit, stop, left, acc) do
     cond do
       at >= stop ->
         {:ok, Enum.reverse(acc), :eof}
@@ -291,18 +330,29 @@ defmodule Ket.Ingest.WAL.Log do
 
       true ->
         with {:ok, len, <<@format, term::binary>>} <- next_record(fd, limit - off),
+             {:mine, true, _} <- {:mine, mine?(env, term), len},
              {env_id, events} <- :erlang.binary_to_term(term) do
-          read_segment(fd, {seg, off + len}, limit, stop, spend(left, len), [
+          read_segment(src, {seg, off + len}, limit, stop, spend(left, len), [
             {at, env_id, events} | acc
           ])
         else
-          _ -> {:error, {:corrupt, at}}
+          {:mine, false, len} ->
+            read_segment(src, {seg, off + len}, limit, stop, skip(left, len), acc)
+
+          _ ->
+            {:error, {:corrupt, at}}
         end
     end
   end
 
-  defp spend({n, :infinity}, _len), do: {n - 1, :infinity}
-  defp spend({n, b}, len), do: {n - 1, b - len}
+  # the env id leads the record's `{env_id, events}` term (131, a 2-tuple, a binary): read without decoding the rest
+  defp mine?(nil, _term), do: true
+  defp mine?(env, <<131, 104, 2, 109, n::32, e::binary-size(n), _::binary>>), do: e == env
+  defp mine?(_env, _term), do: true
+
+  defp spend({n, b}, len), do: skip({n - 1, b}, len)
+  defp skip({n, :infinity}, _len), do: {n, :infinity}
+  defp skip({n, b}, len), do: {n, b - len}
 
   # `avail` bounds `len`, so a garbage length never allocates past the file
   defp next_record(fd, avail) do
@@ -807,18 +857,28 @@ defmodule Ket.Ingest.WAL.Log do
   end
 
   # an unreadable checkpoint (disk fault) replays from the start rather than letting truncation run ahead of it
-  # (path is listed from the WAL checkpoints dir; a checkpoint is two integers, so it decodes without atoms or funs)
-  # sobelow_skip ["Traversal.FileModule"]
   defp read_checkpoint(path) do
-    with {:ok, <<len::32, crc::32, payload::binary-size(len)>>} <- File.read(path),
-         ^crc <- Ket.Wire.crc32c(payload),
-         {seg, off} = pos when is_integer(seg) and is_integer(off) <-
-           Plug.Crypto.non_executable_binary_to_term(payload, [:safe]) do
-      pos
-    else
+    case read_state(path) do
+      {:ok, {seg, off} = pos} when is_integer(seg) and is_integer(off) ->
+        pos
+
       _ ->
         Logger.warning("ket wal: unreadable checkpoint #{path}, counted as {0, 0}")
         {0, 0}
     end
+  end
+
+  # (path is a file of the WAL checkpoints dir; its term holds integers and strings, so it decodes without atoms or
+  # funs)
+  # sobelow_skip ["Traversal.FileModule"]
+  defp read_state(path) do
+    with {:ok, <<len::32, crc::32, payload::binary-size(len)>>} <- File.read(path),
+         ^crc <- Ket.Wire.crc32c(payload) do
+      {:ok, Plug.Crypto.non_executable_binary_to_term(payload, [:safe])}
+    else
+      _ -> :error
+    end
+  rescue
+    ArgumentError -> :error
   end
 end
