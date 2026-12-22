@@ -17,6 +17,7 @@ import { BACKUP_SHOTS } from "./shots.backups";
 import { BROADCAST_SHOTS } from "./shots.broadcasts";
 import { CRASH_SHOTS } from "./shots.crash";
 import { DOCS_SHOTS } from "./shots.docs";
+import { DSR_FORM_SHOTS } from "./shots.dsr-forms";
 import { GIT_SHOTS } from "./shots.git";
 import { HELPER_SHOTS } from "./shots.helpers";
 import { ICON_SHOTS } from "./shots.icons";
@@ -750,6 +751,7 @@ const PAGE_SHOTS: Shot[] = [
   ...INTEGRATION_SHOTS,
   ...ALERT_SHOTS,
   ...WIDGET_SHOTS,
+  ...DSR_FORM_SHOTS,
   ...UI_KIT_SHOTS,
   ...AD_SPEND_SHOTS,
   ...viewShots([...CRASH_SHOTS, ...FLAG_SHOTS]),

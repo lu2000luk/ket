@@ -10,6 +10,7 @@ import { crashes } from "./crashes";
 import { dashboardsEn } from "./dashboards";
 import { docsAdminEn } from "./docs-admin";
 import { dsEn } from "./ds";
+import { dsrForms } from "./dsr";
 import { enSettings } from "./en.settings";
 import { enData } from "./en-data";
 import { exportUiEn } from "./export-ui";
@@ -63,6 +64,7 @@ export const en = {
   ...aiObsEn,
   ...agentEn,
   ...compliance,
+  ...dsrForms,
   ...crashes,
   ...dashboardsEn,
   ...dsEn,
