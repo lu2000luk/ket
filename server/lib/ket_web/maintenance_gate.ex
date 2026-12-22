@@ -30,11 +30,22 @@ defmodule KetWeb.MaintenanceGate do
     conn = query(conn)
 
     with t when is_binary(t) <- token(conn),
-         {:ok, %{env_ids: env_ids}} when is_list(env_ids) <- Ket.Keys.authenticate(t),
+         env_ids when is_list(env_ids) <- env_ids(t),
          {:error, _} = e <- Ket.Maintenance.check(env_ids) do
       e
     else
       _ -> {:ok, conn}
+    end
+  end
+
+  # a bound key (28 §6.1) authenticates only on its own path, but its environment is in maintenance all the same
+  defp env_ids(token) do
+    with :error <- Ket.Keys.authenticate(token),
+         {:ok, %{env_id: env_id}} <- Ket.Keys.authenticate_bound(token, nil) do
+      [env_id]
+    else
+      {:ok, %{env_ids: env_ids}} -> env_ids
+      _ -> nil
     end
   end
 
