@@ -28,9 +28,10 @@ receivers:
 3. Reload Alertmanager and send a test alert:
    `amtool alert add HighLoad severity=page instance=db-1 --alertmanager.url=http://localhost:9093`.
 
-Each element of `alerts[]` is one incident of source `alertmanager`, keyed by its `fingerprint`. Firing opens it, a
+Each element of `alerts[]` is one incident of source `alertmanager`, keyed by the integration and its `fingerprint`. Firing opens it, a
 repeat counts up the open one, resolved closes it. The replicas of a highly available Alertmanager send the same
-fingerprint, so they share the incident.
+fingerprint to the same integration, so they share the incident. Give each separate Alertmanager (staging, production)
+its own integration: alerts with the same labels then stay apart.
 
 - Title: `alertname`; summary: the annotation `summary`, else `description`.
 - Severity: the label `severity` (`critical`, `error`, `warning`, `info`; `page` and `high` count as critical, `none` as

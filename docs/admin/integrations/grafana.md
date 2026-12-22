@@ -64,7 +64,7 @@ rows are returned (`meta.truncated`).
    minutes); a custom signature header goes in "Signature header".
 3. Route alerts to the contact point with a notification policy.
 
-Each element of `alerts[]` becomes an incident of source `grafana`, keyed by its `fingerprint`: firing opens it
+Each element of `alerts[]` becomes an incident of source `grafana`, keyed by the integration and its `fingerprint`: firing opens it
 (a repeat counts up the open one), resolved closes it. Labels and annotations (`annotation.<key>`) are kept, with
 the generator, dashboard, panel and silence links as `url.*` labels. The `severity` label sets the severity
 (`critical`, `error`, `warning`, `info`; `page`/`high` count as critical, `warn` as warning; anything else is an

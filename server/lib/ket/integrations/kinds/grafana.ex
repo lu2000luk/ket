@@ -5,7 +5,7 @@ defmodule Ket.Integrations.Kinds.Grafana do
     * `alert_source`: the install's inbound endpoint is a Grafana Alerting webhook contact point, verified by
       `Ket.Webhooks.Verify` scheme `grafana` (HMAC-SHA256 of the body, or of `<ts>:<body>` when the install sets
       `timestamp_header`; `signature_header` defaults to `X-Grafana-Alerting-Signature`). Each element of
-      `alerts[]` opens (firing) or resolves an incident of source `grafana` keyed by its `fingerprint`, labels,
+      `alerts[]` opens (firing) or resolves an incident of source `grafana` keyed by the install and its `fingerprint`, labels,
       annotations and links kept; `forward: true` routes new and resolved incidents through the scope's default
       alert routes. An env install also runs the env's
       `webhooks.receive:<install name>` handlers with `{source, status, incidents, raw}`.
@@ -219,7 +219,7 @@ defmodule Ket.Integrations.Kinds.Grafana do
           do: {l, AlertSource.cut(a[k])}
 
     AlertSource.scoped(install, "grafana", %{
-      dedup_key: "grafana:" <> AlertSource.fingerprint(a, labels),
+      dedup_key: "grafana:#{install.id}:#{AlertSource.fingerprint(a, labels)}",
       title: labels["alertname"] || notes["summary"] || "Grafana alert",
       summary: notes["summary"] || notes["description"] || a["valueString"],
       severity: AlertSource.severity(labels["severity"]),
