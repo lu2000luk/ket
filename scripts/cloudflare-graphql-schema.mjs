@@ -116,7 +116,8 @@ async function introspect() {
 const [file, on] = process.argv.slice(2);
 const answer = file ? JSON.parse(readFileSync(file, "utf8")) : await introspect();
 const data = (answer.response ?? answer).data;
-if (!data) throw new Error("The answer has no data: check the token's Account Analytics permission.");
+if (!data)
+  throw new Error("The answer has no data: check the token's Account Analytics permission.");
 const live = Object.fromEntries(
   Object.values(data)
     .filter(Boolean)

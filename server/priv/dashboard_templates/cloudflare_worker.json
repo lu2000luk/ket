@@ -30,16 +30,8 @@
         "signal": "krm",
         "name": "cloudflare.worker.requests",
         "aggregation": "rate",
-        "by": [
-          "cloudflare.status"
-        ],
-        "matchers": [
-          [
-            "cloudflare.script",
-            "=~",
-            "${script}"
-          ]
-        ]
+        "by": ["cloudflare.status"],
+        "matchers": [["cloudflare.script", "=~", "${script}"]]
       },
       "w": 6,
       "h": 3
@@ -51,16 +43,8 @@
         "signal": "krm",
         "name": "cloudflare.worker.errors",
         "aggregation": "increase",
-        "by": [
-          "cloudflare.script"
-        ],
-        "matchers": [
-          [
-            "cloudflare.script",
-            "=~",
-            "${script}"
-          ]
-        ]
+        "by": ["cloudflare.script"],
+        "matchers": [["cloudflare.script", "=~", "${script}"]]
       },
       "w": 6,
       "h": 3
@@ -72,16 +56,8 @@
         "signal": "krm",
         "name": "cloudflare.worker.cpu_time",
         "aggregation": "max",
-        "by": [
-          "quantile"
-        ],
-        "matchers": [
-          [
-            "cloudflare.script",
-            "=~",
-            "${script}"
-          ]
-        ]
+        "by": ["quantile"],
+        "matchers": [["cloudflare.script", "=~", "${script}"]]
       },
       "w": 6,
       "h": 3
@@ -93,16 +69,8 @@
         "signal": "krm",
         "name": "cloudflare.worker.wall_time",
         "aggregation": "max",
-        "by": [
-          "quantile"
-        ],
-        "matchers": [
-          [
-            "cloudflare.script",
-            "=~",
-            "${script}"
-          ]
-        ]
+        "by": ["quantile"],
+        "matchers": [["cloudflare.script", "=~", "${script}"]]
       },
       "w": 6,
       "h": 3
@@ -114,20 +82,10 @@
         "signal": "krm",
         "name": "cloudflare.worker.requests",
         "aggregation": "increase",
-        "by": [
-          "cloudflare.script"
-        ],
+        "by": ["cloudflare.script"],
         "matchers": [
-          [
-            "cloudflare.script",
-            "=~",
-            "${script}"
-          ],
-          [
-            "cloudflare.status",
-            "=",
-            "scriptThrewException"
-          ]
+          ["cloudflare.script", "=~", "${script}"],
+          ["cloudflare.status", "=", "scriptThrewException"]
         ]
       },
       "w": 6,
@@ -140,16 +98,8 @@
         "signal": "krm",
         "name": "cloudflare.worker.subrequests",
         "aggregation": "rate",
-        "by": [
-          "cloudflare.script"
-        ],
-        "matchers": [
-          [
-            "cloudflare.script",
-            "=~",
-            "${script}"
-          ]
-        ]
+        "by": ["cloudflare.script"],
+        "matchers": [["cloudflare.script", "=~", "${script}"]]
       },
       "w": 6,
       "h": 3
