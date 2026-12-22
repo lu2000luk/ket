@@ -64,7 +64,7 @@
 | [Webhook helper payloads](webhook-helper-payloads.md) | `DiscordMessage`, `SlackMessage`, `WebhookResult`, `NotifyMessage` |
 | [smartDecide](smartdecide.md) | `DecideBase` |
 | [utils.trace](utils-trace.md) | `TraceAttrs`, `TraceUtils` |
-| [utils](utils.md) | `Utils`, `SurveysUtils` |
+| [utils](utils.md) | `Utils`, `CapUtils`, `CapResult`, `SurveysUtils` |
 | [Railway; metrics are read through utils.metrics with the railway.* names](railway-metrics-are-read-through-utils-metrics-with-the-railway-names.md) | `RailwayReplicaStatus`, `RailwayReplica`, `RailwayLayout`, `RailwayScaleChange`, `RailwayEdgeLog`, `RailwayApi` |
 | [metrics](metrics.md) | `MetricPoint`, `MetricSeries`, `MetricsQuery`, `Monitor`, `MetricsApi` |
 | [ad spend](ad-spend.md) | `AdSpendRow`, `AdSpendGoal`, `AdSpendReportQuery`, `AdSpendReport`, `AdSpendFix`, `AdSpendDiagnosis`, `AdSpendUtils` |

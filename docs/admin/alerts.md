@@ -26,12 +26,17 @@ A threshold rule reads one metric, aggregates it over `window_s` (60 s .. 1 day)
 | `jobs.backlog`, `jobs.oldest_age` | the job queues | org |
 | `appdb.size` | the app database | org |
 | `integration.failing` | integration health checks | any |
+| `import.cap.failed_ratio` | share of failed [Cap](integrations/cap.md) challenges | env |
+| `import.value` | any imported metric, named by the filter `metric` (`cap.challenges`, `uptime.up`, `uptime.ping`, ...) | env |
 | `krm.metric`, `krm.check` | KRM series (`krm_samples`, rollups past raw retention) | env, project, org |
 | `krm.offline`, `krm.buffer`, `krm.config` | KRM monitor state | env, project, org |
 
 Analytics metrics work the same on ClickHouse, DuckDB and Doris. Filters take a value, a list, or a `*` glob
 (`script: "checkout-*"`); `group_by` opens one incident per group (`script`, `provider`, `queue`, `node`, ...).
 A project rule watches every environment of the project and opens one incident per environment.
+
+`import.*` rules read the numbers integrations import by the hour or day: a window reaches back to the start of the
+hour (or day) it begins in. They group and filter by `integration`, `site_key`, `country` and `monitor`.
 
 ### Resource monitor (KRM) metrics
 
@@ -122,6 +127,13 @@ repeats; resolve notices still go out. `alert_rules.mute` silences a rule for so
 
 A channel answering HTTP 429 is retried after its `Retry-After`; the incident's notifications list shows every
 delivery with its status and last error. **Send test** on an incident sends one test message through its routes.
+
+## Incidents of other tools
+
+Integrations that receive alerts ([Grafana](integrations/grafana.md), [Alertmanager](integrations/alertmanager.md),
+[Uptime Kuma](integrations/uptime-kuma.md), [Cap](integrations/cap.md)) open and resolve incidents in the same list.
+They need no rule. They notify your Ket channels only when the integration's `forward` setting is on, through the
+default routes. A test alert opens no incident.
 
 ## From scripts
 

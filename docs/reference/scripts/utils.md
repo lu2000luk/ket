@@ -58,6 +58,34 @@ interface Utils {
   railway: RailwayApi;
   /** Surveys linked to form platforms (14 §10.4); no capability. */
   surveys: SurveysUtils;
+  /** Cap, the proof-of-work CAPTCHA (12 §8); no capability. */
+  cap: CapUtils;
+}
+```
+
+### `CapUtils`
+
+```ts
+interface CapUtils {
+  /** Checks a visitor's Cap token with the Cap server of a `cap` integration (cap.verify). Single use: a second check
+   *  of the same token fails. success is true only when Cap accepted it; unavailable: the Cap server did not answer,
+   *  so the token was not judged. Allowed in every hook class, within the hook's deadline. */
+  verify(integration: string, token: string): Promise<CapResult>;
+}
+```
+
+### `CapResult`
+
+```ts
+interface CapResult {
+  success: boolean;
+  /** Why not: "Token expired", "Token not found" (used before or made up) … */
+  error: string | null;
+  unavailable: boolean;
+  /** The action the widget was solved for, when it names one. */
+  action: string | null;
+  riskFlags: ReadonlyArray<string>;
+  behavior: JsonObject | null;
 }
 ```
 

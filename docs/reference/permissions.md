@@ -105,7 +105,7 @@ Each Op page names its permission. The Roles column names the built-in roles gra
 | <a id="analytics-delete"></a>`analytics:delete` |  | `owner`, `admin`, `project_admin` | 0 |
 | <a id="analytics-deploy"></a>`analytics:deploy` |  | `owner`, `admin`, `project_admin`, `developer` | 0 |
 | <a id="analytics-admin"></a>`analytics:admin` |  | `owner`, `admin`, `project_admin` | 0 |
-| <a id="insights-read"></a>`insights:read` |  | `owner`, `admin`, `viewer`, `project_admin`, `developer`, `analyst` | 44 |
+| <a id="insights-read"></a>`insights:read` |  | `owner`, `admin`, `viewer`, `project_admin`, `developer`, `analyst` | 45 |
 | <a id="insights-write"></a>`insights:write` |  | `owner`, `admin`, `project_admin`, `developer` | 29 |
 | <a id="insights-delete"></a>`insights:delete` |  | `owner`, `admin`, `project_admin` | 0 |
 | <a id="insights-deploy"></a>`insights:deploy` |  | `owner`, `admin`, `project_admin`, `developer` | 0 |
@@ -275,7 +275,7 @@ Each Op page names its permission. The Roles column names the built-in roles gra
 | <a id="dsr-delete"></a>`dsr:delete` |  | `owner`, `admin`, `project_admin` | 0 |
 | <a id="dsr-deploy"></a>`dsr:deploy` |  | `owner`, `admin`, `project_admin` | 0 |
 | <a id="dsr-admin"></a>`dsr:admin` |  | `owner`, `admin`, `project_admin` | 0 |
-| <a id="integrations-read"></a>`integrations:read` |  | `owner`, `admin`, `viewer`, `project_admin`, `developer`, `analyst` | 13 |
+| <a id="integrations-read"></a>`integrations:read` |  | `owner`, `admin`, `viewer`, `project_admin`, `developer`, `analyst` | 14 |
 | <a id="integrations-write"></a>`integrations:write` |  | `owner`, `admin`, `project_admin`, `developer` | 19 |
 | <a id="integrations-delete"></a>`integrations:delete` |  | `owner`, `admin`, `project_admin` | 1 |
 | <a id="integrations-deploy"></a>`integrations:deploy` |  | `owner`, `admin`, `project_admin`, `developer` | 0 |

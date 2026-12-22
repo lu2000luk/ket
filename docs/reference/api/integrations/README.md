@@ -20,6 +20,7 @@
 | [`alert_rules.update`](alert_rules.update.md) | `PATCH /api/v1/orgs/{org_id}/alert-rules/{id}` | Update an alert rule |
 | [`alert_settings.get`](alert_settings.get.md) | `GET /api/v1/orgs/{org_id}/alert-settings` | Get alert settings |
 | [`alert_settings.update`](alert_settings.update.md) | `PATCH /api/v1/orgs/{org_id}/alert-settings` | Update alert settings |
+| [`cap.verify`](cap.verify.md) | `POST /api/v1/environments/{env_id}/cap/verify` | Check a Cap token |
 | [`forges.branches`](forges.branches.md) | `GET /api/v1/orgs/{org_id}/integrations/{id}/branches` | List the branches of a forge repository |
 | [`forges.repos`](forges.repos.md) | `GET /api/v1/orgs/{org_id}/integrations/{id}/repos` | List the repositories a forge install reaches |
 | [`grafana_dashboards.delete`](grafana_dashboards.delete.md) | `DELETE /api/v1/environments/{env_id}/grafana_dashboards/{id}` | Delete a generated Grafana dashboard |

@@ -79,6 +79,11 @@ sum by (job) (rate(http_requests_total{env="${env}"}[$__interval]))
 
 Members who see the dashboard need `connectors:read` to see the tile's data.
 
+## Alertmanager into Ket
+
+The `prometheus` integration also receives that server's alerts: point an Alertmanager webhook receiver at its inbound
+URL, see [Alertmanager](alertmanager.md#with-the-prometheus-data-source).
+
 ## Alert rules
 
 Pick the metric *Prometheus query*, the connector and the PromQL. Each returned series is its own group (its
