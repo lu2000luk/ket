@@ -251,6 +251,21 @@ A destination with no rules receives nothing; the dashboard's "Forward everythin
 
 **Preview.** Op `forward_rules.preview {rule | rules, destination, sample}` runs unsaved rules against a sample: the last N minutes of stored items (≤ 1000) or a pasted OTLP JSON payload. It returns per item the before and after, the step that dropped it, and an estimate of items/s and bytes/s at the last hour's rate. Stats per rule (`forward_rules.stats`): matched, sampled out, sent, dropped by reason, last error.
 
+As built (Milestone H, #402): context `Ket.Otel.Forward` (`Rule`, `Pipeline`, `Item`, `Worker`, `Stats`, `Preview`); tables `forward_rules` and `forward_rule_counts` (5-minute counts per rule, kept `KET_FORWARD_STATS_DAYS`, 7); Ops `forward_rules.list/get/create/update/delete/reorder/preview/stats`. The WAL side is reusable: `Ket.Ingest.WAL.consumer/3` starts a `Ket.Ingest.WAL.Group`, a budgeted consumer with one durable cursor per member and the `max_lag` skip (#443 uses it with its own member module). `max_lag` is `KET_FORWARD_MAX_LAG_S` / `KET_FORWARD_MAX_LAG_BYTES`. Decisions the plan left open or changed:
+
+- **First match wins.** An item takes the destination's first enabled rule that matches; a rule with `sample_pct: 0, keep_errors: false` in front is an exclusion.
+- **Retries last until `max_lag`**, not 3 attempts: with a durable cursor, dropping a batch after 3 attempts would lose data in the outages the WAL is there for. Other answers than 429/502/503/504 drop the batch (`rejected`). A `Retry-After` is honoured up to `max_lag` and holds the whole signal; without one the pause grows to 30 s. At most `KET_FORWARD_PENDING_BYTES` (16 MiB) per forwarder wait in memory.
+- **Sampling hash**: the first 32 bits of SHA-256 of the hex trace id, independent of the SDKs' own trace-id ratio samplers (the same function would keep all or nothing of an already sampled stream).
+- The receiver marks entries (`fwd`: hops, typed metric attributes, nanosecond times, and the raw content when a `raw` rule exists) only while the env has enabled rules; `forward_only` wraps them as `{:otel_forward, entry}`, a kind without a table. `raw` needs `pii:read`, and so does deleting, reordering or changing a rule in front of an enabled `raw` one so that more items reach it.
+- The preview masks the sample before the rules run for a caller without `pii:read` and for the agent (a rename or a filter would reveal values otherwise).
+- Pulled telemetry (`include_pulled`, default off) enters the WAL after its insert, in this node's log or an edge node's, and never goes back to the install it came from.
+- `forward_only` needs an enabled rule with a live destination and the last enabled rule cannot go while it is set; when every destination goes off later, the ingestion warning `otel_forward_no_destination` is recorded. Signals no rule takes are listed in `warnings` of `otel_settings.*` and their items count as dropped (`unmatched`).
+- Loops: `x-ket-forwarded` names the environments telemetry passed (at most 8); an env never forwards what it already forwarded (counted as `looped`; under `forward_only` dropped with the reason `loop`). The header speaks for the whole request, so a batch holds items of one hop list only.
+- Re-aggregation sees one batch, so cumulative series exported at different moments can combine into a lower total; exemplars, scope attributes and schema URLs are not kept by Ket and not forwarded.
+- Health goes to the env's own telemetry as `ket.forward.items|dropped|lag` and WARN log records of service `ket` (the "Collector forwarding health" template reads them).
+
+**Seams:** a Ket peer with `push` (#411, #412) becomes a destination by joining `Ket.Otel.Export.destinations/1`; the dashboard page is #414. Limits per env are the `otel` settings `max_forward_rules` and `max_forward_destinations`.
+
 ### 5.3 Query-backend APIs
 
 Ket serves four read-only APIs under `/obs/v1/`, routed in `KetWeb.PathDispatch` to `KetWeb.Obs.Router` on the `api` role (no session, no CSRF). Each language compiles to `Ket.Analytics` queries (11 §3), so ClickHouse, DuckDB and Doris answer the same; each request is one Op call (`obs.traceql`, `obs.logql`, `obs.promql`, `obs.es_search`), so the dashboard, MCP and scripts can run the same languages.

@@ -290,6 +290,30 @@ defmodule Ket.Otel.Export do
   @spec deliver(map(), String.t(), map()) :: :ok | {:error, String.t()}
   def deliver(inst, signal, req), do: deliver_attempt(inst, signal, req, 1)
 
+  @doc """
+  One attempt to send an OTLP/JSON export request of `signal` to `inst` (one of `destinations/1`), in its wire
+  format: `:ok`, `{:retry, after_ms | nil}`, `{:error, message}` or `:skip` (the install does not take the signal).
+  An `otlp` install also gets `headers`. The forwarders (`Ket.Otel.Forward.Worker`) keep their own retries.
+  """
+  @spec send_now(map(), String.t(), map(), map()) ::
+          :ok | :skip | {:retry, non_neg_integer() | nil} | {:error, String.t()}
+  def send_now(inst, signal, req, headers \\ %{}) do
+    creds =
+      Map.update(inst.credentials || %{}, "headers", headers, &Map.merge(&1 || %{}, headers))
+
+    send_request(exporter(inst.kind), %{inst | credentials: creds}, signal, req)
+  end
+
+  @doc "The OTLP signals (`traces`, `logs`, `metrics`) an install of `kind` receives."
+  @spec receives(String.t()) :: [String.t()]
+  def receives(kind) do
+    case exporter(kind) do
+      :otlp -> ~w(traces logs metrics)
+      {:obs, mod} -> Obs.signals(mod, "export")
+      nil -> []
+    end
+  end
+
   defp deliver_attempt(inst, signal, req, i) do
     attempts = config([], :attempts)
 

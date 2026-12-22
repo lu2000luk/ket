@@ -3,6 +3,7 @@ defmodule Ket.Ops.OtelSettings.Update do
 
   alias Ket.Ingest.EnvConfig
   alias Ket.Ops.OtelSettings.Settings
+  alias Ket.Otel.Forward
   alias Ket.Otel.Settings, as: Stored
   alias OpenApiSpex.Schema
 
@@ -25,6 +26,11 @@ defmodule Ket.Ops.OtelSettings.Update do
             accept_publishable_keys: %Schema{
               type: :boolean,
               description: "false limits OTLP traces and logs to secret keys"
+            },
+            store: %Schema{
+              type: :string,
+              enum: Ket.Otel.Settings.stores(),
+              description: "forward_only: keep nothing, only forward (needs a forward rule)"
             }
           },
           Settings.limit_schemas()
@@ -43,8 +49,11 @@ defmodule Ket.Ops.OtelSettings.Update do
     max_items per request (1..50000), max_attributes per item (1..1024), max_attribute_value_bytes (64..65536),
     max_log_body_bytes (256..1048576), max_span_events and max_span_links (0..1024), max_series_per_metric
     (1..1000000; new series past it are rejected with the ingestion warning otel_series_limit),
-    federation_cache_s (0..600 seconds a federated obs.query answer is cached; 0 off). Applies within seconds on
-    every edge node; stored telemetry is not rewritten.
+    federation_cache_s (0..600 seconds a federated obs.query answer is cached; 0 off), max_forward_rules per
+    destination (1..200), max_forward_destinations (1..100). store: forward_only keeps no received telemetry in Ket
+    and only sends it on; it needs an enabled forward rule whose destination is on (forward_rules.create);
+    `warnings` names the signals no rule takes. Traces, logs, metric charts and alerts on received telemetry then
+    have no new data. Applies within seconds on every edge node; stored telemetry is not rewritten.
     """,
     permission: "events:write",
     scope: :environment,
@@ -78,7 +87,8 @@ defmodule Ket.Ops.OtelSettings.Update do
 
     new = Stored.effective(Map.merge(stored, given))
 
-    with {:ok, env} <-
+    with :ok <- forwardable(old, new, opts[:target]),
+         {:ok, env} <-
            Ket.Tenancy.update_environment(env, %{
              settings: Map.put(env.settings || %{}, "otel", new)
            }) do
@@ -86,4 +96,12 @@ defmodule Ket.Ops.OtelSettings.Update do
       {:ok, Settings.view(env), %{otel: [old, new]}}
     end
   end
+
+  # nothing stored and nothing forwarded would lose everything
+  defp forwardable(%{"store" => same}, %{"store" => same}, _target), do: :ok
+
+  defp forwardable(_old, %{"store" => "forward_only"}, target),
+    do: Forward.forward_only_ok(target)
+
+  defp forwardable(_old, _new, _target), do: :ok
 end

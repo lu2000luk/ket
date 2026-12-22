@@ -77,6 +77,7 @@ defmodule KetWeb.Edge.Otlp do
           content_type: conn |> header("content-type") |> downcase(),
           encoding: conn |> header("content-encoding") |> downcase(),
           origin: header(conn, "origin"),
+          via: header(conn, "x-ket-forwarded"),
           body: body
         }
 

@@ -22,10 +22,12 @@ defmodule Ket.Ops.OtelSettings.Get do
     summary: "Read an environment's OpenTelemetry (OTLP) receiver settings",
     description: """
     Reads how the edge's OTLP/HTTP receiver (POST /otlp/v1/traces, /logs, /metrics; protobuf or JSON) treats this
-    environment: enabled, accept_publishable_keys (publishable keys may send traces and logs, never metrics) and
+    environment: enabled, accept_publishable_keys (publishable keys may send traces and logs, never metrics), store
+    (all, or forward_only: received items only go to the forward rules' destinations, nothing is kept in Ket) and
     the limits with their defaults: max_items per request (10000), max_attributes per item (128),
     max_attribute_value_bytes (4096), max_log_body_bytes (65536), max_span_events (128), max_span_links (128) and
-    max_series_per_metric (10000), plus federation_cache_s (30: seconds a federated obs.query answer is cached).
+    max_series_per_metric (10000), plus federation_cache_s (30: seconds a federated obs.query answer is cached),
+    max_forward_rules per destination (32) and max_forward_destinations (20).
     Items over a limit are rejected and counted in the OTLP partial_success answer.
     """,
     permission: "analytics:read",

@@ -13,6 +13,9 @@ defmodule Ket.Otel.Import do
   page could not keep its token. When the anti-join read fails the page is written whole and the token still
   guards the retry.
 
+  When a forward rule of the env takes pulled telemetry (`include_pulled`, 21 §5.2) the new items also go to the
+  WAL for the forwarders (`Ket.Otel.Forward.pulled/2`).
+
   shortcut: the anti-join reads one statement per page with every trace id / metric name of the page as a bound
   array; split it into chunks if pages ever pass 10 000 items.
   """
@@ -60,6 +63,8 @@ defmodule Ket.Otel.Import do
       fresh = fresh(signal, {env, int}, entries, opts)
 
       with :ok <- insert(signal, env_id, fresh, token, opts) do
+        forward(cfg, env_id, fresh)
+
         {:ok,
          %{
            "read" => result.items,
@@ -81,6 +86,9 @@ defmodule Ket.Otel.Import do
       _ -> {:error, "invalid #{prefix} id"}
     end
   end
+
+  defp forward(%{forward: %{pulled: true}}, env_id, fresh), do: Otel.Forward.pulled(env_id, fresh)
+  defp forward(_cfg, _env_id, _fresh), do: :ok
 
   defp insert(_signal, _env_id, [], _token, _opts), do: :ok
 

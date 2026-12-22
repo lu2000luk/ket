@@ -28,6 +28,10 @@ defmodule Ket.Integrations.Integration do
     field :failures, :integer, default: 0
     field :last_check_at, :utc_datetime_usec
     field :last_error, :string
+
+    # a forwarder dropped data for this install: `degraded` until then, whatever the health check says (21 §5.2)
+    field :degraded_until, :utc_datetime_usec
+    field :degraded_reason, :string
     field :cursor, Ket.Types.JSON, default: %{}
     field :enabled, :boolean, default: true
     field :created_by, :string

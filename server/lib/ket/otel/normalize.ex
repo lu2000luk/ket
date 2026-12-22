@@ -17,6 +17,11 @@ defmodule Ket.Otel.Normalize do
     * items past `max_items` are rejected; the result counts every item (`items`, for the rate limiter), the
       rejected ones and why (`reasons`)
 
+  With `ctx.forward` (`%{raw, via}`: the env forwards telemetry, `Ket.Otel.Forward`, 21 §5.2) every entry's columns
+  also hold `fwd`, which the analytics batchers ignore: `via` (the installs it came through), what the columns do
+  not keep (typed metric attributes, nanosecond times, a structured log body) and, when a rule forwards without the
+  PII policy and the policy changed the item, its content as received (`raw`).
+
   A metric data point's series is (name, service, sorted attributes): `series_hash` is the first 8 bytes of their
   SHA-256. Exemplars are not stored.
   """
@@ -118,6 +123,7 @@ defmodule Ket.Otel.Normalize do
   """
   @spec run(Ket.Otel.signal(), map(), map()) :: result()
   def run(signal, msg, ctx) do
+    ctx = Map.put_new(ctx, :forward, nil)
     {res_key, scope_key, items_key} = keys(signal)
     acc = %{entries: [], items: 0, rejected: 0, reasons: %{}}
 
@@ -182,8 +188,9 @@ defmodule Ket.Otel.Normalize do
 
     service =
       case raw["service.name"] do
-        # "ket" is reserved for Ket's own request-trace spans (Ket.Traces.Store); clients cannot write into them
-        "ket" -> "ket (client)"
+        # "ket" is reserved for Ket's own telemetry (Ket.Traces.Store, `Ket.Otel.store/3`); clients cannot write into
+        # it
+        "ket" when not is_map_key(ctx, :own) -> "ket (client)"
         s when is_binary(s) and s != "" -> str(s, @max_key_bytes)
         _ -> "unknown_service"
       end
@@ -193,8 +200,23 @@ defmodule Ket.Otel.Normalize do
       json: json(scrubbed),
       service: service,
       dropped: dropped + uint(g(r, :dropped_attributes_count)),
-      drop?: PII.drop_event?(findings)
+      drop?: PII.drop_event?(findings),
+      found?: findings != []
     }
+  end
+
+  # the forwarder's mark (see the moduledoc)
+  defp mark(cols, %{forward: nil}, _res, _found?, _kept, _raw), do: cols
+
+  defp mark(cols, %{forward: f}, res, found?, kept, raw) do
+    fwd = Map.put(kept, :via, f.via)
+
+    fwd =
+      if f.raw and (found? or res.found?),
+        do: Map.put(fwd, :raw, Map.put(raw, :resource, res.raw)),
+        else: fwd
+
+    Map.put(cols, :fwd, fwd)
   end
 
   defp scope(s),
@@ -217,13 +239,21 @@ defmodule Ket.Otel.Normalize do
   defp span(s, trace, span, start, res, sc, ctx) do
     stop = max(uint(g(s, :end_time_unix_nano)), start)
     {raw, dropped} = attrs(g(s, :attributes), ctx)
-    {events, ev_dropped} = events(g(s, :events), ctx)
-    {links, l_dropped} = links(g(s, :links), ctx)
+    {raw_events, ev_dropped} = events(g(s, :events), ctx)
+    {raw_links, l_dropped} = links(g(s, :links), ctx)
     status = g(s, :status)
+    raw_message = str(g(status, :message), 4096)
     {scrubbed, f1} = scrub(raw, ctx)
 
     {%{"e" => events, "l" => links, "m" => message}, f2} =
-      scrub(%{"e" => events, "l" => links, "m" => str(g(status, :message), 4096)}, ctx)
+      scrub(%{"e" => raw_events, "l" => raw_links, "m" => raw_message}, ctx)
+
+    as_sent = %{
+      attrs: raw,
+      events: raw_events,
+      links: raw_links,
+      status_message: raw_message
+    }
 
     with {:ok, who} <- subject(raw, res, div(start, 1_000_000), f1 ++ f2, ctx) do
       {:ok,
@@ -255,7 +285,8 @@ defmodule Ket.Otel.Normalize do
                 uint(g(s, :dropped_events_count)) + uint(g(s, :dropped_links_count))
             ),
           retention_days: ctx.retention.otel
-        })}}
+        })
+        |> mark(ctx, res, f1 ++ f2 != [], %{}, as_sent)}}
     end
   end
 
@@ -317,7 +348,8 @@ defmodule Ket.Otel.Normalize do
 
     {raw, dropped} = attrs(g(l, :attributes), ctx)
     {scrubbed, f1} = scrub(raw, ctx)
-    {%{"body" => body}, f2} = scrub(%{"body" => body(g(l, :body), ctx)}, ctx)
+    raw_body = body(g(l, :body), ctx)
+    {%{"body" => body}, f2} = scrub(%{"body" => raw_body}, ctx)
     ts = div(ts_ns, 1_000_000)
 
     with {:ok, who} <- subject(raw, res, ts, f1 ++ f2, ctx) do
@@ -340,7 +372,8 @@ defmodule Ket.Otel.Normalize do
           attrs: json(scrubbed),
           dropped: u32(dropped + uint(g(l, :dropped_attributes_count))),
           retention_days: ctx.retention.otel
-        })}}
+        })
+        |> mark(ctx, res, f1 ++ f2 != [], %{body: body}, %{attrs: raw, body: raw_body})}}
     end
   end
 
@@ -412,6 +445,13 @@ defmodule Ket.Otel.Normalize do
             flags: u32(g(p, :flags)),
             retention_days: ctx.retention.otel_metrics
           })
+          |> mark(
+            ctx,
+            res,
+            findings != [],
+            %{attrs: scrubbed, time_ns: time, start_ns: uint(g(p, :start_time_unix_nano))},
+            %{attrs: raw}
+          )
 
         {:ok, {:otel_metric, columns}}
     end

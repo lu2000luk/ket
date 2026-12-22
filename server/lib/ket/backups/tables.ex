@@ -31,7 +31,7 @@ defmodule Ket.Backups.Tables do
     ai_prompt_labels ai_provider_disables ai_providers ai_rate_limits ai_routing_rules ai_virtual_key_settings
     api_keys approval_requests krm_config_versions krm_monitors krm_profiles audience_lists audit_entries broadcast_runs channel_connections in_app_messages journey_enrollments journeys message_deliveries suppressions user_subscriptions user_unsubscribes behavior_space_models behavior_space_states cohort_materializations cloudflare_destinations
     cohort_size_history computed_values config_values connector_env_configs cookieless_salts crash_alert_rules
-    dashboard_view_opens data_subject_requests deploy_requests dsr_forms dsr_submissions dsr_tasks env_data_keys experiments
+    dashboard_view_opens data_subject_requests deploy_requests dsr_forms dsr_submissions dsr_tasks env_data_keys experiments forward_rules
     export_destinations export_runs feedback feedback_clusters findings flag_env_states flag_revisions
     flag_rollout_plans flag_scheduled_changes flag_target_sets flag_target_uploads git_remotes grafana_dashboards
     issue_fingerprints issues layers pii_findings policies product_metrics referral_codes referral_conversions referral_programs
@@ -66,6 +66,7 @@ defmodule Ket.Backups.Tables do
     "git_ref_log" => {:via, "repo_id", "git_repos", "id"},
     "git_refs" => {:via, "repo_id", "git_repos", "id"},
     "integration_runs" => {:via, "integration_id", "integrations", "id"},
+    "forward_rule_counts" => {:via, "rule_id", "forward_rules", "id"},
     # Railway scale changes (27 §14.1) travel with their railway install
     "railway_scale_changes" => {:via, "integration_id", "integrations", "id"},
     "railway_autoscale_rules" => {:via, "integration_id", "integrations", "id"},

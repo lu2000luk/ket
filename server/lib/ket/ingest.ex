@@ -55,11 +55,13 @@ defmodule Ket.Ingest do
       Ket.Groups,
       Ket.Events,
       Ket.Repo,
-      Ket.Trace
+      Ket.Trace,
+      Ket.Types.JSON
     ],
     exports: [
       EventRules,
       WAL,
+      WAL.Group,
       WAL.Log,
       FanOut,
       RateLimit,

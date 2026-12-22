@@ -81,6 +81,9 @@ Per environment, with `otel_settings.get` / `otel_settings.update` (`PATCH /api/
 | `max_log_body_bytes` | 65 536 | 256 to 1 048 576 |
 | `max_span_events`, `max_span_links` | 128 | 0 to 1024 |
 | `max_series_per_metric` | 10 000 | 1 to 1 000 000 |
+| `store` | `all` | `forward_only`: keep nothing, only forward ([below](#keeping-nothing-in-ket)) |
+| `max_forward_rules` (per destination) | 32 | 1 to 200 |
+| `max_forward_destinations` | 20 | 1 to 100 |
 
 Attributes, events and links past a limit are dropped and counted in the item's `dropped`; long strings are cut.
 Rejected items (past `max_items`, spans without valid ids, items without a time, items the PII policy drops,
@@ -121,6 +124,93 @@ ClickHouse, DuckDB or Doris, through the edge WAL like events. Attributes, span 
 bodies go through the environment's PII policy (event property rules). A DSR erasure deletes the subject's spans,
 traces and logs; metric points hold no subject ids. Retention policy kinds: `otel` (spans, traces and logs, 14 days)
 and `otel_metrics` (90 days).
+
+## Forwarding to other backends
+
+Ket can pass the telemetry it receives on to other backends, like a Collector in front of them: filtered, sampled,
+scrubbed and reshaped per destination.
+
+1. Install the destination: an `otlp` integration or an observability one (Tempo, Loki, Datadog, ...).
+2. Add a forward rule for it with `forward_rules.create`
+   (`POST /api/v1/environments/{env_id}/forward_rules`). A destination without rules receives nothing.
+
+```json
+{
+  "destination": "tempo",
+  "name": "checkout traces",
+  "signals": ["traces"],
+  "filter": "service == \"checkout\" && duration_ms > 50",
+  "sample_pct": 10,
+  "pii": { "mode": "env_policy_plus", "keys": [{ "key": "user.*", "action": "hash" }] },
+  "attributes": [
+    { "op": "drop", "keys": ["http.request.header.*"] },
+    { "op": "set", "on": "resource", "key": "team", "value": "shop" }
+  ],
+  "batch": { "max_items": 512, "max_delay_ms": 1000 }
+}
+```
+
+An item takes the destination's **first enabled rule** whose signals and filter match, and only that one. To exclude
+something, put a rule with `"sample_pct": 0, "keep_errors": false` first (`forward_rules.reorder`).
+
+The parts of a rule, in the order they run:
+
+| Field | What it does |
+|---|---|
+| `signals` | `traces`, `logs`, `metrics`; default: all the destination receives |
+| `filter` | a [KEX](../reference/kex.md) expression; only items it is true for go on. Variables: `signal`, `service`, `name`, `kind`, `status`, `duration_ms`, `severity` (number), `severity_text`, `body`, `trace_id`, `sampled`, `source`, `resource.<key>`, `attrs.<key>`, `metric.kind`, `metric.unit` |
+| `include_pulled` | also telemetry other integrations pulled in, never back to the one it came from |
+| `sample_pct`, `keep_errors` | the share of traces to keep. The trace id decides, the same way on every node, so a trace is kept or dropped whole and its logs follow it; logs without a trace are sampled one by one. Error spans and logs from `ERROR` on are kept unless `keep_errors` is false. Metrics are not sampled |
+| `pii` | `env_policy` (default): what Ket stores, after the environment's PII policy. `raw`: as received (needs `pii:read`, audited). `env_policy_plus`: the policy, then `mask`, `hash` or `drop` for the keys you list |
+| `attributes` | `drop`, `keep_only`, `rename` and `set`, in order, `on` the item's `attributes` (default) or the `resource`. `*` in a key matches anything |
+| `batch` | `max_items` (512, up to 10 000), `max_bytes` (1 MiB, up to 8 MiB), `max_delay_ms` (1000, up to 30 000), `compression` |
+
+When a rule removes what told metric series apart, their points are combined within the batch: delta sums and
+histograms are added, cumulative ones add the newest point of each series, gauges keep the newest. Cumulative series
+that are exported at different moments can still land in different batches and then show a lower total: use delta
+temporality for metrics whose labels you drop, or put the series in one export.
+
+`forward_rules.preview` runs a draft on the newest stored items or on a pasted OTLP/JSON request and answers every item
+before and after, the step that kept it back and the expected rate. Nothing is sent. Without `pii:read` (and always for
+the agent) the sample is masked before the rules run, so a filter on a masked key sees `[masked]`.
+
+Without `pii:read` a rule in front of an enabled `raw` one cannot be deleted, turned off, moved behind it or made to
+match other items: more would leave as received.
+
+### When a destination is down
+
+Forwarding reads the edge's write-ahead log with its own position per destination, so an outage or a restart loses
+nothing: a refused batch (429, 502, 503, 504 or no connection) is sent again, with a growing pause of at most 30 seconds
+or after the destination's own `Retry-After`, which holds back everything of that signal. A destination may be behind by 15 minutes (`KET_FORWARD_MAX_LAG_S`) or 512 MiB of log per
+node (`KET_FORWARD_MAX_LAG_BYTES`), whichever comes first. Past that the oldest items are dropped and counted, and the
+integration shows `degraded`. Per destination and environment 16 MiB wait in memory (`KET_FORWARD_PENDING_BYTES`), the
+rest in the log. Any other answer drops the batch. Delivery is at least once: after a restart or a rule
+change some items are sent twice. Turning the integration off gives up its position.
+
+What happened is in:
+
+- `forward_rules.stats`: matched, sampled out, sent and dropped (`lag`, `rejected`, `error`) per rule, and the last error;
+  kept 7 days (`KET_FORWARD_STATS_DAYS`, up to 30 are shown)
+- the metrics `ket.forward.items`, `ket.forward.dropped` and `ket.forward.lag` of service `ket` in the environment, and
+  the dashboard template "Collector forwarding health"
+- the ingestion warning `otel_forward_dropped`, by reason
+- on `/metrics`: `ket_otel_forward_sent_total`, `ket_otel_forward_dropped_total{reason}`,
+  `ket_otel_forward_looped_total` and `ket_otel_forward_lag_seconds`
+
+Not forwarded: exemplars, scope attributes and schema URLs, which Ket does not keep; Ket's own request traces (the
+`request_traces` signal of the integration exports those) and KRM's data. Requests carry `x-ket-forwarded` with the
+environments they passed (at most 8), so two Kets that forward to each other do not loop. Items that came different ways
+are sent in separate requests.
+
+### Keeping nothing in Ket
+
+`otel_settings.update` with `"store": "forward_only"` stops storing received telemetry: it is only forwarded. Trace, log
+and metric pages, and alerts on them, then get no new data. It needs an enabled rule whose destination is on, and the
+last such rule cannot be removed while it is set. The write-ahead log still protects the items on their way.
+
+What no rule takes is lost: `otel_settings.get` and `.update` list the signals without a rule in `warnings`, and their
+items are counted as dropped with the reason `unmatched` (`loop` for items that already went through this environment).
+An item your filters leave out is not counted.
 
 ## Exporting to your own backend
 
