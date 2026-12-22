@@ -15,6 +15,8 @@ use opentelemetry_proto::tonic::collector::logs::v1::ExportLogsServiceRequest;
 use opentelemetry_proto::tonic::collector::logs::v1::logs_service_client::LogsServiceClient;
 use opentelemetry_proto::tonic::collector::metrics::v1::ExportMetricsServiceRequest;
 use opentelemetry_proto::tonic::collector::metrics::v1::metrics_service_client::MetricsServiceClient;
+use opentelemetry_proto::tonic::collector::trace::v1::ExportTraceServiceRequest;
+use opentelemetry_proto::tonic::collector::trace::v1::trace_service_client::TraceServiceClient;
 use opentelemetry_proto::tonic::common::v1::{AnyValue, InstrumentationScope, KeyValue, any_value};
 use opentelemetry_proto::tonic::metrics::v1::{
     AggregationTemporality, Gauge, Metric, NumberDataPoint, ResourceMetrics, ScopeMetrics, Sum, Summary,
@@ -27,7 +29,7 @@ use reqwest::header;
 use super::Outcome;
 use super::client::{agent_header, describe, retry_after};
 use crate::config::server::{AggregateAs, OtlpConfig, OtlpProtocol, Temporality};
-use crate::proto::{Batch, Kind};
+use crate::proto::{Batch, Kind, Signal};
 
 /// What the resource says about this node.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -38,7 +40,7 @@ pub struct NodeInfo {
     pub labels: BTreeMap<String, String>,
 }
 
-fn kv(k: &str, v: &str) -> KeyValue {
+pub fn kv(k: &str, v: &str) -> KeyValue {
     KeyValue {
         key: k.to_string(),
         value: Some(AnyValue { value: Some(any_value::Value::StringValue(v.to_string())) }),
@@ -271,7 +273,7 @@ impl Converter {
 /// Where OTLP goes.
 #[derive(Debug, Clone)]
 enum Target {
-    Http { client: reqwest::Client, metrics_url: String, logs_url: String, json: bool },
+    Http { client: reqwest::Client, urls: [String; 3], json: bool },
     Grpc { channel: tonic::transport::Channel },
 }
 
@@ -304,19 +306,14 @@ impl OtlpSender {
         ca_pem: Option<Vec<u8>>,
     ) -> Result<Self, String> {
         let converter = Converter::new(node, cfg);
-        let (base, paths, mut headers, client) = match (&cfg.endpoint, &ket) {
-            (Some(ep), _) => (ep.trim_end_matches('/').to_string(), ("/v1/metrics", "/v1/logs"), Vec::new(), None),
+        let (base, path, mut headers, client) = match (&cfg.endpoint, &ket) {
+            (Some(ep), _) => (ep.trim_end_matches('/').to_string(), "/v1", Vec::new(), None),
             (None, Some(k)) => {
                 if k.local && cfg.protocol == OtlpProtocol::Grpc {
                     return Err("transport.otlp: gRPC to Ket needs an https:// endpoint, not a socket or pipe".into());
                 }
                 let auth = k.token.map(|t| ("authorization".to_string(), format!("Bearer {t}")));
-                (
-                    k.base.to_string(),
-                    ("/otlp/v1/metrics", "/otlp/v1/logs"),
-                    auth.into_iter().collect(),
-                    Some(k.client.clone()),
-                )
+                (k.base.to_string(), "/otlp/v1", auth.into_iter().collect(), Some(k.client.clone()))
             }
             (None, None) => return Err("transport.otlp.endpoint is required without a Ket endpoint".into()),
         };
@@ -342,8 +339,7 @@ impl OtlpSender {
                     Some(c) => c,
                     None => external_client()?,
                 },
-                metrics_url: format!("{base}{}", paths.0),
-                logs_url: format!("{base}{}", paths.1),
+                urls: Signal::ALL.map(|s| format!("{base}{path}/{}", s.as_str())),
                 json: p == OtlpProtocol::HttpJson,
             },
         };
@@ -353,28 +349,47 @@ impl OtlpSender {
     pub async fn send(&mut self, batch: &Batch) -> Outcome {
         let (metrics, logs) = self.converter.convert(batch);
         if let Some(m) = metrics {
-            let o = match &self.target {
-                Target::Http { client, metrics_url, json, .. } => self.post(client, metrics_url, *json, &m).await,
-                Target::Grpc { channel } => {
-                    let mut c = MetricsServiceClient::new(channel.clone());
-                    grpc_outcome(c.export(self.grpc_request(m)).await.map(|_| ()))
-                }
-            };
+            let o = self.export(Signal::Metrics, &m).await;
             if !matches!(o, Outcome::Ok { .. }) {
                 return o;
             }
             self.converter.commit();
         }
         if let Some(l) = logs {
-            return match &self.target {
-                Target::Http { client, logs_url, json, .. } => self.post(client, logs_url, *json, &l).await,
-                Target::Grpc { channel } => {
-                    let mut c = LogsServiceClient::new(channel.clone());
-                    grpc_outcome(c.export(self.grpc_request(l)).await.map(|_| ()))
-                }
+            let o = self.export(Signal::Logs, &l).await;
+            if !matches!(o, Outcome::Ok { .. }) {
+                return o;
+            }
+        }
+        // a batch holds one forwarded request, so a failed one never repeats another
+        for r in &batch.otlp {
+            let b = r.body.as_slice();
+            let o = match r.signal() {
+                Signal::Metrics => match ExportMetricsServiceRequest::decode(b) {
+                    Ok(m) => self.export(Signal::Metrics, &m).await,
+                    Err(e) => Outcome::Rejected(e.to_string()),
+                },
+                Signal::Logs => match ExportLogsServiceRequest::decode(b) {
+                    Ok(m) => self.export(Signal::Logs, &m).await,
+                    Err(e) => Outcome::Rejected(e.to_string()),
+                },
+                Signal::Traces => match ExportTraceServiceRequest::decode(b) {
+                    Ok(m) => self.export(Signal::Traces, &m).await,
+                    Err(e) => Outcome::Rejected(e.to_string()),
+                },
             };
+            if !matches!(o, Outcome::Ok { .. }) {
+                return o;
+            }
         }
         Outcome::Ok { config_version: None, duplicate: false }
+    }
+
+    async fn export<T: Export>(&self, signal: Signal, msg: &T) -> Outcome {
+        match &self.target {
+            Target::Http { client, urls, json } => self.post(client, &urls[signal as usize], *json, msg).await,
+            Target::Grpc { channel } => grpc_outcome(T::grpc(channel.clone(), self.grpc_request(msg.clone())).await),
+        }
     }
 
     fn grpc_request<T>(&self, msg: T) -> tonic::Request<T> {
@@ -419,6 +434,27 @@ impl OtlpSender {
         }
     }
 }
+
+/// An export request and its gRPC method.
+trait Export: Message + serde::Serialize + Clone + 'static {
+    fn grpc(
+        channel: tonic::transport::Channel,
+        req: tonic::Request<Self>,
+    ) -> impl Future<Output = Result<(), tonic::Status>> + Send;
+}
+
+macro_rules! export {
+    ($req:ty, $client:ident) => {
+        impl Export for $req {
+            async fn grpc(channel: tonic::transport::Channel, req: tonic::Request<Self>) -> Result<(), tonic::Status> {
+                $client::new(channel).export(req).await.map(|_| ())
+            }
+        }
+    };
+}
+export!(ExportMetricsServiceRequest, MetricsServiceClient);
+export!(ExportLogsServiceRequest, LogsServiceClient);
+export!(ExportTraceServiceRequest, TraceServiceClient);
 
 /// gRPC status → outcome: unavailable and exhausted retry, auth stops, bad input drops.
 pub fn grpc_outcome(r: Result<(), tonic::Status>) -> Outcome {

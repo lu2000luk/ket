@@ -21,6 +21,9 @@ use crate::collect::Host;
 use crate::collect::selfmon::Stats;
 use crate::config::server::TransportMode;
 use crate::config::{Bootstrap, Endpoint, ServerConfig, overrides};
+use crate::custom::check_report;
+use crate::logs::{self, positions::Positions};
+use crate::otlp_local;
 use crate::scheduler::{self, Sink, StdoutSink, now_ms};
 use crate::series::Point;
 use crate::transport::client::{self, Api, ApiError, ConfigVersion};
@@ -183,7 +186,21 @@ pub async fn run(b: Bootstrap, opts: Options, mut shutdown: watch::Receiver<bool
     let (cfg_tx, cfg_rx) = watch::channel(local.clone());
     let (pt_tx, pt_rx) = mpsc::channel::<Vec<Point>>(64);
 
-    let shipper = Shipper::new(buffer, make, shared.clone(), local.clone());
+    // logs and local OTLP data take their own way to the shipper: another collection config does not restart them
+    let (extra_tx, extra_rx) = mpsc::channel(16);
+    let (extra_stop, extra_stopped) = watch::channel(false);
+    let node =
+        logs::Node { monitor: monitor.clone(), host_name: opts.host_name.clone(), host_root: b.host_root.clone() };
+    let tail = tokio::spawn(logs::run(
+        cfg_rx.clone(),
+        node.clone(),
+        stats.clone(),
+        Positions::open(&opts.buffer_dir),
+        extra_tx.clone(),
+        extra_stopped.clone(),
+    ));
+    let receiver = tokio::spawn(otlp_local::run(cfg_rx.clone(), node, stats.clone(), extra_tx, extra_stopped));
+    let shipper = Shipper::new(buffer, make, shared.clone(), local.clone()).with_extras(extra_rx);
     let ship = tokio::spawn(shipper.run(pt_rx, cfg_rx.clone()));
     let (collect_stop, collect_stop_rx) = watch::channel(false);
     let collect = tokio::spawn(collect_loop(
@@ -221,6 +238,8 @@ pub async fn run(b: Bootstrap, opts: Options, mut shutdown: watch::Receiver<bool
     }
     let _ = shutdown.changed().await;
     side.abort_all();
+    let _ = extra_stop.send(true);
+    let _ = tokio::join!(tail, receiver);
     let _ = collect_stop.send(true);
     let _ = collect.await;
     // the points channel closes with the last scheduler; the shipper buffers what is left and returns
@@ -236,6 +255,11 @@ async fn run_stdout(
     mut shutdown: watch::Receiver<bool>,
 ) -> Result<(), String> {
     eprintln!("krm {}: monitor {monitor}, points as JSON lines on stdout", crate::VERSION);
+    for name in ["logs", "otlp_local"] {
+        if cfg.resolve().iter().any(|c| c.name == name && c.enabled) {
+            eprintln!("krm: {name} needs somewhere to send: set endpoint, or transport.otlp.endpoint in [standalone]");
+        }
+    }
     let (tx, mut rx) = mpsc::channel(64);
     let (stop, stop_rx) = watch::channel(false);
     let sched = tokio::spawn(scheduler::run(cfg, monitor, opts.host_name, opts.host, stats, tx, stop_rx));
@@ -488,7 +512,8 @@ fn status_body(shared: &Shared) -> Value {
         .map(|(n, s)| (n, json!({"state": s.state, "reason": s.reason, "interval_ms": s.interval_ms, "deadline_misses": s.deadline_misses})))
         .collect();
     let buf = shared.buffer.lock().unwrap_or_else(|p| p.into_inner()).clone();
-    let inventory = shared.inventory.lock().unwrap_or_else(|p| p.into_inner()).clone();
+    let mut inventory = json!(shared.inventory.lock().unwrap_or_else(|p| p.into_inner()).clone());
+    inventory["checks"] = check_report(&scheduler::lock(&shared.stats.checks)).into();
     let transport = shared.transport.lock().unwrap_or_else(|p| p.into_inner()).clone();
     json!({
         "collectors": collectors,
@@ -507,12 +532,14 @@ fn status_body(shared: &Shared) -> Value {
     })
 }
 
-/// What a status report is sent again for: collector states, the transport state, and new drops.
+/// What a status report is sent again for: collector states, checks that turned, the transport state, and new drops.
 fn status_key(shared: &Shared) -> String {
     let states: Vec<(&str, &str)> = shared.stats.statuses().into_iter().map(|(n, s)| (n, s.state)).collect();
     let t = shared.transport.lock().unwrap_or_else(|p| p.into_inner()).state;
     let drops = shared.stats.dropped_batches.load(Ordering::Relaxed);
-    format!("{states:?}|{t}|{drops}")
+    let checks = scheduler::lock(&shared.stats.checks);
+    let up: Vec<(&String, Option<bool>)> = checks.iter().map(|(n, c)| (n, c.up)).collect();
+    format!("{states:?}|{t}|{drops}|{up:?}")
 }
 
 async fn status_loop(

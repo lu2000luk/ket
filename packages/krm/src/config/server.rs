@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use super::custom::{self, ChecksConfig, ExecConfig, LogsConfig, OtlpLocalConfig, ScrapeConfig};
 use super::dur::Dur;
 use crate::filter::{self, Filter};
 use crate::semconv::{self, Kind};
@@ -80,6 +81,11 @@ pub struct Collectors {
     pub fds: CollectorConfig,
     #[serde(rename = "self")]
     pub self_: CollectorConfig,
+    pub exec: ExecConfig,
+    pub scrape: ScrapeConfig,
+    pub checks: ChecksConfig,
+    pub logs: LogsConfig,
+    pub otlp_local: OtlpLocalConfig,
 }
 
 impl Collectors {
@@ -93,6 +99,11 @@ impl Collectors {
             "temperature" => &self.temperature,
             "fds" => &self.fds,
             "self" => &self.self_,
+            "exec" => &self.exec.base,
+            "scrape" => &self.scrape.base,
+            "checks" => &self.checks.base,
+            "logs" => &self.logs.base,
+            "otlp_local" => &self.otlp_local.base,
             _ => return None,
         })
     }
@@ -438,7 +449,8 @@ impl ServerConfig {
             .iter()
             .map(|def| {
                 let cc = self.collectors.get(def.name).cloned().unwrap_or_default();
-                let enabled = cc.enabled.unwrap_or(def.default_enabled);
+                let configured = custom::configured(&self.collectors, def.name);
+                let enabled = configured && cc.enabled.unwrap_or(def.default_enabled);
                 let metrics: Vec<ResolvedMetric> = semconv::metrics_of(def.name)
                     .map(|m| {
                         let mc = cc.metrics.get(m.name).cloned().unwrap_or_default();
@@ -597,6 +609,7 @@ impl ServerConfig {
                 }
             }
         }
+        custom::validate(&self.collectors, err);
         // interval rules on the resolved values, so collector-level intervals are checked per metric too
         for rc in self.resolve() {
             if let Some(dl) = self.collectors.get(rc.name).and_then(|c| c.deadline)

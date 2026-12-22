@@ -113,6 +113,8 @@ pub fn build(rc: &ResolvedCollector, host: Arc<dyn Host>, stats: Arc<Stats>) -> 
         "temperature" => Box::new(temperature::TemperatureCollector::new(host, rc)),
         "fds" => Box::new(fds::FdsCollector::new(host)),
         "self" => Box::new(selfmon::SelfCollector::new(stats)),
+        "logs" => Box::new(selfmon::LogsCollector(stats)),
+        "otlp_local" => Box::new(selfmon::OtlpLocalCollector(stats)),
         other => unreachable!("collector {other} is in the catalog without an implementation"),
     }
 }

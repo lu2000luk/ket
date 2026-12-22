@@ -6,7 +6,12 @@ use std::collections::HashMap;
 use std::hash::{BuildHasher, Hasher};
 use std::io::Write;
 
+use opentelemetry_proto::tonic::collector::logs::v1::ExportLogsServiceRequest;
+use opentelemetry_proto::tonic::collector::metrics::v1::ExportMetricsServiceRequest;
+use opentelemetry_proto::tonic::collector::trace::v1::ExportTraceServiceRequest;
 use opentelemetry_proto::tonic::logs::v1::ResourceLogs;
+use opentelemetry_proto::tonic::metrics::v1::ResourceMetrics;
+use opentelemetry_proto::tonic::trace::v1::ResourceSpans;
 use prost::Message;
 
 use crate::config::server::Compression;
@@ -38,6 +43,42 @@ pub struct Batch {
     pub part: u32,
     #[prost(uint32, tag = "10")]
     pub parts: u32,
+    /// What the local OTLP receiver took (26 §7.5); a batch with these carries nothing else.
+    #[prost(message, repeated, tag = "11")]
+    pub otlp: Vec<OtlpRequest>,
+}
+
+/// An OTLP export request passed on as it is (plus the monitor's resource attributes).
+#[derive(Clone, PartialEq, Message)]
+pub struct OtlpRequest {
+    #[prost(enumeration = "Signal", tag = "1")]
+    pub signal: i32,
+    /// The encoded `Export{Metrics,Logs,Trace}ServiceRequest`.
+    #[prost(bytes = "vec", tag = "2")]
+    pub body: Vec<u8>,
+    /// Metrics, log records or spans in it.
+    #[prost(uint32, tag = "3")]
+    pub items: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, prost::Enumeration)]
+#[repr(i32)]
+pub enum Signal {
+    Metrics = 0,
+    Logs = 1,
+    Traces = 2,
+}
+
+impl Signal {
+    pub const ALL: [Signal; 3] = [Signal::Metrics, Signal::Logs, Signal::Traces];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Signal::Metrics => "metrics",
+            Signal::Logs => "logs",
+            Signal::Traces => "traces",
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, prost::Enumeration)]
@@ -172,9 +213,22 @@ pub fn build_batch(
 }
 
 impl Batch {
-    /// The two halves of a batch the server refused as too large (413), or `None` when it holds one point and no
-    /// logs. Each half keeps the batch id and seq, only the defs its points use, and the part number `2h`/`2h + 1`.
+    /// The two halves of a batch the server refused as too large (413), or `None` when it holds one point, one log
+    /// record or one forwarded item. Each half keeps the batch id and seq, only the defs its points use, and the part
+    /// number `2h`/`2h + 1`.
     pub fn halves(&self) -> Option<(Batch, Batch)> {
+        if let [one] = self.otlp.as_slice() {
+            let (a, b) = one.halves()?;
+            let h = self.part.max(1);
+            let half = |o, part| Batch { otlp: vec![o], part, parts: 0, ..self.clone() };
+            return Some((half(a, 2 * h), half(b, 2 * h + 1)));
+        }
+        if let ([], [one]) = (self.points.as_slice(), self.logs.as_slice()) {
+            let (a, b) = halve_logs(vec![one.clone()])?;
+            let h = self.part.max(1);
+            let half = |logs, part| Batch { logs, part, parts: 0, ..self.clone() };
+            return Some((half(a, 2 * h), half(b, 2 * h + 1)));
+        }
         if self.points.len() + self.logs.len() <= 1 {
             return None;
         }
@@ -195,9 +249,76 @@ impl Batch {
         Some((half(&self.points[..pm], &self.logs[..lm], 2 * h), half(&self.points[pm..], &self.logs[lm..], 2 * h + 1)))
     }
 
-    /// Point count (for buffer drop counts).
+    /// Points, log records and forwarded items (for buffer drop counts).
     pub fn point_count(&self) -> u32 {
-        self.points.len() as u32
+        let logs: usize = self.logs.iter().flat_map(|r| &r.scope_logs).map(|s| s.log_records.len()).sum();
+        (self.points.len() + logs) as u32 + self.otlp.iter().map(|o| o.items).sum::<u32>()
+    }
+}
+
+/// Splits resource entries in two: the list itself while it has several, else the scopes of the one entry, else the
+/// items of its one scope. `None` when a single item is left.
+macro_rules! halve {
+    ($name:ident, $res:ty, $scopes:ident, $items:ident) => {
+        fn $name(mut all: Vec<$res>) -> Option<(Vec<$res>, Vec<$res>)> {
+            if all.len() > 1 {
+                let b = all.split_off(all.len() / 2);
+                return Some((all, b));
+            }
+            let mut a = all.pop()?;
+            let mut b = a.clone();
+            if a.$scopes.len() > 1 {
+                b.$scopes = a.$scopes.split_off(a.$scopes.len() / 2);
+            } else {
+                let (sa, sb) = (a.$scopes.first_mut()?, b.$scopes.first_mut()?);
+                if sa.$items.len() < 2 {
+                    return None;
+                }
+                sb.$items = sa.$items.split_off(sa.$items.len() / 2);
+            }
+            Some((vec![a], vec![b]))
+        }
+    };
+}
+halve!(halve_logs, ResourceLogs, scope_logs, log_records);
+halve!(halve_metrics, ResourceMetrics, scope_metrics, metrics);
+halve!(halve_spans, ResourceSpans, scope_spans, spans);
+
+impl OtlpRequest {
+    pub fn metrics(resource_metrics: Vec<ResourceMetrics>) -> Self {
+        let items = resource_metrics.iter().flat_map(|r| &r.scope_metrics).map(|s| s.metrics.len()).sum::<usize>();
+        let body = ExportMetricsServiceRequest { resource_metrics }.encode_to_vec();
+        Self { signal: Signal::Metrics as i32, body, items: items as u32 }
+    }
+
+    pub fn logs(resource_logs: Vec<ResourceLogs>) -> Self {
+        let items = resource_logs.iter().flat_map(|r| &r.scope_logs).map(|s| s.log_records.len()).sum::<usize>();
+        let body = ExportLogsServiceRequest { resource_logs }.encode_to_vec();
+        Self { signal: Signal::Logs as i32, body, items: items as u32 }
+    }
+
+    pub fn traces(resource_spans: Vec<ResourceSpans>) -> Self {
+        let items = resource_spans.iter().flat_map(|r| &r.scope_spans).map(|s| s.spans.len()).sum::<usize>();
+        let body = ExportTraceServiceRequest { resource_spans }.encode_to_vec();
+        Self { signal: Signal::Traces as i32, body, items: items as u32 }
+    }
+
+    /// Appends another request of the same signal: concatenated protobuf messages decode as one with both lists.
+    pub fn append(&mut self, other: OtlpRequest) {
+        self.body.extend(other.body);
+        self.items += other.items;
+    }
+
+    fn halves(&self) -> Option<(Self, Self)> {
+        let b = self.body.as_slice();
+        match self.signal() {
+            Signal::Metrics => halve_metrics(ExportMetricsServiceRequest::decode(b).ok()?.resource_metrics)
+                .map(|(a, b)| (Self::metrics(a), Self::metrics(b))),
+            Signal::Logs => halve_logs(ExportLogsServiceRequest::decode(b).ok()?.resource_logs)
+                .map(|(a, b)| (Self::logs(a), Self::logs(b))),
+            Signal::Traces => halve_spans(ExportTraceServiceRequest::decode(b).ok()?.resource_spans)
+                .map(|(a, b)| (Self::traces(a), Self::traces(b))),
+        }
     }
 }
 
@@ -280,6 +401,38 @@ mod tests {
         let (ll, lr) = l.halves().unwrap();
         assert_eq!((ll.part, lr.part), (4, 5));
         assert!(ll.halves().is_none(), "one point cannot be split");
+    }
+
+    #[test]
+    fn logs_and_forwarded_requests_split_down_to_one_item() {
+        use opentelemetry_proto::tonic::logs::v1::{LogRecord, ScopeLogs};
+        use opentelemetry_proto::tonic::trace::v1::{ScopeSpans, Span};
+        let span = |n: &str| Span { name: n.into(), ..Default::default() };
+        let spans = |names: &[&str]| ResourceSpans {
+            scope_spans: vec![ScopeSpans { spans: names.iter().map(|n| span(n)).collect(), ..Default::default() }],
+            ..Default::default()
+        };
+        let mut req = OtlpRequest::traces(vec![spans(&["a", "b", "c"])]);
+        req.append(OtlpRequest::traces(vec![spans(&["d"])]));
+        let logs = ResourceLogs {
+            scope_logs: vec![ScopeLogs { log_records: vec![LogRecord::default(); 4], ..Default::default() }],
+            ..Default::default()
+        };
+        for batch in [Batch { otlp: vec![req], ..Default::default() }, Batch { logs: vec![logs], ..Default::default() }]
+        {
+            assert_eq!(batch.point_count(), 4);
+            let mut todo = vec![batch];
+            let mut leaves = Vec::new();
+            while let Some(b) = todo.pop() {
+                match b.halves() {
+                    Some((l, r)) => todo.extend([l, r]),
+                    None => leaves.push(b),
+                }
+            }
+            assert_eq!(leaves.iter().map(Batch::point_count).collect::<Vec<_>>(), [1; 4]);
+            let parts: std::collections::HashSet<u32> = leaves.iter().map(|b| b.part).collect();
+            assert_eq!(parts.len(), 4, "every piece has its own part number");
+        }
     }
 
     #[test]

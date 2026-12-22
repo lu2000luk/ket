@@ -15,6 +15,7 @@ use crate::collect::selfmon::{CollectorStatus, Stats};
 use crate::collect::{self, CollectError, Collector, Due, Host, Sample};
 use crate::config::Dur;
 use crate::config::server::{MAX_INTERVAL, ResolvedCollector, ResolvedMetric, ServerConfig, Stat};
+use crate::custom::{self, Conflicts, CustomSample};
 use crate::series::{Point, SeriesDef, SeriesGuard};
 
 pub fn now_ms() -> i64 {
@@ -85,6 +86,11 @@ impl Backoff {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+
+/// Everything a run adds to the pipeline shares one lock; a panic in one collector must not stop the others.
+pub(crate) fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|p| p.into_inner())
+}
 
 /// Label rules, per-metric gating, the series cap and aggregation for every collector of a monitor.
 pub struct Pipeline {
@@ -171,6 +177,49 @@ impl Pipeline {
         self.stats.series_dropped.store(self.guard.dropped, Ordering::Relaxed);
     }
 
+    /// Turns the samples of an exec command, a scrape or a check into points. They name their own metric, so there is no
+    /// due set: the item's interval decided. A catalog metric (`krm.check.up`) still follows its per-metric settings.
+    pub fn process_custom(&mut self, ts: i64, samples: Vec<CustomSample>, conflicts: Conflicts, out: &mut Vec<Point>) {
+        let produced = samples.len() as u64;
+        for s in samples {
+            let m = self.metrics.get(&*s.name);
+            if m.is_some_and(|m| !m.enabled) || !s.value.is_finite() {
+                continue;
+            }
+            let mut labels: Vec<(String, String)> = Vec::with_capacity(s.labels.len() + self.common.len());
+            for (k, v) in s.labels {
+                if self.drop_labels.contains(&k) || m.is_some_and(|m| m.drop_labels.contains(&k)) {
+                    continue;
+                }
+                let k = self.rename_labels.iter().find(|(from, _)| *from == k).map_or(k, |(_, to)| to.clone());
+                let taken = self.common.iter().any(|(c, _)| *c == k);
+                let ours = ["monitor", "host.name"].contains(&k.as_str());
+                let k = match conflicts {
+                    _ if !taken => k,
+                    Conflicts::Honor if !ours => k,
+                    Conflicts::Drop => continue,
+                    _ => format!("exported_{k}"),
+                };
+                labels.push((k, v.replace('\0', "")));
+            }
+            for (k, v) in &self.common {
+                if !labels.iter().any(|(l, _)| l == k) {
+                    labels.push((k.clone(), v.clone()));
+                }
+            }
+            let window = m.and_then(|m| m.window.clone());
+            let def = SeriesDef::new(&s.name, s.kind, s.unit, labels);
+            let Some(series) = self.guard.admit(def, ts) else { continue };
+            match window {
+                Some((w, stats)) => self.agg.add(series, ts, s.value, w.as_ms() as i64, &stats, out),
+                None => out.push(Point::raw(series, ts, s.value)),
+            }
+        }
+        self.stats.points.fetch_add(produced, Ordering::Relaxed);
+        self.stats.series_active.store(self.guard.active() as u64, Ordering::Relaxed);
+        self.stats.series_dropped.store(self.guard.dropped, Ordering::Relaxed);
+    }
+
     /// Closes aggregation windows that ended (quiet series still report their last window).
     pub fn flush_windows(&mut self, now: i64, out: &mut Vec<Point>) {
         let metrics = &self.metrics;
@@ -206,7 +255,8 @@ pub async fn run(
     let resolved = cfg.resolve();
     let pipeline = Arc::new(Mutex::new(Pipeline::new(&monitor, &host_name, &cfg, &resolved, stats.clone())));
     let mut tasks = tokio::task::JoinSet::new();
-    for rc in resolved.into_iter().filter(|c| c.enabled) {
+    custom::spawn(&cfg, &resolved, pipeline.clone(), stats.clone(), tx.clone(), shutdown.clone(), &mut tasks);
+    for rc in resolved.into_iter().filter(|c| c.enabled && !custom::is_item_collector(c.name)) {
         let collector = Arc::new(Mutex::new(collect::build(&rc, host.clone(), stats.clone())));
         tasks.spawn(collector_loop(rc, collector, pipeline.clone(), stats.clone(), tx.clone(), shutdown.clone()));
     }
@@ -299,7 +349,7 @@ async fn collector_loop(
 
 /// Sends unless empty; false when the receiver is gone or `shutdown` flips while the send waits (a full channel
 /// under the `block` buffer policy).
-async fn send_or_stop(
+pub(crate) async fn send_or_stop(
     tx: &mpsc::Sender<Vec<Point>>,
     out: Vec<Point>,
     shutdown: &mut tokio::sync::watch::Receiver<bool>,
@@ -328,8 +378,10 @@ pub fn run_once(
     let resolved: Vec<ResolvedCollector> =
         cfg.resolve().into_iter().filter(|c| only.map_or(c.enabled, |o| o == c.name)).collect();
     let mut pipeline = Pipeline::new("test", "test", cfg, &resolved, stats.clone());
+    let items: Vec<&'static str> = resolved.iter().map(|c| c.name).filter(|n| custom::is_item_collector(n)).collect();
     let mut collectors: Vec<(ResolvedCollector, Box<dyn Collector>)> = resolved
         .into_iter()
+        .filter(|c| !custom::is_item_collector(c.name))
         .map(|rc| {
             let c = collect::build(&rc, host.clone(), stats.clone());
             (rc, c)
@@ -354,6 +406,12 @@ pub fn run_once(
             pipeline.process(&due, ts, vec![s], &mut points);
         }
         results.push((rc.name, r));
+    }
+    for m in pipeline.metrics.values_mut() {
+        m.window = None;
+    }
+    for name in items {
+        results.push((name, custom::run_once(cfg, name, &mut pipeline, &mut points)));
     }
     (points, results)
 }
