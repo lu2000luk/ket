@@ -21,20 +21,24 @@ POST /api/v1/environments/{env_id}/cloudflare/destinations
 Prepares this environment to receive Cloudflare Workers traces and logs: one destination per signal, each with
 its own secret key that works for that destination only (no other endpoint, no API). Returns what to enter at
 Cloudflare under Observability > Destinations: name, type, endpoint and the Authorization header (header), which
-is shown once. Then name the destinations in the worker's Wrangler config: cloudflare_destinations.guide has the
-snippet. Changes nothing at Cloudflare and needs no Cloudflare token. Needs keys:write too.
+is shown once. With integration (a Cloudflare connection) Ket makes them at Cloudflare itself, all or none, and
+there is nothing to paste: no token comes back. Then have the Workers name them: cloudflare_workers.enable, or
+the Wrangler snippet of cloudflare_destinations.guide. Without integration nothing changes at Cloudflare and no
+Cloudflare token is needed. Needs keys:write too.
 
 ## Parameters
 
 | Name | In | Type | Required | Description |
 |---|---|---|---|---|
 | `env_id` | path | string | yes | Environment id (`env_...`) |
-| `integration` | body | string |  | a Cloudflare connection (id or name) to link; needs integrations:admin where it lives |
+| `account_id` | body | string |  | the Cloudflare account; needed when the connection uses more than one |
+| `integration` | body | string |  | a Cloudflare connection (id or name): Ket makes the destinations at Cloudflare with it. Needs integrations:admin where it lives |
 | `items_per_min` | body | integer \| null |  | spans or logs per minute before Ket answers 429 to Cloudflare; absent: the instance default (`KET_CLOUDFLARE_ITEMS_PER_MIN`, 200000) |
 | `name` | body | string |  | start of the names at Cloudflare: `<name>-traces`, `<name>-logs` (a-z, 0-9 and -; default ket-<env slug>) |
 | `sample_ratio` | body | number |  | the share of traces (and of logs outside a trace) Ket keeps, after Cloudflare's own sampling; errors are always kept. 1 keeps everything |
 | `service_map` | body | object |  | worker (script) name to the service name Ket shows; a worker left out keeps its own `service.name`, else its script name |
 | `signals` | body | "traces" \| "logs"[] |  | one destination is made for each (default both) |
+| `silence_after_s` | body | integer \| null |  | seconds without a delivery after which the destination counts as silent (0 = never, for Workers with little traffic); absent: the instance default (`KET_CLOUDFLARE_SILENCE_AFTER_S`, 1800) |
 
 ## Example
 
@@ -52,6 +56,8 @@ Response `200`:
 {
   "destinations": [
     {
+      "account_id": null,
+      "cloudflare": null,
       "cloudflare_ref": null,
       "counters": {
         "bytes": 0,
@@ -64,6 +70,11 @@ Response `200`:
       },
       "created_at": "2027-02-01T10:00:00Z",
       "created_by": "mem_01h455vb4pex5vsknk084sn02q",
+      "delivery": {
+        "checklist": [],
+        "reason": "No data has arrived yet.",
+        "state": "waiting"
+      },
       "endpoint": "https://ket.example.com/otlp/v1/traces",
       "env_id": "env_01h455vb4pex5vsknk084sn02q",
       "header": "Bearer ket_sk_4fQ2xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
@@ -82,11 +93,15 @@ Response `200`:
       "sample_ratio": 1.0,
       "service_map": {},
       "signal": "traces",
+      "silence_after_s": 1800,
+      "silence_after_s_default": true,
       "token": "ket_sk_4fQ2xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
       "updated_at": "2027-02-01T10:00:00Z",
       "verified_at": null
     },
     {
+      "account_id": null,
+      "cloudflare": null,
       "cloudflare_ref": null,
       "counters": {
         "bytes": 0,
@@ -99,6 +114,11 @@ Response `200`:
       },
       "created_at": "2027-02-01T10:00:00Z",
       "created_by": "mem_01h455vb4pex5vsknk084sn02q",
+      "delivery": {
+        "checklist": [],
+        "reason": "No data has arrived yet.",
+        "state": "waiting"
+      },
       "endpoint": "https://ket.example.com/otlp/v1/logs",
       "env_id": "env_01h455vb4pex5vsknk084sn02q",
       "header": "Bearer ket_sk_4fQ2xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
@@ -117,6 +137,8 @@ Response `200`:
       "sample_ratio": 1.0,
       "service_map": {},
       "signal": "logs",
+      "silence_after_s": 1800,
+      "silence_after_s_default": true,
       "token": "ket_sk_4fQ2xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
       "updated_at": "2027-02-01T10:00:00Z",
       "verified_at": null

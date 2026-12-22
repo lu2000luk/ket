@@ -119219,6 +119219,138 @@
     {
       "_meta": {
         "io.ket/core": false,
+        "io.ket/op": "cloudflare.remove",
+        "io.ket/permission": "integrations:admin",
+        "io.ket/risk": "destructive",
+        "io.ket/toolset": "integrations"
+      },
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Remove from Cloudflare what Ket made there"
+      },
+      "description": "Remove from Cloudflare what Ket made there.\n\nTakes back everything Ket created at Cloudflare with one connection: the Workers whose export it turned on get\nthe observability settings they had before (destinations of other services stay), then the destinations it made\nor adopted are deleted, in Ket too, and their keys revoked. Traces and logs already stored stay, and so does the\nconnection. What fails is listed with the reason and stays as it is, so the call can be repeated. Take the\ndestination names out of each Worker's Wrangler config too, or its next deploy fails or brings them back. Call\nthis before you delete the connection: without its token Ket cannot clean up.\n\nRisk: destructive. Permission: integrations:admin.\nExample input: {\"id\":\"cloudflare\",\"org_id\":\"org_01h455vb4pex5vsknk084sn02q\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "confirmation_id": {
+            "description": "`prp_` id of an approved proposal: repeats a call that answered confirmation_required",
+            "type": "string"
+          },
+          "env_id": {
+            "description": "an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install",
+            "type": "string"
+          },
+          "id": {
+            "description": "the Cloudflare connection (`int_...` or name)",
+            "type": "string"
+          },
+          "org_id": {
+            "description": "Org id (`org_...`); defaults to the token's org",
+            "type": "string"
+          },
+          "project_id": {
+            "description": "Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "name": "cloudflare_remove",
+      "outputSchema": {
+        "properties": {
+          "failed": {
+            "description": "what is still there: correct the cause and call this again",
+            "items": {
+              "properties": {
+                "account_id": {
+                  "description": "its Cloudflare account",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "error": {
+                  "description": "why, and what to do",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "name": {
+                  "description": "its name at Cloudflare",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "type": {
+                  "description": "worker: its export was turned off; destination: it was deleted",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "removed": {
+            "description": "what is gone at Cloudflare now",
+            "items": {
+              "properties": {
+                "account_id": {
+                  "description": "its Cloudflare account",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "name": {
+                  "description": "its name at Cloudflare",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "type": {
+                  "description": "worker: its export was turned off; destination: it was deleted",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Remove from Cloudflare what Ket made there"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
         "io.ket/op": "cloudflare.status",
         "io.ket/permission": "integrations:read",
         "io.ket/risk": "read",
@@ -119231,7 +119363,7 @@
         "readOnlyHint": true,
         "title": "State of a Cloudflare connection"
       },
-      "description": "State of a Cloudflare connection.\n\nOne Cloudflare connection: its health (failing after three failed checks in a row, degraded when the token\nexpires soon), the accounts it uses, what is left of Cloudflare's API limit, and the destinations that\nuse it with their delivery counters. Pasted destinations have no connection: cloudflare_destinations.list shows\nthose of an environment. Calls nothing at Cloudflare; integrations.check_now runs the check at once.\n\nRisk: read. Permission: integrations:read.\nExample input: {\"id\":\"cloudflare\",\"org_id\":\"org_01h455vb4pex5vsknk084sn02q\"}",
+      "description": "State of a Cloudflare connection.\n\nOne Cloudflare connection: its health (failing after three failed checks in a row, degraded when the token\nexpires soon, or when Cloudflare reports a problem with what Ket manages there), the accounts it uses, what is\nleft of Cloudflare's API limit, and what Ket created with it: the destinations with their delivery state, and the\nWorkers whose export it turned on. cloudflare.remove takes all of that away again. Pasted destinations have no connection: cloudflare_destinations.list shows\nthose of an environment. Calls nothing at Cloudflare; integrations.check_now runs the check at once.\n\nRisk: read. Permission: integrations:read.\nExample input: {\"id\":\"cloudflare\",\"org_id\":\"org_01h455vb4pex5vsknk084sn02q\"}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -119401,8 +119533,72 @@
             "items": {
               "description": "a Cloudflare OTLP destination that delivers to Ket",
               "properties": {
+                "account_id": {
+                  "description": "the Cloudflare account it is in; null for a pasted one",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "cloudflare": {
+                  "description": "Cloudflare's side, read every 5 minutes with the connection's health check; null for a pasted one",
+                  "properties": {
+                    "checked_at": {
+                      "description": "when that was read",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "error": {
+                      "description": "why, in Cloudflare's words",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "last_complete": {
+                      "description": "the last delivery Cloudflare counts as done",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "last_error": {
+                      "description": "the last one that failed",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "problem": {
+                      "description": "what is wrong with it there: deleted, turned off, another address",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "workers": {
+                      "description": "the Workers that name it",
+                      "items": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "type": [
+                        "array",
+                        "null"
+                      ]
+                    }
+                  },
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
                 "cloudflare_ref": {
-                  "description": "its id at Cloudflare, when Ket made it there",
+                  "description": "its id at Cloudflare, when Ket made or adopted it there",
                   "type": [
                     "string",
                     "null"
@@ -119477,6 +119673,42 @@
                   "description": "the member who created it (`mem_...`)",
                   "type": [
                     "string",
+                    "null"
+                  ]
+                },
+                "delivery": {
+                  "description": "whether data arrives, from Ket's and Cloudflare's side",
+                  "properties": {
+                    "checklist": {
+                      "description": "what to check when nothing arrived within `KET_CLOUDFLARE_FIRST_DELIVERY_H` (24) hours",
+                      "items": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "type": [
+                        "array",
+                        "null"
+                      ]
+                    },
+                    "reason": {
+                      "description": "why, and what to do; null when ok",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "state": {
+                      "description": "waiting: nothing arrived yet; silent: nothing for silence_after_s; export_removed: a deploy took it out of a Worker; failing: Cloudflare reports an error, or it is gone or changed there",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "type": [
+                    "object",
                     "null"
                   ]
                 },
@@ -119612,8 +119844,22 @@
                     "null"
                   ]
                 },
+                "silence_after_s": {
+                  "description": "seconds without a delivery after which it counts as silent; 0 = never",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "silence_after_s_default": {
+                  "description": "that is the instance default",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
                 "token": {
-                  "description": "the key's token: only in the create and rotate_key results, shown once",
+                  "description": "the key's token: only in the create and rotate_key results of a destination without a connection, shown once",
                   "type": [
                     "string",
                     "null"
@@ -119628,6 +119874,56 @@
                 },
                 "verified_at": {
                   "description": "the first request that arrived, Cloudflare's empty test included; null = none yet",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "workers": {
+            "description": "the Workers whose export Ket turned on, as last checked",
+            "items": {
+              "properties": {
+                "account_id": {
+                  "description": "its Cloudflare account",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "checked_at": {
+                  "description": "the last check",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "removed_at": {
+                  "description": "when Ket saw that a deploy dropped it",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "script": {
+                  "description": "the Worker's name",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "state": {
+                  "description": "removed: a deploy dropped the export; gone: the Worker was deleted",
                   "type": [
                     "string",
                     "null"
@@ -119909,22 +120205,27 @@
     {
       "_meta": {
         "io.ket/core": false,
-        "io.ket/op": "cloudflare_destinations.delete",
-        "io.ket/permission": "integrations:delete",
-        "io.ket/risk": "destructive",
+        "io.ket/op": "cloudflare_destinations.adopt",
+        "io.ket/permission": "integrations:write",
+        "io.ket/risk": "write",
         "io.ket/toolset": "integrations"
       },
       "annotations": {
-        "destructiveHint": true,
+        "destructiveHint": false,
         "idempotentHint": false,
         "openWorldHint": false,
         "readOnlyHint": false,
-        "title": "Delete a Cloudflare destination"
+        "title": "Adopt a Cloudflare destination"
       },
-      "description": "Delete a Cloudflare destination.\n\nDeletes the destination in Ket and revokes its key at once, an old key still in its grace included: Cloudflare's\nnext delivery gets 401 and its data is lost. The traces and logs already stored stay. The destination at\nCloudflare and the worker's Wrangler config are not touched: remove its name there too.\n\nRisk: destructive. Permission: integrations:delete.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"id\":\"cfd_01h455vb4pex5vsknk084sn02q\"}",
+      "description": "Adopt a Cloudflare destination.\n\nTakes over a destination that exists at Cloudflare already: one entered by hand, or one Ket lost, e.g. after a\nrestore; cloudflare_destinations.list with integration shows them (unmanaged). Ket replaces its headers with a\nnew key of its own and sets its URL, so the Workers that name it need no change. A pasted destination of this\nenvironment with the same name keeps its row, counters and settings, and its old key works until data arrives\nwith the new one; the settings given here are for one Ket did not know. Refused (reason elsewhere) for a\ndestination that sends to another service, and for one Ket manages already. Needs keys:write too.\n\nRisk: write. Permission: integrations:write.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"integration\":\"cloudflare\",\"name\":\"ket-production-traces\"}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
+          "account_id": {
+            "description": "the Cloudflare account; needed when the connection uses more than one",
+            "maxLength": 64,
+            "type": "string"
+          },
           "confirmation_id": {
             "description": "`prp_` id of an approved proposal: repeats a call that answered confirmation_required",
             "type": "string"
@@ -119933,23 +120234,127 @@
             "description": "Environment id (`env_...`)",
             "type": "string"
           },
-          "id": {
-            "description": "destination id (`cfd_...`)",
+          "integration": {
+            "description": "the Cloudflare connection (id or name) that will manage it",
             "type": "string"
+          },
+          "items_per_min": {
+            "description": "spans or logs per minute before Ket answers 429 to Cloudflare; absent: the instance default (`KET_CLOUDFLARE_ITEMS_PER_MIN`, 200000)",
+            "maximum": 100000000,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "the destination's name at Cloudflare",
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "sample_ratio": {
+            "description": "the share of traces (and of logs outside a trace) Ket keeps, after Cloudflare's own sampling; errors are always kept. 1 keeps everything",
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "service_map": {
+            "additionalProperties": {
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string"
+            },
+            "description": "worker (script) name to the service name Ket shows; a worker left out keeps its own `service.name`, else its script name",
+            "type": "object"
+          },
+          "silence_after_s": {
+            "description": "seconds without a delivery after which the destination counts as silent (0 = never, for Workers with little traffic); absent: the instance default (`KET_CLOUDFLARE_SILENCE_AFTER_S`, 1800)",
+            "maximum": 604800,
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
           }
         },
         "required": [
           "env_id",
-          "id"
+          "integration",
+          "name"
         ],
         "type": "object"
       },
-      "name": "cloudflare_destinations_delete",
+      "name": "cloudflare_destinations_adopt",
       "outputSchema": {
         "description": "a Cloudflare OTLP destination that delivers to Ket",
         "properties": {
+          "account_id": {
+            "description": "the Cloudflare account it is in; null for a pasted one",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cloudflare": {
+            "description": "Cloudflare's side, read every 5 minutes with the connection's health check; null for a pasted one",
+            "properties": {
+              "checked_at": {
+                "description": "when that was read",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "error": {
+                "description": "why, in Cloudflare's words",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "last_complete": {
+                "description": "the last delivery Cloudflare counts as done",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "last_error": {
+                "description": "the last one that failed",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "problem": {
+                "description": "what is wrong with it there: deleted, turned off, another address",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "workers": {
+                "description": "the Workers that name it",
+                "items": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
           "cloudflare_ref": {
-            "description": "its id at Cloudflare, when Ket made it there",
+            "description": "its id at Cloudflare, when Ket made or adopted it there",
             "type": [
               "string",
               "null"
@@ -120024,6 +120429,42 @@
             "description": "the member who created it (`mem_...`)",
             "type": [
               "string",
+              "null"
+            ]
+          },
+          "delivery": {
+            "description": "whether data arrives, from Ket's and Cloudflare's side",
+            "properties": {
+              "checklist": {
+                "description": "what to check when nothing arrived within `KET_CLOUDFLARE_FIRST_DELIVERY_H` (24) hours",
+                "items": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "reason": {
+                "description": "why, and what to do; null when ok",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "state": {
+                "description": "waiting: nothing arrived yet; silent: nothing for silence_after_s; export_removed: a deploy took it out of a Worker; failing: Cloudflare reports an error, or it is gone or changed there",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
               "null"
             ]
           },
@@ -120159,8 +120600,419 @@
               "null"
             ]
           },
+          "silence_after_s": {
+            "description": "seconds without a delivery after which it counts as silent; 0 = never",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "silence_after_s_default": {
+            "description": "that is the instance default",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "token": {
-            "description": "the key's token: only in the create and rotate_key results, shown once",
+            "description": "the key's token: only in the create and rotate_key results of a destination without a connection, shown once",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updated_at": {
+            "description": "last change",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "verified_at": {
+            "description": "the first request that arrived, Cloudflare's empty test included; null = none yet",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Adopt a Cloudflare destination"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "cloudflare_destinations.delete",
+        "io.ket/permission": "integrations:delete",
+        "io.ket/risk": "destructive",
+        "io.ket/toolset": "integrations"
+      },
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Delete a Cloudflare destination"
+      },
+      "description": "Delete a Cloudflare destination.\n\nDeletes the destination in Ket and revokes its key at once, an old key still in its grace included: Cloudflare's\nnext delivery gets 401 and its data is lost. The traces and logs already stored stay. One that Ket manages is\ndeleted at Cloudflare too, after the Workers whose export Ket turned on stop naming it; if that fails nothing is\ndeleted in Ket and the call can be repeated (ket_only skips Cloudflare). A pasted destination stays at\nCloudflare: remove it there, and its name from the Worker's Wrangler config.\n\nRisk: destructive. Permission: integrations:delete.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"id\":\"cfd_01h455vb4pex5vsknk084sn02q\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "confirmation_id": {
+            "description": "`prp_` id of an approved proposal: repeats a call that answered confirmation_required",
+            "type": "string"
+          },
+          "env_id": {
+            "description": "Environment id (`env_...`)",
+            "type": "string"
+          },
+          "id": {
+            "description": "destination id (`cfd_...`)",
+            "type": "string"
+          },
+          "ket_only": {
+            "description": "delete it in Ket only and leave Cloudflare as it is (default false), for one whose token no longer works",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "env_id",
+          "id"
+        ],
+        "type": "object"
+      },
+      "name": "cloudflare_destinations_delete",
+      "outputSchema": {
+        "description": "a Cloudflare OTLP destination that delivers to Ket",
+        "properties": {
+          "account_id": {
+            "description": "the Cloudflare account it is in; null for a pasted one",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cloudflare": {
+            "description": "Cloudflare's side, read every 5 minutes with the connection's health check; null for a pasted one",
+            "properties": {
+              "checked_at": {
+                "description": "when that was read",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "error": {
+                "description": "why, in Cloudflare's words",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "last_complete": {
+                "description": "the last delivery Cloudflare counts as done",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "last_error": {
+                "description": "the last one that failed",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "problem": {
+                "description": "what is wrong with it there: deleted, turned off, another address",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "workers": {
+                "description": "the Workers that name it",
+                "items": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "cloudflare_ref": {
+            "description": "its id at Cloudflare, when Ket made or adopted it there",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "counters": {
+            "description": "totals since it was created, written every `KET_CLOUDFLARE_FLUSH_S` (60)",
+            "properties": {
+              "bytes": {
+                "description": "bytes received, as sent",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "deduped": {
+                "description": "repeated requests recognised and not stored again",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "items": {
+                "description": "spans or logs stored",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "limited": {
+                "description": "items refused with 429 over items_per_min",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "rejected": {
+                "description": "items Ket could not take (malformed ids, over a limit, dropped by the PII policy)",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "requests": {
+                "description": "requests received",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "sampled": {
+                "description": "items left out by sample_ratio",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "created_at": {
+            "description": "creation time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_by": {
+            "description": "the member who created it (`mem_...`)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "delivery": {
+            "description": "whether data arrives, from Ket's and Cloudflare's side",
+            "properties": {
+              "checklist": {
+                "description": "what to check when nothing arrived within `KET_CLOUDFLARE_FIRST_DELIVERY_H` (24) hours",
+                "items": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "reason": {
+                "description": "why, and what to do; null when ok",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "state": {
+                "description": "waiting: nothing arrived yet; silent: nothing for silence_after_s; export_removed: a deploy took it out of a Worker; failing: Cloudflare reports an error, or it is gone or changed there",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "endpoint": {
+            "description": "the OTLP endpoint to enter at Cloudflare",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "env_id": {
+            "description": "the environment its data goes to",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "header": {
+            "description": "the value of the Authorization header to enter at Cloudflare, shown once with token",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "`cfd_` id",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "integration_id": {
+            "description": "the Cloudflare connection it uses; null for a pasted one",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "items_per_min": {
+            "description": "spans or logs per minute before Ket answers 429",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "items_per_min_default": {
+            "description": "the limit is the instance default",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "key_id": {
+            "description": "its secret key, which works for this destination only",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "key_live": {
+            "description": "false: the key is revoked or expired, so Cloudflare gets 401",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "key_prefix": {
+            "description": "the first 12 characters of the key's token",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_delivery_at": {
+            "description": "the last stored delivery, written every `KET_CLOUDFLARE_FLUSH_S` (60)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_error": {
+            "description": "why Ket last refused a delivery",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_error_at": {
+            "description": "when that was",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mode": {
+            "description": "paste: entered at Cloudflare by hand; api: made through Cloudflare's API; tail: a Tail Worker sends to it",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "the destination's name at Cloudflare, used in the worker's Wrangler config",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sample_ratio": {
+            "description": "the share of traces (and of logs outside a trace) Ket keeps, after Cloudflare's own sampling; errors are always kept. 1 keeps everything",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "service_map": {
+            "additionalProperties": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "worker (script) name to the service name Ket shows; a worker left out keeps its own `service.name`, else its script name",
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "signal": {
+            "description": "what it carries: a Cloudflare destination takes traces or logs, not both",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "silence_after_s": {
+            "description": "seconds without a delivery after which it counts as silent; 0 = never",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "silence_after_s_default": {
+            "description": "that is the instance default",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "token": {
+            "description": "the key's token: only in the create and rotate_key results of a destination without a connection, shown once",
             "type": [
               "string",
               "null"
@@ -120200,7 +121052,7 @@
         "readOnlyHint": true,
         "title": "Get a Cloudflare destination"
       },
-      "description": "Get a Cloudflare destination.\n\nOne Cloudflare destination: its settings, whether a request has arrived yet (verified_at), the last delivery and\nerror, and its totals. Never its key's token.\n\nRisk: read. Permission: integrations:read.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"id\":\"cfd_01h455vb4pex5vsknk084sn02q\"}",
+      "description": "Get a Cloudflare destination.\n\nOne Cloudflare destination: its settings, whether data arrives (delivery, with what to check when nothing does),\nthe last delivery and error, Cloudflare's side of it, and its totals. Never its key's token.\n\nRisk: read. Permission: integrations:read.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"id\":\"cfd_01h455vb4pex5vsknk084sn02q\"}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -120223,8 +121075,72 @@
       "outputSchema": {
         "description": "a Cloudflare OTLP destination that delivers to Ket",
         "properties": {
+          "account_id": {
+            "description": "the Cloudflare account it is in; null for a pasted one",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cloudflare": {
+            "description": "Cloudflare's side, read every 5 minutes with the connection's health check; null for a pasted one",
+            "properties": {
+              "checked_at": {
+                "description": "when that was read",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "error": {
+                "description": "why, in Cloudflare's words",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "last_complete": {
+                "description": "the last delivery Cloudflare counts as done",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "last_error": {
+                "description": "the last one that failed",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "problem": {
+                "description": "what is wrong with it there: deleted, turned off, another address",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "workers": {
+                "description": "the Workers that name it",
+                "items": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
           "cloudflare_ref": {
-            "description": "its id at Cloudflare, when Ket made it there",
+            "description": "its id at Cloudflare, when Ket made or adopted it there",
             "type": [
               "string",
               "null"
@@ -120299,6 +121215,42 @@
             "description": "the member who created it (`mem_...`)",
             "type": [
               "string",
+              "null"
+            ]
+          },
+          "delivery": {
+            "description": "whether data arrives, from Ket's and Cloudflare's side",
+            "properties": {
+              "checklist": {
+                "description": "what to check when nothing arrived within `KET_CLOUDFLARE_FIRST_DELIVERY_H` (24) hours",
+                "items": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "reason": {
+                "description": "why, and what to do; null when ok",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "state": {
+                "description": "waiting: nothing arrived yet; silent: nothing for silence_after_s; export_removed: a deploy took it out of a Worker; failing: Cloudflare reports an error, or it is gone or changed there",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
               "null"
             ]
           },
@@ -120434,8 +121386,22 @@
               "null"
             ]
           },
+          "silence_after_s": {
+            "description": "seconds without a delivery after which it counts as silent; 0 = never",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "silence_after_s_default": {
+            "description": "that is the instance default",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "token": {
-            "description": "the key's token: only in the create and rotate_key results, shown once",
+            "description": "the key's token: only in the create and rotate_key results of a destination without a connection, shown once",
             "type": [
               "string",
               "null"
@@ -120656,7 +121622,7 @@
         "readOnlyHint": true,
         "title": "List Cloudflare destinations"
       },
-      "description": "List Cloudflare destinations.\n\nThe Cloudflare OTLP destinations that deliver Workers traces and logs to this environment, oldest first, `limit`\nper page (pass `next` as `after`): name at Cloudflare, signal, endpoint, key, sampling and limit, when the first\nrequest arrived (verified_at), the last delivery and error, and the totals of stored, rejected, repeated,\nsampled and refused items.\n\nRisk: read. Permission: integrations:read.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\"}",
+      "description": "List Cloudflare destinations.\n\nThe Cloudflare OTLP destinations that deliver Workers traces and logs to this environment, oldest first, `limit`\nper page (pass `next` as `after`): name at Cloudflare, signal, endpoint, key, sampling and limit, when the first\nrequest arrived (verified_at), whether data still arrives (delivery), the last delivery and error, and the\ntotals of stored, rejected, repeated, sampled and refused items. With integration only those of that connection,\nand what its accounts have at Cloudflare that sends to this Ket without being managed by it (unmanaged), which\ncloudflare_destinations.adopt takes over.\n\nRisk: read. Permission: integrations:read.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\"}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -120666,6 +121632,10 @@
           },
           "env_id": {
             "description": "Environment id (`env_...`)",
+            "type": "string"
+          },
+          "integration": {
+            "description": "a Cloudflare connection (id or name): only its destinations, and with them (first page) the `unmanaged` ones",
             "type": "string"
           },
           "limit": {
@@ -120696,8 +121666,72 @@
             "items": {
               "description": "a Cloudflare OTLP destination that delivers to Ket",
               "properties": {
+                "account_id": {
+                  "description": "the Cloudflare account it is in; null for a pasted one",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "cloudflare": {
+                  "description": "Cloudflare's side, read every 5 minutes with the connection's health check; null for a pasted one",
+                  "properties": {
+                    "checked_at": {
+                      "description": "when that was read",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "error": {
+                      "description": "why, in Cloudflare's words",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "last_complete": {
+                      "description": "the last delivery Cloudflare counts as done",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "last_error": {
+                      "description": "the last one that failed",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "problem": {
+                      "description": "what is wrong with it there: deleted, turned off, another address",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "workers": {
+                      "description": "the Workers that name it",
+                      "items": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "type": [
+                        "array",
+                        "null"
+                      ]
+                    }
+                  },
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
                 "cloudflare_ref": {
-                  "description": "its id at Cloudflare, when Ket made it there",
+                  "description": "its id at Cloudflare, when Ket made or adopted it there",
                   "type": [
                     "string",
                     "null"
@@ -120772,6 +121806,42 @@
                   "description": "the member who created it (`mem_...`)",
                   "type": [
                     "string",
+                    "null"
+                  ]
+                },
+                "delivery": {
+                  "description": "whether data arrives, from Ket's and Cloudflare's side",
+                  "properties": {
+                    "checklist": {
+                      "description": "what to check when nothing arrived within `KET_CLOUDFLARE_FIRST_DELIVERY_H` (24) hours",
+                      "items": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "type": [
+                        "array",
+                        "null"
+                      ]
+                    },
+                    "reason": {
+                      "description": "why, and what to do; null when ok",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "state": {
+                      "description": "waiting: nothing arrived yet; silent: nothing for silence_after_s; export_removed: a deploy took it out of a Worker; failing: Cloudflare reports an error, or it is gone or changed there",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "type": [
+                    "object",
                     "null"
                   ]
                 },
@@ -120907,8 +121977,22 @@
                     "null"
                   ]
                 },
+                "silence_after_s": {
+                  "description": "seconds without a delivery after which it counts as silent; 0 = never",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "silence_after_s_default": {
+                  "description": "that is the instance default",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
                 "token": {
-                  "description": "the key's token: only in the create and rotate_key results, shown once",
+                  "description": "the key's token: only in the create and rotate_key results of a destination without a connection, shown once",
                   "type": [
                     "string",
                     "null"
@@ -120945,6 +122029,69 @@
               "string",
               "null"
             ]
+          },
+          "unmanaged": {
+            "description": "destinations at Cloudflare that cloudflare_destinations.adopt can take over; null without integration",
+            "items": {
+              "properties": {
+                "account_id": {
+                  "description": "the Cloudflare account",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "enabled": {
+                  "description": "it is turned on",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "name": {
+                  "description": "its name",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "signal": {
+                  "description": "traces or logs; null for a kind Ket does not take",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "workers": {
+                  "description": "the Workers that name it",
+                  "items": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "unmanaged_truncated": {
+            "description": "more exist at Cloudflare than were read (`KET_CLOUDFLARE_API_MAX_PAGES`)",
+            "type": [
+              "boolean",
+              "null"
+            ]
           }
         },
         "type": "object"
@@ -120966,7 +122113,7 @@
         "readOnlyHint": false,
         "title": "Update a Cloudflare destination"
       },
-      "description": "Update a Cloudflare destination.\n\nChanges how Ket treats a destination's data: sample_ratio (the share of traces kept; errors always stay),\nitems_per_min (null = the instance default) and service_map (worker name to service name; replaces the whole\nmap). Applies on every node within seconds and only to data that arrives after it. The name and signal are fixed\nbecause Cloudflare refers to them: create a new destination instead.\n\nRisk: write. Permission: integrations:write.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"id\":\"cfd_01h455vb4pex5vsknk084sn02q\",\"sample_ratio\":0.25,\"service_map\":{\"shop-api\":\"api\"}}",
+      "description": "Update a Cloudflare destination.\n\nChanges how Ket treats a destination's data: sample_ratio (the share of traces kept; errors always stay),\nitems_per_min (null = the instance default), service_map (worker name to service name; replaces the whole\nmap) and silence_after_s, after which a destination without deliveries counts as silent. Applies on every node within seconds and only to data that arrives after it. The name and signal are fixed\nbecause Cloudflare refers to them: create a new destination instead.\n\nRisk: write. Permission: integrations:write.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"id\":\"cfd_01h455vb4pex5vsknk084sn02q\",\"sample_ratio\":0.25,\"service_map\":{\"shop-api\":\"api\"}}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -121005,6 +122152,15 @@
             },
             "description": "worker (script) name to the service name Ket shows; a worker left out keeps its own `service.name`, else its script name",
             "type": "object"
+          },
+          "silence_after_s": {
+            "description": "seconds without a delivery after which the destination counts as silent (0 = never, for Workers with little traffic); null = the instance default (`KET_CLOUDFLARE_SILENCE_AFTER_S`, 1800)",
+            "maximum": 604800,
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
           }
         },
         "required": [
@@ -121017,8 +122173,72 @@
       "outputSchema": {
         "description": "a Cloudflare OTLP destination that delivers to Ket",
         "properties": {
+          "account_id": {
+            "description": "the Cloudflare account it is in; null for a pasted one",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cloudflare": {
+            "description": "Cloudflare's side, read every 5 minutes with the connection's health check; null for a pasted one",
+            "properties": {
+              "checked_at": {
+                "description": "when that was read",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "error": {
+                "description": "why, in Cloudflare's words",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "last_complete": {
+                "description": "the last delivery Cloudflare counts as done",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "last_error": {
+                "description": "the last one that failed",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "problem": {
+                "description": "what is wrong with it there: deleted, turned off, another address",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "workers": {
+                "description": "the Workers that name it",
+                "items": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
           "cloudflare_ref": {
-            "description": "its id at Cloudflare, when Ket made it there",
+            "description": "its id at Cloudflare, when Ket made or adopted it there",
             "type": [
               "string",
               "null"
@@ -121093,6 +122313,42 @@
             "description": "the member who created it (`mem_...`)",
             "type": [
               "string",
+              "null"
+            ]
+          },
+          "delivery": {
+            "description": "whether data arrives, from Ket's and Cloudflare's side",
+            "properties": {
+              "checklist": {
+                "description": "what to check when nothing arrived within `KET_CLOUDFLARE_FIRST_DELIVERY_H` (24) hours",
+                "items": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "reason": {
+                "description": "why, and what to do; null when ok",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "state": {
+                "description": "waiting: nothing arrived yet; silent: nothing for silence_after_s; export_removed: a deploy took it out of a Worker; failing: Cloudflare reports an error, or it is gone or changed there",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
               "null"
             ]
           },
@@ -121228,8 +122484,22 @@
               "null"
             ]
           },
+          "silence_after_s": {
+            "description": "seconds without a delivery after which it counts as silent; 0 = never",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "silence_after_s_default": {
+            "description": "that is the instance default",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "token": {
-            "description": "the key's token: only in the create and rotate_key results, shown once",
+            "description": "the key's token: only in the create and rotate_key results of a destination without a connection, shown once",
             "type": [
               "string",
               "null"
@@ -121253,6 +122523,648 @@
         "type": "object"
       },
       "title": "Update a Cloudflare destination"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "cloudflare_workers.disable",
+        "io.ket/permission": "integrations:admin",
+        "io.ket/risk": "destructive",
+        "io.ket/toolset": "integrations"
+      },
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Turn off the export of Cloudflare Workers to Ket"
+      },
+      "description": "Turn off the export of Cloudflare Workers to Ket.\n\nTakes this connection's destinations out of the observability settings of Workers, without a deploy, and restores\nwhat Ket found there when it turned them on; settings changed since then and destinations of other services stay.\nA signal that would then be neither stored nor sent anywhere is turned off. Remove the names from the Worker's\nWrangler config too (diff_toml), or its next deploy turns the export on again. The destinations stay: delete them\nwith cloudflare_destinations.delete, or everything with cloudflare.remove. Each Worker is changed on its own.\n\nRisk: destructive. Permission: integrations:admin.\nExample input: {\"id\":\"cloudflare\",\"org_id\":\"org_01h455vb4pex5vsknk084sn02q\",\"scripts\":[\"shop-api\"]}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "description": "the Cloudflare account; needed when the connection uses more than one",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "confirmation_id": {
+            "description": "`prp_` id of an approved proposal: repeats a call that answered confirmation_required",
+            "type": "string"
+          },
+          "dry_run": {
+            "default": false,
+            "description": "only show what would change (diff_toml, diff_jsonc), write nothing",
+            "type": "boolean"
+          },
+          "env_id": {
+            "description": "an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install",
+            "type": "string"
+          },
+          "id": {
+            "description": "the Cloudflare connection (`int_...` or name)",
+            "type": "string"
+          },
+          "org_id": {
+            "description": "Org id (`org_...`); defaults to the token's org",
+            "type": "string"
+          },
+          "project_id": {
+            "description": "Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope",
+            "type": "string"
+          },
+          "scripts": {
+            "description": "the Workers to turn off, by name",
+            "items": {
+              "maxLength": 255,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "scripts"
+        ],
+        "type": "object"
+      },
+      "name": "cloudflare_workers_disable",
+      "outputSchema": {
+        "properties": {
+          "workers": {
+            "description": "one result per Worker, in the order asked for",
+            "items": {
+              "properties": {
+                "account_id": {
+                  "description": "its Cloudflare account",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "changed": {
+                  "description": "its settings differ from before (with dry_run: they would); false = already so",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "diff_jsonc": {
+                  "description": "the same for wrangler.jsonc",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "diff_toml": {
+                  "description": "from its settings before to those, as lines with `+` and `-`; empty = equal",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "error": {
+                  "description": "what went wrong and what to do",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "ok": {
+                  "description": "false: see error; this Worker was not changed",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "reason": {
+                  "description": "the error's reason, e.g. not_authorized or rate_limited",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "request_id": {
+                  "description": "Cloudflare's request id (`cf-ray`) of the change",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "script": {
+                  "description": "the Worker's name",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "wrangler_jsonc": {
+                  "description": "the same for wrangler.jsonc",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "wrangler_toml": {
+                  "description": "the `[observability]` part its wrangler.toml needs; empty when there is nothing to say",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Turn off the export of Cloudflare Workers to Ket"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "cloudflare_workers.enable",
+        "io.ket/permission": "integrations:admin",
+        "io.ket/risk": "write",
+        "io.ket/toolset": "integrations"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Turn on the export of Cloudflare Workers to Ket"
+      },
+      "description": "Turn on the export of Cloudflare Workers to Ket.\n\nAdds this connection's destinations to the observability settings of Workers, without a deploy: traces and logs\narrive within minutes. Destinations of other services and every other setting stay, and what was there before\ncomes back with cloudflare_workers.disable. dry_run shows the change first. The next `wrangler deploy` writes the\nWorker's own config over these settings, so commit wrangler_toml (or wrangler_jsonc) to its repository; Ket\nchecks every five minutes whether a deploy dropped the export. Each Worker is changed on its own: look at ok and\nerror of each; the call fails only when none worked. Needs destinations made with this connection\n(cloudflare_destinations.create with integration) and the token permission Workers Scripts Edit.\n\nRisk: write. Permission: integrations:admin.\nExample input: {\"id\":\"cloudflare\",\"org_id\":\"org_01h455vb4pex5vsknk084sn02q\",\"scripts\":[\"shop-api\"]}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "description": "the Cloudflare account; needed when the connection uses more than one",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "confirmation_id": {
+            "description": "`prp_` id of an approved proposal: repeats a call that answered confirmation_required",
+            "type": "string"
+          },
+          "destinations": {
+            "description": "these destinations instead of all of the environment's",
+            "items": {
+              "description": "destination id (`cfd_...`)",
+              "type": "string"
+            },
+            "maxItems": 10,
+            "minItems": 1,
+            "type": "array"
+          },
+          "dry_run": {
+            "default": false,
+            "description": "only show what would change (diff_toml, diff_jsonc), write nothing",
+            "type": "boolean"
+          },
+          "env_id": {
+            "description": "the environment whose destinations they get (default the connection's, or the only one that has some)",
+            "type": "string"
+          },
+          "head_sampling_rate": {
+            "description": "the share of requests Cloudflare records (default: as it is, 1 for a signal that was off)",
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "id": {
+            "description": "the Cloudflare connection (`int_...` or name)",
+            "type": "string"
+          },
+          "invocation_logs": {
+            "description": "Cloudflare adds one log record per request (default: as it is)",
+            "type": "boolean"
+          },
+          "org_id": {
+            "description": "Org id (`org_...`); defaults to the token's org",
+            "type": "string"
+          },
+          "persist": {
+            "description": "Cloudflare stores the data too, which counts toward its observability allowance (default: as it is, false for a signal that was off)",
+            "type": "boolean"
+          },
+          "project_id": {
+            "description": "Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope",
+            "type": "string"
+          },
+          "propagation_policy": {
+            "description": "whether the Worker continues the trace of an incoming `traceparent`: authenticated = only from callers Cloudflare trusts, accept = from anyone (default: as it is). Not every account has this setting",
+            "enum": [
+              "authenticated",
+              "accept"
+            ],
+            "type": "string"
+          },
+          "scripts": {
+            "description": "the Workers to turn on, by name",
+            "items": {
+              "maxLength": 255,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "scripts"
+        ],
+        "type": "object"
+      },
+      "name": "cloudflare_workers_enable",
+      "outputSchema": {
+        "properties": {
+          "workers": {
+            "description": "one result per Worker, in the order asked for",
+            "items": {
+              "properties": {
+                "account_id": {
+                  "description": "its Cloudflare account",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "changed": {
+                  "description": "its settings differ from before (with dry_run: they would); false = already so",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "diff_jsonc": {
+                  "description": "the same for wrangler.jsonc",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "diff_toml": {
+                  "description": "from its settings before to those, as lines with `+` and `-`; empty = equal",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "error": {
+                  "description": "what went wrong and what to do",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "ok": {
+                  "description": "false: see error; this Worker was not changed",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "reason": {
+                  "description": "the error's reason, e.g. not_authorized or rate_limited",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "request_id": {
+                  "description": "Cloudflare's request id (`cf-ray`) of the change",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "script": {
+                  "description": "the Worker's name",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "wrangler_jsonc": {
+                  "description": "the same for wrangler.jsonc",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "wrangler_toml": {
+                  "description": "the `[observability]` part its wrangler.toml needs; empty when there is nothing to say",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Turn on the export of Cloudflare Workers to Ket"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "cloudflare_workers.list",
+        "io.ket/permission": "integrations:read",
+        "io.ket/risk": "read",
+        "io.ket/toolset": "integrations"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "List Cloudflare Workers and their export"
+      },
+      "description": "List Cloudflare Workers and their export.\n\nThe Workers of a Cloudflare connection's accounts, read from Cloudflare now, with where their traces and logs go:\nto destinations of this connection, to other services, or nowhere. state removed means a deploy dropped the\nexport Ket had turned on, because the Worker's Wrangler config does not have it: diff_toml and diff_jsonc are the\nlines to commit, and cloudflare_workers.enable turns it on again until then. Workers Ket turned on are checked\nevery five minutes. Needs the token permission Workers Scripts Read.\n\nRisk: read. Permission: integrations:read.\nExample input: {\"id\":\"cloudflare\",\"org_id\":\"org_01h455vb4pex5vsknk084sn02q\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "description": "the Cloudflare account; needed when the connection uses more than one",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "after": {
+            "description": "`next` of the previous page",
+            "type": "string"
+          },
+          "env_id": {
+            "description": "an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install",
+            "type": "string"
+          },
+          "id": {
+            "description": "the Cloudflare connection (`int_...` or name)",
+            "type": "string"
+          },
+          "limit": {
+            "description": "page size (default 50)",
+            "maximum": 200,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "org_id": {
+            "description": "Org id (`org_...`); defaults to the token's org",
+            "type": "string"
+          },
+          "project_id": {
+            "description": "Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope",
+            "type": "string"
+          },
+          "q": {
+            "description": "search: case-insensitive substring of the Worker name",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "state": {
+            "description": "only Workers in this state",
+            "enum": [
+              "exporting",
+              "removed",
+              "off",
+              "gone"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "name": "cloudflare_workers_list",
+      "outputSchema": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "workers": {
+            "description": "the Workers by name",
+            "items": {
+              "properties": {
+                "account_id": {
+                  "description": "its Cloudflare account",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "deployed_at": {
+                  "description": "the last change of the Worker, as Cloudflare says",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "deployed_from": {
+                  "description": "what deployed it, e.g. wrangler or dash",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "diff_jsonc": {
+                  "description": "removed: the same for wrangler.jsonc",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "diff_toml": {
+                  "description": "removed: the lines to put back into its wrangler.toml, with `+` and `-`",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "logs": {
+                  "description": "its logs at Cloudflare",
+                  "properties": {
+                    "destinations": {
+                      "description": "the destinations of this connection it is sent to",
+                      "items": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "type": [
+                        "array",
+                        "null"
+                      ]
+                    },
+                    "enabled": {
+                      "description": "Cloudflare collects this signal",
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "head_sampling_rate": {
+                      "description": "the share of requests Cloudflare records",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "other_destinations": {
+                      "description": "the others it is sent to; Ket never changes these",
+                      "items": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "type": [
+                        "array",
+                        "null"
+                      ]
+                    },
+                    "persist": {
+                      "description": "Cloudflare stores it too (counts toward its observability allowance)",
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    }
+                  },
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "managed": {
+                  "description": "Ket turned its export on, and watches it after each deploy",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "removed_at": {
+                  "description": "when Ket saw that a deploy dropped the export",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "script": {
+                  "description": "the Worker's name",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "state": {
+                  "description": "exporting: sends to a destination of this connection; removed: Ket had turned it on and a deploy dropped it; off: sends nothing here; gone: Ket had turned it on and the Worker was deleted",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "traces": {
+                  "description": "its traces at Cloudflare",
+                  "properties": {
+                    "destinations": {
+                      "description": "the destinations of this connection it is sent to",
+                      "items": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "type": [
+                        "array",
+                        "null"
+                      ]
+                    },
+                    "enabled": {
+                      "description": "Cloudflare collects this signal",
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "head_sampling_rate": {
+                      "description": "the share of requests Cloudflare records",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "other_destinations": {
+                      "description": "the others it is sent to; Ket never changes these",
+                      "items": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "type": [
+                        "array",
+                        "null"
+                      ]
+                    },
+                    "persist": {
+                      "description": "Cloudflare stores it too (counts toward its observability allowance)",
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    }
+                  },
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "List Cloudflare Workers and their export"
     },
     {
       "_meta": {
@@ -164676,6 +166588,14 @@
               "null"
             ]
           },
+          "cloudflare_first_delivery_h": {
+            "description": "KET_CLOUDFLARE_FIRST_DELIVERY_H; null clears back to the default",
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "cloudflare_flush_s": {
             "description": "KET_CLOUDFLARE_FLUSH_S; null clears back to the default",
             "minimum": 1,
@@ -164719,6 +166639,14 @@
           "cloudflare_max_services": {
             "description": "KET_CLOUDFLARE_MAX_SERVICES; null clears back to the default",
             "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "cloudflare_silence_after_s": {
+            "description": "KET_CLOUDFLARE_SILENCE_AFTER_S; null clears back to the default",
+            "minimum": 0,
             "type": [
               "integer",
               "null"

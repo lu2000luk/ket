@@ -19,8 +19,9 @@ GET /api/v1/orgs/{org_id}/cloudflare/connections/{id}
 | MCP tool | [`cloudflare_status`](../../mcp/integrations.md#cloudflare_status) |
 
 One Cloudflare connection: its health (failing after three failed checks in a row, degraded when the token
-expires soon), the accounts it uses, what is left of Cloudflare's API limit, and the destinations that
-use it with their delivery counters. Pasted destinations have no connection: cloudflare_destinations.list shows
+expires soon, or when Cloudflare reports a problem with what Ket manages there), the accounts it uses, what is
+left of Cloudflare's API limit, and what Ket created with it: the destinations with their delivery state, and the
+Workers whose export it turned on. cloudflare.remove takes all of that away again. Pasted destinations have no connection: cloudflare_destinations.list shows
 those of an environment. Calls nothing at Cloudflare; integrations.check_now runs the check at once.
 
 ## Parameters
@@ -71,7 +72,18 @@ Response `200`:
   },
   "destinations": [
     {
-      "cloudflare_ref": null,
+      "account_id": "9a7806061c88ada191ed06f989cc3dac",
+      "cloudflare": {
+        "checked_at": "2027-02-01T10:05:30Z",
+        "error": null,
+        "last_complete": "2027-02-01T10:05:10Z",
+        "last_error": null,
+        "problem": null,
+        "workers": [
+          "shop-api"
+        ]
+      },
+      "cloudflare_ref": "ket-production-traces",
       "counters": {
         "bytes": 912004,
         "deduped": 1,
@@ -83,6 +95,11 @@ Response `200`:
       },
       "created_at": "2027-02-01T10:00:00Z",
       "created_by": "mem_01h455vb4pex5vsknk084sn02q",
+      "delivery": {
+        "checklist": [],
+        "reason": null,
+        "state": "ok"
+      },
       "endpoint": "https://ket.example.com/otlp/v1/traces",
       "env_id": "env_01h455vb4pex5vsknk084sn02q",
       "id": "cfd_01h455vb4pex5vsknk084sn02q",
@@ -102,8 +119,19 @@ Response `200`:
         "shop-api": "api"
       },
       "signal": "traces",
+      "silence_after_s": 1800,
+      "silence_after_s_default": true,
       "updated_at": "2027-02-01T10:00:00Z",
       "verified_at": "2027-02-01T10:01:00Z"
+    }
+  ],
+  "workers": [
+    {
+      "account_id": "9a7806061c88ada191ed06f989cc3dac",
+      "checked_at": "2027-02-01T10:05:30Z",
+      "removed_at": null,
+      "script": "shop-api",
+      "state": "exporting"
     }
   ]
 }

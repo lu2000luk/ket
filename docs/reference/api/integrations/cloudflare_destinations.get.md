@@ -18,8 +18,8 @@ GET /api/v1/environments/{env_id}/cloudflare/destinations/{id}
 | Confirmation | never |
 | MCP tool | [`cloudflare_destinations_get`](../../mcp/integrations.md#cloudflare_destinations_get) |
 
-One Cloudflare destination: its settings, whether a request has arrived yet (verified_at), the last delivery and
-error, and its totals. Never its key's token.
+One Cloudflare destination: its settings, whether data arrives (delivery, with what to check when nothing does),
+the last delivery and error, Cloudflare's side of it, and its totals. Never its key's token.
 
 ## Parameters
 
@@ -43,6 +43,8 @@ Response `200`:
 
 ```json
 {
+  "account_id": null,
+  "cloudflare": null,
   "cloudflare_ref": null,
   "counters": {
     "bytes": 912004,
@@ -55,6 +57,11 @@ Response `200`:
   },
   "created_at": "2027-02-01T10:00:00Z",
   "created_by": "mem_01h455vb4pex5vsknk084sn02q",
+  "delivery": {
+    "checklist": [],
+    "reason": null,
+    "state": "ok"
+  },
   "endpoint": "https://ket.example.com/otlp/v1/traces",
   "env_id": "env_01h455vb4pex5vsknk084sn02q",
   "id": "cfd_01h455vb4pex5vsknk084sn02q",
@@ -74,6 +81,8 @@ Response `200`:
     "shop-api": "api"
   },
   "signal": "traces",
+  "silence_after_s": 1800,
+  "silence_after_s_default": true,
   "updated_at": "2027-02-01T10:00:00Z",
   "verified_at": "2027-02-01T10:01:00Z"
 }

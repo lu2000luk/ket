@@ -1844,6 +1844,34 @@
       "setting": "live",
       "type": "integer ≥ 1",
       "values": null
+    },
+    {
+      "compose_only": false,
+      "default": "1800",
+      "example": null,
+      "group": "Cloudflare",
+      "key": "cloudflare_silence_after_s",
+      "meaning": "seconds without a delivery after which a Cloudflare destination counts as silent, unless it sets its own (0 = never)",
+      "name": "KET_CLOUDFLARE_SILENCE_AFTER_S",
+      "required": false,
+      "secret": false,
+      "setting": "live",
+      "type": "integer ≥ 0",
+      "values": null
+    },
+    {
+      "compose_only": false,
+      "default": "24",
+      "example": null,
+      "group": "Cloudflare",
+      "key": "cloudflare_first_delivery_h",
+      "meaning": "hours after which a Cloudflare destination that never got data shows what to check",
+      "name": "KET_CLOUDFLARE_FIRST_DELIVERY_H",
+      "required": false,
+      "secret": false,
+      "setting": "live",
+      "type": "integer ≥ 1",
+      "values": null
     }
   ]
 }

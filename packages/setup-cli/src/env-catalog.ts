@@ -753,6 +753,16 @@ export const ENV_GROUPS: { group: string; vars: EnvVar[] }[] = [
         "name": "KET_CLOUDFLARE_FLUSH_S",
         "def": "60",
         "help": "how often delivery counters are written to the database, in seconds (5 to 3600)"
+      },
+      {
+        "name": "KET_CLOUDFLARE_SILENCE_AFTER_S",
+        "def": "1800",
+        "help": "seconds without a delivery after which a Cloudflare destination counts as silent, unless it sets its own (0 = never)"
+      },
+      {
+        "name": "KET_CLOUDFLARE_FIRST_DELIVERY_H",
+        "def": "24",
+        "help": "hours after which a Cloudflare destination that never got data shows what to check"
       }
     ]
   }

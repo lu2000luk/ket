@@ -19,8 +19,10 @@ DELETE /api/v1/environments/{env_id}/cloudflare/destinations/{id}
 | MCP tool | [`cloudflare_destinations_delete`](../../mcp/integrations.md#cloudflare_destinations_delete) |
 
 Deletes the destination in Ket and revokes its key at once, an old key still in its grace included: Cloudflare's
-next delivery gets 401 and its data is lost. The traces and logs already stored stay. The destination at
-Cloudflare and the worker's Wrangler config are not touched: remove its name there too.
+next delivery gets 401 and its data is lost. The traces and logs already stored stay. One that Ket manages is
+deleted at Cloudflare too, after the Workers whose export Ket turned on stop naming it; if that fails nothing is
+deleted in Ket and the call can be repeated (ket_only skips Cloudflare). A pasted destination stays at
+Cloudflare: remove it there, and its name from the Worker's Wrangler config.
 
 ## Parameters
 
@@ -28,6 +30,7 @@ Cloudflare and the worker's Wrangler config are not touched: remove its name the
 |---|---|---|---|---|
 | `env_id` | path | string | yes | Environment id (`env_...`) |
 | `id` | path | string | yes | destination id (`cfd_...`) |
+| `ket_only` | query | boolean |  | delete it in Ket only and leave Cloudflare as it is (default false), for one whose token no longer works |
 
 ## Example
 
@@ -44,6 +47,8 @@ Response `200`:
 
 ```json
 {
+  "account_id": null,
+  "cloudflare": null,
   "cloudflare_ref": null,
   "counters": {
     "bytes": 912004,
@@ -56,6 +61,11 @@ Response `200`:
   },
   "created_at": "2027-02-01T10:00:00Z",
   "created_by": "mem_01h455vb4pex5vsknk084sn02q",
+  "delivery": {
+    "checklist": [],
+    "reason": null,
+    "state": "ok"
+  },
   "endpoint": "https://ket.example.com/otlp/v1/traces",
   "env_id": "env_01h455vb4pex5vsknk084sn02q",
   "id": "cfd_01h455vb4pex5vsknk084sn02q",
@@ -75,6 +85,8 @@ Response `200`:
     "shop-api": "api"
   },
   "signal": "traces",
+  "silence_after_s": 1800,
+  "silence_after_s_default": true,
   "updated_at": "2027-02-01T10:00:00Z",
   "verified_at": "2027-02-01T10:01:00Z"
 }
