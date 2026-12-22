@@ -96,7 +96,7 @@
             "type": "prometheus",
             "uid": "ket-prom-env_01h455vb4pex5vsknk084sn02q"
           },
-          "expr": "avg by (monitor, target) (jvm_memory_used_bytes{monitor=~\"$monitor\", target=~\"$target\", jvm_memory_type=\"heap\"})",
+          "expr": "sum by (monitor, target) (jvm_memory_used_bytes{monitor=~\"$monitor\", target=~\"$target\", jvm_memory_type=\"heap\"})",
           "legendFormat": "{{monitor}} {{target}}",
           "range": true,
           "refId": "A"
@@ -145,7 +145,7 @@
             "type": "prometheus",
             "uid": "ket-prom-env_01h455vb4pex5vsknk084sn02q"
           },
-          "expr": "avg by (monitor, target) (jvm_memory_used_bytes{monitor=~\"$monitor\", target=~\"$target\", jvm_memory_type=\"non_heap\"})",
+          "expr": "sum by (monitor, target) (jvm_memory_used_bytes{monitor=~\"$monitor\", target=~\"$target\", jvm_memory_type=\"non_heap\"})",
           "legendFormat": "{{monitor}} {{target}}",
           "range": true,
           "refId": "A"

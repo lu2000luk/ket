@@ -791,9 +791,9 @@ defmodule Ket.Grafana.Generate do
 
   defp runtime_panels("jvm"),
     do: [
-      {"Heap used", "jvm.memory.used", "By", "gauge", "avg", "monitor, target", "bytes",
+      {"Heap used", "jvm.memory.used", "By", "gauge", "sum", "monitor, target", "bytes",
        ~s(jvm_memory_type="heap")},
-      {"Non-heap used", "jvm.memory.used", "By", "gauge", "avg", "monitor, target", "bytes",
+      {"Non-heap used", "jvm.memory.used", "By", "gauge", "sum", "monitor, target", "bytes",
        ~s(jvm_memory_type="non_heap")},
       {"GC time", "jvm.gc.duration", "s", "counter", "rate", "monitor, target", "s", nil},
       {"Threads", "jvm.thread.count", "{thread}", "gauge", "avg", "monitor, target", "short",
@@ -806,7 +806,7 @@ defmodule Ket.Grafana.Generate do
 
   defp runtime_panels("nodejs"),
     do: [
-      {"Heap used", "v8js.memory.heap.used", "By", "gauge", "avg", "monitor, target", "bytes",
+      {"Heap used", "v8js.memory.heap.used", "By", "gauge", "sum", "monitor, target", "bytes",
        nil},
       {"Event loop lag p99", "nodejs.eventloop.delay.p99", "s", "gauge", "max", "monitor, target",
        "s", nil},
@@ -823,14 +823,16 @@ defmodule Ket.Grafana.Generate do
        "target, generation", "ops", nil},
       {"Threads", "cpython.thread.count", "{thread}", "gauge", "avg", "monitor, target", "short",
        nil},
-      {"Memory", "process.memory.usage", "By", "gauge", "avg", "monitor, target", "bytes", nil}
+      {"Memory", "krm.runtime.memory.usage", "By", "gauge", "sum", "monitor, target", "bytes",
+       nil}
     ]
 
   defp runtime_panels("go"),
     do: [
       {"Goroutines", "go.goroutine.count", "{goroutine}", "gauge", "avg", "monitor, target",
        "short", nil},
-      {"Heap in use", "go.memory.used", "By", "gauge", "avg", "monitor, target", "bytes", nil},
+      {"Heap in use", "go.memory.heap", "By", "gauge", "sum", "monitor, target", "bytes",
+       ~s(state="inuse")},
       {"GC cycles", "go.gc.count", "{gc_cycle}", "counter", "rate", "monitor, target", "ops",
        nil},
       {"GOMAXPROCS", "go.processor.limit", "{thread}", "gauge", "max", "monitor, target", "short",

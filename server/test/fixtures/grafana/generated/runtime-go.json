@@ -145,7 +145,7 @@
             "type": "prometheus",
             "uid": "ket-prom-env_01h455vb4pex5vsknk084sn02q"
           },
-          "expr": "avg by (monitor, target) (go_memory_used_bytes{monitor=~\"$monitor\", target=~\"$target\"})",
+          "expr": "sum by (monitor, target) (go_memory_heap_bytes{monitor=~\"$monitor\", target=~\"$target\", state=\"inuse\"})",
           "legendFormat": "{{monitor}} {{target}}",
           "range": true,
           "refId": "A"

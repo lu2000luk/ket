@@ -50,10 +50,14 @@
       "title": "Heap in use",
       "config": {
         "signal": "krm",
-        "name": "go.memory.used",
+        "name": "go.memory.heap",
         "aggregation": "avg",
         "by": ["monitor", "target"],
-        "matchers": [["monitor", "=~", "${monitor}"], ["target", "=~", "${target}"]]
+        "matchers": [
+          ["monitor", "=~", "${monitor}"],
+          ["target", "=~", "${target}"],
+          ["state", "=", "inuse"]
+        ]
       },
       "w": 6,
       "h": 3
