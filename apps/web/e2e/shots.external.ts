@@ -1,5 +1,6 @@
 // Screenshot fixtures of external scripts (12 §5, #233): the create dialog, the form of `ket.external.json` for n8n,
 // Windmill and a journey node, its JSON view, a test with the tool's answer, and an external invocation.
+import { mockError } from "@ket/api/mock";
 import type { Fixture, Shot } from "./shots.manifest";
 import { catalog, scriptOps } from "./shots.scripts";
 
@@ -201,6 +202,18 @@ export const EXTERNAL_SHOTS: Shot[] = [
   },
   { area: AREA, name: "form", route, ops: ops(ORDERS), waitFor: "Hooks" },
   { area: AREA, name: "form-empty", route, ops: ops(EMPTY), waitFor: "Hooks" },
+  {
+    area: AREA,
+    name: "form-no-catalog",
+    route,
+    ops: {
+      ...ops(ORDERS),
+      "scripts.hooks_catalog": () => {
+        throw mockError("invalid_input", "the hook catalog could not be read", { status: 400 });
+      },
+    },
+    waitFor: "the hook catalog could not be read",
+  },
   { area: AREA, name: "form-node", route, ops: ops(NODE), waitFor: "Hooks" },
   {
     area: AREA,
@@ -262,7 +275,13 @@ export const EXTERNAL_SHOTS: Shot[] = [
       "scripts.test": answer(
         404,
         'The requested webhook "POST ket/orders" is not registered. The workflow must be active for a production URL to run successfully.',
-        { error: { name: "status_404", message: "The requested webhook is not registered." } },
+        {
+          error: {
+            name: "status_404",
+            message:
+              "no workflow listens at this address; activate it and check its path (the test URL works only while the n8n editor listens): The requested webhook is not registered.",
+          },
+        },
       ),
     },
     waitFor: "Hooks",

@@ -106,6 +106,8 @@ Warnings such as `unknown hook option` or `schedule <n> has no schedules.cron:<n
 | The deploy waits for approval | the environment is [protected](git.md#protected-environments-and-deploy-requests), or the script adds capabilities you cannot grant | another member approves it under **Repository → Deploy requests** |
 | A CI deploy is refused listing capabilities | an API key cannot add capabilities without `scripts:grant` | deploy that change once from the dashboard, or give the key `scripts:grant` |
 | `there is no integration named <name> in this environment` | an external script's integration is missing or off here | add it under **Settings → Integrations**, or turn it on for this environment |
+| An external script fails with `status_404` | the workflow is off, or its path is wrong; n8n's test URL answers only while its editor listens | activate the workflow, check the path, then **Send test** |
+| An external script fails with `status_401` or `status_403` | the tool refused the integration's credentials | correct them under **Settings → Integrations** |
 | An external script's deployment paused itself | its workflow answered 410: it was deleted or unpublished | publish the workflow or fix the path, then **Resume** |
 | A canary rolled back | its error rate or p99 exceeded the stable version's ([automatic rollback](deploying.md#automatic-rollback-and-steps)) | open the canary's failed invocations |
 | `ng env/<env> build failed: scripts/<slug>: …` on `git push` | a build failed; nothing moved | fix it and push again |

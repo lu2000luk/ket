@@ -11,6 +11,8 @@ defmodule Ket.Scripts.External.Payload do
   left (strings are shortened, lists lose their tail, a field with no room left becomes null).
   """
 
+  alias Ket.Compliance.PII
+
   @mask "‹pii›"
 
   @keys ~w(email emailaddress mail phone phonenumber mobile tel ip ipaddress clientip remoteip remoteaddr
@@ -55,10 +57,17 @@ defmodule Ket.Scripts.External.Payload do
   defp text(s) do
     if match?({:ok, _}, :inet.parse_strict_address(String.to_charlist(s))),
       do: @mask,
-      else: String.replace(s, @email, @mask)
+      else: s |> String.replace(@email, @mask) |> mask_ips()
   rescue
     # not UTF-8: nothing to match
     _ -> s
+  end
+
+  defp mask_ips(s) do
+    case PII.hits(:ip_address, s) do
+      [] -> s
+      hits -> String.replace(s, Enum.map(hits, fn {at, n} -> binary_part(s, at, n) end), @mask)
+    end
   end
 
   @doc "`value` cut to at most `max` bytes of JSON."

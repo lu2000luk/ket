@@ -5,7 +5,7 @@ import { waitFor, within } from "@testing-library/react";
 import type { ChangeEvent } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { CodeEditorProps } from "@/components/scripts/editor-loader";
-import type { OpInput } from "@/lib/api";
+import { ApiError, type OpInput } from "@/lib/api";
 import {
   externalUrl,
   jsonProblems,
@@ -237,6 +237,22 @@ describe("external scripts", () => {
     expect(queryByText("Bridge calls")).toBeNull();
   });
 
+  it("a hook catalog that fails to load can be retried", async () => {
+    let fails = true;
+    const { findByRole, findByText, user } = renderRoute(URL, {
+      api: api(JSON.stringify(FILE), {
+        "scripts.hooks_catalog": () => {
+          if (fails) throw new ApiError(400, "invalid_input", "catalog is down");
+          return { hooks: HOOKS };
+        },
+      }),
+    });
+    expect(await findByText("catalog is down")).toBeTruthy();
+    fails = false;
+    await user.click(await findByRole("button", { name: /retry/i }));
+    expect(await findByRole("region", { name: "Hooks" })).toBeTruthy();
+  });
+
   it("builds the address each tool is called at, as the server does", () => {
     const base = { base_url: "https://t.test/", workspace: "acme", http_node_root: "/red/" };
     const at = (kind: string, ext: Parameters<typeof externalUrl>[2], test = false) =>
@@ -248,6 +264,12 @@ describe("external scripts", () => {
     );
     expect(at("windmill", { path: "f/x" })).toBe("https://t.test/api/w/acme/jobs/run/p/f/x");
     expect(at("activepieces", { url: "https://t.test/w/1", mode: "reply" })).toBe(
+      "https://t.test/w/1/sync",
+    );
+    expect(at("activepieces", { url: "https://t.test/w/1?x=1", mode: "reply" })).toBe(
+      "https://t.test/w/1/sync?x=1",
+    );
+    expect(at("activepieces", { url: "https://t.test/w/1/sync", mode: "reply" })).toBe(
       "https://t.test/w/1/sync",
     );
     expect(externalUrl("workflow", { url: "https://t.test/in" }, {})).toBe("https://t.test/in");

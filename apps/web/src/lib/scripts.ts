@@ -152,7 +152,8 @@ export function externalUrl(
   const reply = ext.mode === "reply";
   if (kind === "workflow") return ext.url || base || null;
   if (kind === "activepieces")
-    return ext.url ? (reply && !ext.url.endsWith("/sync") ? `${ext.url}/sync` : ext.url) : null;
+    // on the path: the URL may have a query
+    return ext.url ? (reply ? ext.url.replace(/(?:\/sync)?(?=\?|$)/, "/sync") : ext.url) : null;
   if (!base || !path) return null;
   if (kind === "n8n") return `${base}/${test ? "webhook-test" : "webhook"}/${path}`;
   if (kind === "node_red")

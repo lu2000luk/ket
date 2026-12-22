@@ -117,7 +117,7 @@ The key is the signing secret's text. Of a `whsec_…` secret it is the base64-d
 `ctx` is the hook's [context](context-and-effects.md) as JSON.
 
 **Personal data.** With `pii: "masked"`, properties tagged PII, email addresses, IP addresses, phone numbers, names
-and postal addresses become `"‹pii›"`. Ids stay, so the workflow can call back; an app that uses email addresses as
+and postal addresses become `"‹pii›"`. Email and IP addresses are also found inside longer text. Ids stay, so the workflow can call back; an app that uses email addresses as
 user ids sends them. `pii: "full"` sends everything. It is a [capability](capabilities.md) (`pii`), so the first
 deploy with it needs a member who may grant capabilities.
 
@@ -144,6 +144,8 @@ In `reply` mode the 2xx body is the hook's result as JSON. For `journeys.node`:
 | no answer in time, `408`, or `204` in `reply` mode | `timeout` | retried when durable |
 | 3xx | `error` | redirects are not followed: use the final URL |
 | 410 | `error` | the script's deployment in this environment is paused and the integration is marked failing |
+| 401, 403 | `error` | retried when durable; check the integration's credentials |
+| 404 | `error` | retried when durable; activate the workflow and check its path |
 | 429 | `rejected` | the durable retry waits for `Retry-After` |
 | 503 | `error` | the durable retry waits for `Retry-After` |
 | other 4xx, 5xx, connection or TLS failure | `error` | retried when durable |

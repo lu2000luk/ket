@@ -5,7 +5,7 @@ import { Plus, RefreshCw, Trash2, Webhook } from "lucide-react";
 import { lazy, Suspense, useState } from "react";
 import { kindIcon } from "@/components/brand-icons";
 import { OptionalField, OptionalFields } from "@/components/optional-field";
-import { EmptyState } from "@/components/states";
+import { EmptyState, QueryError } from "@/components/states";
 import { type ActionList, ActionMenu, ContextMenu, copyAction } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
 import { CopyValue } from "@/components/ui/copy-value";
@@ -109,6 +109,8 @@ export function ExternalForm({
       />
     );
 
+  // no hook can be shown or picked without the catalog
+  const failed = !catalog.data && catalog.isError;
   const families = (catalog.data?.hooks ?? []).filter((f) => f.external_id);
   const set = (next: ExternalManifest) => onChange(serializeExternal(next));
   const setHooks = (hooks: ExternalHook[]) => {
@@ -117,64 +119,71 @@ export function ExternalForm({
   };
 
   return (
-    // a fieldset turns every control off at once for a member who may only read
-    <fieldset disabled={readOnly} className="flex h-full min-w-0 flex-col gap-8 overflow-auto p-4">
-      <Destination m={m} set={set} />
-      <section aria-label={t("ext.hooks")} className="flex min-w-0 flex-col gap-3">
-        <div className="flex h-7 items-center justify-between">
-          <h2 className="text-section">{t("ext.hooks")}</h2>
-          {!readOnly && m.hooks.length > 0 && (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => setHooks([...m.hooks, { id: "" }])}
-              disabled={m.hooks.some((h) => !h.id)}
-            >
-              <Plus aria-hidden />
-              {t("ext.add_hook")}
-            </Button>
-          )}
-        </div>
-        {!catalog.data ? (
-          <Skeleton className="h-20 w-full rounded-lg" />
-        ) : m.hooks.length === 0 ? (
-          <div className="rounded-lg border border-dashed">
-            <EmptyState
-              level={2}
-              icon={<Webhook aria-hidden />}
-              title={t("ext.no_hooks")}
-              action={
-                !readOnly && (
-                  <Button size="sm" variant="outline" onClick={() => setHooks([{ id: "" }])}>
-                    <Plus aria-hidden />
-                    {t("ext.add_hook")}
-                  </Button>
-                )
-              }
-            />
-          </div>
-        ) : (
-          <ul className="flex flex-col gap-2">
-            {m.hooks.map((h, i) => (
-              <HookRow
-                // biome-ignore lint/suspicious/noArrayIndexKey: an id changes as it is typed; the fields are controlled
-                key={i}
-                hook={h}
-                families={families}
-                others={m.hooks.filter((_, x) => x !== i)}
-                readOnly={readOnly}
-                onChange={(next) => setHooks(m.hooks.map((x, n) => (n === i ? next : x)))}
-                onRemove={() => {
-                  setHooks(m.hooks.filter((_, x) => x !== i));
-                  if (h.id)
-                    toast.undo(t("ext.hook_removed", { hook: h.id }), () => onChange(value));
-                }}
-              />
-            ))}
-          </ul>
+    <div className="flex h-full min-w-0 flex-col gap-8 overflow-auto p-4">
+      {/* a fieldset turns every control off at once for a member who may only read */}
+      <fieldset disabled={readOnly} className="flex min-w-0 flex-col gap-8">
+        <Destination m={m} set={set} />
+        {!failed && (
+          <section aria-label={t("ext.hooks")} className="flex min-w-0 flex-col gap-3">
+            <div className="flex h-7 items-center justify-between">
+              <h2 className="text-section">{t("ext.hooks")}</h2>
+              {!readOnly && m.hooks.length > 0 && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setHooks([...m.hooks, { id: "" }])}
+                  disabled={m.hooks.some((h) => !h.id)}
+                >
+                  <Plus aria-hidden />
+                  {t("ext.add_hook")}
+                </Button>
+              )}
+            </div>
+            {!catalog.data ? (
+              <Skeleton className="h-20 w-full rounded-lg" />
+            ) : m.hooks.length === 0 ? (
+              <div className="rounded-lg border border-dashed">
+                <EmptyState
+                  level={2}
+                  icon={<Webhook aria-hidden />}
+                  title={t("ext.no_hooks")}
+                  action={
+                    !readOnly && (
+                      <Button size="sm" variant="outline" onClick={() => setHooks([{ id: "" }])}>
+                        <Plus aria-hidden />
+                        {t("ext.add_hook")}
+                      </Button>
+                    )
+                  }
+                />
+              </div>
+            ) : (
+              <ul className="flex flex-col gap-2">
+                {m.hooks.map((h, i) => (
+                  <HookRow
+                    // biome-ignore lint/suspicious/noArrayIndexKey: an id changes as it is typed; the fields are controlled
+                    key={i}
+                    hook={h}
+                    families={families}
+                    others={m.hooks.filter((_, x) => x !== i)}
+                    readOnly={readOnly}
+                    onChange={(next) => setHooks(m.hooks.map((x, n) => (n === i ? next : x)))}
+                    onRemove={() => {
+                      setHooks(m.hooks.filter((_, x) => x !== i));
+                      if (h.id)
+                        toast.undo(t("ext.hook_removed", { hook: h.id }), () => onChange(value));
+                    }}
+                  />
+                ))}
+              </ul>
+            )}
+          </section>
         )}
-      </section>
-    </fieldset>
+      </fieldset>
+      {failed && (
+        <QueryError error={catalog.error} retry={() => void catalog.refetch()} className="" />
+      )}
+    </div>
   );
 }
 

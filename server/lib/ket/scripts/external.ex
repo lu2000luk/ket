@@ -390,7 +390,7 @@ defmodule Ket.Scripts.External do
       )
 
     us = System.monotonic_time(:microsecond) - t0
-    out = classify(answer, ext["mode"], call)
+    out = answer |> classify(ext["mode"], call) |> advise(inst)
 
     Ket.Trace.end_span(
       span,
@@ -472,12 +472,15 @@ defmodule Ket.Scripts.External do
   @spec take_ctx(String.t()) :: {:ok, binary()} | :error
   defdelegate take_ctx(token), to: CtxLink, as: :take
 
-  @doc "Deletes expired `ctx_url` links (daily, `Ket.Scripts.Jobs.PruneCaptures`)."
+  @doc "Deletes expired `ctx_url` links (hourly, `Ket.Scripts.Jobs.PruneCtxLinks`)."
   defdelegate prune_ctx_links, to: CtxLink, as: :prune
 
   # --- the answer ---------------------------------------------------------------------------------------------------
 
   defp classify({:ok, %{status: s, body: b, headers: hs}}, mode, call) do
+    # a header may hold any bytes, and these end up in JSON
+    hs = Enum.map(hs, fn {k, v} -> {k, String.replace_invalid(v)} end)
+
     base = %{
       http_status: s,
       headers: hs,
@@ -523,6 +526,34 @@ defmodule Ket.Scripts.External do
   defp answered(429, headers, _body), do: %{status: :rejected, retry_after: retry_after(headers)}
   defp answered(503, headers, _body), do: %{status: :error, retry_after: retry_after(headers)}
   defp answered(_status, _headers, _body), do: %{status: :error}
+
+  # what to do about the usual refusals; the tool's own words follow it
+  defp advise(%{http_status: 404} = out, %{kind: "n8n"}),
+    do:
+      Map.put(
+        out,
+        :message,
+        "no workflow listens at this address; activate it and check its path (the test URL works only while the " <>
+          "n8n editor listens)"
+      )
+
+  defp advise(%{http_status: 404} = out, _inst),
+    do:
+      Map.put(
+        out,
+        :message,
+        "no workflow at this address; turn it on and check its path or URL in the script"
+      )
+
+  defp advise(%{http_status: s} = out, inst) when s in [401, 403],
+    do:
+      Map.put(
+        out,
+        :message,
+        "the tool refused the credentials; check those of the #{inst.name} integration under Settings → Integrations"
+      )
+
+  defp advise(out, _inst), do: out
 
   defp no_answer, do: %{status: :timeout, message: "the workflow sent no answer"}
 
@@ -610,6 +641,8 @@ defmodule Ket.Scripts.External do
     if String.valid?(body) or String.valid?(binary_part(body, 0, min(byte_size(body), 4))),
       do:
         body
+        # a Latin-1 error page of a proxy, or a text cut at the size limit
+        |> String.replace_invalid()
         |> String.slice(0, @excerpt)
         |> String.replace(<<0>>, "")
         |> Integrations.mask_credentials(credentials)

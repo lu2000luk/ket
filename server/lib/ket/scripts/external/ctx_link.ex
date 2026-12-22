@@ -3,7 +3,7 @@ defmodule Ket.Scripts.External.CtxLink do
   The `ctx_url` of a delivery whose ctx was cut (12 §5.3): the whole ctx, as the tool may see it (PII masked unless
   its script holds `pii: full`), stored as an object for `KET_EXTERNAL_HOOK_CTX_TTL_S` (15 min) and readable once at
   `GET /api/v1/script-ctx/<token>` (`KetWeb.ScriptCtx`). The token is 256 random bits, stored only as its SHA-256;
-  reading deletes the row, so of two concurrent reads one gets the ctx. `prune/0` (daily, with the captures) removes
+  reading deletes the row, so of two concurrent reads one gets the ctx. `prune/0` (hourly) removes
   the links nobody read.
   """
   use Ecto.Schema

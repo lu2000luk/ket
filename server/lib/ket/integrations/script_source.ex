@@ -80,7 +80,12 @@ defmodule Ket.Integrations.ScriptSource do
       @windmill_query
   end
 
-  defp sync(url), do: if(String.ends_with?(url, "/sync"), do: url, else: url <> "/sync")
+  # on the path: the URL may have a query
+  defp sync(url) do
+    [path | query] = String.split(url, "?", parts: 2)
+    path = if String.ends_with?(path, "/sync"), do: path, else: path <> "/sync"
+    Enum.join([path | query], "?")
+  end
 
   defp base(c), do: String.trim_trailing(c["base_url"] || c["url"] || "", "/")
 

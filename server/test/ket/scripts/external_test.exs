@@ -458,6 +458,7 @@ defmodule Ket.Scripts.ExternalTest do
       "user" => %{"id" => "bob@example.com", "name" => "Bob", "props" => %{"firstName" => "Bob"}},
       "event" => %{"name" => "order_paid", "context" => %{"ip" => "203.0.113.9"}},
       "peer" => "2001:db8::1",
+      "note" => "login of bob@example.com from 1.2.3.4 (was [2001:db8::7]:443) at 10:20:30",
       "ref" => "R-1"
     }
 
@@ -469,6 +470,7 @@ defmodule Ket.Scripts.ExternalTest do
              },
              "event" => %{"name" => "order_paid", "context" => %{"ip" => "‹pii›"}},
              "peer" => "‹pii›",
+             "note" => "login of ‹pii› from ‹pii› (was [‹pii›]:443) at 10:20:30",
              "ref" => "‹pii›"
            }
   end
@@ -602,8 +604,26 @@ defmodule Ket.Scripts.ExternalTest do
       refute inspect(resp) =~ "header-secret-1"
       # one log line per attempt, without the query
       assert [%{"msg" => "POST http://127.0.0.1:" <> _}] = resp["logs"]
+      if name == "status_404", do: assert(resp["error"]["message"] =~ "activate it")
     end
 
+    # a proxy's Latin-1 page: the bytes that are not UTF-8 never reach a row
+    answer(c, "/webhook/orders", {502, [], <<"<p>Erreur r", 0xE9, "seau">>})
+    assert {:ok, resp} = invoke(c)
+    assert resp["error"] == %{"name" => "status_502", "message" => "<p>Erreur r�seau"}
+    assert Jason.encode!(resp["logs"]) =~ "r�seau"
+
+    assert {:ok, page} =
+             Ops.run("integrations.list", c.admin, %{org_id: c.org, project_id: c.project})
+
+    assert Jason.encode!(page) =~ "r�seau"
+
+    answer(c, "/webhook/orders", {401, [], ""})
+    assert {:ok, resp} = invoke(c)
+    assert resp["error"]["message"] =~ "check those of the n8n integration"
+
+    answer(c, "/webhook/orders", {200, [{"x-run-id", <<"r", 0xE9>>}], ""})
+    assert {:ok, %{"external_ref" => "r�"}} = invoke(c)
     assert status(c) in [:ok, :unknown]
 
     {:ok, _} =
@@ -848,6 +868,8 @@ defmodule Ket.Scripts.ExternalTest do
     assert %{url: ^hook} = url.(ap, %{"url" => hook}, mode: "async")
     assert %{url: sync} = url.(ap, %{"url" => hook}, mode: "reply")
     assert sync == hook <> "/sync"
+    assert %{url: sync} = url.(ap, %{"url" => hook <> "?x=1"}, mode: "reply")
+    assert sync == hook <> "/sync?x=1"
 
     wm = inst.("windmill", Map.put(base, "workspace", "main"), %{"token" => "wm-token"})
 

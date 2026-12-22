@@ -9,7 +9,7 @@ defmodule Ket.Scripts.Dispatch.WalConsumer do
       one invocation per handler (`Ket.Scripts.Dispatch.durable_jobs/4` args, then `run_durable/2`, which goes to a
       `scripts` node when this one has none), at most `max_inflight` at a time, never in the ingest path.
     * A failed first attempt is handed to Oban (`Ket.Scripts.Jobs.Invoke`, queue `scripts`, retried with backoff,
-      then a dead letter). Its checkpoint (`:scripts_hooks`) moves past a record once each of its invocations
+      then a dead letter), after 10 s or the longer `Retry-After` of an external tool. Its checkpoint (`:scripts_hooks`) moves past a record once each of its invocations
       completed or was handed over, written every `check_ms` (1 s); a restart resumes there (at-least-once; bridge
       writes dedupe by the idempotency key `sha256(hook ‖ event uuid ‖ dpl)`). A failure whose Oban insert fails
       (app DB down) is not handed over: its record stays unfinished and it runs again after `retry_ms` (10 s), until
@@ -268,13 +268,15 @@ defmodule Ket.Scripts.Dispatch.WalConsumer do
     case run.(args, 1) do
       :ok -> :ok
       {:cancel, _} -> :ok
+      # an external tool's Retry-After (12 §5.3)
+      {:error, {:retry_after, _status, s}} -> handoff(args, max(s, @retry_in_s))
       _failed -> handoff(args)
     end
   end
 
   # `:unsaved`: the Oban insert failed (app DB down), the invocation must not count as handed over
-  defp handoff(args) do
-    case Invoke.spill([Map.put(args, "a0", 1)], :scripts, schedule_in: @retry_in_s) do
+  defp handoff(args, wait_s \\ @retry_in_s) do
+    case Invoke.spill([Map.put(args, "a0", 1)], :scripts, schedule_in: wait_s) do
       1 -> :retried
       0 -> :unsaved
     end
