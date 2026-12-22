@@ -53,9 +53,9 @@ impl Head {
         Ok(Self { len: buf.len(), hash: h.finish() })
     }
 
-    /// Whether `f` still (or also) starts with these bytes.
+    /// Whether `f` still (or also) starts with these bytes; every file starts with none.
     fn matches(&self, f: &mut File) -> bool {
-        Head::read(f, self.len).is_ok_and(|h| h == *self)
+        self.len == 0 || Head::read(f, self.len).is_ok_and(|h| h == *self)
     }
 }
 
@@ -132,6 +132,8 @@ pub struct FileSource {
     parser: Parser,
     start_pattern: Option<Regex>,
     files: Vec<Tracked>,
+    /// Copies still being written, by identity, since when.
+    copies: HashMap<String, Instant>,
     saved: Vec<Saved>,
     /// Files present at the first look obey `start`; later ones are new.
     first: bool,
@@ -161,6 +163,7 @@ impl FileSource {
             tokens: f64::from(cfg.rate_limit.unwrap_or(1000)),
             filled: now,
             files: Vec::new(),
+            copies: HashMap::new(),
             last_positions: Vec::new(),
             turn: 0,
             rotate_wait,
@@ -245,6 +248,7 @@ impl FileSource {
             }
         }
         self.first = false;
+        self.copies.retain(|id, _| opened.contains_key(id));
         let mut kept = Vec::new();
         // saved files that are not where they were: renamed while KRM was down
         for s in std::mem::take(&mut self.saved) {
@@ -283,15 +287,25 @@ impl FileSource {
             Some(_) => {}
             None if self.first && self.cfg.start == LogStart::End => offset = size,
             None if self.first => {}
+            // the copy copytruncate is about to write, or a new file: the content tells
+            None if size == 0 => return Ok(()),
             None => {
                 // the copy copytruncate made of a file that was read already
-                let of = |h: &Head, at: u64, file: &mut File| h.len > 0 && at > 0 && at <= size && h.matches(file);
+                let of = |h: &Head, at: u64, file: &mut File| h.len > 0 && at > 0 && h.matches(file);
                 let copied = self.files.iter().find_map(|f| match &f.before {
                     Some((h, at)) if of(h, *at, &mut file) => Some(*at),
                     _ if of(&f.head, f.done, &mut file) => Some(f.done),
                     _ => None,
                 });
-                offset = copied.unwrap_or(0);
+                // still being written: the part that was read must be there first. A file that stays shorter is another
+                // one with the same beginning
+                if copied.is_some_and(|at| at > size)
+                    && now.duration_since(*self.copies.entry(id.clone()).or_insert(now)) < self.rotate_wait
+                {
+                    return Ok(());
+                }
+                self.copies.remove(&id);
+                offset = copied.filter(|at| *at <= size).unwrap_or(0);
             }
         }
         self.files.push(Tracked {
@@ -607,6 +621,31 @@ mod tests {
         std::fs::OpenOptions::new().write(true).open(d.path("app.log")).unwrap().set_len(0).unwrap();
         d.append("app.log", "5 is longer than the four before it\n");
         assert_eq!(t.after(1000), ["5 is longer than the four before it"]);
+    }
+
+    #[test]
+    fn a_copy_seen_while_it_is_written() {
+        let d = Dir::new();
+        let one = "1".repeat(300);
+        let old = format!("{one}\n2\n");
+        d.append("app.log", &old);
+        let mut t = Tail::new(&d, json!({}), None);
+        assert_eq!(t.after(0), [&one, "2"]);
+        d.append("app.log", "3\n");
+        for (part, want) in [("", vec!["3"]), (&old[..301], vec![]), ("2\n3\n", vec![])] {
+            d.append("app.log.1", part);
+            assert_eq!(t.after(1000), want, "{part:?}");
+        }
+        // truncated to nothing, looked at twice, then copied late: the copy is still recognized
+        std::fs::OpenOptions::new().write(true).open(d.path("app.log")).unwrap().set_len(0).unwrap();
+        assert!(t.after(1000).is_empty());
+        assert!(t.after(1000).is_empty());
+        d.append("app.log.2", &format!("{old}3\n"));
+        assert!(t.after(1000).is_empty());
+        // another file with the same beginning is read once it is clear that nothing more comes
+        d.append("app.log.3", &old);
+        assert!(t.after(1000).is_empty());
+        assert_eq!(t.after(31_000), [&one, "2"]);
     }
 
     #[test]

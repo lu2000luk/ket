@@ -283,6 +283,30 @@ pub struct OtlpSender {
     headers: Vec<(String, String)>,
     timeout: Duration,
     pub converter: Converter,
+    /// What the receiver took of a batch that is not done: a retry leaves it out.
+    accepted: Accepted,
+}
+
+/// The signals taken of the batch `id`, each with the part of it (`Batch::halves`: part p splits into 2p and 2p + 1).
+#[derive(Debug, Clone, Default)]
+struct Accepted {
+    id: Vec<u8>,
+    parts: HashSet<(u32, Signal)>,
+}
+
+impl Accepted {
+    /// Whether the signal of this part was taken, alone or in the part it was split from.
+    fn has(&mut self, batch: &Batch, signal: Signal) -> bool {
+        if self.id != batch.batch_id {
+            *self = Self { id: batch.batch_id.clone(), parts: HashSet::new() };
+        }
+        std::iter::successors(Some(batch.part.max(1)), |p| Some(p / 2).filter(|p| *p > 0))
+            .any(|p| self.parts.contains(&(p, signal)))
+    }
+
+    fn add(&mut self, batch: &Batch, signal: Signal) {
+        self.parts.insert((batch.part.max(1), signal));
+    }
 }
 
 /// Where Ket is, for OTLP to Ket's own receiver.
@@ -343,23 +367,29 @@ impl OtlpSender {
                 json: p == OtlpProtocol::HttpJson,
             },
         };
-        Ok(Self { target, headers, timeout, converter })
+        Ok(Self { target, headers, timeout, converter, accepted: Accepted::default() })
     }
 
     pub async fn send(&mut self, batch: &Batch) -> Outcome {
         let (metrics, logs) = self.converter.convert(batch);
-        if let Some(m) = metrics {
+        if let Some(m) = metrics
+            && !self.accepted.has(batch, Signal::Metrics)
+        {
             let o = self.export(Signal::Metrics, &m).await;
             if !matches!(o, Outcome::Ok { .. }) {
                 return o;
             }
             self.converter.commit();
+            self.accepted.add(batch, Signal::Metrics);
         }
-        if let Some(l) = logs {
+        if let Some(l) = logs
+            && !self.accepted.has(batch, Signal::Logs)
+        {
             let o = self.export(Signal::Logs, &l).await;
             if !matches!(o, Outcome::Ok { .. }) {
                 return o;
             }
+            self.accepted.add(batch, Signal::Logs);
         }
         // a batch holds one forwarded request, so a failed one never repeats another
         for r in &batch.otlp {
@@ -381,6 +411,9 @@ impl OtlpSender {
             if !matches!(o, Outcome::Ok { .. }) {
                 return o;
             }
+        }
+        if batch.part <= 1 {
+            self.accepted = Accepted::default();
         }
         Outcome::Ok { config_version: None, duplicate: false }
     }

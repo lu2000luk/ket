@@ -6,12 +6,13 @@ use regex::Regex;
 use reqwest::header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE, HeaderMap, HeaderName, HeaderValue};
 
 use super::{CustomSample, Run, clip, exec::json_samples, promtext};
-use crate::config::custom::{Relabel, RelabelAction, ScrapeFormat, ScrapeTarget};
+use crate::config::custom::{Relabel, RelabelAction, ScrapeFormat, ScrapeTarget, missing_secret};
 use crate::semconv::Kind;
 use crate::transport::client::{describe, install_crypto};
 
 const DEFAULT_MAX_SERIES: usize = 10_000;
 const DEFAULT_MAX_BODY: u64 = 16 << 20;
+const MAX_REDIRECTS: usize = 5;
 const ACCEPT_TEXT: &str =
     "application/openmetrics-text;version=1.0.0;q=0.6,text/plain;version=0.0.4;q=0.5,application/json;q=0.2,*/*;q=0.1";
 
@@ -143,6 +144,17 @@ impl Scraper {
         let mut b = reqwest::Client::builder()
             .user_agent(concat!("krm/", env!("CARGO_PKG_VERSION")))
             .default_headers(headers)
+            // the headers and the query may hold credentials: they stay with the origin they were written for
+            .redirect(reqwest::redirect::Policy::custom(|a| {
+                let first = &a.previous()[0];
+                if a.previous().len() > MAX_REDIRECTS {
+                    a.error("too many redirects")
+                } else if a.url().origin() == first.origin() {
+                    a.follow()
+                } else {
+                    a.stop()
+                }
+            }))
             .no_proxy();
         if let Some(t) = &self.target.tls {
             if t.skip_verify {
@@ -160,16 +172,24 @@ impl Scraper {
     }
 
     async fn fetch(&mut self) -> Result<(String, ScrapeFormat), String> {
+        missing_secret(&self.target)?;
         let mut req = self.client()?.get(&self.target.url);
         if let Some((u, p)) = self.target.auth.as_ref().and_then(|a| a.username.as_ref().zip(a.password.as_ref())) {
             req = req.basic_auth(u, Some(p));
         }
         // the URL may carry a secret in its query, so errors leave it out
-        let mut resp = req.send().await.map_err(|e| describe(&e.without_url()))?;
+        let mut resp = req.send().await.map_err(|e| {
+            if e.is_connect() {
+                // the next run reads the CAs again: a renewed ca_file or trust store helps without a restart
+                self.client = None;
+            }
+            describe(&e.without_url())
+        })?;
         if !resp.status().is_success() {
             let hint = match resp.status().as_u16() {
                 401 | 403 => "; check auth",
                 404 => "; check the path of url",
+                300..=399 => "; it redirects to another origin: set url to the address it ends at",
                 _ => "",
             };
             return Err(format!("HTTP {}{hint}", resp.status()));
@@ -192,6 +212,8 @@ impl Scraper {
 
     /// The samples left after relabeling, and how many `max_series` cut.
     fn parse(&self, body: &str, format: ScrapeFormat) -> Result<(Vec<CustomSample>, usize), String> {
+        let max = self.target.max_series.map_or(DEFAULT_MAX_SERIES, |n| n as usize);
+        let keep = |s: &mut CustomSample| self.rules.iter().all(|r| r.apply(s));
         let mut samples = if format == ScrapeFormat::Json {
             if self.target.json_paths.is_empty() {
                 return Err("the endpoint answers JSON; set format: json and json_paths".into());
@@ -205,10 +227,9 @@ impl Scraper {
                 value,
             })?
         } else {
-            promtext::parse(body, usize::MAX).map_err(|e| format!("not Prometheus text: {e}"))?.0
+            return promtext::parse(body, max, keep).map_err(|e| format!("not Prometheus text: {e}"));
         };
-        samples.retain_mut(|s| self.rules.iter().all(|r| r.apply(s)));
-        let max = self.target.max_series.map_or(DEFAULT_MAX_SERIES, |n| n as usize);
+        samples.retain_mut(keep);
         let cut = samples.len().saturating_sub(max);
         samples.truncate(max);
         Ok((samples, cut))

@@ -186,7 +186,8 @@ fn schema_round_trips_against_the_types() {
     errors.retain(|e| !e.contains("deadline: has no effect here"));
     let secrets = errors.len();
     errors.retain(|e| !(e.contains("the secret") && e.contains("has no value")));
-    assert_eq!(secrets - errors.len(), 6, "every vault reference Ket did not replace is named");
+    // one in a command, a target or a check fails that item when it runs
+    assert_eq!(secrets - errors.len(), 1, "the OTLP headers cannot do without theirs");
     assert!(errors.is_empty(), "{errors:?}");
     assert_eq!(serde_json::to_value(&cfg).unwrap(), full, "serialize(deserialize(x)) == x");
 

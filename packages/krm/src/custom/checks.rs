@@ -20,7 +20,7 @@ use tokio::net::TcpStream;
 use super::tls::{Certificate, Trust};
 use super::{CustomSample, Run, clip, ping};
 use crate::collect::selfmon::{CheckState, Stats};
-use crate::config::custom::{Check, CheckKind, DnsType, Expect, dns_server, status_ranges};
+use crate::config::custom::{Check, CheckKind, DnsType, Expect, dns_server, missing_secret, status_ranges};
 use crate::scheduler::lock;
 
 const MAX_REDIRECTS: usize = 10;
@@ -33,6 +33,8 @@ pub struct Checker {
     state: CheckState,
     trust: Option<Trust>,
     resolver: Option<Resolver<TokioRuntimeProvider>>,
+    /// When the current run times out.
+    until: Instant,
 }
 
 /// What a run measured so far; it survives a run that times out.
@@ -62,11 +64,12 @@ impl Checker {
     pub fn new(check: Check, stats: Arc<Stats>, known: Option<&CheckState>) -> Self {
         let kind = check.kind.as_str();
         let state = known.filter(|k| k.kind == kind).cloned().unwrap_or(CheckState { kind, ..Default::default() });
-        Self { check, stats, state, trust: None, resolver: None }
+        Self { check, stats, state, trust: None, resolver: None, until: Instant::now() }
     }
 
     pub async fn run(&mut self, timeout: Duration) -> Run {
         let started = Instant::now();
+        self.until = started + timeout;
         let mut seen = Seen::default();
         let result = match tokio::time::timeout(timeout, self.probe(&mut seen, started, timeout)).await {
             Ok(r) => r,
@@ -108,6 +111,7 @@ impl Checker {
     }
 
     async fn probe(&mut self, seen: &mut Seen, started: Instant, timeout: Duration) -> Result<(), String> {
+        missing_secret(&self.check)?;
         match self.check.kind {
             CheckKind::Http => self.http(seen).await,
             CheckKind::Tcp => self.tcp(seen).await,
@@ -130,6 +134,10 @@ impl Checker {
         let (stream, cert) = trust.handshake(tcp, name).await?;
         add(&mut seen.tls, t.elapsed());
         seen.certificate(&cert);
+        if cert.trust.is_err() {
+            // read again by the next run: the CA file or the trust store may be renewed by then
+            self.trust = None;
+        }
         match cert.trust {
             Err(e) if !self.check.tls_skip_verify => Err(e),
             _ => Ok(stream),
@@ -138,13 +146,13 @@ impl Checker {
 
     async fn tls(&mut self, seen: &mut Seen) -> Result<(), String> {
         let host = self.host().to_string();
-        let tcp = connect(&host, self.check.port.unwrap_or(443), seen).await?;
+        let tcp = connect(&host, self.check.port.unwrap_or(443), self.until, seen).await?;
         let name = self.check.sni.clone().unwrap_or(host);
         self.secure(tcp, &name, seen).await.map(|_| ())
     }
 
     async fn tcp(&mut self, seen: &mut Seen) -> Result<(), String> {
-        let mut s = connect(self.host(), self.check.port.unwrap_or(0), seen).await?;
+        let mut s = connect(self.host(), self.check.port.unwrap_or(0), self.until, seen).await?;
         if let Some(t) = &self.check.send {
             s.write_all(t.as_bytes()).await.map_err(|e| format!("send: {e}"))?;
         }
@@ -299,7 +307,7 @@ impl Checker {
     ) -> Result<(u16, Option<String>, String), String> {
         let host = url.host_str().ok_or("the URL has no host")?.trim_matches(['[', ']']).to_string();
         let port = url.port_or_known_default().unwrap_or(80);
-        let tcp = connect(&host, port, seen).await?;
+        let tcp = connect(&host, port, self.until, seen).await?;
         let _ = tcp.set_nodelay(true);
         let mut path = url.path().to_string();
         if let Some(q) = url.query() {
@@ -386,19 +394,46 @@ async fn resolve(host: &str, port: u16, seen: &mut Seen) -> Result<Vec<SocketAdd
     Ok(addrs)
 }
 
-/// Tries every address in the system's order.
-async fn connect(host: &str, port: u16, seen: &mut Seen) -> Result<TcpStream, String> {
+async fn connect(host: &str, port: u16, until: Instant, seen: &mut Seen) -> Result<TcpStream, String> {
     let addrs = resolve(host, port, seen).await?;
     let t = Instant::now();
+    let s = first_that_connects(&addrs, until).await?;
+    add(&mut seen.connect, t.elapsed());
+    Ok(s)
+}
+
+/// Tries every address in the system's order. One that does not answer (IPv6 without a route) only uses its share of the
+/// time left; the last one has all of it.
+async fn first_that_connects(addrs: &[SocketAddr], until: Instant) -> Result<TcpStream, String> {
     let mut last = String::new();
-    for a in &addrs {
-        match TcpStream::connect(a).await {
-            Ok(s) => {
-                add(&mut seen.connect, t.elapsed());
-                return Ok(s);
+    for (i, a) in addrs.iter().enumerate() {
+        let others = (addrs.len() - i) as u32;
+        let share = until.saturating_duration_since(Instant::now()) / others;
+        let tried = async {
+            if others == 1 {
+                return TcpStream::connect(a).await;
             }
+            let slow = |_| std::io::Error::other(format!("no answer within {share:?}"));
+            tokio::time::timeout(share, TcpStream::connect(a)).await.map_err(slow)?
+        };
+        match tried.await {
+            Ok(s) => return Ok(s),
             Err(e) => last = format!("cannot connect to {a}: {e}"),
         }
     }
     Err(last)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn an_address_without_an_answer_leaves_time_for_the_next() {
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        // 192.0.2.0/24 is for documentation: nothing answers there
+        let addrs = ["192.0.2.1:9".parse().unwrap(), l.local_addr().unwrap()];
+        let until = Instant::now() + Duration::from_secs(2);
+        assert!(first_that_connects(&addrs, until).await.is_ok() && Instant::now() < until);
+    }
 }

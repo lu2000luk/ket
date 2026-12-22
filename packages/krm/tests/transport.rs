@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-use fake::{FakeCollector, FakeKet, Script, wait_for};
+use fake::{FakeCollector, FakeKet, Req, Resp, Script, serve_tcp, wait_for};
 use krm::agent::{self, Options};
 use krm::buffer::Buffer;
 use krm::collect::host::{MemStat, RecordedHost, Snapshot};
@@ -20,7 +20,8 @@ use krm::semconv::Kind;
 use krm::series::{Point, SeriesDef};
 use krm::transport::client::{self, Api};
 use krm::transport::otlp::{NodeInfo, OtlpSender};
-use krm::transport::{MakeSender, Sender, Shared, Shipper};
+use krm::transport::{MakeSender, Outcome, Sender, Shared, Shipper};
+use opentelemetry_proto::tonic::logs::v1::{LogRecord, ResourceLogs, ScopeLogs};
 use serde_json::{Value, json};
 use tokio::sync::{mpsc, watch};
 
@@ -314,6 +315,46 @@ async fn otlp_http_protobuf_json_and_grpc() {
         }
         h.finish().await;
     }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_otlp_retry_leaves_out_what_was_accepted() {
+    // logs: 503, 413, then fine
+    let seen = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let log = seen.clone();
+    let addr = serve_tcp(Arc::new(move |req: Req| {
+        let log = log.clone();
+        Box::pin(async move {
+            let mut l = log.lock().unwrap();
+            l.push(req.path.clone());
+            let n = l.iter().filter(|p| *p == "/v1/logs").count();
+            match (req.path.as_str(), n) {
+                ("/v1/logs", 1) => Resp::empty(503),
+                ("/v1/logs", 2) => Resp::empty(413),
+                _ => Resp::json(200, json!({})),
+            }
+        })
+    }))
+    .await;
+    let c = cfg(json!({"transport": {"mode": "otlp", "otlp": {"endpoint": format!("http://{addr}")}}}));
+    let node = NodeInfo { monitor: "m".into(), host_name: "h".into(), host_id: None, labels: Default::default() };
+    let ext = || client::http_client(&Bootstrap::default(), &Endpoint::Http(String::new()));
+    let mut s = OtlpSender::new(&c.transport.otlp, Duration::from_secs(5), &node, None, &ext, None).unwrap();
+    let mut batch = krm::proto::build_batch(1, [7; 16], 0, "", &[point(1), point(2)], 0);
+    let scope = ScopeLogs { log_records: vec![LogRecord::default()], ..Default::default() };
+    batch.logs = vec![ResourceLogs { scope_logs: vec![scope], ..Default::default() }; 2];
+
+    assert!(matches!(s.send(&batch).await, Outcome::Retry(..)));
+    assert!(matches!(s.send(&batch).await, Outcome::TooLarge));
+    let (a, b) = batch.halves().unwrap();
+    for part in [&a, &b, &a] {
+        assert!(matches!(s.send(part).await, Outcome::Ok { .. }));
+    }
+    let paths = |p: &str| seen.lock().unwrap().iter().filter(|x| *x == p).count();
+    assert_eq!((paths("/v1/metrics"), paths("/v1/logs")), (1, 4));
+    batch.batch_id = vec![8; 16];
+    assert!(matches!(s.send(&batch).await, Outcome::Ok { .. }));
+    assert_eq!((paths("/v1/metrics"), paths("/v1/logs")), (2, 5));
 }
 
 fn recorded_host() -> Arc<RecordedHost> {

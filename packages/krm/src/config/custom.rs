@@ -938,31 +938,25 @@ fn logs(c: &LogsConfig, err: Err<'_>) {
     }
 }
 
-/// Ket replaces `vault:<name>` when it delivers a config, so one that is still here has no value (or never will: in
-/// krm.toml).
-pub fn unresolved(c: &ServerConfig, err: Err<'_>) {
-    fn walk(path: &str, v: &serde_json::Value, err: Err<'_>) {
+/// The first `vault:<name>` left in an item, as an error. Ket replaces them when it delivers a config, so one that is
+/// still here has no value (or never will: in krm.toml). Only that item fails; the rest of the config works.
+pub fn missing_secret(item: &impl Serialize) -> Result<(), String> {
+    fn find(v: &serde_json::Value) -> Option<&str> {
         match v {
-            serde_json::Value::String(s) if s.starts_with("vault:") => {
-                let name = &s["vault:".len()..];
-                err(
-                    path.into(),
-                    format!(
-                        "the secret {name:?} has no value: set it for this environment in Ket (Settings, Secrets), then \
-                         save the config again; in krm.toml write the value itself"
-                    ),
-                );
-            }
-            serde_json::Value::Array(a) => {
-                a.iter().enumerate().for_each(|(i, v)| walk(&format!("{path}.{i}"), v, err));
-            }
-            serde_json::Value::Object(o) => o.iter().for_each(|(k, v)| walk(&format!("{path}.{k}"), v, err)),
-            _ => {}
+            serde_json::Value::String(s) => s.strip_prefix("vault:"),
+            serde_json::Value::Array(a) => a.iter().find_map(find),
+            // labels are stored in the clear, so Ket never puts a secret there
+            serde_json::Value::Object(o) => o.iter().filter(|(k, _)| *k != "labels").find_map(|(_, v)| find(v)),
+            _ => None,
         }
     }
-    if let Ok(serde_json::Value::Object(o)) = serde_json::to_value(c) {
-        o.iter().for_each(|(k, v)| walk(k, v, err));
-    }
+    let v = serde_json::to_value(item).unwrap_or_default();
+    find(&v).map_or(Ok(()), |name| {
+        Err(format!(
+            "the secret {name:?} has no value: set it for this environment in Ket (Settings, Secrets); in krm.toml write \
+             the value itself"
+        ))
+    })
 }
 
 /// Replaces the values that may be secrets, so a printed config never shows one.

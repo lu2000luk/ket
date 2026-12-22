@@ -12,8 +12,13 @@ struct Family {
     unit: Option<String>,
 }
 
-/// Every sample of the text, at most `max` of them (the second value counts the rest). An error names its line.
-pub fn parse(text: &str, max: usize) -> Result<(Vec<CustomSample>, usize), String> {
+/// The samples of the text that `keep` (which may change them) lets through, at most `max` of them; the second value
+/// counts the rest, which never take memory. An error names its line.
+pub fn parse(
+    text: &str,
+    max: usize,
+    keep: impl Fn(&mut CustomSample) -> bool,
+) -> Result<(Vec<CustomSample>, usize), String> {
     let mut families: HashMap<&str, Family> = HashMap::new();
     let mut out = Vec::new();
     let mut cut = 0;
@@ -36,11 +41,15 @@ pub fn parse(text: &str, max: usize) -> Result<(Vec<CustomSample>, usize), Strin
         let value = rest.split_whitespace().next().ok_or_else(|| at(i, line, "no value"))?;
         let value = number(value).ok_or_else(|| at(i, line, "the value is not a number"))?;
         let Some((kind, unit)) = describe(&name, &families) else { continue };
+        let mut s = CustomSample { name: name.into(), kind, unit: unit.into(), labels, value };
+        if !keep(&mut s) {
+            continue;
+        }
         if out.len() >= max {
             cut += 1;
             continue;
         }
-        out.push(CustomSample { name: name.into(), kind, unit: unit.into(), labels, value });
+        out.push(s);
     }
     Ok((out, cut))
 }
@@ -195,7 +204,7 @@ http_request_duration_seconds_count 144320
 rpc_duration_seconds{quantile="0.01"} 3102
 rpc_duration_seconds_count 2693
 "#;
-        let (s, cut) = parse(text, 100).unwrap();
+        let (s, cut) = parse(text, 100, |_| true).unwrap();
         assert_eq!((s.len(), cut), (11, 0));
         let r = find(&s, "http_requests_total");
         assert_eq!((r.kind, r.value, r.unit.as_ref()), (Kind::Counter, 1027.0, ""));
@@ -210,7 +219,9 @@ rpc_duration_seconds_count 2693
         assert_eq!((sum.kind, sum.unit.as_ref()), (Kind::Counter, "s"));
         assert_eq!(find(&s, "rpc_duration_seconds").kind, Kind::Gauge);
         assert_eq!(find(&s, "rpc_duration_seconds_count").kind, Kind::Counter);
-        assert_eq!(parse(text, 4).unwrap().1, 7);
+        assert_eq!(parse(text, 4, |_| true).unwrap().1, 7);
+        let (s, cut) = parse(text, 1, |s| s.name.starts_with("rpc_")).unwrap();
+        assert_eq!((s.len(), cut), (1, 1), "what keep drops is not counted");
     }
 
     #[test]
@@ -220,7 +231,7 @@ rpc_duration_seconds_count 2693
             foo_seconds_created 1520430000.123\n\
             # TYPE build info\nbuild_info{version=\"1.2\"} 1\n\
             {\"my.metric\", \"host.id\"=\"x\"} 2\n# EOF\nafter 1\n";
-        let (s, _) = parse(text, 100).unwrap();
+        let (s, _) = parse(text, 100, |_| true).unwrap();
         let names: Vec<&str> = s.iter().map(|s| s.name.as_ref()).collect();
         assert_eq!(names, ["foo_seconds_total", "build_info", "my.metric"]);
         assert_eq!((s[0].kind, s[0].unit.as_ref(), s[0].value), (Kind::Counter, "s", 17.0));
@@ -237,20 +248,20 @@ rpc_duration_seconds_count 2693
             ("a x", "not a number"),
             ("{a=\"b\"} 1", "no metric name"),
         ] {
-            assert!(parse(text, 10).unwrap_err().contains(needle), "{text}");
+            assert!(parse(text, 10, |_| true).unwrap_err().contains(needle), "{text}");
         }
     }
 
     proptest! {
         #[test]
         fn never_panics(s in "\\PC{0,80}") {
-            let _ = parse(&s, 10);
+            let _ = parse(&s, 10, |_| true);
         }
 
         #[test]
         fn label_values_round_trip(v in "\\PC{0,30}") {
             let esc = v.replace('\\', "\\\\").replace('"', "\\\"").replace('\n', "\\n");
-            let (s, _) = parse(&format!("m{{l=\"{esc}\"}} 1"), 1).unwrap();
+            let (s, _) = parse(&format!("m{{l=\"{esc}\"}} 1"), 1, |_| true).unwrap();
             prop_assert_eq!(&s[0].labels[0].1, &v);
         }
     }

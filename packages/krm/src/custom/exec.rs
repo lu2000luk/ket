@@ -10,7 +10,7 @@ use tokio::io::{AsyncRead, AsyncReadExt};
 use tokio::process::Command;
 
 use super::{CustomSample, Run, clip, jsonpath, nagios, promtext};
-use crate::config::custom::{ExecCommand, ExecParse};
+use crate::config::custom::{ExecCommand, ExecParse, missing_secret};
 
 const DEFAULT_MAX_OUTPUT: u64 = 1 << 20;
 /// How much of stderr the status report carries.
@@ -97,7 +97,7 @@ fn parse(c: &ExecCommand, stdout: &str) -> Result<Vec<CustomSample>, String> {
             json_samples(&v, &c.json_paths, named)
         }
         ExecParse::Prometheus => {
-            let (s, cut) = promtext::parse(stdout, MAX_SAMPLES)?;
+            let (s, cut) = promtext::parse(stdout, MAX_SAMPLES, |_| true)?;
             if cut > 0 {
                 return Err(format!("{cut} samples over the limit of {MAX_SAMPLES} per run; print fewer"));
             }
@@ -144,6 +144,7 @@ async fn drain(mut r: impl AsyncRead + Unpin, max: usize) -> std::io::Result<(Ve
 }
 
 async fn execute(c: &ExecCommand) -> Result<Output, String> {
+    missing_secret(c)?;
     let program = &c.command[0];
     let mut cmd = Command::new(program);
     cmd.args(&c.command[1..]).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);

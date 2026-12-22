@@ -13,10 +13,11 @@ use fake::{FakeCollector, FakeKet, Req, Resp, serve_tcp, wait_for};
 use krm::agent::{self, Options};
 use krm::collect::host::{RecordedHost, Snapshot};
 use krm::collect::selfmon::Stats;
-use krm::config::custom::Check;
+use krm::config::custom::{Check, ScrapeTarget};
 use krm::config::{Bootstrap, ServerConfig};
 use krm::custom::Run;
 use krm::custom::checks::Checker;
+use krm::custom::scrape::Scraper;
 use krm::proto::Signal;
 use krm::scheduler;
 use opentelemetry_proto::tonic::collector::trace::v1::ExportTraceServiceRequest;
@@ -104,6 +105,53 @@ async fn scrape_targets() {
         assert!(err.contains(needle), "missing {needle} in {err}");
     }
     assert!(!err.contains("token=x") && !err.contains("t0k"), "{err}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn scrape_credentials_stay_with_their_origin() {
+    let other = serve_tcp(Arc::new(|req: Req| {
+        Box::pin(async move {
+            assert!(!req.headers.contains_key("x-api-key"), "the key left its origin");
+            Resp { status: 200, headers: vec![], body: b"stolen 1\n".to_vec() }
+        })
+    }))
+    .await;
+    let addr = serve_tcp(Arc::new(move |req: Req| {
+        Box::pin(async move {
+            let to = |l: String| Resp { status: 302, headers: vec![("location".into(), l)], body: vec![] };
+            match req.path.as_str() {
+                "/away" => to(format!("http://{other}/m")),
+                "/near" => to("/m".into()),
+                "/loop" => to("/loop".into()),
+                _ => {
+                    assert_eq!(req.headers["x-api-key"], "k");
+                    Resp { status: 200, headers: vec![], body: b"own 1\n".to_vec() }
+                }
+            }
+        })
+    }))
+    .await;
+    let scrape = |path: &str, key: &str| {
+        let t: ScrapeTarget = serde_json::from_value(json!({"name": "t", "url": format!("http://{addr}{path}"),
+            "auth": {"headers": {"X-Api-Key": key}}}))
+        .unwrap();
+        async { Scraper::new(t).run(LONG).await }
+    };
+    let r = scrape("/near", "k").await;
+    assert_eq!((r.error.as_deref(), value(&r, "own")), (None, Some(1.0)));
+    let r = scrape("/away", "k").await;
+    assert_eq!((value(&r, "krm.scrape.up"), value(&r, "stolen")), (Some(0.0), None));
+    assert!(r.error.as_ref().unwrap().contains("another origin"), "{:?}", r.error);
+    assert!(scrape("/loop", "k").await.error.unwrap().contains("too many redirects"));
+    // a secret without a value fails this target only, before anything is sent
+    let check = json!({"kind": "http", "url": format!("http://{addr}/near"), "headers": {"X-Api-Key": "vault:gone"}});
+    let exec = json!({"name": "e", "command": ["never-run"], "env": {"K": "vault:gone"}});
+    let exec = serde_json::from_value(exec).unwrap();
+    for r in
+        [scrape("/near", "vault:gone").await, checker(check).run(LONG).await, krm::custom::exec::run(&exec, LONG).await]
+    {
+        assert!(r.error.as_ref().unwrap().contains("\"gone\" has no value"), "{:?}", r.error);
+    }
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -231,7 +279,7 @@ async fn tls_expiry_and_trust() {
     let ca = rcgen::Issuer::new(p, key);
     let dir = tmp("tls");
     let ca_file = dir.join("ca.pem");
-    std::fs::write(&ca_file, pem).unwrap();
+    std::fs::write(&ca_file, &pem).unwrap();
     let good = tls_server(&ca, 30).await;
     let expired = tls_server(&ca, -3).await;
 
@@ -264,6 +312,23 @@ async fn tls_expiry_and_trust() {
     assert_eq!((value(&r, "krm.check.up"), value(&r, "krm.check.tls.valid")), (Some(1.0), Some(0.0)));
     let r = check(good, json!({"sni": "other.example"})).run(LONG).await;
     assert_eq!(value(&r, "krm.check.up"), Some(0.0), "a certificate for another name");
+
+    // a CA file that is renewed while KRM runs is read by the next run
+    let stale = dir.join("stale.pem");
+    let old = rcgen::KeyPair::generate().unwrap();
+    let mut p = rcgen::CertificateParams::new(Vec::<String>::new()).unwrap();
+    p.is_ca = rcgen::IsCa::Ca(rcgen::BasicConstraints::Unconstrained);
+    std::fs::write(&stale, p.self_signed(&old).unwrap().pem()).unwrap();
+    let mut renewed = check(good, json!({"ca_file": stale}));
+    let target = json!({"name": "t", "url": format!("https://localhost:{}/", good.port()), "tls": {"ca_file": stale},
+        "format": "json", "json_paths": {"v": "$.v"}});
+    let mut scraper = Scraper::new(serde_json::from_value(target).unwrap());
+    assert!(renewed.run(LONG).await.error.is_some());
+    assert!(scraper.run(LONG).await.error.unwrap().contains("could not connect"));
+    std::fs::write(&stale, &pem).unwrap();
+    assert_eq!(renewed.run(LONG).await.error, None);
+    let e = scraper.run(LONG).await.error;
+    assert!(!e.as_deref().unwrap_or_default().contains("could not connect"), "{e:?}");
 
     let url = format!("https://localhost:{}/", good.port());
     let r = checker(json!({"kind": "http", "url": url, "ca_file": ca_file})).run(LONG).await;
