@@ -96,7 +96,7 @@ defmodule Ket.Cloudflare.Remote do
 
   # what could not be taken back, by name
   defp undo(api, target, failed, error, made) do
-    made_too? = unsure?(error) and not match?({:ok, nil}, find(api, failed, failed.name))
+    made_too? = Api.unsure?(error) and not match?({:ok, nil}, find(api, failed, failed.name))
     if not made_too?, do: Destinations.delete(failed, target)
 
     # the ref stays on a row that cannot be deleted now, so that a later delete reaches it
@@ -242,7 +242,7 @@ defmodule Ket.Cloudflare.Remote do
     else
       {:sent, d, {:error, e}} ->
         # without an answer Cloudflare may use the new key: the row stays, and adopting again goes on with it
-        if not unsure?(e), do: Destinations.delete(d, target)
+        if not Api.unsure?(e), do: Destinations.delete(d, target)
         {:error, e}
 
       error ->
@@ -261,7 +261,13 @@ defmodule Ket.Cloudflare.Remote do
           {:ok, Destination.t(), String.t() | nil} | {:error, Error.t()}
   def rotate(%Destination{} = d, install, target, grace_s, created_by) do
     with {:ok, api} <- Api.open(install),
-         do: Api.locked(api, fn -> swap(api, d, d, target, grace_s, created_by, %{}) end)
+         do: Api.locked(api, fn -> renew(api, d, target, grace_s, created_by) end)
+  end
+
+  # read under the lock: another rotation may have changed the key since the caller read `d`
+  defp renew(api, d, target, grace_s, by) do
+    with {:ok, d} <- Destinations.get(d.env_id, d.id),
+         do: swap(api, d, d, target, grace_s, by, %{})
   end
 
   # `at` is `d` with its place at Cloudflare; `link` what the row takes over from it
@@ -274,7 +280,7 @@ defmodule Ket.Cloudflare.Remote do
     else
       {:sent, key, {:error, e}} ->
         # with no answer at all the new key may be in place there: it stays valid, as does the old one
-        if not unsure?(e), do: Keys.revoke(key.id)
+        if not Api.unsure?(e), do: Keys.revoke(key.id)
         {:error, if(Api.gone?(e), do: gone(d), else: e)}
 
       error ->
@@ -322,7 +328,7 @@ defmodule Ket.Cloudflare.Remote do
 
   # no answer: whether the new key is there says if it was done
   defp patched(api, d, token, slug, e) do
-    with true <- unsure?(e),
+    with true <- Api.unsure?(e),
          {:ok, r} <- find(api, d, slug) do
       if r &&
            Map.values((r["configuration"] || %{})["headers"] || %{})
@@ -420,8 +426,8 @@ defmodule Ket.Cloudflare.Remote do
     |> Enum.flat_map(fn {account, rows} ->
       case list(api, account) do
         {:ok, remote, cut?} -> Enum.flat_map(rows, &checked(&1, remote, cut?))
-        # an outage at Cloudflare says nothing about the destinations; what was read before gets old
-        {:error, _} -> []
+        # an outage at Cloudflare says nothing new about the destinations: what was wrong still is
+        {:error, _} -> Enum.flat_map(rows, &known/1)
       end
     end)
   end
@@ -444,8 +450,11 @@ defmodule Ket.Cloudflare.Remote do
           seen(d, r)
       end
 
-    if d.cloudflare_problem, do: ["#{d.name}: #{d.cloudflare_problem}"], else: []
+    known(d)
   end
+
+  defp known(%{cloudflare_problem: nil}), do: []
+  defp known(d), do: ["#{d.name}: #{d.cloudflare_problem}"]
 
   # what Cloudflare says of `d`, on its row
   defp seen(d, r, extra \\ %{}) do
@@ -526,12 +535,4 @@ defmodule Ket.Cloudflare.Remote do
 
   defp path(account), do: ["accounts", account, "workers", "observability", "destinations"]
   defp path(account, slug), do: path(account) ++ [slug]
-
-  # a call that may have been carried out all the same
-  defp unsure?(%Error{details: %{reason: reason} = details}),
-    do:
-      reason in ~w(transport deadline) or
-        (is_integer(details[:status]) and details[:status] >= 500)
-
-  defp unsure?(_), do: false
 end

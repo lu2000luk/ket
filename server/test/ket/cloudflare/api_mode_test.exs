@@ -10,7 +10,7 @@ defmodule Ket.Cloudflare.ApiModeTest do
   alias Ket.{Actor, AlertRules, Error, IngestWALMemory, Integrations, Keys, Ops, Tenancy}
   alias Ket.AlertRules.{Incident, Metrics, Rule}
   alias Ket.Audit.Entry
-  alias Ket.Cloudflare.{Destination, State, WorkerExport}
+  alias Ket.Cloudflare.{Destination, Remote, State, WorkerExport}
   alias Ket.Fixtures.Cloudflare, as: Fixtures
   alias Ket.Ingest.RateLimit
   alias Ket.Integrations.Integration
@@ -340,6 +340,20 @@ defmodule Ket.Cloudflare.ApiModeTest do
     end
   end
 
+  test "two rotations at once: the key between them ends with its grace", c do
+    [%{id: id}] = create!(c, %{"signals" => ["traces"]})
+    d = Repo.get!(Destination, id)
+    target = %{org_id: c.org, project_id: c.prj, env_id: c.env}
+    i = Repo.get!(Integration, c.i.id)
+
+    # both callers read the destination before either had the lock
+    assert {:ok, one, _} = Remote.rotate(d, i, target, 60, nil)
+    assert {:ok, two, _} = Remote.rotate(d, i, target, 60, nil)
+    assert %{expires_at: %DateTime{}} = Repo.get!(Keys.Key, one.key_id)
+    assert %{expires_at: nil} = Repo.get!(Keys.Key, two.key_id)
+    assert two.previous_key_id == one.key_id
+  end
+
   describe "workers" do
     test "enable keeps other destinations, disable restores what was there", c do
       assert {:error, %Error{details: %{reason: "no_destination"}}} =
@@ -446,9 +460,12 @@ defmodule Ket.Cloudflare.ApiModeTest do
       assert %{state: "export_removed", reason: r} = d.delivery
       assert r =~ "cron"
 
-      # a call that fails says nothing about the worker
-      Fake.break(c.fake, ~r/scripts/)
-      assert %{status: :ok} = check!(c)
+      # a call that fails says nothing new about the worker: the list, or its settings
+      for path <- [~r/scripts/, ~r/script-settings/] do
+        Fake.break(c.fake, path)
+        assert %{status: :degraded, last_error: ^e} = check!(c)
+      end
+
       Fake.break(c.fake, nil)
 
       # with the options it had
@@ -469,6 +486,58 @@ defmodule Ket.Cloudflare.ApiModeTest do
 
       assert [%{ok: true}] = workers!(c, "disable", %{"scripts" => ["cron"]})
       assert Repo.aggregate(WorkerExport, :count) == 1
+    end
+
+    test "a write whose answer is lost is found out, or can be undone", c do
+      create!(c)
+      before = script(c, "shop-api")["observability"]
+      enable = &workers(c, "enable", Map.merge(%{"scripts" => ["shop-api"]}, &1))
+      rows = fn -> Repo.all(WorkerExport) end
+
+      # the settings say that it was done
+      Fake.lose(c.fake, ~r/^PATCH/)
+      assert {:ok, %{workers: [%{changed: true, request_id: nil}]}} = enable.(%{})
+      assert [%{state: :exporting}] = rows.()
+      Fake.lose(c.fake, ~r/^PATCH/)
+
+      assert [%{ok: true, changed: true}] =
+               workers!(c, "disable", %{"scripts" => ["shop-api"]})
+
+      assert script(c, "shop-api")["observability"]["traces"] == before["traces"]
+      assert rows.() == []
+
+      # nobody can say: the row stays, and both ways on lead back to what was there
+      for again? <- [false, true] do
+        Fake.lose(c.fake, ~r/^PATCH/, break: ~r/script-settings/)
+        assert {:error, %Error{message: m}} = enable.(%{})
+        assert m =~ "may have made the change all the same"
+        assert "ket-live-logs" in script(c, "shop-api")["observability"]["logs"]["destinations"]
+        assert [%{before: %{"logs" => %{"enabled" => false}}}] = rows.()
+        Fake.break(c.fake, nil)
+
+        if again?, do: assert({:ok, %{workers: [%{changed: false}]}} = enable.(%{}))
+        assert [%{ok: true}] = workers!(c, "disable", %{"scripts" => ["shop-api"]})
+        now = script(c, "shop-api")["observability"]
+        assert now["traces"] == before["traces"]
+        assert %{"enabled" => false, "destinations" => []} = now["logs"]
+        assert rows.() == []
+      end
+
+      # refused, or not carried out: no row, and an older one as it was
+      cannot = fn list ->
+        Agent.update(c.fake.agent, &put_in(&1, [:tokens, c.token, :cannot], list))
+      end
+
+      cannot.([:scripts_write])
+      assert {:error, %Error{code: :forbidden}} = enable.(%{})
+      assert rows.() == []
+      cannot.([])
+      assert {:ok, _} = enable.(%{})
+      [row] = rows.()
+      cannot.([:scripts_write])
+      assert {:error, %Error{code: :forbidden}} = enable.(%{"head_sampling_rate" => 0.1})
+      assert [%{destinations: d, before: b, written: w}] = rows.()
+      assert {d, b, w} == {row.destinations, row.before, row.written}
     end
 
     test "cloudflare.remove undoes everything; what fails stays and can be tried again", c do
@@ -584,6 +653,9 @@ defmodule Ket.Cloudflare.ApiModeTest do
 
       assert %{status: :degraded, last_error: e} = check!(c)
       assert e =~ "turned off at Cloudflare"
+      Fake.break(c.fake, ~r/destinations/)
+      assert %{status: :degraded, last_error: ^e} = check!(c)
+      Fake.break(c.fake, nil)
       assert [_] = firing(rule)
       dest!(c, "rotate_key", %{"id" => d.id})
       assert remote(c, d.name)["configuration"]["url"] == d.endpoint

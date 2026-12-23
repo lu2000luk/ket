@@ -94,6 +94,15 @@ defmodule Ket.Cloudflare.Api do
   def gone?(%Error{details: %{status: 404}}), do: true
   def gone?(_), do: false
 
+  @doc "Whether a failed call may have been carried out all the same: no answer, or a 5xx."
+  @spec unsure?(Error.t()) :: boolean()
+  def unsure?(%Error{details: %{reason: reason} = details}),
+    do:
+      reason in ~w(transport deadline) or
+        (is_integer(details[:status]) and details[:status] >= 500)
+
+  def unsure?(_), do: false
+
   @doc false
   def invalid(reason, message),
     do: {:error, Error.new(:invalid_input, message, %{reason: reason})}

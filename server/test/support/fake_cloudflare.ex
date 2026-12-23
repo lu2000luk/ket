@@ -9,7 +9,7 @@ defmodule Ket.Test.FakeCloudflare do
     * the success envelope, `result_info` paging (none on destinations, whose page size parameter is `perPage`,
       5 to 50), the `Ratelimit` header and `cf-ray` on every answer;
     * `throttle/3` (429 with `retry-after`), `redirect/1` (302 to everything), `break/2` (500 for paths that match),
-      `hang/2` (no answer to paths that match), `lose/2` (one call that matches is carried out, but answers 502);
+      `hang/2` (no answer to paths that match), `lose/3` (one call that matches is carried out, but answers 502);
     * destinations are created (201), changed and deleted, and `script-settings` read and patched, on the rows of the
       token (`rows/3` reads them): a name is unique, the token's `preflight` function (`fn url, headers -> status end`)
       is Cloudflare's test request before it saves a destination, `job/4` sets a job's status and
@@ -35,6 +35,7 @@ defmodule Ket.Test.FakeCloudflare do
           break: nil,
           hang: nil,
           lose: nil,
+          then_break: nil,
           used: 0
         }
       end)
@@ -123,8 +124,10 @@ defmodule Ket.Test.FakeCloudflare do
   def redirect(%{agent: a}), do: Agent.update(a, &%{&1 | redirect: true})
   def break(%{agent: a}, regex), do: Agent.update(a, &%{&1 | break: regex})
   def hang(%{agent: a}, regex), do: Agent.update(a, &%{&1 | hang: regex})
-  @doc "The next call whose `METHOD path` matches is carried out and answered with 502."
-  def lose(%{agent: a}, regex), do: Agent.update(a, &%{&1 | lose: regex})
+
+  @doc "The next call whose `METHOD path` matches is carried out and answered with 502; from then on `break` as in `break/2`."
+  def lose(%{agent: a}, regex, opts \\ []),
+    do: Agent.update(a, &%{&1 | lose: regex, then_break: opts[:break]})
 
   def calls(%{agent: a}), do: Agent.get(a, &Enum.reverse(&1.calls))
 
@@ -203,14 +206,13 @@ defmodule Ket.Test.FakeCloudflare do
     end
   end
 
-  defp noted(s, call),
-    do: %{
-      s
-      | calls: [call | s.calls],
-        used: s.used + 1,
-        throttle: max(s.throttle - 1, 0),
-        lose: if(hit?(s.lose, call), do: nil, else: s.lose)
-    }
+  defp noted(s, call) do
+    s = %{s | calls: [call | s.calls], used: s.used + 1, throttle: max(s.throttle - 1, 0)}
+
+    if hit?(s.lose, call),
+      do: %{s | lose: nil, then_break: nil, break: s.then_break || s.break},
+      else: s
+  end
 
   defp hit?(regex, call),
     do: regex != nil and Regex.match?(regex, "#{call.method} #{Enum.join(call.path, "/")}")

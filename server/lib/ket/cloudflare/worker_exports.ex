@@ -150,15 +150,44 @@ defmodule Ket.Cloudflare.WorkerExports do
   defp wire(api, account, worker, names, attrs) do
     row = row(api.install_id, account, worker)
 
-    with {:ok, block} <- read(api, account, worker),
-         base =
-           if(row, do: Observability.again(block, row.destinations, row.written), else: block),
-         new = Observability.enable(base, names, attrs),
-         {:ok, block, new, req} <- change(api, account, worker, block, new, attrs) do
-      if attrs[:dry_run] != true, do: keep(api, account, worker, row, block, new, names)
-      {:ok, block, new, req}
+    with {:ok, block} <- read(api, account, worker) do
+      base = if row, do: Observability.again(block, row.destinations, row.written), else: block
+      new = Observability.enable(base, names, attrs)
+
+      if attrs[:dry_run] == true,
+        do: {:ok, block, new, nil},
+        else: turn_on(api, account, worker, row, {block, new}, names)
     end
   end
+
+  # the row is there before the call: whatever becomes of the answer, `before` is known and remove finds the worker
+  defp turn_on(api, account, worker, row, {block, new}, names) do
+    kept = keep(api, account, worker, row, block, new, names)
+
+    case change(api, account, worker, block, new, %{}) do
+      {:ok, _, written, _} = done ->
+        put(kept, %{written: written})
+        done
+
+      {:error, e} ->
+        # shortcut: while it is not known, `written` is the wanted block; enable again before disable if options changed
+        if not Api.unsure?(e), do: take_back(kept, row)
+        {:error, e}
+    end
+  end
+
+  defp take_back(kept, nil), do: Repo.delete(kept, stale_error_field: :id)
+
+  defp take_back(kept, row),
+    do:
+      put(
+        kept,
+        Map.take(row, [:destinations, :before, :written, :state, :removed_at, :checked_at])
+      )
+
+  # deleted meanwhile with its install: nothing to keep
+  defp put(row, changes),
+    do: row |> Ecto.Changeset.change(changes) |> Repo.update(stale_error_field: :id)
 
   # signal => names
   defp chosen(install, account, attrs) do
@@ -297,7 +326,8 @@ defmodule Ket.Cloudflare.WorkerExports do
     if attrs[:dry_run] == true or new == block do
       {:ok, block, new, nil}
     else
-      with {:ok, written, req} <- write(api, account, worker, new), do: {:ok, block, written, req}
+      with {:ok, written, req} <- write(api, account, worker, block, new),
+           do: {:ok, block, written, req}
     end
   end
 
@@ -323,7 +353,8 @@ defmodule Ket.Cloudflare.WorkerExports do
         checked_at: DateTime.utc_now()
       })
 
-    {:ok, _} = Repo.insert_or_update(changes)
+    {:ok, kept} = Repo.insert_or_update(changes)
+    kept
   end
 
   defp minus(names, had), do: Map.new(names, fn {s, list} -> {s, list -- (had[s] || [])} end)
@@ -419,9 +450,9 @@ defmodule Ket.Cloudflare.WorkerExports do
           scripts = Map.new(scripts, &{&1["id"], &1})
           Enum.flat_map(rows, &check(api, &1, scripts[&1.script]))
 
-        # says nothing about the workers
+        # says nothing new about the workers: what was wrong still is
         {:error, _} ->
-          []
+          Enum.flat_map(rows, &known/1)
       end
     end)
   end
@@ -446,27 +477,32 @@ defmodule Ket.Cloudflare.WorkerExports do
           before: Observability.rebase(row.before, block, row.destinations)
         })
 
-        [
-          "Export of #{row.script} removed by a deploy. cloudflare_workers.list shows the lines its Wrangler config needs."
-        ]
+        known(%{row | state: :removed})
 
       :gone ->
         mark(row, script, %{state: :gone, removed_at: nil})
         []
 
-      :unknown ->
-        []
+      {:unknown, row} ->
+        known(row)
     end
   end
+
+  defp known(%{state: :removed} = row),
+    do: [
+      "Export of #{row.script} removed by a deploy. cloudflare_workers.list shows the lines its Wrangler config needs."
+    ]
+
+  defp known(_row), do: []
 
   # the list may be older than a change Ket just made: the worker's own settings decide
   defp confirm(api, row) do
     with %WorkerExport{} = row <- Repo.get(WorkerExport, row.id),
-         {:ok, block} <- read(api, row.account_id, row.script) do
+         {:row, _, {:ok, block}} <- {:row, row, read(api, row.account_id, row.script)} do
       if missing(block, row.destinations) == [], do: :exporting, else: {:removed, block, row}
     else
-      nil -> :unknown
-      {:error, e} -> if Api.gone?(e), do: :gone, else: :unknown
+      nil -> {:unknown, nil}
+      {:row, row, {:error, e}} -> if Api.gone?(e), do: :gone, else: {:unknown, row}
     end
   end
 
@@ -526,15 +562,40 @@ defmodule Ket.Cloudflare.WorkerExports do
     end
   end
 
-  # the block Cloudflare says it has now
-  defp write(api, account, worker, block) do
+  # `new` over `old`: the block Cloudflare says it has now
+  defp write(api, account, worker, old, new) do
     case Api.request(api, "PATCH", path(account, worker), :scripts_write,
-           json: %{observability: block}
+           json: %{observability: new}
          ) do
-      {:ok, r, meta} -> {:ok, Observability.normal(r["observability"] || block), meta.request_id}
-      {:error, e} -> {:error, no_worker(e, account, worker)}
+      {:ok, r, meta} -> {:ok, Observability.normal(r["observability"] || new), meta.request_id}
+      {:error, e} -> written(api, account, worker, {old, new}, no_worker(e, account, worker))
     end
   end
+
+  # no answer: the settings say if it was done
+  defp written(api, account, worker, {old, new}, e) do
+    with true <- Api.unsure?(e),
+         {:ok, now} <- read(api, account, worker) do
+      cond do
+        now == old -> {:error, %{e | details: %{reason: "not_changed"}}}
+        has?(now, new) -> {:ok, now, nil}
+        true -> {:error, open(e)}
+      end
+    else
+      false -> {:error, e}
+      {:error, _} -> {:error, open(e)}
+    end
+  end
+
+  # Cloudflare may add settings of its own
+  defp has?(now, new),
+    do: Enum.all?(@signals, &(Map.take(now[&1], Map.keys(new[&1])) == new[&1]))
+
+  defp open(e),
+    do: %{
+      e
+      | message: "#{e.message} Cloudflare may have made the change all the same: try again."
+    }
 
   defp no_worker(e, account, worker) do
     if Api.gone?(e),
