@@ -34,6 +34,8 @@ const NO_CONFIRM: Record<string, string> = {
     "a switch: turning it on again tracks the service, what was collected stays",
   "routes/$org.$project.$env.users.$userId.tsx users.merge":
     "a dialog of its own that asks for the other user's ID; Unmerge takes it back",
+  "components/legal/countersign.tsx legal_envelopes.countersign":
+    "a sheet of its own: the member sees the document, signs and agrees",
 };
 
 /** The harmless calls of an Op that is risky only with some input. */
