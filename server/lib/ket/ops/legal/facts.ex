@@ -282,6 +282,10 @@ defmodule Ket.Ops.Legal.SettingsUpdate do
       {:ok, view, changes}
     end
   end
+
+  # a cast object has atom keys; a null in it is one the caller wrote and removes the key
+  defp strings(%{} = m), do: Map.new(m, fn {k, v} -> {to_string(k), strings(v)} end)
+  defp strings(v), do: v
 end
 
 defmodule Ket.Ops.Legal.SettingsSetSignature do
@@ -686,8 +690,4 @@ defmodule Ket.Ops.Legal.VerifyHash do
       :error -> {:ok, @none}
     end
   end
-
-  # a cast object has atom keys; a null in it is one the caller wrote and removes the key
-  defp strings(%{} = m), do: Map.new(m, fn {k, v} -> {to_string(k), strings(v)} end)
-  defp strings(v), do: v
 end

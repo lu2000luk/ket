@@ -730,27 +730,31 @@ defmodule Ket.Ops.Legal.Common do
     }
   end
 
+  @doc false
+  def theme,
+    do: %Schema{
+      type: :object,
+      nullable: true,
+      description: "every color of the pages comes from accent, background and contrast",
+      properties: %{
+        accent: string("e.g. #1d4ed8"),
+        background: string("e.g. #ffffff"),
+        contrast: number("0..100, default 30", %{minimum: 0, maximum: 100}),
+        radius: number("corner radius in px", %{minimum: 0, maximum: 24}),
+        font: string("font names", %{maxLength: 200}),
+        scheme: string("default auto: as the visitor's device", %{enum: ~w(auto light dark)}),
+        logo: string("an uploaded icon (/api/v1/icons/…)", %{maxLength: 200})
+      },
+      additionalProperties: false
+    }
+
   defp page,
     do: %Schema{
       type: :object,
       description:
         "the public pages and notice mails; the given keys replace the stored ones, null removes one",
       properties: %{
-        theme: %Schema{
-          type: :object,
-          nullable: true,
-          description: "every color of the pages comes from accent, background and contrast",
-          properties: %{
-            accent: string("e.g. #1d4ed8"),
-            background: string("e.g. #ffffff"),
-            contrast: number("0..100, default 30", %{minimum: 0, maximum: 100}),
-            radius: number("corner radius in px", %{minimum: 0, maximum: 24}),
-            font: string("font names", %{maxLength: 200}),
-            scheme: string("default auto: as the visitor's device", %{enum: ~w(auto light dark)}),
-            logo: string("an uploaded icon (/api/v1/icons/…)", %{maxLength: 200})
-          },
-          additionalProperties: false
-        },
+        theme: theme(),
         texts: %Schema{
           type: :object,
           nullable: true,
@@ -785,7 +789,6 @@ defmodule Ket.Ops.Legal.Common do
       },
       additionalProperties: false
     }
-  end
 
   @doc false
   # what only `legal_settings.get` and the answers show
