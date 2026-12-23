@@ -469,10 +469,18 @@ One Oban cron job per minute per install (unique, as `Ket.Railway.Poller`), runn
 
 - `krm.metric` works on Cloudflare monitors unchanged ("errors of worker `api` / requests > 2 % for 10 min", "p99 CPU time > 40 ms").
 - New catalog metrics (#232 engine): `cloudflare.delivery` (a destination or Logpush job is silent or failing, §9), `cloudflare.exceptions` (worker exceptions per minute from spans, Logpush or a Tail Worker, by script), `cloudflare.security` (security events per minute by action).
-- Shipped rules (seeded disabled, no route): worker error ratio > 2 % for 10 min, a delivery silent 30 min, exceptions > 10 per minute.
+- Shipped rules (seeded disabled, no route): worker error ratio > 2 % for 10 min, a delivery silent 30 min, exceptions > 10 per minute over 15 min (Logpush batches arrive minutes late).
 - `krm_metrics.query`, `utils.metrics`, the PromQL subset (`job = "cloudflare"`, `instance = <monitor>`) and generated Grafana dashboards (26 §17.2: "Cloudflare: workers" and "Cloudflare: worker (`$script`)") read them like any KRM series; the "Cloudflare worker" board template joins `dashboards.templates` (tiles: requests, errors, CPU and wall time, exceptions, recent worker logs and traces through the 21 §7 tiles).
 
 **As built (Milestone H, #581).** `cloudflare.delivery` (`Ket.AlertRules.CloudflareDelivery`): env scope, count, filters and group-by `kind` (`destination`; Logpush jobs join with #582), `name`, `signal`, `state`. Without a `state` filter it counts `failing`, `export_removed` and `silent`. The seeded rule "Cloudflare delivery silent or failing" (> 0, by `name`) is disabled and without routes; the silence time is the destination's, not the rule's.
+**As built (Milestone H, #585).** `Ket.Cloudflare.Queries` (every GraphQL query as `Ket.Railway.GQL` data, validated in a test against `server/priv/cloudflare/graphql_schema.json`, which `scripts/cloudflare-graphql-schema.mjs` writes), `Mapping` (pure), `Poller` (Oban cron, state in the install's cursor under `metrics`), `Monitors`, `Workers`, `Events`, `Ket.AlertRules.Cloudflare`. Resolved **[verify]** items: the script filter is `scriptName_in`; the minute and hour dimensions are `datetimeMinute` and `datetimeHour`; CPU and wall time quantiles are `cpuTimeP50|P99` and `wallTimeP50|P99` in microseconds; the zone dataset is `httpRequestsAdaptiveGroups` with `edgeResponseStatus`, end-user requests only (`requestSource = "eyeball"`). The types a saved introspection does not cover are written by hand from Cloudflare's documentation and listed in the snapshot under `not_introspected`; running the script with a token replaces them.
+
+- **Late minutes.** KRM counters are running totals, Cloudflare reports counts per minute and corrects them. Each series keeps its total before the last 15 minutes and the counts of those minutes; a re-read puts the new counts in and writes only the points whose total changed, which replace the stored ones through the 26 §12.1 key. A new series starts with a 0 one minute earlier. A full answer (10 000 rows) is read again in halves.
+- **Two queries per account and 100 workers** (counts by status, quantiles without it), so 20 accounts use 40 queries per 5 minutes, not 20. Zones take one query each and are in the install's `traffic_zones` (at most `KET_CLOUDFLARE_MAX_TRAFFIC_ZONES`, 50). `budget_share` and `metrics_every_s` are install settings; the share is per install.
+- **Tracked workers** live in the install's config (`workers`, `worker_envs`, `worker_error_ratios`), set by `cloudflare_workers.track|untrack`. A worker nobody ever saw gets no monitor.
+- **Backfill** covers workers, not zones, and ends at the first live minute. A gap after an outage is read by the normal stream, at most `KET_CLOUDFLARE_METRICS_CATCHUP_H` back.
+- **Exceptions** are counted per path (spans, OTLP invocation logs, `cloudflare:logpush`, `cloudflare:tail`) and the largest path counts, because one exception can arrive on several. The Logpush and Tail Worker rows are #582 and #586: `Ket.Cloudflare.Events` reads the `source` and `event_name` values this plan gives them.
+- **Added**: the alert metric `cloudflare.error_ratio`, because a `krm.metric` rule cannot divide two series; the shipped error rule uses it. The "delivery silent" rule comes with `cloudflare.delivery` (#581), into the same seeded set (`alerts_cloudflare_seeded`).
 
 # Part F — Ket to Cloudflare
 
@@ -623,6 +631,11 @@ Each is **included by default** (owner rule: features default yes) unless marked
 | `KET_CLOUDFLARE_FLUSH_S` | 60 | how often delivery counters are written to the app DB (#580) |
 | `KET_CLOUDFLARE_SILENCE_AFTER_S` | 1800 | seconds without a delivery after which a destination is silent unless it sets its own; 0 = never (#581) |
 | `KET_CLOUDFLARE_FIRST_DELIVERY_H` | 24 | hours after which a destination that never got data shows the checklist (#581) |
+| `KET_CLOUDFLARE_MAX_WORKERS` | 200 | tracked workers per install (#585) |
+| `KET_CLOUDFLARE_METRICS_CATCHUP_H` | 24 | hours of metrics read after a pause (#585) |
+| `KET_CLOUDFLARE_RETIRED_KEEP_DAYS` | 30 | days before a retired worker or zone monitor is deleted (#585) |
+| `KET_CLOUDFLARE_SCRIPTS_EVERY_S` | 900 | seconds between two reads of an account's worker list (#585) |
+| `KET_CLOUDFLARE_MAX_TRAFFIC_ZONES` | 50 | zones with traffic metrics per install (#585) |
 | `KET_LOGPUSH_MAX_BODY_MB` | 100 | largest decompressed Logpush request body accepted (§10.3) |
 | `KET_LOGPUSH_MAX_LINES` | 500000 | most lines of one Logpush request (#582) |
 | `KET_LOGPUSH_TIMEOUT_S` | 120 | how long one Logpush request may take (#582) |
@@ -641,7 +654,7 @@ Each is **included by default** (owner rule: features default yes) unless marked
 | OTLP requests | the #235 limits (10 MiB decompressed, 10 000 items); dedupe window 15 min (§5.3) |
 | Logpush | ≤ 50 jobs per env; request body ≤ `KET_LOGPUSH_MAX_BODY_MB` decompressed; ≤ 500 000 lines per request; line ≤ 1 MiB (longer lines rejected and counted) |
 | Edge rows | `edge_http_logs` cache hits sampled at the job's `sample_rate`; the per-env cap of 27 §23 (`all` mode ≤ 500 rows/s, then sampled) applies to Cloudflare rows too |
-| Metrics | ≤ 200 tracked workers per install; GraphQL streams ≥ 5 min; backfill ≤ the dataset's retention |
+| Metrics | ≤ 200 tracked workers per install; ≤ 50 traffic zones; GraphQL streams ≥ 5 min; backfill ≤ the dataset's retention |
 | API mode | ≤ 1 Cloudflare write in flight per install; every write audited |
 
 ## 24. Test plan (fakes and fixtures only)

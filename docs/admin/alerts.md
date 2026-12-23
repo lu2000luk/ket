@@ -111,6 +111,28 @@ that Cloudflare reports an error or a change for, or that a deploy took out of a
 The rule "Cloudflare delivery silent or failing" ships disabled and without routes. How long is silent is a setting of
 each destination (`silence_after_s`), not of the rule.
 
+### Cloudflare metrics
+
+Tracked [Cloudflare Workers](../guides/cloudflare.md#worker-metrics) are KRM monitors, so `krm.metric` watches any of
+their series, for example CPU time p99 above 40 ms: `{metric: "krm.metric", filters: {metric:
+"cloudflare.worker.cpu_time", quantile: "0.99"}, aggregation: "max", op: ">", threshold: 40000, group_by:
+["cloudflare.script"]}`. Three more metrics:
+
+| Metric | Value | Filters and `group_by` |
+|---|---|---|
+| `cloudflare.error_ratio` | failed requests over all requests (0 to 1) of tracked Workers | `script`, `monitor` |
+| `cloudflare.exceptions` | uncaught exceptions per minute, from the traces, logs, Logpush batches or Tail Worker events Ket received | `script` |
+| `cloudflare.security` | firewall events per minute, from a `firewall_events` Logpush job | `action`, `source`, `zone` |
+
+`cloudflare.exceptions` and `cloudflare.security` take the aggregation `count` for the total of the window, need no
+tracked Worker, and read a group without rows as 0. A Worker that reports the same exception on several ways counts it
+once. `cloudflare.error_ratio` is a few minutes behind: use a `window_s` of 600 or more. Logpush
+batches also arrive minutes after their events: for `cloudflare.security`, and for the exceptions of Workers that only
+send Logpush, use a `window_s` of 900 or more.
+
+Two Cloudflare rules ship disabled and without routes: Cloudflare Worker errors (above 2 % for 10 minutes) and
+Cloudflare Worker exceptions (more than 10 per minute over 15 minutes).
+
 ### Event rules, defaults and preview
 
 Event rules (`kind: "event"`) fire on each event of their type: `export.failed`, `connector.failing`,

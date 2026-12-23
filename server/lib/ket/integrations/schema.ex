@@ -4,9 +4,9 @@ defmodule Ket.Integrations.Schema do
   validator. A schema is an object: `properties` (name → property), `required` and `x-groups` (optional, display
   only). Properties: `type` `string` (`enum`, `minLength`, `maxLength`, `pattern`, `format` `uri` | `email`),
   `integer` / `number` (`minimum`, `maximum`), `boolean`, `array` (`items` of one of these, `minItems`,
-  `maxItems`) or `object` (`additionalProperties` a string property: headers and other string maps), plus `title`,
-  `description`, `default`, `examples`, `writeOnly` (a credential) and `x-open` (display only: an optional setting the
-  create form shows at once). Unknown keys are refused.
+  `maxItems`) or `object` (`additionalProperties` a string property: headers and other string maps; `maxProperties`,
+  default 64), plus `title`, `description`, `default`, `examples`, `writeOnly` (a credential) and `x-open` (display
+  only: an optional setting the create form shows at once). Unknown keys are refused.
   """
 
   @max_object 64
@@ -79,8 +79,10 @@ defmodule Ket.Integrations.Schema do
   end
 
   def value(%{"type" => "object"} = s, v, p) when is_map(v) do
-    if map_size(v) > @max_object,
-      do: [err(p, "at most #{@max_object} entries")],
+    max = s["maxProperties"] || @max_object
+
+    if map_size(v) > max,
+      do: [err(p, "at most #{max} entries")],
       else: Enum.flat_map(v, fn {k, x} -> value(s["additionalProperties"], x, "#{p}.#{k}") end)
   end
 

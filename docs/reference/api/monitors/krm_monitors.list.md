@@ -23,10 +23,10 @@ Lists KetResourceMonitor monitors (one per host, container or VM running the KRM
 limit/after. With env_id: that environment's; without: every environment of the org the caller may read.
 Filters: state (pending = never connected, online, degraded = collector errors, buffer drops, a rejected config
 or clock skew > 30 s, offline = silent past offline_after, disabled, retired = a platform replica that is gone),
-os, label (`key` or `key=value`), profile_id, platform (railway: monitors fed by Railway, no agent), group_key,
-q (name, description, hostname), hide_retired (leave out replicas that are gone). Railway rows carry
+os, label (`key` or `key=value`), profile_id, platform (railway or
+cloudflare: monitors fed by it, no agent), group_key, q (name, description, hostname), hide_retired (leave out replicas that are gone). Railway rows carry
 platform_ref (service, replica id, region, deployment, Railway status; on Ket's replicas the Erlang node and
-roles) and group_key (a service and its replicas). Each row has its agent version, update_available, config_version
+roles) and group_key (a service and its replicas), Cloudflare rows the Worker or zone and its account. Each row has its agent version, update_available, config_version
 and applied_version. Live collector states and the inventory: krm_monitors.status.
 
 ## Parameters
@@ -36,12 +36,12 @@ and applied_version. Live collector states and the inventory: krm_monitors.statu
 | `org_id` | path | string | yes | Org id (`org_...`) |
 | `after` | query | string |  | `next` of the previous page |
 | `env_id` | query | string |  | only this environment; omitted: every one the caller reads |
-| `group_key` | query | string |  | one platform group, e.g. `railway:<service id>` (a service and its replicas) |
+| `group_key` | query | string |  | one platform group: `railway:<service id>` (a service and its replicas) or `cloudflare:<account id>` |
 | `hide_retired` | query | boolean |  | leave out retired platform replicas (the Nodes page default); ignored with state |
 | `label` | query | string |  | `key` (has the label) or `key=value` |
 | `limit` | query | integer |  | page size (default 50) |
 | `os` | query | string |  | linux, macos, windows or freebsd |
-| `platform` | query | "railway" |  | only monitors a platform feeds (no agent) |
+| `platform` | query | "railway" \| "cloudflare" |  | only monitors a platform feeds (no agent) |
 | `profile_id` | query | string |  | monitors using this `krp_` profile |
 | `q` | query | string |  | search: case-insensitive substring of the name, description or hostname |
 | `state` | query | "pending" \| "online" \| "degraded" \| "offline" \| "disabled" \| "retired" |  |  |

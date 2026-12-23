@@ -200,7 +200,12 @@ defmodule Ket.Config do
     # what Cloudflare accepts as max_upload_interval_seconds
     logpush_upload_interval_s: [type: {:in, 30..300}, default: 30],
     cloudflare_silence_after_s: [type: {:in, 0..604_800}, default: 1_800],
-    cloudflare_first_delivery_h: [type: {:in, 1..720}, default: 24]
+    cloudflare_first_delivery_h: [type: {:in, 1..720}, default: 24],
+    cloudflare_max_workers: [type: {:in, 1..1_000}, default: 200],
+    cloudflare_metrics_catchup_h: [type: {:in, 1..744}, default: 24],
+    cloudflare_retired_keep_days: [type: {:in, 1..3_650}, default: 30],
+    cloudflare_scripts_every_s: [type: {:in, 60..21_600}, default: 900],
+    cloudflare_max_traffic_zones: [type: {:in, 1..1_000}, default: 50]
   ]
 
   # {key, env var, parser, required in prod?}
@@ -429,7 +434,9 @@ defmodule Ket.Config do
     {:railway_api_url, "KET_RAILWAY_API_URL", :url, false},
     # Cloudflare (28 §22, Ket.Cloudflare): the REST and GraphQL base URL (tests point it at a fake) and how long one
     # call may take; the defaults of an OTLP destination and what an env or org may have;
-    # the limits of a token check, a connection and the counters
+    # the limits of a token check, a connection and the counters;
+    # worker metrics (28 §15): workers tracked per connection, how far back a poll catches up after a pause, and how
+    # long the monitor of a gone worker is kept
     {:cloudflare_api_url, "KET_CLOUDFLARE_API_URL", :url, false},
     {:cloudflare_api_timeout_ms, "KET_CLOUDFLARE_API_TIMEOUT_MS", :pos_int, false},
     {:cloudflare_items_per_min, "KET_CLOUDFLARE_ITEMS_PER_MIN", :pos_int, false},
@@ -456,7 +463,12 @@ defmodule Ket.Config do
     # delivery health (28 §9): when a destination without deliveries is silent (0 = never), and when one that never
     # got any shows what to check
     {:cloudflare_silence_after_s, "KET_CLOUDFLARE_SILENCE_AFTER_S", :non_neg_int, false},
-    {:cloudflare_first_delivery_h, "KET_CLOUDFLARE_FIRST_DELIVERY_H", :pos_int, false}
+    {:cloudflare_first_delivery_h, "KET_CLOUDFLARE_FIRST_DELIVERY_H", :pos_int, false},
+    {:cloudflare_max_workers, "KET_CLOUDFLARE_MAX_WORKERS", :pos_int, false},
+    {:cloudflare_metrics_catchup_h, "KET_CLOUDFLARE_METRICS_CATCHUP_H", :pos_int, false},
+    {:cloudflare_retired_keep_days, "KET_CLOUDFLARE_RETIRED_KEEP_DAYS", :pos_int, false},
+    {:cloudflare_scripts_every_s, "KET_CLOUDFLARE_SCRIPTS_EVERY_S", :pos_int, false},
+    {:cloudflare_max_traffic_zones, "KET_CLOUDFLARE_MAX_TRAFFIC_ZONES", :pos_int, false}
   ]
 
   # boot settings an instance admin may also store in the app DB (`Ket.Config.Instance`): a set env var wins, then the
@@ -533,7 +545,12 @@ defmodule Ket.Config do
     logpush_max_annotations: :live,
     logpush_upload_interval_s: :live,
     cloudflare_silence_after_s: :live,
-    cloudflare_first_delivery_h: :live
+    cloudflare_first_delivery_h: :live,
+    cloudflare_max_workers: :live,
+    cloudflare_metrics_catchup_h: :live,
+    cloudflare_retired_keep_days: :live,
+    cloudflare_scripts_every_s: :live,
+    cloudflare_max_traffic_zones: :live
   ]
 
   # KET_TRUSTED_PROXIES presets (Ket.Proxy.Presets.names/0, kept equal by Ket.ProxyTest)

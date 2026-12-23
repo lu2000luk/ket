@@ -217,8 +217,8 @@ defmodule Ket.Obs.KrmTilesTest do
              })
 
     nodes = Enum.filter(Templates.list(), &(&1["category"] == "nodes"))
-    # the 14 KRM boards and the Railway service board
-    assert length(nodes) == 15
+    # the 14 KRM boards and the Railway service and Cloudflare worker boards
+    assert length(nodes) == 16
 
     for t <- nodes do
       assert {:ok, saved} = Templates.create(c.prj.id, t["key"], %{}, nil)

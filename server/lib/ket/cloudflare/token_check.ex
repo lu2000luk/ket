@@ -18,7 +18,7 @@ defmodule Ket.Cloudflare.TokenCheck do
   never part of the result or of an error.
   """
   alias Ket.Cloudflare
-  alias Ket.Cloudflare.Client
+  alias Ket.Cloudflare.{Client, Queries}
   alias Ket.Error
 
   @permissions %{
@@ -32,18 +32,6 @@ defmodule Ket.Cloudflare.TokenCheck do
     zone_logpush_write: "Zone · Logs · Edit",
     analytics_read: "Account · Account Analytics · Read"
   }
-
-  @analytics """
-  query KetProbe($account: String!, $since: Time!, $until: Time!) {
-    viewer {
-      accounts(filter: {accountTag: $account}) {
-        workersInvocationsAdaptive(limit: 1, filter: {datetime_geq: $since, datetime_leq: $until}) {
-          sum { requests }
-        }
-      }
-    }
-  }
-  """
 
   @doc "The Cloudflare permission of each `can` feature, as Cloudflare's token page names it."
   @spec permissions() :: %{atom() => String.t()}
@@ -281,7 +269,7 @@ defmodule Ket.Cloudflare.TokenCheck do
       scripts: get(token, ["accounts", id, "workers", "scripts"], call),
       logpush: get(token, ["accounts", id, "logpush", "jobs"], call),
       zone_logpush: zone_logpush(token, zone, no_zones, call),
-      analytics: allowed(Client.graphql(token, @analytics, vars, call))
+      analytics: allowed(Client.graphql(token, Queries.text(:probe), vars, call))
     }
   end
 

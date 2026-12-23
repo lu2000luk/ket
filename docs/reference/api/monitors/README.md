@@ -5,6 +5,10 @@
 
 | Operation | Route | Summary |
 |---|---|---|
+| [`cloudflare_metrics.backfill`](cloudflare_metrics.backfill.md) | `POST /api/v1/orgs/{org_id}/integrations/{id}/cloudflare/backfill` | Read a Worker's metric history from Cloudflare |
+| [`cloudflare_metrics.streams`](cloudflare_metrics.streams.md) | `GET /api/v1/orgs/{org_id}/integrations/{id}/cloudflare/streams` | Cloudflare metrics polling: streams, budget, tracked Workers |
+| [`cloudflare_workers.track`](cloudflare_workers.track.md) | `POST /api/v1/orgs/{org_id}/integrations/{id}/cloudflare/workers` | Track a Cloudflare Worker's metrics |
+| [`cloudflare_workers.untrack`](cloudflare_workers.untrack.md) | `DELETE /api/v1/orgs/{org_id}/integrations/{id}/cloudflare/workers/{script}` | Stop tracking a Cloudflare Worker |
 | [`krm.config_ack`](krm.config_ack.md) | `POST /api/v1/environments/{env_id}/krm/agent/config/ack` | KRM agent config ack |
 | [`krm.config_poll`](krm.config_poll.md) | `GET /api/v1/environments/{env_id}/krm/agent/config` | KRM agent config long poll |
 | [`krm.hello`](krm.hello.md) | `POST /api/v1/environments/{env_id}/krm/agent/hello` | KRM agent hello |

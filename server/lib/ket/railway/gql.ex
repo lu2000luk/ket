@@ -361,6 +361,8 @@ defmodule Ket.Railway.GQL do
         "Int" -> is_integer(v)
         "Float" -> is_number(v)
         "Boolean" -> is_boolean(v)
+        # Cloudflare's scalar (Ket.Cloudflare.Queries)
+        "uint64" -> is_integer(v) and v >= 0
         _ -> false
       end
 

@@ -54,6 +54,7 @@ defmodule Ket.AlertRules do
       Ket.Webhooks
     ],
     exports: [
+      Cloudflare,
       CloudflareDelivery,
       Delivery,
       Imported,
@@ -1550,16 +1551,44 @@ defmodule Ket.AlertRules do
     }
   ]
 
+  # 28 §15.4 (#585): the Cloudflare rules, seeded disabled the same way (their own marker)
+  @cloudflare_defaults [
+    %{
+      "name" => "Cloudflare Worker errors",
+      "metric" => "cloudflare.error_ratio",
+      "op" => ">",
+      "threshold" => 0.02,
+      "window_s" => 900,
+      "for_s" => 600,
+      "no_data" => "keep",
+      "group_by" => ["script"],
+      "severity" => "error"
+    },
+    %{
+      "name" => "Cloudflare Worker exceptions",
+      "metric" => "cloudflare.exceptions",
+      "op" => ">",
+      "threshold" => 10,
+      # Logpush batches arrive minutes after their events
+      "window_s" => 900,
+      "group_by" => ["script"],
+      "severity" => "error"
+    }
+  ]
+
   @krm_marker "alerts_krm_seeded"
   @watch_marker "alerts_krm_watch_seeded"
   @railway_marker "alerts_railway_seeded"
   @cloudflare_delivery_marker "alerts_cloudflare_delivery_seeded"
+  @cloudflare_marker "alerts_cloudflare_seeded"
 
   # rule sets added after an org may have been seeded: {settings marker, rules}, all disabled
   @extra_defaults [
     {@krm_marker, @krm_defaults},
+    {@watch_marker, @watch_defaults},
     {@railway_marker, @railway_defaults},
-    {@cloudflare_delivery_marker, @cloudflare_delivery_defaults}
+    {@cloudflare_delivery_marker, @cloudflare_delivery_defaults},
+    {@cloudflare_marker, @cloudflare_defaults}
   ]
 
   @doc "The default rules seeded per org (12 §4.2; the KRM, Railway and Cloudflare ones of 26 §14, 27 §8.3, 28 §15.4 disabled)."
@@ -1617,6 +1646,10 @@ defmodule Ket.AlertRules do
   @doc "Seeds the disabled Railway rules (27 §8.3) of an org seeded before they existed, once."
   @spec seed_railway(String.t()) :: :ok
   def seed_railway(org_id), do: seed_extra(org_id, @railway_marker)
+
+  @doc "Seeds the disabled Cloudflare rules (28 §15.4) of an org seeded before they existed, once."
+  @spec seed_cloudflare(String.t()) :: :ok
+  def seed_cloudflare(org_id), do: seed_extra(org_id, @cloudflare_marker)
 
   defp seed_extra(org_id, marker) do
     {_, rules} = List.keyfind(@extra_defaults, marker, 0)

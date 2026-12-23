@@ -25,13 +25,13 @@ defmodule Ket.Ops.Krm.MonitorsList do
           os: %Schema{type: :string, description: "linux, macos, windows or freebsd"},
           platform: %Schema{
             type: :string,
-            enum: ["railway"],
+            enum: ["railway", "cloudflare"],
             description: "only monitors a platform feeds (no agent)"
           },
           group_key: %Schema{
             type: :string,
             description:
-              "one platform group, e.g. `railway:<service id>` (a service and its replicas)"
+              "one platform group: `railway:<service id>` (a service and its replicas) or `cloudflare:<account id>`"
           },
           label: %Schema{type: :string, description: "`key` (has the label) or `key=value`"},
           profile_id: %Schema{type: :string, description: "monitors using this `krp_` profile"},
@@ -66,10 +66,10 @@ defmodule Ket.Ops.Krm.MonitorsList do
     limit/after. With env_id: that environment's; without: every environment of the org the caller may read.
     Filters: state (pending = never connected, online, degraded = collector errors, buffer drops, a rejected config
     or clock skew > 30 s, offline = silent past offline_after, disabled, retired = a platform replica that is gone),
-    os, label (`key` or `key=value`), profile_id, platform (railway: monitors fed by Railway, no agent), group_key,
-    q (name, description, hostname), hide_retired (leave out replicas that are gone). Railway rows carry
+    os, label (`key` or `key=value`), profile_id, platform (railway or
+    cloudflare: monitors fed by it, no agent), group_key, q (name, description, hostname), hide_retired (leave out replicas that are gone). Railway rows carry
     platform_ref (service, replica id, region, deployment, Railway status; on Ket's replicas the Erlang node and
-    roles) and group_key (a service and its replicas). Each row has its agent version, update_available, config_version
+    roles) and group_key (a service and its replicas), Cloudflare rows the Worker or zone and its account. Each row has its agent version, update_available, config_version
     and applied_version. Live collector states and the inventory: krm_monitors.status.
     """,
     permission: "monitors:read",
