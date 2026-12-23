@@ -426,6 +426,18 @@ defmodule Ket.Error.Fixes do
       protocol_unsupported:
         {"The KRM agent and this server are too many versions apart.",
          "Update the older one of the two.", docs: "hosting/upgrades.md"},
+      peer_upgrade_required:
+        {"The calling Ket instance is older than this one still accepts.",
+         "Update the calling instance to the version of this one, then try again.",
+         docs: "hosting/upgrades.md"},
+      peer_identity_changed:
+        {"The address or share key now leads to another Ket instance than the one it was paired with: it was moved, reinstalled or restored, or someone else answers there.",
+         "Ask the other instance's admin whether that is expected. If it is, confirm it: `ket_peers.handshake` with `confirm_instance_id` on the calling side, `ket_shares.update` with `reset_peer` on the sharing side.",
+         docs: "guides/ket-to-ket.md"},
+      peer_schema_changed:
+        {"The other Ket instance was updated or changed what it shares since its schemas were read.",
+         "Run `ket_peers.handshake` for this connection to read them again, then repeat the call.",
+         docs: "guides/ket-to-ket.md"},
       internal:
         {"Something failed that Ket did not expect.",
          "Try again. When it repeats, search the server log for the request id.",

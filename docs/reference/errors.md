@@ -4,16 +4,28 @@
 Every error of the app API is an [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem details body
 (`application/problem+json`) whose `code` is stable and snake_case; branch on `code`, not on `title` or the
 HTTP status. MCP tools answer the same error as a result with `isError: true` and `structuredContent`
-`{code, message, ...details}`; scripts see it as a thrown error with the same `code`.
+`{code, message, cause, fix, ...details}`; scripts see it as a thrown error with the same `code`.
 
 ```json
 {
-  "type": "urn:ket:error:invalid_input",
-  "title": "invalid input",
-  "status": 400,
+  "cause": "One or more fields hold a value this action does not accept.",
   "code": "invalid_input",
+  "details": {
+    "errors": [
+      {
+        "message": "is required",
+        "path": "/key"
+      }
+    ]
+  },
+  "fix": {
+    "docs": "reference/errors.md",
+    "text": "Correct the fields named in the message, then send it again."
+  },
   "request_id": "req_01jq3v6y0bfq8t2xk7m5n4c9de",
-  "details": {"errors": [{"path": "/key", "message": "is required"}]}
+  "status": 400,
+  "title": "invalid input",
+  "type": "urn:ket:error:invalid_input"
 }
 ```
 
@@ -22,6 +34,8 @@ HTTP status. MCP tools answer the same error as a result with `isError: true` an
 | `code` | the stable error code; the table below lists every one |
 | `status` | the HTTP status, also the response's status |
 | `title` | a short human message; it may change between versions |
+| `cause` | why it happened, for a person |
+| `fix` | how to fix it: `text`, and when they help `command` (a command for the server), `setting` (an env var), `page` (a dashboard page as `{path, label}`) and `docs` (a page of these docs) |
 | `details` | facts for this code: `errors` for `invalid_input`, `permission` for `forbidden`, `approval_request` for `approval_required` |
 | `request_id` | the request's `req_` id, also in the `ket-request-id` header, Ket's logs and the audit log |
 
@@ -30,7 +44,7 @@ HTTP status. MCP tools answer the same error as a result with `isError: true` an
 | Surface | Shape |
 |---|---|
 | App API `/api/v1` and the edge routes (`/i`, `/f`, `/c`) | the problem body above, with `retry-after` when waiting helps |
-| MCP tools | a tool result with `isError: true` and `structuredContent` `{code, message, ...details}` |
+| MCP tools | a tool result with `isError: true` and `structuredContent` `{code, message, cause, fix, ...details}` |
 | Scripts | a thrown `KetError` with `code` and `details` |
 | AI proxy `/ai/v1` | the error envelope of the API format you called (OpenAI, Anthropic or Gemini), with the Ket code in it |
 | `POST /api/v1/batch` | per call: `{"ok": false, "error": <problem body>}` |
@@ -69,88 +83,157 @@ group, so the retry runs for real.
 
 Each Op page lists the codes it can return. *Ops* counts the Ops that list a code.
 
-| Code | HTTP | Meaning | Ops |
-|---|---|---|---|
-| <a id="access_denied"></a>`access_denied` | 403 | OAuth: the member denied the authorization. | 0 |
-| <a id="alias_loop"></a>`alias_loop` | 500 | A model alias chain is longer than 3 hops. | 0 |
-| <a id="approval_required"></a>`approval_required` | 409 | The change waits for a second member's approval (`details.approval_request`). | 16 |
-| <a id="backup_critical_unknown"></a>`backup_critical_unknown` | 422 | The backup carries a critical section this version does not know. | 0 |
-| <a id="backup_format_too_new"></a>`backup_format_too_new` | 422 | The backup was written by a newer format version. | 0 |
-| <a id="backup_format_unknown"></a>`backup_format_unknown` | 422 | The file is not a `.ketbak` backup. | 0 |
-| <a id="backup_hash_mismatch"></a>`backup_hash_mismatch` | 422 | The backup's bytes do not match their recorded hash. | 0 |
-| <a id="backup_key_failed"></a>`backup_key_failed` | 422 | No configured key opens the encrypted backup. | 0 |
-| <a id="backup_schema_too_new"></a>`backup_schema_too_new` | 422 | The backup's database schema is newer than this server's. | 0 |
-| <a id="batch_too_large"></a>`batch_too_large` | 400 | The ingest batch has more events than allowed. | 0 |
-| <a id="budget_exceeded"></a>`budget_exceeded` | 402 | An AI budget is spent for its period. | 0 |
-| <a id="capability_missing"></a>`capability_missing` | 501 | The analytics backend has no equivalent for a construct of this query. | 0 |
-| <a id="compute_failed"></a>`compute_failed` | 503 | A script-backed edge route could not compute its value. | 0 |
-| <a id="confirmation_required"></a>`confirmation_required` | 409 | A model's call (MCP or the agent) needs a human approval first; `details.confirm.policy` says how (`form`, `url` on Ket's own page, or `second_member`). REST and script callers never get it. | 569 |
-| <a id="conflict"></a>`conflict` | 409 | The change conflicts with the current state (a unique key, a stale version, a running job). | 602 |
-| <a id="connector_error"></a>`connector_error` | 502 | The customer database behind a connector answered with an error. | 0 |
-| <a id="context_length_exceeded"></a>`context_length_exceeded` | 400 | The prompt is longer than the model's context window. | 0 |
-| <a id="deadline_exceeded"></a>`deadline_exceeded` | 504 | The work ran past its deadline (a connector query, a hook). | 0 |
-| <a id="forbidden"></a>`forbidden` | 403 | The caller lacks the permission, scope or grant the Op needs on this resource. | 1237 |
-| <a id="gone"></a>`gone` | 410 | The resource existed but is gone for good (an expired link, a deleted upload). | 0 |
-| <a id="guardrail_blocked"></a>`guardrail_blocked` | 400 | An AI guardrail blocked the request or the response. | 0 |
-| <a id="identity_unverified"></a>`identity_unverified` | 403 | The end user's identity is not verified (identity verification is required). | 0 |
-| <a id="input_required"></a>`input_required` | 400 | A required input is missing. | 0 |
-| <a id="internal"></a>`internal` | 500 | An unexpected server error; the `request_id` finds it in the logs. | 1237 |
-| <a id="invalid_client"></a>`invalid_client` | 401 | OAuth: the client is unknown or failed to authenticate. | 0 |
-| <a id="invalid_client_metadata"></a>`invalid_client_metadata` | 400 | OAuth: dynamic client registration metadata is invalid (RFC 7591). | 0 |
-| <a id="invalid_credentials"></a>`invalid_credentials` | 401 | Email or password is wrong (dashboard sign-in). | 0 |
-| <a id="invalid_frame"></a>`invalid_frame` | 400 | The ingest frame could not be decoded (wire format). | 0 |
-| <a id="invalid_grant"></a>`invalid_grant` | 400 | OAuth: the code, refresh token or verifier is invalid or expired. | 0 |
-| <a id="invalid_id"></a>`invalid_id` | 400 | An id is malformed or has the wrong prefix for this field. | 0 |
-| <a id="invalid_input"></a>`invalid_input` | 400 | The input failed validation; `details.errors` lists `{path, message}` per field. | 1237 |
-| <a id="invalid_model_variant"></a>`invalid_model_variant` | 400 | The model name carries an unknown variant suffix. | 0 |
-| <a id="invalid_redirect_uri"></a>`invalid_redirect_uri` | 400 | OAuth: the redirect URI is not registered for the client. | 0 |
-| <a id="invalid_request"></a>`invalid_request` | 400 | OAuth: the request is malformed (RFC 6749 §5.2). | 0 |
-| <a id="invalid_scope"></a>`invalid_scope` | 400 | OAuth: a requested scope is unknown or not allowed. | 0 |
-| <a id="invalid_target"></a>`invalid_target` | 400 | OAuth: the `resource` indicator is not this server (RFC 8707). | 0 |
-| <a id="invalid_totp"></a>`invalid_totp` | 401 | The TOTP or recovery code is wrong or expired. | 0 |
-| <a id="maintenance"></a>`maintenance` | 503 | The instance is in maintenance mode; retry after `Retry-After`. | 0 |
-| <a id="method_not_allowed"></a>`method_not_allowed` | 405 | The HTTP method is not allowed on this route. | 0 |
-| <a id="misdirected_request"></a>`misdirected_request` | 421 | The request reached a node without the role that serves it. | 0 |
-| <a id="model_not_allowed"></a>`model_not_allowed` | 403 | The key or policy does not allow this model. | 0 |
-| <a id="no_healthy_target"></a>`no_healthy_target` | 503 | Every provider target of the model is failing or cooling down. | 0 |
-| <a id="not_found"></a>`not_found` | 404 | The resource does not exist, or the caller may not see it. | 1237 |
-| <a id="output_expired"></a>`output_expired` | 410 | The generated output is no longer stored here or at the provider. | 0 |
-| <a id="payload_too_large"></a>`payload_too_large` | 413 | The body exceeds the route's size limit. | 626 |
-| <a id="peer_identity_changed"></a>`peer_identity_changed` | 409 | The Ket instance behind the address or the share key is not the pinned one. If that is expected, an admin confirms it (`ket_peers.handshake` with `confirm_instance_id`, or `ket_shares.update` with `reset_peer`). | 0 |
-| <a id="peer_schema_changed"></a>`peer_schema_changed` | 409 | The other Ket instance changed an Op since its schemas were read; the next handshake reads them again. | 0 |
-| <a id="peer_upgrade_required"></a>`peer_upgrade_required` | 426 | The calling Ket instance speaks a peering protocol this one no longer serves; `details.min_protocol` names the oldest one. Upgrade the calling instance. | 0 |
-| <a id="precondition_failed"></a>`precondition_failed` | 412 | An agent guard: a step this call needs has not happened in the run. | 0 |
-| <a id="protocol_unsupported"></a>`protocol_unsupported` | 426 | The KRM agent's protocol range does not overlap the server's. | 0 |
-| <a id="provider_auth_failed"></a>`provider_auth_failed` | 502 | The provider rejected the stored credentials. | 0 |
-| <a id="provider_script_failed"></a>`provider_script_failed` | 502 | A provider script (convert hook) failed. | 0 |
-| <a id="rate_limited"></a>`rate_limited` | 429 | Too many requests: wait for `Retry-After`. | 1237 |
-| <a id="read_only_cached_hook"></a>`read_only_cached_hook` | 403 | A hook whose result is cached tried to write. | 0 |
-| <a id="reauth_required"></a>`reauth_required` | 403 | The action needs a fresh sign-in (password or SSO) within the last minutes. | 25 |
-| <a id="render_busy"></a>`render_busy` | 429 | Every export render slot of the node is busy; retry shortly. | 0 |
-| <a id="render_failed"></a>`render_failed` | 422 | The export render worker failed on this input. | 0 |
-| <a id="request_timeout"></a>`request_timeout` | 408 | The request body did not arrive in time. | 0 |
-| <a id="restore_mismatch"></a>`restore_mismatch` | 422 | The restored rows do not match the backup's manifest. | 0 |
-| <a id="script_error"></a>`script_error` | 500 | The script threw or returned an invalid value. | 0 |
-| <a id="sso_domain_not_allowed"></a>`sso_domain_not_allowed` | 403 | The email's domain is not on the connection's allowed domains. | 0 |
-| <a id="sso_email_unverified"></a>`sso_email_unverified` | 403 | The identity provider did not mark the email as verified. | 0 |
-| <a id="sso_failed"></a>`sso_failed` | 400 | The identity provider's answer could not be verified. | 0 |
-| <a id="sso_no_account"></a>`sso_no_account` | 403 | The SSO identity matches no member and just-in-time provisioning is off. | 0 |
-| <a id="sso_required"></a>`sso_required` | 403 | The organization requires SSO for this member: sign in through the identity provider. | 0 |
-| <a id="tail_limit"></a>`tail_limit` | 429 | Too many live tails are open. | 0 |
-| <a id="template_invalid"></a>`template_invalid` | 422 | A message template failed its checks (`details.errors`). | 0 |
-| <a id="totp_required"></a>`totp_required` | 401 | The account has two-factor sign-in on: send the TOTP code too. | 0 |
-| <a id="two_factor_required"></a>`two_factor_required` | 403 | The organization requires two-factor sign-in and this member has not set it up. | 0 |
-| <a id="unauthenticated"></a>`unauthenticated` | 401 | No valid key, token or session was sent. | 1237 |
-| <a id="unauthorized_client"></a>`unauthorized_client` | 400 | OAuth: the client may not use this grant type. | 0 |
-| <a id="unavailable"></a>`unavailable` | 503 | A backing service (database, analytics store, a node role) is unavailable; retry later. | 0 |
-| <a id="unknown_model"></a>`unknown_model` | 404 | No provider serves a model of this name. | 0 |
-| <a id="unsupported_codec"></a>`unsupported_codec` | 415 | The body's content encoding is not supported. | 0 |
-| <a id="unsupported_dict"></a>`unsupported_dict` | 415 | The compression dictionary named by the frame is unknown. | 0 |
-| <a id="unsupported_feature"></a>`unsupported_feature` | 400 | The model or provider does not support a requested feature. | 0 |
-| <a id="unsupported_grant_type"></a>`unsupported_grant_type` | 400 | OAuth: the grant type is not supported. | 0 |
-| <a id="unsupported_response_type"></a>`unsupported_response_type` | 400 | OAuth: the response type is not supported. | 0 |
-| <a id="unsupported_section"></a>`unsupported_section` | 400 | The ingest frame carries a section this server does not know. | 0 |
-| <a id="unsupported_value"></a>`unsupported_value` | 400 | A value in the ingest frame has a type this server does not accept. | 0 |
-| <a id="unsupported_wire_version"></a>`unsupported_wire_version` | 400 | The SDK speaks a wire version this server does not. | 0 |
-| <a id="upstream_error"></a>`upstream_error` | 502 | The provider could not be reached or broke the stream. | 0 |
-| <a id="upstream_timeout"></a>`upstream_timeout` | 504 | The provider did not answer in time. | 0 |
+| Code | HTTP | Meaning | Why | Fix | Ops |
+|---|---|---|---|---|---|
+| <a id="access_denied"></a>`access_denied` | 403 | OAuth: the member denied the authorization. | The request to connect the app was declined. | Connect again from the app and choose Allow. [Docs](../admin/mcp.md#signing-in). | 0 |
+| <a id="alias_loop"></a>`alias_loop` | 500 | A model alias chain is longer than 3 hops. | A `resolveAlias` hook keeps answering with another placeholder. | Make the hook return a real model within 3 steps. Page: Scripts. [Docs](../guides/ai-gateway.md). | 0 |
+| <a id="approval_pending"></a>`approval_pending` | 409 | A model's change still waits for a member's decision. | No member has decided on the change yet. | Approve or reject it, then call again. [Docs](../admin/mcp.md#confirmations). | 0 |
+| <a id="approval_required"></a>`approval_required` | 409 | The change waits for a second member's approval (`details.approval_request`). | The environment is protected: another member must approve this change. | Ask a second member with the same permission to approve it. Page: Requests. [Docs](../admin/environments.md#approvals). | 16 |
+| <a id="backup_critical_unknown"></a>`backup_critical_unknown` | 422 | The backup carries a critical section this version does not know. | The backup holds data this version of Ket does not know and must not skip. | Upgrade this server to the version that wrote it, then restore. Page: Backups. [Docs](../hosting/backups.md#errors). | 0 |
+| <a id="backup_format_too_new"></a>`backup_format_too_new` | 422 | The backup was written by a newer format version. | The backup was written by a newer version of Ket. | Upgrade this server to that version or later, then restore. Page: Backups. [Docs](../hosting/backups.md#errors). | 0 |
+| <a id="backup_format_unknown"></a>`backup_format_unknown` | 422 | The file is not a `.ketbak` backup. | The file is not a Ket backup, or it was changed after the download. | Choose the `.ketbak` file as Ket wrote it. Page: Backups. [Docs](../hosting/backups.md#errors). | 0 |
+| <a id="backup_hash_mismatch"></a>`backup_hash_mismatch` | 422 | The backup's bytes do not match their recorded hash. | The file is damaged: the bytes differ from what Ket wrote. | Download it again. When it repeats, restore another backup. Page: Backups. [Docs](../hosting/backups.md#errors). | 0 |
+| <a id="backup_key_failed"></a>`backup_key_failed` | 422 | No configured key opens the encrypted backup. | The backup is encrypted with a key or passphrase this server does not have. | Put the old key back into the list, or enter the passphrase of the plan. Setting: `KET_ENCRYPTION_KEYS`. [Docs](../hosting/backups.md#lost-keys). | 0 |
+| <a id="backup_schema_too_new"></a>`backup_schema_too_new` | 422 | The backup's database schema is newer than this server's. | The backup comes from a newer version of Ket than this server. | Upgrade this server to that version or later, then restore. Page: Backups. [Docs](../hosting/backups.md#errors). | 0 |
+| <a id="batch_too_large"></a>`batch_too_large` | 400 | The ingest batch has more events than allowed. | A batch holds at most 1000 events. | Split the batch into smaller ones. [Docs](../guides/troubleshooting.md#events). | 0 |
+| <a id="budget_exceeded"></a>`budget_exceeded` | 402 | An AI budget is spent for its period. | The AI budget that covers this request is spent for its period. | Raise the budget, or wait for its next period. Page: AI budgets. [Docs](../guides/troubleshooting.md#ai-gateway). | 0 |
+| <a id="capability_missing"></a>`capability_missing` | 501 | The analytics backend has no equivalent for a construct of this query. | The analytics database of this install cannot run one of the query's functions. | Rewrite that part of the query, or move the install to a backend that has it. `ket migrate --help` [Docs](../hosting/analytics-backends.md). | 0 |
+| <a id="compute_failed"></a>`compute_failed` | 503 | A script-backed edge route could not compute its value. | The script that computes this value failed or ran out of time. | Open the script's invocations to see its error. Page: Scripts. [Docs](../scripts/troubleshooting.md). | 0 |
+| <a id="confirmation_required"></a>`confirmation_required` | 409 | A model's call (MCP or the agent) needs a human approval first; `details.confirm.policy` says how (`form`, `url` on Ket's own page, or `second_member`). REST and script callers never get it. | An AI model asked for a change that needs a person's approval. | Open the approval and decide. [Docs](../admin/mcp.md#confirmations). | 573 |
+| <a id="conflict"></a>`conflict` | 409 | The change conflicts with the current state (a unique key, a stale version, a running job). | Someone changed or created the same thing first, or it is in a state that does not allow this. | Reload to see the current state, then try again. | 608 |
+| <a id="connector_error"></a>`connector_error` | 502 | The customer database behind a connector answered with an error. | Your database refused the query or could not be reached. | Read the database's message above, fix the query or the connector, and test the connector. Page: Connectors. [Docs](../admin/connectors.md). | 0 |
+| <a id="context_length_exceeded"></a>`context_length_exceeded` | 400 | The prompt is longer than the model's context window. | The conversation and the tools together are longer than the model can read. | Shorten the input, start a new conversation, or use a model with a larger context. Page: AI models. [Docs](../guides/ai-gateway.md). | 0 |
+| <a id="deadline_exceeded"></a>`deadline_exceeded` | 504 | The work ran past its deadline (a connector query, a hook). | The work took longer than it may. | Ask for less at once: a shorter date range, fewer rows or a simpler query. [Docs](../guides/troubleshooting.md#insights). | 0 |
+| <a id="forbidden"></a>`forbidden` | 403 | The caller lacks the permission, scope or grant the Op needs on this resource. | Your role, or the key's scopes and grants, do not cover this. | Ask an owner or admin of the organization for a role that does, or use a key that covers it. Page: Members. [Docs](../admin/troubleshooting.md#a-member-cannot-see-something). | 1249 |
+| <a id="forbidden_capability"></a>`forbidden_capability` | 403 | The script called something its deployment was not granted. | The script called something its deployment was not granted. | Add the capability to the script's `capabilities`, deploy it and approve the new grant. Page: Scripts. [Docs](../scripts/troubleshooting.md). | 0 |
+| <a id="gone"></a>`gone` | 410 | The resource existed but is gone for good (an expired link, a deleted upload). | Links, uploads and approvals are kept for a limited time, and this one is over. | Create a new one. | 0 |
+| <a id="guardrail_blocked"></a>`guardrail_blocked` | 400 | An AI guardrail blocked the request or the response. | A guardrail matched the text of the request or the answer. | Change the text, or the guardrail when it is too strict. Page: Guardrails. [Docs](../guides/ai-gateway.md). | 0 |
+| <a id="hook_failed"></a>`hook_failed` | 503 | A hook the action waits for failed, timed out or answered an invalid value. | A hook this action waits for failed or timed out, and it is set to stop the action. | Open the script's invocations to see its error, or set the hook's `onError` to `open`. Page: Scripts. [Docs](../scripts/troubleshooting.md). | 0 |
+| <a id="identity_unverified"></a>`identity_unverified` | 403 | The end user's identity is not verified (identity verification is required). | This key trusts a user id only together with a signed token, and none or an invalid one was sent. | Sign a `ket-user-token` for the user in your backend and pass it to the SDK. [Docs](../recipes/identity-verification/README.md). | 0 |
+| <a id="input_required"></a>`input_required` | 400 | A required input is missing. | The call left out a value it cannot guess. | Fill in the missing field and try again. | 0 |
+| <a id="internal"></a>`internal` | 500 | An unexpected server error; the `request_id` finds it in the logs. | Something failed that Ket did not expect. | Try again. When it repeats, search the server log for the request id. `docker compose logs --tail 100 ket` [Docs](../guides/troubleshooting.md). | 1249 |
+| <a id="invalid_client"></a>`invalid_client` | 401 | OAuth: the client is unknown or failed to authenticate. | Ket does not know this app, or its secret is wrong. Apps nobody used for a while are removed. | Remove the Ket connection in the app and add it again. [Docs](../admin/mcp.md#signing-in). | 0 |
+| <a id="invalid_client_metadata"></a>`invalid_client_metadata` | 400 | OAuth: dynamic client registration metadata is invalid (RFC 7591). | The app registered itself with a field Ket does not accept. | Update the app, or use a personal access token instead. Page: API keys. [Docs](../admin/mcp.md#tokens). | 0 |
+| <a id="invalid_credentials"></a>`invalid_credentials` | 401 | Email or password is wrong (dashboard sign-in). | No member has this email with this password. | Check the email and password. An owner can set a new password from the server. `docker compose exec -it ket /opt/ket/bin/ket-entry admin create you@example.com --reset` [Docs](../admin/members.md#lost-passwords-and-lost-second-factors). | 0 |
+| <a id="invalid_frame"></a>`invalid_frame` | 400 | The ingest frame could not be decoded (wire format). | The body is not a complete Ket ingest frame. A proxy that changes bodies can break one. | Update the SDK. When it repeats, send the events past the proxy once to compare. [Docs](../guides/troubleshooting.md#events). | 0 |
+| <a id="invalid_grant"></a>`invalid_grant` | 400 | OAuth: the code, refresh token or verifier is invalid or expired. | The sign-in code or refresh token was used already or has expired. | Sign in to Ket again from the app. [Docs](../admin/mcp.md#signing-in). | 0 |
+| <a id="invalid_id"></a>`invalid_id` | 400 | An id is malformed or has the wrong prefix for this field. | The id is misspelled, cut off, or belongs to another kind of object (ids start with their kind, such as `env_` or `usr_`). | Copy the id again from the object's page or menu. | 0 |
+| <a id="invalid_input"></a>`invalid_input` | 400 | The input failed validation; `details.errors` lists `{path, message}` per field. | One or more fields hold a value this action does not accept. | Correct the fields named in the message, then send it again. [Docs](../reference/errors.md). | 1249 |
+| <a id="invalid_model_variant"></a>`invalid_model_variant` | 400 | The model name carries an unknown variant suffix. | The part after the `:` of the model name is not a known variant. | Remove the suffix, or use one the AI gateway guide lists. [Docs](../guides/ai-gateway.md). | 0 |
+| <a id="invalid_redirect_uri"></a>`invalid_redirect_uri` | 400 | OAuth: the redirect URI is not registered for the client. | The app asked to return to an address it did not register. | Remove the Ket connection in the app and add it again. [Docs](../admin/mcp.md#signing-in). | 0 |
+| <a id="invalid_request"></a>`invalid_request` | 400 | OAuth: the request is malformed (RFC 6749 §5.2). | The app sent a sign-in request with a missing or doubled parameter. | Start the connection again from the app. When it repeats, update the app. [Docs](../admin/mcp.md#signing-in). | 0 |
+| <a id="invalid_scope"></a>`invalid_scope` | 400 | OAuth: a requested scope is unknown or not allowed. | The app asked for a permission Ket does not have or does not give to apps. | Ask only for the scopes the server metadata lists. [Docs](../admin/mcp.md#signing-in). | 0 |
+| <a id="invalid_target"></a>`invalid_target` | 400 | OAuth: the `resource` indicator is not this server (RFC 8707). | The app signed in for another address than this server's. | Use the exact MCP address of this instance, and set the public URL to the address people use. Setting: `KET_PUBLIC_URL`. [Docs](../admin/mcp.md#signing-in). | 0 |
+| <a id="invalid_totp"></a>`invalid_totp` | 401 | The TOTP or recovery code is wrong or expired. | Codes change every 30 seconds and a recovery code works once. A device clock that is off makes every code wrong. | Enter the newest code. When it keeps failing, set the device's clock to automatic or use a recovery code. [Docs](../admin/members.md#lost-passwords-and-lost-second-factors). | 0 |
+| <a id="limit_exceeded"></a>`limit_exceeded` | 422 | The project or environment holds the most of these it may. | The project or environment already holds the most of these it may. | Delete ones you no longer use, then add this one. | 0 |
+| <a id="maintenance"></a>`maintenance` | 503 | The instance is in maintenance mode; retry after `Retry-After`. | An admin turned maintenance mode on, or a restore is running. | Wait until it ends. An admin can end it on the instance settings page. Page: Instance settings. [Docs](../admin/instance-settings.md#maintenance-mode). | 0 |
+| <a id="method_not_allowed"></a>`method_not_allowed` | 405 | The HTTP method is not allowed on this route. | The address exists but takes another HTTP method. | Use the method the API reference names for it. [Docs](../reference/api/README.md). | 0 |
+| <a id="misdirected_request"></a>`misdirected_request` | 421 | The request reached a node without the role that serves it. | The load balancer sent the request to a node that does not run the role it needs. | Route this path to a node with that role, or give the node the role. Setting: `KET_ROLES`. [Docs](../hosting/how-ket-runs.md). | 0 |
+| <a id="model_not_allowed"></a>`model_not_allowed` | 403 | The key or policy does not allow this model. | The key, or the policy of the environment, lists the models it may use, and this one is not among them. | Add the model to the key, or call one it allows. Page: AI keys. [Docs](../guides/troubleshooting.md#ai-gateway). | 0 |
+| <a id="native_work_exceeded"></a>`native_work_exceeded` | 422 | The analysis is over the work one run may do. | The analysis covers more users or events than one run may. | Choose a shorter date range or a smaller cohort. [Docs](../guides/troubleshooting.md#insights). | 0 |
+| <a id="no_healthy_target"></a>`no_healthy_target` | 503 | Every provider target of the model is failing or cooling down. | Every provider of this model failed recently and is cooling down. | See which provider fails and why, then try again or add another target. Page: AI status. [Docs](../guides/troubleshooting.md#ai-gateway). | 0 |
+| <a id="not_found"></a>`not_found` | 404 | The resource does not exist, or the caller may not see it. | It was deleted, its id or name is wrong, or your role does not include it. | Check the id and that the right project and environment are open. Ask an admin when you should have access. [Docs](../admin/troubleshooting.md#a-member-cannot-see-something). | 1249 |
+| <a id="output_expired"></a>`output_expired` | 410 | The generated output is no longer stored here or at the provider. | Providers keep generated files for a short time, and Ket stores them only when told to. | Generate it again. Turn on media storage in the AI settings to keep outputs. Page: AI settings. [Docs](../guides/ai-gateway.md). | 0 |
+| <a id="payload_too_large"></a>`payload_too_large` | 413 | The body exceeds the route's size limit. | The body is over the size this address accepts. | Send less at once. When a proxy in front of Ket answers this, raise its body limit. [Docs](../hosting/reverse-proxy.md). | 632 |
+| <a id="peer_identity_changed"></a>`peer_identity_changed` | 409 | The Ket instance behind the address or the share key is not the pinned one. If that is expected, an admin confirms it (`ket_peers.handshake` with `confirm_instance_id`, or `ket_shares.update` with `reset_peer`). | The address or share key now leads to another Ket instance than the one it was paired with: it was moved, reinstalled or restored, or someone else answers there. | Ask the other instance's admin whether that is expected. If it is, confirm it: `ket_peers.handshake` with `confirm_instance_id` on the calling side, `ket_shares.update` with `reset_peer` on the sharing side. [Docs](../guides/ket-to-ket.md). | 0 |
+| <a id="peer_schema_changed"></a>`peer_schema_changed` | 409 | The other Ket instance changed an Op since its schemas were read; the next handshake reads them again. | The other Ket instance was updated or changed what it shares since its schemas were read. | Run `ket_peers.handshake` for this connection to read them again, then repeat the call. [Docs](../guides/ket-to-ket.md). | 0 |
+| <a id="peer_upgrade_required"></a>`peer_upgrade_required` | 426 | The calling Ket instance speaks a peering protocol this one no longer serves; `details.min_protocol` names the oldest one. Upgrade the calling instance. | The calling Ket instance is older than this one still accepts. | Update the calling instance to the version of this one, then try again. [Docs](../hosting/upgrades.md). | 0 |
+| <a id="precondition_failed"></a>`precondition_failed` | 412 | An agent guard: a step this call needs has not happened in the run. | The agent skipped a step it must do before this one, such as a dry run. | Do the step the message names first, then repeat the call. [Docs](../admin/agent.md). | 0 |
+| <a id="protocol_unsupported"></a>`protocol_unsupported` | 426 | The KRM agent's protocol range does not overlap the server's. | The KRM agent and this server are too many versions apart. | Update the older one of the two. [Docs](../hosting/upgrades.md). | 0 |
+| <a id="provider_auth_failed"></a>`provider_auth_failed` | 502 | The provider rejected the stored credentials. | The provider's API key stored in Ket is wrong, revoked or out of credit. | Enter a working key on the provider's page and test it. Page: AI providers. [Docs](../guides/troubleshooting.md#ai-gateway). | 0 |
+| <a id="provider_script_failed"></a>`provider_script_failed` | 502 | A provider script (convert hook) failed. | The script that converts requests for this custom provider failed. | Open the script's invocations to see its error. Page: Scripts. [Docs](../scripts/troubleshooting.md). | 0 |
+| <a id="query_cancelled"></a>`query_cancelled` | 499 | The analytics query was cancelled. | It was cancelled, or the page that asked for it closed. | Run it again. | 0 |
+| <a id="query_concurrency"></a>`query_concurrency` | 429 | Too many analytics queries run at once. | Other queries are still running, and only a few run at once. | Wait for them to finish or cancel one, then run this again. [Docs](../guides/troubleshooting.md#insights). | 0 |
+| <a id="query_failed"></a>`query_failed` | 502 | The analytics database refused the query. | The analytics database refused the query. | In the SQL editor, fix the place the message names. For an insight, try a smaller date range and check the database. `docker compose exec ket /opt/ket/bin/ket-entry doctor` [Docs](../hosting/troubleshooting.md#the-sql-editor-answers-an-error). | 0 |
+| <a id="query_limit"></a>`query_limit` | 422 | The analytics query went over its row or memory limit. | The query went over its limit of rows or memory. | Choose a shorter date range, a filter, or a breakdown with fewer values. An admin can raise the memory limit. Setting: `KET_QUERY_MEMORY_MAX_BYTES`. [Docs](../guides/troubleshooting.md#insights). | 0 |
+| <a id="query_timeout"></a>`query_timeout` | 504 | The analytics query ran past its time limit. | The query read more data than fits into its time limit. | Choose a shorter date range, add a filter on the event name, or allow sampling. An admin can raise the time limit. Setting: `KET_QUERY_TIMEOUT_S`. [Docs](../guides/troubleshooting.md#insights). | 0 |
+| <a id="quota_exceeded"></a>`quota_exceeded` | 429 | The invocation or the caller's budget reached a limit. | The invocation used up one of its limits (calls, response bytes or the caller's budget). | Do less in one invocation: ask for smaller pages, or split the work over several jobs. [Docs](../hosting/script-limits.md). | 0 |
+| <a id="rate_limited"></a>`rate_limited` | 429 | Too many requests: wait for `Retry-After`. | Too many requests arrived in a short time. | Wait a moment, then try again. | 1249 |
+| <a id="read_only_cached_hook"></a>`read_only_cached_hook` | 403 | A hook whose result is cached tried to write. | The hook declares `deps`, so its result is cached and it may only read. | Move the write to a `.background` hook, or remove `deps`. [Docs](../scripts/troubleshooting.md). | 0 |
+| <a id="reauth_required"></a>`reauth_required` | 403 | The action needs a fresh sign-in (password or SSO) within the last minutes. | This action is protected and your last sign-in is more than a few minutes old. | Confirm your password (or sign in through SSO again), then repeat the action. [Docs](../admin/sso-and-2fa.md). | 25 |
+| <a id="rejected_by_user"></a>`rejected_by_user` | 403 | A member rejected the model's change. | A member rejected the change. | Change the proposal to what the member wants and ask again. [Docs](../admin/mcp.md#confirmations). | 0 |
+| <a id="render_busy"></a>`render_busy` | 429 | Every export render slot of the node is busy; retry shortly. | The node draws only a few exports at once, and every slot is in use. | Try again in a few seconds, or allow more at once. Setting: `KET_RENDER_MAX_CONCURRENCY`. [Docs](../guides/troubleshooting.md#exports-and-reports). | 0 |
+| <a id="render_failed"></a>`render_failed` | 422 | The export render worker failed on this input. | The chart could not be drawn from this data. | Try another format, or a smaller date range or breakdown. `docker compose logs --tail 100 ket` [Docs](../guides/troubleshooting.md#exports-and-reports). | 0 |
+| <a id="request_timeout"></a>`request_timeout` | 408 | The request body did not arrive in time. | The upload was too slow: the body did not arrive in time. | Check the connection and try again, with a smaller body when you can. | 0 |
+| <a id="restore_mismatch"></a>`restore_mismatch` | 422 | The restored rows do not match the backup's manifest. | Some restored tables hold other row counts or hashes than the backup's manifest. | The restore's report names the tables. Restore again, or go back to the backup made before it. Page: Backups. [Docs](../hosting/backups.md#errors). | 0 |
+| <a id="script_crashed"></a>`script_crashed` | 500 | The script process exited during the call. | The script process exited while the call ran, usually because it ran out of memory. | Try again. When it repeats, read the server log and raise the memory limit. `docker compose logs --tail 100 ket` Setting: `KET_WORKERD_MEMORY_MAX`. [Docs](../hosting/script-limits.md). | 0 |
+| <a id="script_error"></a>`script_error` | 500 | The script threw or returned an invalid value. | The script threw an error or returned a value of the wrong shape. | Open the script's invocations to see the error and the line, fix it and deploy again. Page: Scripts. [Docs](../scripts/troubleshooting.md). | 0 |
+| <a id="script_host_error"></a>`script_host_error` | 500 | The script process answered something unreadable. | The script process answered something Ket could not read. | Try again. When it repeats, the server log has the details of the request id. `docker compose logs --tail 100 ket` [Docs](../scripts/troubleshooting.md). | 0 |
+| <a id="script_killed"></a>`script_killed` | 500 | The watchdog stopped the script (CPU time or memory). | The script used more CPU time or memory than it may, so the watchdog stopped it. | Look for an endless loop or a large value kept in memory. The limits of the node are settings. Setting: `KET_WORKERD_MEMORY_MAX`. Page: Scripts. [Docs](../hosting/script-limits.md). | 0 |
+| <a id="script_load_error"></a>`script_load_error` | 500 | The script version could not be loaded. | The script's version could not be loaded: its bundle is missing or fails while it starts. | Fix code that runs outside a hook, then save and deploy a new version. Page: Scripts. [Docs](../scripts/troubleshooting.md). | 0 |
+| <a id="script_overloaded"></a>`script_overloaded` | 503 | The script process has too much work queued. | The script process has more work queued than it can take. | Try again. When it repeats, run more processes. Setting: `KET_WORKERD_PROCS`. [Docs](../hosting/script-limits.md). | 0 |
+| <a id="script_quarantined"></a>`script_quarantined` | 503 | The script version was stopped after repeated kills. | This version was stopped by the watchdog several times in a row and no longer runs. | Roll back to an earlier version, or fix the script and deploy a new one. Page: Scripts. [Docs](../scripts/troubleshooting.md). | 0 |
+| <a id="script_rejected"></a>`script_rejected` | 503 | Every script process is at its limit of calls in flight. | Every script process is at its limit of calls in flight. | Try again. When it repeats, raise the limit or the number of processes. Setting: `KET_SCRIPTS_MAX_INFLIGHT`. [Docs](../hosting/script-limits.md). | 0 |
+| <a id="script_timeout"></a>`script_timeout` | 504 | The script did not finish before its deadline. | The hook did not finish before its deadline. | Move slow work to a `.background` hook or raise the hook's `timeoutMs`. Page: Scripts. [Docs](../scripts/troubleshooting.md). | 0 |
+| <a id="script_unavailable"></a>`script_unavailable` | 503 | No script process is ready on the node. | No script process is ready on the node: it is still starting, or it keeps failing to start. | Try again in a few seconds. When it repeats, the server log says why it does not start. `docker compose logs --tail 100 ket` Page: Health. [Docs](../hosting/troubleshooting.md#scripts). | 0 |
+| <a id="sso_domain_not_allowed"></a>`sso_domain_not_allowed` | 403 | The email's domain is not on the connection's allowed domains. | The connection lists the email domains it accepts, and this one is not among them. | Sign in with an address of an allowed domain, or add the domain to the connection. Page: Single sign-on. [Docs](../admin/sso-and-2fa.md#verified-domains). | 0 |
+| <a id="sso_email_unverified"></a>`sso_email_unverified` | 403 | The identity provider did not mark the email as verified. | The identity provider sent the email without `email_verified`, so Ket cannot trust it. | Verify the email at the identity provider, or make it send the `email_verified` claim. [Docs](../admin/troubleshooting.md#sign-in). | 0 |
+| <a id="sso_failed"></a>`sso_failed` | 400 | The identity provider's answer could not be verified. | The answer of the identity provider had a wrong signature, issuer, audience or nonce, or the sign-in took too long. | Start the sign-in again. When it repeats, compare the issuer, client id and secret of the connection with the provider. Page: Single sign-on. [Docs](../admin/sso-and-2fa.md). | 0 |
+| <a id="sso_no_account"></a>`sso_no_account` | 403 | The SSO identity matches no member and just-in-time provisioning is off. | The connection does not create accounts on first sign-in, and no member has this email. | Ask an admin to add you, or turn on account creation on the connection. Page: Single sign-on. [Docs](../admin/troubleshooting.md#sign-in). | 0 |
+| <a id="sso_required"></a>`sso_required` | 403 | The organization requires SSO for this member: sign in through the identity provider. | The organization accepts only sessions of its identity provider. | Sign out, then choose Continue with SSO. Owners can still use a password. [Docs](../admin/sso-and-2fa.md). | 0 |
+| <a id="tail_limit"></a>`tail_limit` | 429 | Too many live tails are open. | Each open Live events view holds one stream, and all of them are in use. | Close another Live events tab and try again. | 0 |
+| <a id="template_invalid"></a>`template_invalid` | 422 | A message template failed its checks (`details.errors`). | The message has a mistake: Liquid, MJML, an unknown variable or a missing unsubscribe link. | Fix the places the message names, then save again. Page: Templates. [Docs](../guides/growth.md). | 0 |
+| <a id="totp_required"></a>`totp_required` | 401 | The account has two-factor sign-in on: send the TOTP code too. | The account has two-factor sign-in on. | Enter the 6-digit code of your authenticator app, or a recovery code. [Docs](../admin/sso-and-2fa.md). | 0 |
+| <a id="two_factor_required"></a>`two_factor_required` | 403 | The organization requires two-factor sign-in and this member has not set it up. | The organization requires two-factor sign-in and this account has none. | Turn it on for your account, then open the page again. Page: Account security. [Docs](../admin/sso-and-2fa.md). | 0 |
+| <a id="unauthenticated"></a>`unauthenticated` | 401 | No valid key, token or session was sent. | The request carried no key or session, or the one it carried was revoked, has expired or is for another environment. | Sign in again. For an API call, send `Authorization: Bearer <key>` with a key that is still active. Page: API keys. [Docs](../admin/troubleshooting.md#a-key-or-token-is-refused). | 1249 |
+| <a id="unauthorized_client"></a>`unauthorized_client` | 400 | OAuth: the client may not use this grant type. | The app registered without the way of signing in it now uses. | Remove the Ket connection in the app and add it again. [Docs](../admin/mcp.md#signing-in). | 0 |
+| <a id="unavailable"></a>`unavailable` | 503 | A backing service (database, analytics store, a node role) is unavailable; retry later. | A service Ket depends on did not answer: a database, the object storage or another node. | Try again in a moment. When it repeats, check the health page or run the doctor, which names the service. `docker compose exec ket /opt/ket/bin/ket-entry doctor` Page: Health. [Docs](../hosting/troubleshooting.md#readiness-stays-at-503). | 0 |
+| <a id="unknown_model"></a>`unknown_model` | 404 | No provider serves a model of this name. | No alias or provider of this environment has a model of this name. | Check the spelling, or add an alias with a target for it. Page: AI models. [Docs](../guides/troubleshooting.md#ai-gateway). | 0 |
+| <a id="unsupported_codec"></a>`unsupported_codec` | 415 | The body's content encoding is not supported. | The body uses a compression this server does not read. | Send it uncompressed, or with gzip, br or zstd. [Docs](../reference/errors.md). | 0 |
+| <a id="unsupported_dict"></a>`unsupported_dict` | 415 | The compression dictionary named by the frame is unknown. | The SDK compressed with a dictionary of another release. | Upgrade Ket, or use the SDK version of the server's release. [Docs](../hosting/upgrades.md). | 0 |
+| <a id="unsupported_feature"></a>`unsupported_feature` | 400 | The model or provider does not support a requested feature. | The model or provider behind this request cannot do what it asks for. | Choose another model, or leave out the feature the message names. Page: AI models. [Docs](../guides/ai-gateway.md). | 0 |
+| <a id="unsupported_grant_type"></a>`unsupported_grant_type` | 400 | OAuth: the grant type is not supported. | Ket signs apps in with an authorization code or a refresh token only. | Use the authorization code flow with PKCE. [Docs](../admin/mcp.md#signing-in). | 0 |
+| <a id="unsupported_response_type"></a>`unsupported_response_type` | 400 | OAuth: the response type is not supported. | Ket answers sign-in requests with a code only. | Use `response_type=code`. [Docs](../admin/mcp.md#signing-in). | 0 |
+| <a id="unsupported_section"></a>`unsupported_section` | 400 | The ingest frame carries a section this server does not know. | The SDK is newer than this server. | Upgrade Ket, or use the SDK version of the server's release. [Docs](../hosting/upgrades.md). | 0 |
+| <a id="unsupported_value"></a>`unsupported_value` | 400 | A value in the ingest frame has a type this server does not accept. | A property holds a type that cannot be stored. | Send strings, numbers, booleans, lists and objects only. [Docs](../guides/troubleshooting.md#events). | 0 |
+| <a id="unsupported_wire_version"></a>`unsupported_wire_version` | 400 | The SDK speaks a wire version this server does not. | The SDK is newer or much older than this server. | Upgrade Ket, or use the SDK version of the server's release. [Docs](../hosting/upgrades.md). | 0 |
+| <a id="upstream_error"></a>`upstream_error` | 502 | The provider could not be reached or broke the stream. | An outside service answered with an error, or the connection to it broke. | Try again. When it repeats, check that service's status and the credentials Ket has for it. [Docs](../guides/troubleshooting.md#ai-gateway). | 0 |
+| <a id="upstream_timeout"></a>`upstream_timeout` | 504 | The provider did not answer in time. | The provider accepted the request and did not answer in time. | Try again, or raise the alias's timeout. The status page shows whether the provider is slow for everyone. Page: AI status. [Docs](../guides/troubleshooting.md#ai-gateway). | 0 |
+| <a id="upstream_unreachable"></a>`upstream_unreachable` | 502 | The address a script called could not be reached. | The address the script called does not resolve, refused the connection or redirected too often. | Check the URL, and that the server Ket runs on can reach it. [Docs](../scripts/troubleshooting.md). | 0 |
+
+## Sharper cases
+
+Codes with many causes answer the cause and fix of the case at hand.
+
+| Code | Why | Fix |
+|---|---|---|
+| `connector_error` | The host name does not exist, or the server's DNS does not know it. | Check the spelling of the host. From a container, use the service name or `host.docker.internal`, not `localhost`. Page: Connectors. [Docs](../admin/connectors.md). |
+| `connector_error` | The database rejected the user or password. | Enter the credentials again on the connector and test it. Page: Connectors. [Docs](../admin/connectors.md). |
+| `connector_error` | Nothing answers at the connector's address: wrong host or port, a firewall, or the database is down. | Check that the database runs and accepts connections from the Ket server, then test the connector. Page: Connectors. [Docs](../admin/connectors.md). |
+| `connector_error` | The answer is larger than Ket reads at once. | Ask for fewer rows or columns, or add a LIMIT. [Docs](../admin/connectors.md#limits). |
+| `forbidden` | Ket does not call private or blocked addresses, so nobody can use it to reach your internal network. | Use a public address, or allow this one for the connector or integration. [Docs](../admin/connectors.md#keep-it-safe). |
+| `forbidden` | The connector is set to read only here. | Give the connector write access in this environment, or send a query that only reads. Page: Connectors. [Docs](../admin/connectors.md#keep-it-safe). |
+| `forbidden` | The key works only on the web origins it lists, and this page's origin is not one of them. | Add the origin (scheme, host and port) to the key. Page: API keys. [Docs](../admin/keys.md#restrict-a-key). |
+| `forbidden` | Public keys are visible to everyone, so this address does not accept them. | Call it from your backend with a `ket_sk_` key. Page: API keys. [Docs](../admin/keys.md#kinds). |
+| `forbidden` | The page is older than your session. | Reload the page and try again. |
+| `forbidden` | The key was issued with grants, and they do not cover this. | Create a key with the grants it needs. An existing key can only lose grants. Page: API keys. [Docs](../admin/keys.md#narrow-a-key-later). |
+| `forbidden` | The environment does not accept OpenTelemetry data. | Turn the receiver on in the ingest settings. Page: Ingest settings. [Docs](../guides/opentelemetry.md). |
+| `forbidden` | The flag does not let scripts change it in this environment. | Turn on script control in the flag's settings. Page: Flags. [Docs](../guides/feature-flags.md). |
+| `forbidden` | The key of this machine does not allow it. | Check the enrollment key and the monitor on the Nodes page. Page: Nodes. [Docs](../hosting/krm/platform-monitors.md). |
+| `forbidden` | The field identifies people, and you may not see personal data here. | Ask an admin for a role with `pii:read`. Page: Members. [Docs](../reference/permissions.md). |
+| `identity_unverified` | The key is made for one user at a time and needs that user's signed token. | Sign a `ket-user-token` in your backend and send it with the request. [Docs](../recipes/identity-verification/README.md). |
+| `unavailable` | The analytics database (ClickHouse, Doris or DuckDB) did not answer. | Check that it runs and that its URL and password are right. The doctor names what is wrong. `docker compose exec ket /opt/ket/bin/ket-entry doctor` Setting: `KET_CH_URL`. Page: Health. [Docs](../hosting/troubleshooting.md#readiness-stays-at-503). |
+| `unavailable` | The node takes no more work right now: it is stopping, its disk is nearly full, or too many requests run at once. | The SDKs retry on their own. When it lasts, free disk space or raise the limits. Setting: `KET_INGEST_MAX_INFLIGHT`. Page: Health. [Docs](../hosting/troubleshooting.md#ingest-answers-503). |
+| `unavailable` | The key service did not answer or refused the call. | Check that it is reachable and that Ket's credentials may use the key. Setting: `KET_KMS_URI`. [Docs](../hosting/operations.md#encryption-keys-for-secrets-ket_encryption_keys-ket_kms_uri). |
+| `unavailable` | Ket stores secrets only encrypted, and no encryption key is set. | Generate a key, set it on the server and restart Ket. `echo "k1:$(openssl rand -base64 32)"` Setting: `KET_ENCRYPTION_KEYS`. [Docs](../hosting/configuration.md#generating-the-keys). |
+| `unavailable` | The stored secret was encrypted with a key that is no longer on the server. | Put the old key back into the list and restart, or enter the secret again. Setting: `KET_ENCRYPTION_KEYS`. [Docs](../hosting/troubleshooting.md#scripts). |
+| `unavailable` | The server runs without its base secret. | Set it to 64 or more random characters and restart. `openssl rand -base64 64 \| tr -d '\n'` Setting: `KET_SECRET_KEY_BASE`. [Docs](../hosting/configuration.md#what-you-must-set). |
+| `unavailable` | Elixir plugins are off on this server. | Set the plugins directory, turn plugins on and restart. Setting: `KET_PLUGINS_DIR`. [Docs](../admin/troubleshooting.md#instance-settings). |
+| `unavailable` | The server does not allow changing plugin files from here. | Set the variable to true and restart, or change the files on the server. Setting: `KET_ALLOW_DASHBOARD_UPLOAD_ELIXIR_PLUGINS`. [Docs](../admin/troubleshooting.md#instance-settings). |
+| `unavailable` | The server does not allow restarts from here. | Restart the container yourself, or set the variable to true. `docker compose restart ket` Setting: `KET_ALLOW_DASHBOARD_RESTART`. [Docs](../admin/instance-settings.md#restart-the-instance). |
+| `unavailable` | Updates of the proxy address lists are off on this server. | Set the variable to true and restart, or keep the bundled lists. Setting: `KET_PROXY_RANGES_AUTO_UPDATE`. [Docs](../hosting/reverse-proxy.md). |
+| `unavailable` | The object storage could not be read or written: it is full, unreachable or not writable. | Check the free space and the storage address. The doctor tests both. `docker compose exec ket /opt/ket/bin/ket-entry doctor` Setting: `KET_STORAGE_URL`. Page: Health. [Docs](../hosting/operations.md#object-storage-and-ad-hoc-exports-ket_storage_url). |
+| `unavailable` | No node that runs scripts answered. | Try again in a few seconds. When it repeats, check that a node has the `scripts` role and read the server log. `docker compose logs --tail 100 ket` Setting: `KET_ROLES`. Page: Health. [Docs](../hosting/troubleshooting.md#scripts). |
+| `unavailable` | The program that reads debug symbols is missing or crashed. | Try again. When it repeats, raise its memory limit; the server log says why it stopped. `docker compose logs --tail 100 ket` Setting: `KET_SYMBOLIZER_MEMORY_MAX`. [Docs](../hosting/script-limits.md#crash-symbolizer). |
+| `unavailable` | The server cannot download packages: no internet access, or the registry is down. | Allow the server to reach the registry, or set one it can reach. Setting: `KET_UI_NPM_REGISTRY`. [Docs](../hosting/configuration.md). |
+| `unavailable` | The packages bundled for UI Kit are missing or were changed. | Unset the directory to use the ones of the image, or fill it again. Setting: `KET_UI_VENDOR_DIR`. [Docs](../hosting/configuration.md). |
+| `unavailable` | The job could not start or finish: the app database is busy, or the disk is full or not writable. | Free disk space and try again. The doctor checks the databases and the disks. `docker compose exec ket /opt/ket/bin/ket-entry doctor` Page: Job queues. [Docs](../hosting/troubleshooting.md). |
+| `unavailable` | It was turned off in this environment. | Turn it on in its settings, then try again. |
+| `unavailable` | The last calls to this database failed, so Ket waits before it tries again. | Fix the database or the connector's address, then test the connector. Page: Connectors. [Docs](../admin/connectors.md). |
+| `unavailable` | Grafana did not answer, or refused the request. | Check the address and the token of the Grafana integration, then test it. Page: Integrations. [Docs](../admin/integrations/README.md). |
+| `unavailable` | This environment has as many open streams as it may. | Close idle clients. SDKs fall back to polling until a stream is free. [Docs](../guides/feature-flags.md). |
+| `unavailable` | The docs MCP server failed three times in a row. | Ket reads the bundled docs until it answers again. Test it in the docs settings. Page: Docs. [Docs](../admin/troubleshooting.md#docs-settings). |
+| `unavailable` | This server cannot draw this file format. | Export as SVG, CSV or XLSX, or use the PNG download of the chart. [Docs](../guides/troubleshooting.md#exports-and-reports). |
+| `unavailable` | The cohort has never been computed in this environment. | Open the cohort and recompute it, then try again. Page: Cohorts. [Docs](../guides/cohorts.md). |
+| `unsupported_feature` | This part of Ket works only on ClickHouse. | Move the analytics data to ClickHouse. `ket migrate --help` [Docs](../hosting/migrate.md). |
+| `upstream_error` | The AI provider answered with an error, or the connection to it broke. | Try again. The status page shows whether the provider fails for everyone; add a second target to survive that. Page: AI status. [Docs](../guides/troubleshooting.md#ai-gateway). |

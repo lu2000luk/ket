@@ -113,7 +113,7 @@ const deployments = (input: Record<string, unknown>) => {
   };
 };
 
-const listOps: Record<string, Fixture> = {
+export const listOps: Record<string, Fixture> = {
   "scripts.list": {
     scripts: SCRIPTS.map(([id, slug, name, runtime, origin, mins]) => ({
       id,

@@ -537,7 +537,7 @@ export function AddIntegration({
   capability,
   ...props
 }: Omit<Parameters<typeof AddSheet>[0], "kinds"> & { capability: string }) {
-  const kinds = useKinds(props.place.orgId);
+  const kinds = useKinds(props.place.orgId) ?? NO_KINDS;
   return <AddSheet {...props} kinds={kinds.filter((k) => k.capabilities?.includes(capability))} />;
 }
 

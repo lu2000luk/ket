@@ -19,8 +19,8 @@ GET /api/v1/orgs/{org_id}/cloudflare/connections/{id}
 | MCP tool | [`cloudflare_status`](../../mcp/integrations.md#cloudflare_status) |
 
 One Cloudflare connection: its health (failing after three failed checks in a row, degraded when the token
-expires soon), the accounts it uses, what is left of Cloudflare's API limit, and the destinations that
-use it with their delivery counters. Pasted destinations have no connection: cloudflare_destinations.list shows
+expires soon), the accounts it uses, what is left of Cloudflare's API limit, and the destinations and
+Logpush jobs that use it with their delivery counters. Pasted destinations have no connection: cloudflare_destinations.list shows
 those of an environment. Calls nothing at Cloudflare; integrations.check_now runs the check at once.
 
 ## Parameters
@@ -102,6 +102,68 @@ Response `200`:
         "shop-api": "api"
       },
       "signal": "traces",
+      "updated_at": "2027-02-01T10:00:00Z",
+      "verified_at": "2027-02-01T10:01:00Z"
+    }
+  ],
+  "logpush_jobs": [
+    {
+      "annotate": [
+        "workers",
+        "waf",
+        "dns",
+        "cache"
+      ],
+      "cloudflare": {
+        "checked_at": "2027-02-01T10:05:30Z",
+        "error": null,
+        "last_complete": "2027-02-01T10:05:00Z",
+        "last_error": null
+      },
+      "cloudflare_job_id": "146",
+      "counters": {
+        "bytes": 912004,
+        "deduped": 1,
+        "items": 1830,
+        "limited": 0,
+        "rejected": 0,
+        "requests": 42,
+        "sampled": 0
+      },
+      "created_at": "2027-02-01T10:00:00Z",
+      "created_by": "mem_01h455vb4pex5vsknk084sn02q",
+      "dataset": "http_requests",
+      "edge_mode": "errors",
+      "enabled": true,
+      "endpoint": "https://ket.example.com/logpush/v1/http_requests",
+      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+      "fields": [
+        "RayID",
+        "EdgeStartTimestamp",
+        "EdgeResponseStatus",
+        "ClientRequestPath"
+      ],
+      "filter": {
+        "where": {
+          "key": "EdgeResponseStatus",
+          "operator": "geq",
+          "value": 400
+        }
+      },
+      "id": "cfj_01h455vb4pex5vsknk084sn02q",
+      "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+      "key_id": "key_01h455vb4pex5vsknk084sn02q",
+      "key_live": true,
+      "key_prefix": "ket_sk_4fQ2x",
+      "last_delivery_at": "2027-02-01T10:05:12Z",
+      "last_error": null,
+      "last_error_at": null,
+      "mode": "api",
+      "name": "ket-production-http_requests",
+      "sample_rate": 1.0,
+      "scope": "zone",
+      "scope_id": "023e105f4ecef8ad9ca31a8372d0c353",
+      "scope_name": "example.com",
       "updated_at": "2027-02-01T10:00:00Z",
       "verified_at": "2027-02-01T10:01:00Z"
     }

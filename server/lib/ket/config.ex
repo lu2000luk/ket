@@ -440,7 +440,7 @@ defmodule Ket.Config do
     {:cloudflare_api_max_pages, "KET_CLOUDFLARE_API_MAX_PAGES", :pos_int, false},
     {:cloudflare_max_accounts, "KET_CLOUDFLARE_MAX_ACCOUNTS", :pos_int, false},
     {:cloudflare_max_services, "KET_CLOUDFLARE_MAX_SERVICES", :pos_int, false},
-    {:cloudflare_flush_s, "KET_CLOUDFLARE_FLUSH_S", :pos_int, false}
+    {:cloudflare_flush_s, "KET_CLOUDFLARE_FLUSH_S", :pos_int, false},
     # Logpush to Ket (28 §10-§12, Ket.Cloudflare.Logpush): what one request may hold and how long it may take, the edge
     # rows an env stores for requests Ket has no trace of, and the jobs an env may have
     {:logpush_max_body_mb, "KET_LOGPUSH_MAX_BODY_MB", :pos_int, false},

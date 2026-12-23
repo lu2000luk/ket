@@ -1,419 +1,1811 @@
 {
   "errors": [
     {
+      "cause": "The request to connect the app was declined.",
       "code": "access_denied",
+      "fix": {
+        "docs": "admin/mcp.md#signing-in",
+        "text": "Connect again from the app and choose Allow."
+      },
       "meaning": "OAuth: the member denied the authorization.",
       "status": 403
     },
     {
+      "cause": "A `resolveAlias` hook keeps answering with another placeholder.",
       "code": "alias_loop",
+      "fix": {
+        "docs": "guides/ai-gateway.md",
+        "page": {
+          "label": "Scripts",
+          "path": "/$org/$project/$env/scripts"
+        },
+        "text": "Make the hook return a real model within 3 steps."
+      },
       "meaning": "A model alias chain is longer than 3 hops.",
       "status": 500
     },
     {
+      "cause": "No member has decided on the change yet.",
+      "code": "approval_pending",
+      "fix": {
+        "docs": "admin/mcp.md#confirmations",
+        "text": "Approve or reject it, then call again."
+      },
+      "meaning": "A model's change still waits for a member's decision.",
+      "status": 409
+    },
+    {
+      "cause": "The environment is protected: another member must approve this change.",
       "code": "approval_required",
+      "fix": {
+        "docs": "admin/environments.md#approvals",
+        "page": {
+          "label": "Requests",
+          "path": "/$org/$project/$env/deploy-requests"
+        },
+        "text": "Ask a second member with the same permission to approve it."
+      },
       "meaning": "The change waits for a second member's approval (`details.approval_request`).",
       "status": 409
     },
     {
+      "cause": "The backup holds data this version of Ket does not know and must not skip.",
       "code": "backup_critical_unknown",
+      "fix": {
+        "docs": "hosting/backups.md#errors",
+        "page": {
+          "label": "Backups",
+          "path": "/admin/backups"
+        },
+        "text": "Upgrade this server to the version that wrote it, then restore."
+      },
       "meaning": "The backup carries a critical section this version does not know.",
       "status": 422
     },
     {
+      "cause": "The backup was written by a newer version of Ket.",
       "code": "backup_format_too_new",
+      "fix": {
+        "docs": "hosting/backups.md#errors",
+        "page": {
+          "label": "Backups",
+          "path": "/admin/backups"
+        },
+        "text": "Upgrade this server to that version or later, then restore."
+      },
       "meaning": "The backup was written by a newer format version.",
       "status": 422
     },
     {
+      "cause": "The file is not a Ket backup, or it was changed after the download.",
       "code": "backup_format_unknown",
+      "fix": {
+        "docs": "hosting/backups.md#errors",
+        "page": {
+          "label": "Backups",
+          "path": "/admin/backups"
+        },
+        "text": "Choose the `.ketbak` file as Ket wrote it."
+      },
       "meaning": "The file is not a `.ketbak` backup.",
       "status": 422
     },
     {
+      "cause": "The file is damaged: the bytes differ from what Ket wrote.",
       "code": "backup_hash_mismatch",
+      "fix": {
+        "docs": "hosting/backups.md#errors",
+        "page": {
+          "label": "Backups",
+          "path": "/admin/backups"
+        },
+        "text": "Download it again. When it repeats, restore another backup."
+      },
       "meaning": "The backup's bytes do not match their recorded hash.",
       "status": 422
     },
     {
+      "cause": "The backup is encrypted with a key or passphrase this server does not have.",
       "code": "backup_key_failed",
+      "fix": {
+        "docs": "hosting/backups.md#lost-keys",
+        "setting": "KET_ENCRYPTION_KEYS",
+        "text": "Put the old key back into the list, or enter the passphrase of the plan."
+      },
       "meaning": "No configured key opens the encrypted backup.",
       "status": 422
     },
     {
+      "cause": "The backup comes from a newer version of Ket than this server.",
       "code": "backup_schema_too_new",
+      "fix": {
+        "docs": "hosting/backups.md#errors",
+        "page": {
+          "label": "Backups",
+          "path": "/admin/backups"
+        },
+        "text": "Upgrade this server to that version or later, then restore."
+      },
       "meaning": "The backup's database schema is newer than this server's.",
       "status": 422
     },
     {
+      "cause": "A batch holds at most 1000 events.",
       "code": "batch_too_large",
+      "fix": {
+        "docs": "guides/troubleshooting.md#events",
+        "text": "Split the batch into smaller ones."
+      },
       "meaning": "The ingest batch has more events than allowed.",
       "status": 400
     },
     {
+      "cause": "The AI budget that covers this request is spent for its period.",
       "code": "budget_exceeded",
+      "fix": {
+        "docs": "guides/troubleshooting.md#ai-gateway",
+        "page": {
+          "label": "AI budgets",
+          "path": "/$org/$project/$env/ai/budgets"
+        },
+        "text": "Raise the budget, or wait for its next period."
+      },
       "meaning": "An AI budget is spent for its period.",
       "status": 402
     },
     {
+      "cause": "The analytics database of this install cannot run one of the query's functions.",
       "code": "capability_missing",
+      "fix": {
+        "command": "ket migrate --help",
+        "docs": "hosting/analytics-backends.md",
+        "text": "Rewrite that part of the query, or move the install to a backend that has it."
+      },
       "meaning": "The analytics backend has no equivalent for a construct of this query.",
       "status": 501
     },
     {
+      "cause": "The script that computes this value failed or ran out of time.",
       "code": "compute_failed",
+      "fix": {
+        "docs": "scripts/troubleshooting.md",
+        "page": {
+          "label": "Scripts",
+          "path": "/$org/$project/$env/scripts"
+        },
+        "text": "Open the script's invocations to see its error."
+      },
       "meaning": "A script-backed edge route could not compute its value.",
       "status": 503
     },
     {
+      "cause": "An AI model asked for a change that needs a person's approval.",
       "code": "confirmation_required",
+      "fix": {
+        "docs": "admin/mcp.md#confirmations",
+        "text": "Open the approval and decide."
+      },
       "meaning": "A model's call (MCP or the agent) needs a human approval first; `details.confirm.policy` says how (`form`, `url` on Ket's own page, or `second_member`). REST and script callers never get it.",
       "status": 409
     },
     {
+      "cause": "Someone changed or created the same thing first, or it is in a state that does not allow this.",
       "code": "conflict",
+      "fix": {
+        "text": "Reload to see the current state, then try again."
+      },
       "meaning": "The change conflicts with the current state (a unique key, a stale version, a running job).",
       "status": 409
     },
     {
+      "cases": [
+        {
+          "cause": "The host name does not exist, or the server's DNS does not know it.",
+          "fix": {
+            "docs": "admin/connectors.md",
+            "page": {
+              "label": "Connectors",
+              "path": "/$org/$project/$env/connectors"
+            },
+            "text": "Check the spelling of the host. From a container, use the service name or `host.docker.internal`, not `localhost`."
+          },
+          "match": [
+            "nxdomain",
+            "does not resolve"
+          ]
+        },
+        {
+          "cause": "The database rejected the user or password.",
+          "fix": {
+            "docs": "admin/connectors.md",
+            "page": {
+              "label": "Connectors",
+              "path": "/$org/$project/$env/connectors"
+            },
+            "text": "Enter the credentials again on the connector and test it."
+          },
+          "match": [
+            "unauthorized",
+            "authentication failed",
+            "password"
+          ]
+        },
+        {
+          "cause": "Nothing answers at the connector's address: wrong host or port, a firewall, or the database is down.",
+          "fix": {
+            "docs": "admin/connectors.md",
+            "page": {
+              "label": "Connectors",
+              "path": "/$org/$project/$env/connectors"
+            },
+            "text": "Check that the database runs and accepts connections from the Ket server, then test the connector."
+          },
+          "match": [
+            "cannot reach",
+            "connect"
+          ]
+        },
+        {
+          "cause": "The answer is larger than Ket reads at once.",
+          "fix": {
+            "docs": "admin/connectors.md#limits",
+            "text": "Ask for fewer rows or columns, or add a LIMIT."
+          },
+          "match": [
+            "reply_too_large",
+            "larger than",
+            "max_rows"
+          ]
+        }
+      ],
+      "cause": "Your database refused the query or could not be reached.",
       "code": "connector_error",
+      "fix": {
+        "docs": "admin/connectors.md",
+        "page": {
+          "label": "Connectors",
+          "path": "/$org/$project/$env/connectors"
+        },
+        "text": "Read the database's message above, fix the query or the connector, and test the connector."
+      },
       "meaning": "The customer database behind a connector answered with an error.",
       "status": 502
     },
     {
+      "cause": "The conversation and the tools together are longer than the model can read.",
       "code": "context_length_exceeded",
+      "fix": {
+        "docs": "guides/ai-gateway.md",
+        "page": {
+          "label": "AI models",
+          "path": "/$org/$project/$env/ai/models"
+        },
+        "text": "Shorten the input, start a new conversation, or use a model with a larger context."
+      },
       "meaning": "The prompt is longer than the model's context window.",
       "status": 400
     },
     {
+      "cause": "The work took longer than it may.",
       "code": "deadline_exceeded",
+      "fix": {
+        "docs": "guides/troubleshooting.md#insights",
+        "text": "Ask for less at once: a shorter date range, fewer rows or a simpler query."
+      },
       "meaning": "The work ran past its deadline (a connector query, a hook).",
       "status": 504
     },
     {
+      "cases": [
+        {
+          "cause": "Ket does not call private or blocked addresses, so nobody can use it to reach your internal network.",
+          "fix": {
+            "docs": "admin/connectors.md#keep-it-safe",
+            "text": "Use a public address, or allow this one for the connector or integration."
+          },
+          "match": [
+            "egress_blocked",
+            "egress blocked",
+            "egress policy",
+            "egress_denied",
+            "egress_not_allowed"
+          ]
+        },
+        {
+          "cause": "The connector is set to read only here.",
+          "fix": {
+            "docs": "admin/connectors.md#keep-it-safe",
+            "page": {
+              "label": "Connectors",
+              "path": "/$org/$project/$env/connectors"
+            },
+            "text": "Give the connector write access in this environment, or send a query that only reads."
+          },
+          "match": [
+            "read_only",
+            "write access",
+            "read-only",
+            "readonly",
+            "read access"
+          ]
+        },
+        {
+          "cause": "The key works only on the web origins it lists, and this page's origin is not one of them.",
+          "fix": {
+            "docs": "admin/keys.md#restrict-a-key",
+            "page": {
+              "label": "API keys",
+              "path": "/$org/settings/api-keys"
+            },
+            "text": "Add the origin (scheme, host and port) to the key."
+          },
+          "match": [
+            "origin is not allowed"
+          ]
+        },
+        {
+          "cause": "Public keys are visible to everyone, so this address does not accept them.",
+          "fix": {
+            "docs": "admin/keys.md#kinds",
+            "page": {
+              "label": "API keys",
+              "path": "/$org/settings/api-keys"
+            },
+            "text": "Call it from your backend with a `ket_sk_` key."
+          },
+          "match": [
+            "secret key",
+            "from secret keys only"
+          ]
+        },
+        {
+          "cause": "The page is older than your session.",
+          "fix": {
+            "text": "Reload the page and try again."
+          },
+          "match": [
+            "x-ket-csrf"
+          ]
+        },
+        {
+          "cause": "The key was issued with grants, and they do not cover this.",
+          "fix": {
+            "docs": "admin/keys.md#narrow-a-key-later",
+            "page": {
+              "label": "API keys",
+              "path": "/$org/settings/api-keys"
+            },
+            "text": "Create a key with the grants it needs. An existing key can only lose grants."
+          },
+          "match": [
+            "grants"
+          ]
+        },
+        {
+          "cause": "The environment does not accept OpenTelemetry data.",
+          "fix": {
+            "docs": "guides/opentelemetry.md",
+            "page": {
+              "label": "Ingest settings",
+              "path": "/$org/$project/$env/settings/ingest"
+            },
+            "text": "Turn the receiver on in the ingest settings."
+          },
+          "match": [
+            "OTLP receiver is off"
+          ]
+        },
+        {
+          "cause": "The flag does not let scripts change it in this environment.",
+          "fix": {
+            "docs": "guides/feature-flags.md",
+            "page": {
+              "label": "Flags",
+              "path": "/$org/$project/$env/flags"
+            },
+            "text": "Turn on script control in the flag's settings."
+          },
+          "match": [
+            "script_control_disabled"
+          ]
+        },
+        {
+          "cause": "The key of this machine does not allow it.",
+          "fix": {
+            "docs": "hosting/krm/platform-monitors.md",
+            "page": {
+              "label": "Nodes",
+              "path": "/$org/$project/$env/nodes"
+            },
+            "text": "Check the enrollment key and the monitor on the Nodes page."
+          },
+          "match": [
+            "enrollment key",
+            "monitor is disabled",
+            "KRM tokens"
+          ]
+        },
+        {
+          "cause": "The field identifies people, and you may not see personal data here.",
+          "fix": {
+            "docs": "reference/permissions.md",
+            "page": {
+              "label": "Members",
+              "path": "/$org/settings/members"
+            },
+            "text": "Ask an admin for a role with `pii:read`."
+          },
+          "match": [
+            "pii:read"
+          ]
+        }
+      ],
+      "cause": "Your role, or the key's scopes and grants, do not cover this.",
       "code": "forbidden",
+      "fix": {
+        "docs": "admin/troubleshooting.md#a-member-cannot-see-something",
+        "page": {
+          "label": "Members",
+          "path": "/$org/settings/members"
+        },
+        "text": "Ask an owner or admin of the organization for a role that does, or use a key that covers it."
+      },
       "meaning": "The caller lacks the permission, scope or grant the Op needs on this resource.",
       "status": 403
     },
     {
+      "cause": "The script called something its deployment was not granted.",
+      "code": "forbidden_capability",
+      "fix": {
+        "docs": "scripts/troubleshooting.md",
+        "page": {
+          "label": "Scripts",
+          "path": "/$org/$project/$env/scripts"
+        },
+        "text": "Add the capability to the script's `capabilities`, deploy it and approve the new grant."
+      },
+      "meaning": "The script called something its deployment was not granted.",
+      "status": 403
+    },
+    {
+      "cause": "Links, uploads and approvals are kept for a limited time, and this one is over.",
       "code": "gone",
+      "fix": {
+        "text": "Create a new one."
+      },
       "meaning": "The resource existed but is gone for good (an expired link, a deleted upload).",
       "status": 410
     },
     {
+      "cause": "A guardrail matched the text of the request or the answer.",
       "code": "guardrail_blocked",
+      "fix": {
+        "docs": "guides/ai-gateway.md",
+        "page": {
+          "label": "Guardrails",
+          "path": "/$org/$project/$env/ai/guardrails"
+        },
+        "text": "Change the text, or the guardrail when it is too strict."
+      },
       "meaning": "An AI guardrail blocked the request or the response.",
       "status": 400
     },
     {
+      "cause": "A hook this action waits for failed or timed out, and it is set to stop the action.",
+      "code": "hook_failed",
+      "fix": {
+        "docs": "scripts/troubleshooting.md",
+        "page": {
+          "label": "Scripts",
+          "path": "/$org/$project/$env/scripts"
+        },
+        "text": "Open the script's invocations to see its error, or set the hook's `onError` to `open`."
+      },
+      "meaning": "A hook the action waits for failed, timed out or answered an invalid value.",
+      "status": 503
+    },
+    {
+      "cases": [
+        {
+          "cause": "The key is made for one user at a time and needs that user's signed token.",
+          "fix": {
+            "docs": "recipes/identity-verification/README.md",
+            "text": "Sign a `ket-user-token` in your backend and send it with the request."
+          },
+          "match": [
+            "user-scoped key"
+          ]
+        }
+      ],
+      "cause": "This key trusts a user id only together with a signed token, and none or an invalid one was sent.",
       "code": "identity_unverified",
+      "fix": {
+        "docs": "recipes/identity-verification/README.md",
+        "text": "Sign a `ket-user-token` for the user in your backend and pass it to the SDK."
+      },
       "meaning": "The end user's identity is not verified (identity verification is required).",
       "status": 403
     },
     {
+      "cause": "The call left out a value it cannot guess.",
       "code": "input_required",
+      "fix": {
+        "text": "Fill in the missing field and try again."
+      },
       "meaning": "A required input is missing.",
       "status": 400
     },
     {
+      "cause": "Something failed that Ket did not expect.",
       "code": "internal",
+      "fix": {
+        "command": "docker compose logs --tail 100 ket",
+        "docs": "guides/troubleshooting.md",
+        "text": "Try again. When it repeats, search the server log for the request id."
+      },
       "meaning": "An unexpected server error; the `request_id` finds it in the logs.",
       "status": 500
     },
     {
+      "cause": "Ket does not know this app, or its secret is wrong. Apps nobody used for a while are removed.",
       "code": "invalid_client",
+      "fix": {
+        "docs": "admin/mcp.md#signing-in",
+        "text": "Remove the Ket connection in the app and add it again."
+      },
       "meaning": "OAuth: the client is unknown or failed to authenticate.",
       "status": 401
     },
     {
+      "cause": "The app registered itself with a field Ket does not accept.",
       "code": "invalid_client_metadata",
+      "fix": {
+        "docs": "admin/mcp.md#tokens",
+        "page": {
+          "label": "API keys",
+          "path": "/$org/settings/api-keys"
+        },
+        "text": "Update the app, or use a personal access token instead."
+      },
       "meaning": "OAuth: dynamic client registration metadata is invalid (RFC 7591).",
       "status": 400
     },
     {
+      "cause": "No member has this email with this password.",
       "code": "invalid_credentials",
+      "fix": {
+        "command": "docker compose exec -it ket /opt/ket/bin/ket-entry admin create you@example.com --reset",
+        "docs": "admin/members.md#lost-passwords-and-lost-second-factors",
+        "text": "Check the email and password. An owner can set a new password from the server."
+      },
       "meaning": "Email or password is wrong (dashboard sign-in).",
       "status": 401
     },
     {
+      "cause": "The body is not a complete Ket ingest frame. A proxy that changes bodies can break one.",
       "code": "invalid_frame",
+      "fix": {
+        "docs": "guides/troubleshooting.md#events",
+        "text": "Update the SDK. When it repeats, send the events past the proxy once to compare."
+      },
       "meaning": "The ingest frame could not be decoded (wire format).",
       "status": 400
     },
     {
+      "cause": "The sign-in code or refresh token was used already or has expired.",
       "code": "invalid_grant",
+      "fix": {
+        "docs": "admin/mcp.md#signing-in",
+        "text": "Sign in to Ket again from the app."
+      },
       "meaning": "OAuth: the code, refresh token or verifier is invalid or expired.",
       "status": 400
     },
     {
+      "cause": "The id is misspelled, cut off, or belongs to another kind of object (ids start with their kind, such as `env_` or `usr_`).",
       "code": "invalid_id",
+      "fix": {
+        "text": "Copy the id again from the object's page or menu."
+      },
       "meaning": "An id is malformed or has the wrong prefix for this field.",
       "status": 400
     },
     {
+      "cause": "One or more fields hold a value this action does not accept.",
       "code": "invalid_input",
+      "fix": {
+        "docs": "reference/errors.md",
+        "text": "Correct the fields named in the message, then send it again."
+      },
       "meaning": "The input failed validation; `details.errors` lists `{path, message}` per field.",
       "status": 400
     },
     {
+      "cause": "The part after the `:` of the model name is not a known variant.",
       "code": "invalid_model_variant",
+      "fix": {
+        "docs": "guides/ai-gateway.md",
+        "text": "Remove the suffix, or use one the AI gateway guide lists."
+      },
       "meaning": "The model name carries an unknown variant suffix.",
       "status": 400
     },
     {
+      "cause": "The app asked to return to an address it did not register.",
       "code": "invalid_redirect_uri",
+      "fix": {
+        "docs": "admin/mcp.md#signing-in",
+        "text": "Remove the Ket connection in the app and add it again."
+      },
       "meaning": "OAuth: the redirect URI is not registered for the client.",
       "status": 400
     },
     {
+      "cause": "The app sent a sign-in request with a missing or doubled parameter.",
       "code": "invalid_request",
+      "fix": {
+        "docs": "admin/mcp.md#signing-in",
+        "text": "Start the connection again from the app. When it repeats, update the app."
+      },
       "meaning": "OAuth: the request is malformed (RFC 6749 §5.2).",
       "status": 400
     },
     {
+      "cause": "The app asked for a permission Ket does not have or does not give to apps.",
       "code": "invalid_scope",
+      "fix": {
+        "docs": "admin/mcp.md#signing-in",
+        "text": "Ask only for the scopes the server metadata lists."
+      },
       "meaning": "OAuth: a requested scope is unknown or not allowed.",
       "status": 400
     },
     {
+      "cause": "The app signed in for another address than this server's.",
       "code": "invalid_target",
+      "fix": {
+        "docs": "admin/mcp.md#signing-in",
+        "setting": "KET_PUBLIC_URL",
+        "text": "Use the exact MCP address of this instance, and set the public URL to the address people use."
+      },
       "meaning": "OAuth: the `resource` indicator is not this server (RFC 8707).",
       "status": 400
     },
     {
+      "cause": "Codes change every 30 seconds and a recovery code works once. A device clock that is off makes every code wrong.",
       "code": "invalid_totp",
+      "fix": {
+        "docs": "admin/members.md#lost-passwords-and-lost-second-factors",
+        "text": "Enter the newest code. When it keeps failing, set the device's clock to automatic or use a recovery code."
+      },
       "meaning": "The TOTP or recovery code is wrong or expired.",
       "status": 401
     },
     {
+      "cause": "The project or environment already holds the most of these it may.",
+      "code": "limit_exceeded",
+      "fix": {
+        "text": "Delete ones you no longer use, then add this one."
+      },
+      "meaning": "The project or environment holds the most of these it may.",
+      "status": 422
+    },
+    {
+      "cause": "An admin turned maintenance mode on, or a restore is running.",
       "code": "maintenance",
+      "fix": {
+        "docs": "admin/instance-settings.md#maintenance-mode",
+        "page": {
+          "label": "Instance settings",
+          "path": "/admin/settings"
+        },
+        "text": "Wait until it ends. An admin can end it on the instance settings page."
+      },
       "meaning": "The instance is in maintenance mode; retry after `Retry-After`.",
       "status": 503
     },
     {
+      "cause": "The address exists but takes another HTTP method.",
       "code": "method_not_allowed",
+      "fix": {
+        "docs": "reference/api/README.md",
+        "text": "Use the method the API reference names for it."
+      },
       "meaning": "The HTTP method is not allowed on this route.",
       "status": 405
     },
     {
+      "cause": "The load balancer sent the request to a node that does not run the role it needs.",
       "code": "misdirected_request",
+      "fix": {
+        "docs": "hosting/how-ket-runs.md",
+        "setting": "KET_ROLES",
+        "text": "Route this path to a node with that role, or give the node the role."
+      },
       "meaning": "The request reached a node without the role that serves it.",
       "status": 421
     },
     {
+      "cause": "The key, or the policy of the environment, lists the models it may use, and this one is not among them.",
       "code": "model_not_allowed",
+      "fix": {
+        "docs": "guides/troubleshooting.md#ai-gateway",
+        "page": {
+          "label": "AI keys",
+          "path": "/$org/$project/$env/ai/keys"
+        },
+        "text": "Add the model to the key, or call one it allows."
+      },
       "meaning": "The key or policy does not allow this model.",
       "status": 403
     },
     {
+      "cause": "The analysis covers more users or events than one run may.",
+      "code": "native_work_exceeded",
+      "fix": {
+        "docs": "guides/troubleshooting.md#insights",
+        "text": "Choose a shorter date range or a smaller cohort."
+      },
+      "meaning": "The analysis is over the work one run may do.",
+      "status": 422
+    },
+    {
+      "cause": "Every provider of this model failed recently and is cooling down.",
       "code": "no_healthy_target",
+      "fix": {
+        "docs": "guides/troubleshooting.md#ai-gateway",
+        "page": {
+          "label": "AI status",
+          "path": "/$org/$project/$env/ai/status"
+        },
+        "text": "See which provider fails and why, then try again or add another target."
+      },
       "meaning": "Every provider target of the model is failing or cooling down.",
       "status": 503
     },
     {
+      "cause": "It was deleted, its id or name is wrong, or your role does not include it.",
       "code": "not_found",
+      "fix": {
+        "docs": "admin/troubleshooting.md#a-member-cannot-see-something",
+        "text": "Check the id and that the right project and environment are open. Ask an admin when you should have access."
+      },
       "meaning": "The resource does not exist, or the caller may not see it.",
       "status": 404
     },
     {
+      "cause": "Providers keep generated files for a short time, and Ket stores them only when told to.",
       "code": "output_expired",
+      "fix": {
+        "docs": "guides/ai-gateway.md",
+        "page": {
+          "label": "AI settings",
+          "path": "/$org/$project/$env/ai/settings"
+        },
+        "text": "Generate it again. Turn on media storage in the AI settings to keep outputs."
+      },
       "meaning": "The generated output is no longer stored here or at the provider.",
       "status": 410
     },
     {
+      "cause": "The body is over the size this address accepts.",
       "code": "payload_too_large",
+      "fix": {
+        "docs": "hosting/reverse-proxy.md",
+        "text": "Send less at once. When a proxy in front of Ket answers this, raise its body limit."
+      },
       "meaning": "The body exceeds the route's size limit.",
       "status": 413
     },
     {
+      "cause": "The address or share key now leads to another Ket instance than the one it was paired with: it was moved, reinstalled or restored, or someone else answers there.",
       "code": "peer_identity_changed",
+      "fix": {
+        "docs": "guides/ket-to-ket.md",
+        "text": "Ask the other instance's admin whether that is expected. If it is, confirm it: `ket_peers.handshake` with `confirm_instance_id` on the calling side, `ket_shares.update` with `reset_peer` on the sharing side."
+      },
       "meaning": "The Ket instance behind the address or the share key is not the pinned one. If that is expected, an admin confirms it (`ket_peers.handshake` with `confirm_instance_id`, or `ket_shares.update` with `reset_peer`).",
       "status": 409
     },
     {
+      "cause": "The other Ket instance was updated or changed what it shares since its schemas were read.",
       "code": "peer_schema_changed",
+      "fix": {
+        "docs": "guides/ket-to-ket.md",
+        "text": "Run `ket_peers.handshake` for this connection to read them again, then repeat the call."
+      },
       "meaning": "The other Ket instance changed an Op since its schemas were read; the next handshake reads them again.",
       "status": 409
     },
     {
+      "cause": "The calling Ket instance is older than this one still accepts.",
       "code": "peer_upgrade_required",
+      "fix": {
+        "docs": "hosting/upgrades.md",
+        "text": "Update the calling instance to the version of this one, then try again."
+      },
       "meaning": "The calling Ket instance speaks a peering protocol this one no longer serves; `details.min_protocol` names the oldest one. Upgrade the calling instance.",
       "status": 426
     },
     {
+      "cause": "The agent skipped a step it must do before this one, such as a dry run.",
       "code": "precondition_failed",
+      "fix": {
+        "docs": "admin/agent.md",
+        "text": "Do the step the message names first, then repeat the call."
+      },
       "meaning": "An agent guard: a step this call needs has not happened in the run.",
       "status": 412
     },
     {
+      "cause": "The KRM agent and this server are too many versions apart.",
       "code": "protocol_unsupported",
+      "fix": {
+        "docs": "hosting/upgrades.md",
+        "text": "Update the older one of the two."
+      },
       "meaning": "The KRM agent's protocol range does not overlap the server's.",
       "status": 426
     },
     {
+      "cause": "The provider's API key stored in Ket is wrong, revoked or out of credit.",
       "code": "provider_auth_failed",
+      "fix": {
+        "docs": "guides/troubleshooting.md#ai-gateway",
+        "page": {
+          "label": "AI providers",
+          "path": "/$org/$project/$env/ai/providers"
+        },
+        "text": "Enter a working key on the provider's page and test it."
+      },
       "meaning": "The provider rejected the stored credentials.",
       "status": 502
     },
     {
+      "cause": "The script that converts requests for this custom provider failed.",
       "code": "provider_script_failed",
+      "fix": {
+        "docs": "scripts/troubleshooting.md",
+        "page": {
+          "label": "Scripts",
+          "path": "/$org/$project/$env/scripts"
+        },
+        "text": "Open the script's invocations to see its error."
+      },
       "meaning": "A provider script (convert hook) failed.",
       "status": 502
     },
     {
+      "cause": "It was cancelled, or the page that asked for it closed.",
+      "code": "query_cancelled",
+      "fix": {
+        "text": "Run it again."
+      },
+      "meaning": "The analytics query was cancelled.",
+      "status": 499
+    },
+    {
+      "cause": "Other queries are still running, and only a few run at once.",
+      "code": "query_concurrency",
+      "fix": {
+        "docs": "guides/troubleshooting.md#insights",
+        "text": "Wait for them to finish or cancel one, then run this again."
+      },
+      "meaning": "Too many analytics queries run at once.",
+      "status": 429
+    },
+    {
+      "cause": "The analytics database refused the query.",
+      "code": "query_failed",
+      "fix": {
+        "command": "docker compose exec ket /opt/ket/bin/ket-entry doctor",
+        "docs": "hosting/troubleshooting.md#the-sql-editor-answers-an-error",
+        "text": "In the SQL editor, fix the place the message names. For an insight, try a smaller date range and check the database."
+      },
+      "meaning": "The analytics database refused the query.",
+      "status": 502
+    },
+    {
+      "cause": "The query went over its limit of rows or memory.",
+      "code": "query_limit",
+      "fix": {
+        "docs": "guides/troubleshooting.md#insights",
+        "setting": "KET_QUERY_MEMORY_MAX_BYTES",
+        "text": "Choose a shorter date range, a filter, or a breakdown with fewer values. An admin can raise the memory limit."
+      },
+      "meaning": "The analytics query went over its row or memory limit.",
+      "status": 422
+    },
+    {
+      "cause": "The query read more data than fits into its time limit.",
+      "code": "query_timeout",
+      "fix": {
+        "docs": "guides/troubleshooting.md#insights",
+        "setting": "KET_QUERY_TIMEOUT_S",
+        "text": "Choose a shorter date range, add a filter on the event name, or allow sampling. An admin can raise the time limit."
+      },
+      "meaning": "The analytics query ran past its time limit.",
+      "status": 504
+    },
+    {
+      "cause": "The invocation used up one of its limits (calls, response bytes or the caller's budget).",
+      "code": "quota_exceeded",
+      "fix": {
+        "docs": "hosting/script-limits.md",
+        "text": "Do less in one invocation: ask for smaller pages, or split the work over several jobs."
+      },
+      "meaning": "The invocation or the caller's budget reached a limit.",
+      "status": 429
+    },
+    {
+      "cause": "Too many requests arrived in a short time.",
       "code": "rate_limited",
+      "fix": {
+        "text": "Wait a moment, then try again."
+      },
       "meaning": "Too many requests: wait for `Retry-After`.",
       "status": 429
     },
     {
+      "cause": "The hook declares `deps`, so its result is cached and it may only read.",
       "code": "read_only_cached_hook",
+      "fix": {
+        "docs": "scripts/troubleshooting.md",
+        "text": "Move the write to a `.background` hook, or remove `deps`."
+      },
       "meaning": "A hook whose result is cached tried to write.",
       "status": 403
     },
     {
+      "cause": "This action is protected and your last sign-in is more than a few minutes old.",
       "code": "reauth_required",
+      "fix": {
+        "docs": "admin/sso-and-2fa.md",
+        "text": "Confirm your password (or sign in through SSO again), then repeat the action."
+      },
       "meaning": "The action needs a fresh sign-in (password or SSO) within the last minutes.",
       "status": 403
     },
     {
+      "cause": "A member rejected the change.",
+      "code": "rejected_by_user",
+      "fix": {
+        "docs": "admin/mcp.md#confirmations",
+        "text": "Change the proposal to what the member wants and ask again."
+      },
+      "meaning": "A member rejected the model's change.",
+      "status": 403
+    },
+    {
+      "cause": "The node draws only a few exports at once, and every slot is in use.",
       "code": "render_busy",
+      "fix": {
+        "docs": "guides/troubleshooting.md#exports-and-reports",
+        "setting": "KET_RENDER_MAX_CONCURRENCY",
+        "text": "Try again in a few seconds, or allow more at once."
+      },
       "meaning": "Every export render slot of the node is busy; retry shortly.",
       "status": 429
     },
     {
+      "cause": "The chart could not be drawn from this data.",
       "code": "render_failed",
+      "fix": {
+        "command": "docker compose logs --tail 100 ket",
+        "docs": "guides/troubleshooting.md#exports-and-reports",
+        "text": "Try another format, or a smaller date range or breakdown."
+      },
       "meaning": "The export render worker failed on this input.",
       "status": 422
     },
     {
+      "cause": "The upload was too slow: the body did not arrive in time.",
       "code": "request_timeout",
+      "fix": {
+        "text": "Check the connection and try again, with a smaller body when you can."
+      },
       "meaning": "The request body did not arrive in time.",
       "status": 408
     },
     {
+      "cause": "Some restored tables hold other row counts or hashes than the backup's manifest.",
       "code": "restore_mismatch",
+      "fix": {
+        "docs": "hosting/backups.md#errors",
+        "page": {
+          "label": "Backups",
+          "path": "/admin/backups"
+        },
+        "text": "The restore's report names the tables. Restore again, or go back to the backup made before it."
+      },
       "meaning": "The restored rows do not match the backup's manifest.",
       "status": 422
     },
     {
+      "cause": "The script process exited while the call ran, usually because it ran out of memory.",
+      "code": "script_crashed",
+      "fix": {
+        "command": "docker compose logs --tail 100 ket",
+        "docs": "hosting/script-limits.md",
+        "setting": "KET_WORKERD_MEMORY_MAX",
+        "text": "Try again. When it repeats, read the server log and raise the memory limit."
+      },
+      "meaning": "The script process exited during the call.",
+      "status": 500
+    },
+    {
+      "cause": "The script threw an error or returned a value of the wrong shape.",
       "code": "script_error",
+      "fix": {
+        "docs": "scripts/troubleshooting.md",
+        "page": {
+          "label": "Scripts",
+          "path": "/$org/$project/$env/scripts"
+        },
+        "text": "Open the script's invocations to see the error and the line, fix it and deploy again."
+      },
       "meaning": "The script threw or returned an invalid value.",
       "status": 500
     },
     {
+      "cause": "The script process answered something Ket could not read.",
+      "code": "script_host_error",
+      "fix": {
+        "command": "docker compose logs --tail 100 ket",
+        "docs": "scripts/troubleshooting.md",
+        "text": "Try again. When it repeats, the server log has the details of the request id."
+      },
+      "meaning": "The script process answered something unreadable.",
+      "status": 500
+    },
+    {
+      "cause": "The script used more CPU time or memory than it may, so the watchdog stopped it.",
+      "code": "script_killed",
+      "fix": {
+        "docs": "hosting/script-limits.md",
+        "page": {
+          "label": "Scripts",
+          "path": "/$org/$project/$env/scripts"
+        },
+        "setting": "KET_WORKERD_MEMORY_MAX",
+        "text": "Look for an endless loop or a large value kept in memory. The limits of the node are settings."
+      },
+      "meaning": "The watchdog stopped the script (CPU time or memory).",
+      "status": 500
+    },
+    {
+      "cause": "The script's version could not be loaded: its bundle is missing or fails while it starts.",
+      "code": "script_load_error",
+      "fix": {
+        "docs": "scripts/troubleshooting.md",
+        "page": {
+          "label": "Scripts",
+          "path": "/$org/$project/$env/scripts"
+        },
+        "text": "Fix code that runs outside a hook, then save and deploy a new version."
+      },
+      "meaning": "The script version could not be loaded.",
+      "status": 500
+    },
+    {
+      "cause": "The script process has more work queued than it can take.",
+      "code": "script_overloaded",
+      "fix": {
+        "docs": "hosting/script-limits.md",
+        "setting": "KET_WORKERD_PROCS",
+        "text": "Try again. When it repeats, run more processes."
+      },
+      "meaning": "The script process has too much work queued.",
+      "status": 503
+    },
+    {
+      "cause": "This version was stopped by the watchdog several times in a row and no longer runs.",
+      "code": "script_quarantined",
+      "fix": {
+        "docs": "scripts/troubleshooting.md",
+        "page": {
+          "label": "Scripts",
+          "path": "/$org/$project/$env/scripts"
+        },
+        "text": "Roll back to an earlier version, or fix the script and deploy a new one."
+      },
+      "meaning": "The script version was stopped after repeated kills.",
+      "status": 503
+    },
+    {
+      "cause": "Every script process is at its limit of calls in flight.",
+      "code": "script_rejected",
+      "fix": {
+        "docs": "hosting/script-limits.md",
+        "setting": "KET_SCRIPTS_MAX_INFLIGHT",
+        "text": "Try again. When it repeats, raise the limit or the number of processes."
+      },
+      "meaning": "Every script process is at its limit of calls in flight.",
+      "status": 503
+    },
+    {
+      "cause": "The hook did not finish before its deadline.",
+      "code": "script_timeout",
+      "fix": {
+        "docs": "scripts/troubleshooting.md",
+        "page": {
+          "label": "Scripts",
+          "path": "/$org/$project/$env/scripts"
+        },
+        "text": "Move slow work to a `.background` hook or raise the hook's `timeoutMs`."
+      },
+      "meaning": "The script did not finish before its deadline.",
+      "status": 504
+    },
+    {
+      "cause": "No script process is ready on the node: it is still starting, or it keeps failing to start.",
+      "code": "script_unavailable",
+      "fix": {
+        "command": "docker compose logs --tail 100 ket",
+        "docs": "hosting/troubleshooting.md#scripts",
+        "page": {
+          "label": "Health",
+          "path": "/admin/health"
+        },
+        "text": "Try again in a few seconds. When it repeats, the server log says why it does not start."
+      },
+      "meaning": "No script process is ready on the node.",
+      "status": 503
+    },
+    {
+      "cause": "The connection lists the email domains it accepts, and this one is not among them.",
       "code": "sso_domain_not_allowed",
+      "fix": {
+        "docs": "admin/sso-and-2fa.md#verified-domains",
+        "page": {
+          "label": "Single sign-on",
+          "path": "/$org/settings/sso"
+        },
+        "text": "Sign in with an address of an allowed domain, or add the domain to the connection."
+      },
       "meaning": "The email's domain is not on the connection's allowed domains.",
       "status": 403
     },
     {
+      "cause": "The identity provider sent the email without `email_verified`, so Ket cannot trust it.",
       "code": "sso_email_unverified",
+      "fix": {
+        "docs": "admin/troubleshooting.md#sign-in",
+        "text": "Verify the email at the identity provider, or make it send the `email_verified` claim."
+      },
       "meaning": "The identity provider did not mark the email as verified.",
       "status": 403
     },
     {
+      "cause": "The answer of the identity provider had a wrong signature, issuer, audience or nonce, or the sign-in took too long.",
       "code": "sso_failed",
+      "fix": {
+        "docs": "admin/sso-and-2fa.md",
+        "page": {
+          "label": "Single sign-on",
+          "path": "/$org/settings/sso"
+        },
+        "text": "Start the sign-in again. When it repeats, compare the issuer, client id and secret of the connection with the provider."
+      },
       "meaning": "The identity provider's answer could not be verified.",
       "status": 400
     },
     {
+      "cause": "The connection does not create accounts on first sign-in, and no member has this email.",
       "code": "sso_no_account",
+      "fix": {
+        "docs": "admin/troubleshooting.md#sign-in",
+        "page": {
+          "label": "Single sign-on",
+          "path": "/$org/settings/sso"
+        },
+        "text": "Ask an admin to add you, or turn on account creation on the connection."
+      },
       "meaning": "The SSO identity matches no member and just-in-time provisioning is off.",
       "status": 403
     },
     {
+      "cause": "The organization accepts only sessions of its identity provider.",
       "code": "sso_required",
+      "fix": {
+        "docs": "admin/sso-and-2fa.md",
+        "text": "Sign out, then choose Continue with SSO. Owners can still use a password."
+      },
       "meaning": "The organization requires SSO for this member: sign in through the identity provider.",
       "status": 403
     },
     {
+      "cause": "Each open Live events view holds one stream, and all of them are in use.",
       "code": "tail_limit",
+      "fix": {
+        "text": "Close another Live events tab and try again."
+      },
       "meaning": "Too many live tails are open.",
       "status": 429
     },
     {
+      "cause": "The message has a mistake: Liquid, MJML, an unknown variable or a missing unsubscribe link.",
       "code": "template_invalid",
+      "fix": {
+        "docs": "guides/growth.md",
+        "page": {
+          "label": "Templates",
+          "path": "/$org/$project/$env/messaging/templates"
+        },
+        "text": "Fix the places the message names, then save again."
+      },
       "meaning": "A message template failed its checks (`details.errors`).",
       "status": 422
     },
     {
+      "cause": "The account has two-factor sign-in on.",
       "code": "totp_required",
+      "fix": {
+        "docs": "admin/sso-and-2fa.md",
+        "text": "Enter the 6-digit code of your authenticator app, or a recovery code."
+      },
       "meaning": "The account has two-factor sign-in on: send the TOTP code too.",
       "status": 401
     },
     {
+      "cause": "The organization requires two-factor sign-in and this account has none.",
       "code": "two_factor_required",
+      "fix": {
+        "docs": "admin/sso-and-2fa.md",
+        "page": {
+          "label": "Account security",
+          "path": "/account/security"
+        },
+        "text": "Turn it on for your account, then open the page again."
+      },
       "meaning": "The organization requires two-factor sign-in and this member has not set it up.",
       "status": 403
     },
     {
+      "cause": "The request carried no key or session, or the one it carried was revoked, has expired or is for another environment.",
       "code": "unauthenticated",
+      "fix": {
+        "docs": "admin/troubleshooting.md#a-key-or-token-is-refused",
+        "page": {
+          "label": "API keys",
+          "path": "/$org/settings/api-keys"
+        },
+        "text": "Sign in again. For an API call, send `Authorization: Bearer <key>` with a key that is still active."
+      },
       "meaning": "No valid key, token or session was sent.",
       "status": 401
     },
     {
+      "cause": "The app registered without the way of signing in it now uses.",
       "code": "unauthorized_client",
+      "fix": {
+        "docs": "admin/mcp.md#signing-in",
+        "text": "Remove the Ket connection in the app and add it again."
+      },
       "meaning": "OAuth: the client may not use this grant type.",
       "status": 400
     },
     {
+      "cases": [
+        {
+          "cause": "The analytics database (ClickHouse, Doris or DuckDB) did not answer.",
+          "fix": {
+            "command": "docker compose exec ket /opt/ket/bin/ket-entry doctor",
+            "docs": "hosting/troubleshooting.md#readiness-stays-at-503",
+            "page": {
+              "label": "Health",
+              "path": "/admin/health"
+            },
+            "setting": "KET_CH_URL",
+            "text": "Check that it runs and that its URL and password are right. The doctor names what is wrong."
+          },
+          "match": [
+            "feedback store",
+            "analytics",
+            "identity store",
+            "event log",
+            "results query",
+            "subject set",
+            "metric could not be read",
+            "profile could not be read",
+            "shard partition",
+            "SQL editor setup",
+            "still running: call again"
+          ]
+        },
+        {
+          "cause": "The node takes no more work right now: it is stopping, its disk is nearly full, or too many requests run at once.",
+          "fix": {
+            "docs": "hosting/troubleshooting.md#ingest-answers-503",
+            "page": {
+              "label": "Health",
+              "path": "/admin/health"
+            },
+            "setting": "KET_INGEST_MAX_INFLIGHT",
+            "text": "The SDKs retry on their own. When it lasts, free disk space or raise the limits."
+          },
+          "match": [
+            "shedding load",
+            "ingest is unavailable",
+            "in flight",
+            "no edge node took",
+            "shutting down"
+          ]
+        },
+        {
+          "cause": "The key service did not answer or refused the call.",
+          "fix": {
+            "docs": "hosting/operations.md#encryption-keys-for-secrets-ket_encryption_keys-ket_kms_uri",
+            "setting": "KET_KMS_URI",
+            "text": "Check that it is reachable and that Ket's credentials may use the key."
+          },
+          "match": [
+            "KET_KMS_URI"
+          ]
+        },
+        {
+          "cause": "Ket stores secrets only encrypted, and no encryption key is set.",
+          "fix": {
+            "command": "echo \"k1:$(openssl rand -base64 32)\"",
+            "docs": "hosting/configuration.md#generating-the-keys",
+            "setting": "KET_ENCRYPTION_KEYS",
+            "text": "Generate a key, set it on the server and restart Ket."
+          },
+          "match": [
+            "encryption key",
+            "vault",
+            "KET_ENCRYPTION_KEYS",
+            "no_key"
+          ]
+        },
+        {
+          "cause": "The stored secret was encrypted with a key that is no longer on the server.",
+          "fix": {
+            "docs": "hosting/troubleshooting.md#scripts",
+            "setting": "KET_ENCRYPTION_KEYS",
+            "text": "Put the old key back into the list and restart, or enter the secret again."
+          },
+          "match": [
+            "decrypt",
+            "value unreadable",
+            "passphrase could not be unwrapped"
+          ]
+        },
+        {
+          "cause": "The server runs without its base secret.",
+          "fix": {
+            "command": "openssl rand -base64 64 | tr -d '\\n'",
+            "docs": "hosting/configuration.md#what-you-must-set",
+            "setting": "KET_SECRET_KEY_BASE",
+            "text": "Set it to 64 or more random characters and restart."
+          },
+          "match": [
+            "KET_SECRET_KEY_BASE"
+          ]
+        },
+        {
+          "cause": "Elixir plugins are off on this server.",
+          "fix": {
+            "docs": "admin/troubleshooting.md#instance-settings",
+            "setting": "KET_PLUGINS_DIR",
+            "text": "Set the plugins directory, turn plugins on and restart."
+          },
+          "match": [
+            "KET_PLUGINS_DIR",
+            "KET_PLUGINS_ENABLED"
+          ]
+        },
+        {
+          "cause": "The server does not allow changing plugin files from here.",
+          "fix": {
+            "docs": "admin/troubleshooting.md#instance-settings",
+            "setting": "KET_ALLOW_DASHBOARD_UPLOAD_ELIXIR_PLUGINS",
+            "text": "Set the variable to true and restart, or change the files on the server."
+          },
+          "match": [
+            "KET_ALLOW_DASHBOARD_UPLOAD_ELIXIR_PLUGINS"
+          ]
+        },
+        {
+          "cause": "The server does not allow restarts from here.",
+          "fix": {
+            "command": "docker compose restart ket",
+            "docs": "admin/instance-settings.md#restart-the-instance",
+            "setting": "KET_ALLOW_DASHBOARD_RESTART",
+            "text": "Restart the container yourself, or set the variable to true."
+          },
+          "match": [
+            "KET_ALLOW_DASHBOARD_RESTART"
+          ]
+        },
+        {
+          "cause": "Updates of the proxy address lists are off on this server.",
+          "fix": {
+            "docs": "hosting/reverse-proxy.md",
+            "setting": "KET_PROXY_RANGES_AUTO_UPDATE",
+            "text": "Set the variable to true and restart, or keep the bundled lists."
+          },
+          "match": [
+            "KET_PROXY_RANGES_AUTO_UPDATE"
+          ]
+        },
+        {
+          "cause": "The object storage could not be read or written: it is full, unreachable or not writable.",
+          "fix": {
+            "command": "docker compose exec ket /opt/ket/bin/ket-entry doctor",
+            "docs": "hosting/operations.md#object-storage-and-ad-hoc-exports-ket_storage_url",
+            "page": {
+              "label": "Health",
+              "path": "/admin/health"
+            },
+            "setting": "KET_STORAGE_URL",
+            "text": "Check the free space and the storage address. The doctor tests both."
+          },
+          "match": [
+            "object storage",
+            "bundle",
+            "sources",
+            "object of the export",
+            "objects not deleted",
+            "could not be stored",
+            "could not store",
+            "could not be written",
+            "stored body",
+            "tarball",
+            "git tree",
+            "evidence pack",
+            "screenshots not deleted",
+            "trace could not"
+          ]
+        },
+        {
+          "cause": "No node that runs scripts answered.",
+          "fix": {
+            "command": "docker compose logs --tail 100 ket",
+            "docs": "hosting/troubleshooting.md#scripts",
+            "page": {
+              "label": "Health",
+              "path": "/admin/health"
+            },
+            "setting": "KET_ROLES",
+            "text": "Try again in a few seconds. When it repeats, check that a node has the `scripts` role and read the server log."
+          },
+          "match": [
+            "scripts node",
+            "scripts runtime",
+            "runs scripts",
+            "bridge",
+            "workerd",
+            "scratch run",
+            "secrets.get returned",
+            "hook jobs"
+          ]
+        },
+        {
+          "cause": "The program that reads debug symbols is missing or crashed.",
+          "fix": {
+            "command": "docker compose logs --tail 100 ket",
+            "docs": "hosting/script-limits.md#crash-symbolizer",
+            "setting": "KET_SYMBOLIZER_MEMORY_MAX",
+            "text": "Try again. When it repeats, raise its memory limit; the server log says why it stopped."
+          },
+          "match": [
+            "symbolizer"
+          ]
+        },
+        {
+          "cause": "The server cannot download packages: no internet access, or the registry is down.",
+          "fix": {
+            "docs": "hosting/configuration.md",
+            "setting": "KET_UI_NPM_REGISTRY",
+            "text": "Allow the server to reach the registry, or set one it can reach."
+          },
+          "match": [
+            "npm registry"
+          ]
+        },
+        {
+          "cause": "The packages bundled for UI Kit are missing or were changed.",
+          "fix": {
+            "docs": "hosting/configuration.md",
+            "setting": "KET_UI_VENDOR_DIR",
+            "text": "Unset the directory to use the ones of the image, or fill it again."
+          },
+          "match": [
+            "UI vendor",
+            "vendored package"
+          ]
+        },
+        {
+          "cause": "The job could not start or finish: the app database is busy, or the disk is full or not writable.",
+          "fix": {
+            "command": "docker compose exec ket /opt/ket/bin/ket-entry doctor",
+            "docs": "hosting/troubleshooting.md",
+            "page": {
+              "label": "Job queues",
+              "path": "/admin/queues"
+            },
+            "text": "Free disk space and try again. The doctor checks the databases and the disks."
+          },
+          "match": [
+            "queued",
+            "could not start",
+            "restore #",
+            "backup",
+            "snapshot",
+            "staging",
+            "restore failed",
+            "work dir",
+            "cannot create"
+          ]
+        },
+        {
+          "cause": "It was turned off in this environment.",
+          "fix": {
+            "text": "Turn it on in its settings, then try again."
+          },
+          "match": [
+            "disabled"
+          ]
+        },
+        {
+          "cause": "The last calls to this database failed, so Ket waits before it tries again.",
+          "fix": {
+            "docs": "admin/connectors.md",
+            "page": {
+              "label": "Connectors",
+              "path": "/$org/$project/$env/connectors"
+            },
+            "text": "Fix the database or the connector's address, then test the connector."
+          },
+          "match": [
+            "circuit_open",
+            "circuit open",
+            "restarting its pool",
+            "no driver"
+          ]
+        },
+        {
+          "cause": "Grafana did not answer, or refused the request.",
+          "fix": {
+            "docs": "admin/integrations/README.md",
+            "page": {
+              "label": "Integrations",
+              "path": "/$org/$project/$env/settings/integrations"
+            },
+            "text": "Check the address and the token of the Grafana integration, then test it."
+          },
+          "match": [
+            "Grafana"
+          ]
+        },
+        {
+          "cause": "This environment has as many open streams as it may.",
+          "fix": {
+            "docs": "guides/feature-flags.md",
+            "text": "Close idle clients. SDKs fall back to polling until a stream is free."
+          },
+          "match": [
+            "streams"
+          ]
+        },
+        {
+          "cause": "The docs MCP server failed three times in a row.",
+          "fix": {
+            "docs": "admin/troubleshooting.md#docs-settings",
+            "page": {
+              "label": "Docs",
+              "path": "/admin/docs"
+            },
+            "text": "Ket reads the bundled docs until it answers again. Test it in the docs settings."
+          },
+          "match": [
+            "docs MCP"
+          ]
+        },
+        {
+          "cause": "This server cannot draw this file format.",
+          "fix": {
+            "docs": "guides/troubleshooting.md#exports-and-reports",
+            "text": "Export as SVG, CSV or XLSX, or use the PNG download of the chart."
+          },
+          "match": [
+            "render worker"
+          ]
+        },
+        {
+          "cause": "The cohort has never been computed in this environment.",
+          "fix": {
+            "docs": "guides/cohorts.md",
+            "page": {
+              "label": "Cohorts",
+              "path": "/$org/$project/$env/cohorts"
+            },
+            "text": "Open the cohort and recompute it, then try again."
+          },
+          "match": [
+            "not materialized"
+          ]
+        }
+      ],
+      "cause": "A service Ket depends on did not answer: a database, the object storage or another node.",
       "code": "unavailable",
+      "fix": {
+        "command": "docker compose exec ket /opt/ket/bin/ket-entry doctor",
+        "docs": "hosting/troubleshooting.md#readiness-stays-at-503",
+        "page": {
+          "label": "Health",
+          "path": "/admin/health"
+        },
+        "text": "Try again in a moment. When it repeats, check the health page or run the doctor, which names the service."
+      },
       "meaning": "A backing service (database, analytics store, a node role) is unavailable; retry later.",
       "status": 503
     },
     {
+      "cause": "No alias or provider of this environment has a model of this name.",
       "code": "unknown_model",
+      "fix": {
+        "docs": "guides/troubleshooting.md#ai-gateway",
+        "page": {
+          "label": "AI models",
+          "path": "/$org/$project/$env/ai/models"
+        },
+        "text": "Check the spelling, or add an alias with a target for it."
+      },
       "meaning": "No provider serves a model of this name.",
       "status": 404
     },
     {
+      "cause": "The body uses a compression this server does not read.",
       "code": "unsupported_codec",
+      "fix": {
+        "docs": "reference/errors.md",
+        "text": "Send it uncompressed, or with gzip, br or zstd."
+      },
       "meaning": "The body's content encoding is not supported.",
       "status": 415
     },
     {
+      "cause": "The SDK compressed with a dictionary of another release.",
       "code": "unsupported_dict",
+      "fix": {
+        "docs": "hosting/upgrades.md",
+        "text": "Upgrade Ket, or use the SDK version of the server's release."
+      },
       "meaning": "The compression dictionary named by the frame is unknown.",
       "status": 415
     },
     {
+      "cases": [
+        {
+          "cause": "This part of Ket works only on ClickHouse.",
+          "fix": {
+            "command": "ket migrate --help",
+            "docs": "hosting/migrate.md",
+            "text": "Move the analytics data to ClickHouse."
+          },
+          "match": [
+            "ClickHouse analytics database"
+          ]
+        }
+      ],
+      "cause": "The model or provider behind this request cannot do what it asks for.",
       "code": "unsupported_feature",
+      "fix": {
+        "docs": "guides/ai-gateway.md",
+        "page": {
+          "label": "AI models",
+          "path": "/$org/$project/$env/ai/models"
+        },
+        "text": "Choose another model, or leave out the feature the message names."
+      },
       "meaning": "The model or provider does not support a requested feature.",
       "status": 400
     },
     {
+      "cause": "Ket signs apps in with an authorization code or a refresh token only.",
       "code": "unsupported_grant_type",
+      "fix": {
+        "docs": "admin/mcp.md#signing-in",
+        "text": "Use the authorization code flow with PKCE."
+      },
       "meaning": "OAuth: the grant type is not supported.",
       "status": 400
     },
     {
+      "cause": "Ket answers sign-in requests with a code only.",
       "code": "unsupported_response_type",
+      "fix": {
+        "docs": "admin/mcp.md#signing-in",
+        "text": "Use `response_type=code`."
+      },
       "meaning": "OAuth: the response type is not supported.",
       "status": 400
     },
     {
+      "cause": "The SDK is newer than this server.",
       "code": "unsupported_section",
+      "fix": {
+        "docs": "hosting/upgrades.md",
+        "text": "Upgrade Ket, or use the SDK version of the server's release."
+      },
       "meaning": "The ingest frame carries a section this server does not know.",
       "status": 400
     },
     {
+      "cause": "A property holds a type that cannot be stored.",
       "code": "unsupported_value",
+      "fix": {
+        "docs": "guides/troubleshooting.md#events",
+        "text": "Send strings, numbers, booleans, lists and objects only."
+      },
       "meaning": "A value in the ingest frame has a type this server does not accept.",
       "status": 400
     },
     {
+      "cause": "The SDK is newer or much older than this server.",
       "code": "unsupported_wire_version",
+      "fix": {
+        "docs": "hosting/upgrades.md",
+        "text": "Upgrade Ket, or use the SDK version of the server's release."
+      },
       "meaning": "The SDK speaks a wire version this server does not.",
       "status": 400
     },
     {
+      "cases": [
+        {
+          "cause": "The AI provider answered with an error, or the connection to it broke.",
+          "fix": {
+            "docs": "guides/troubleshooting.md#ai-gateway",
+            "page": {
+              "label": "AI status",
+              "path": "/$org/$project/$env/ai/status"
+            },
+            "text": "Try again. The status page shows whether the provider fails for everyone; add a second target to survive that."
+          },
+          "match": [
+            "provider",
+            "the model",
+            "embedding",
+            "classifier",
+            "moderation"
+          ]
+        }
+      ],
+      "cause": "An outside service answered with an error, or the connection to it broke.",
       "code": "upstream_error",
+      "fix": {
+        "docs": "guides/troubleshooting.md#ai-gateway",
+        "text": "Try again. When it repeats, check that service's status and the credentials Ket has for it."
+      },
       "meaning": "The provider could not be reached or broke the stream.",
       "status": 502
     },
     {
+      "cause": "The provider accepted the request and did not answer in time.",
       "code": "upstream_timeout",
+      "fix": {
+        "docs": "guides/troubleshooting.md#ai-gateway",
+        "page": {
+          "label": "AI status",
+          "path": "/$org/$project/$env/ai/status"
+        },
+        "text": "Try again, or raise the alias's timeout. The status page shows whether the provider is slow for everyone."
+      },
       "meaning": "The provider did not answer in time.",
       "status": 504
+    },
+    {
+      "cause": "The address the script called does not resolve, refused the connection or redirected too often.",
+      "code": "upstream_unreachable",
+      "fix": {
+        "docs": "scripts/troubleshooting.md",
+        "text": "Check the URL, and that the server Ket runs on can reach it."
+      },
+      "meaning": "The address a script called could not be reached.",
+      "status": 502
     }
   ]
 }

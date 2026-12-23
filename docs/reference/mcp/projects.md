@@ -339,6 +339,7 @@ Store instance settings. Permission `instance:admin`, risk write (idempotent) ·
 
 | Argument | Type | Required | Description |
 |---|---|---|---|
+| `ai_conversation_retention_days` | integer \| null |  | KET_AI_CONVERSATION_RETENTION_DAYS; null clears back to the default |
 | `client_ip_headers` | string[] \| null |  | KET_CLIENT_IP_HEADERS; null clears back to the default |
 | `cloudflare_api_max_pages` | integer \| null |  | KET_CLOUDFLARE_API_MAX_PAGES; null clears back to the default |
 | `cloudflare_api_timeout_ms` | integer \| null |  | KET_CLOUDFLARE_API_TIMEOUT_MS; null clears back to the default |
@@ -353,8 +354,10 @@ Store instance settings. Permission `instance:admin`, risk write (idempotent) ·
 | `cloudflare_token_warn_days` | integer \| null |  | KET_CLOUDFLARE_TOKEN_WARN_DAYS; null clears back to the default |
 | `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
 | `connectors_allow_local_files` | boolean \| null |  | KET_CONNECTORS_ALLOW_LOCAL_FILES; null clears back to the default |
+| `crash_attachment_retention_days` | integer \| null |  | KET_CRASH_ATTACHMENT_RETENTION_DAYS; null clears back to the default |
 | `crash_spool_max_bytes` | integer \| null |  | KET_CRASH_SPOOL_MAX_BYTES; null clears back to the default |
 | `crash_spool_retention_s` | integer \| null |  | KET_CRASH_SPOOL_RETENTION_S; null clears back to the default |
+| `debug_artifact_retention_days` | integer \| null |  | KET_DEBUG_ARTIFACT_RETENTION_DAYS; null clears back to the default |
 | `docs_auto_refresh` | "off" \| "daily" \| "weekly" \| null |  | KET_DOCS_AUTO_REFRESH; null clears back to the default |
 | `docs_bundle_url` | string \| null |  | KET_DOCS_BUNDLE_URL; null clears back to the default |
 | `docs_mcp` | string \| null |  | KET_DOCS_MCP; null clears back to the default |
@@ -376,8 +379,18 @@ Store instance settings. Permission `instance:admin`, risk write (idempotent) ·
 | `ingest_sync_hook_max_ms` | integer \| null |  | KET_INGEST_SYNC_HOOK_MAX_MS; null clears back to the default |
 | `ingest_trusted_proxies` | string[] \| null |  | KET_INGEST_TRUSTED_PROXIES; null clears back to the default |
 | `instance_name` | string \| null |  | KET_INSTANCE_NAME; null clears back to the default |
+| `job_history_retention_days` | integer \| null |  | KET_JOB_HISTORY_RETENTION_DAYS; null clears back to the default |
+| `logpush_edge_rows_per_s` | integer \| null |  | KET_LOGPUSH_EDGE_ROWS_PER_S; null clears back to the default |
+| `logpush_max_annotations` | integer \| null |  | KET_LOGPUSH_MAX_ANNOTATIONS; null clears back to the default |
+| `logpush_max_body_mb` | integer \| null |  | KET_LOGPUSH_MAX_BODY_MB; null clears back to the default |
+| `logpush_max_jobs` | integer \| null |  | KET_LOGPUSH_MAX_JOBS; null clears back to the default |
+| `logpush_max_lines` | integer \| null |  | KET_LOGPUSH_MAX_LINES; null clears back to the default |
+| `logpush_max_ratio` | integer \| null |  | KET_LOGPUSH_MAX_RATIO; null clears back to the default |
+| `logpush_timeout_s` | integer \| null |  | KET_LOGPUSH_TIMEOUT_S; null clears back to the default |
+| `logpush_upload_interval_s` | integer \| null |  | KET_LOGPUSH_UPLOAD_INTERVAL_S; null clears back to the default |
 | `mcp_profile` | "full" \| "docs-only" \| null |  | KET_MCP_PROFILE; null clears back to the default |
 | `mcp_public_docs` | boolean \| null |  | KET_MCP_PUBLIC_DOCS; null clears back to the default |
+| `oauth_refresh_ttl_days` | integer \| null |  | KET_OAUTH_REFRESH_TTL_DAYS; null clears back to the default |
 | `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
 | `peering_requests` | boolean \| null |  | KET_PEERING_REQUESTS; null clears back to the default |
 | `plugins_enabled` | boolean \| null |  | KET_PLUGINS_ENABLED; null clears back to the default |
@@ -388,9 +401,13 @@ Store instance settings. Permission `instance:admin`, risk write (idempotent) ·
 | `scripts_sandbox_procs` | integer \| null |  | KET_SCRIPTS_SANDBOX_PROCS; null clears back to the default |
 | `scripts_wal_hook_max_bytes` | integer \| null |  | KET_SCRIPTS_WAL_HOOK_MAX_BYTES; null clears back to the default |
 | `scripts_wal_hook_max_lag_s` | integer \| null |  | KET_SCRIPTS_WAL_HOOK_MAX_LAG_S; null clears back to the default |
+| `session_ttl_days` | integer \| null |  | KET_SESSION_TTL_DAYS; null clears back to the default |
 | `symbolizer_threads` | integer \| null |  | KET_SYMBOLIZER_THREADS; null clears back to the default |
 | `trusted_proxies` | string[] \| null |  | KET_TRUSTED_PROXIES; null clears back to the default |
+| `upload_max_mb` | integer \| null |  | KET_UPLOAD_MAX_MB; null clears back to the default |
 | `wal_max_bytes` | integer \| null |  | KET_WAL_MAX_BYTES; null clears back to the default |
+| `webhook_delivery_retention_days` | integer \| null |  | KET_WEBHOOK_DELIVERY_RETENTION_DAYS; null clears back to the default |
+| `webhook_disable_after_days` | integer \| null |  | KET_WEBHOOK_DISABLE_AFTER_DAYS; null clears back to the default |
 | `webhooks_allow_private_network` | boolean \| null |  | KET_WEBHOOKS_ALLOW_PRIVATE_NETWORK; null clears back to the default |
 | `workerd_memory_max` | integer \| null |  | KET_WORKERD_MEMORY_MAX; null clears back to the default |
 | `workerd_procs` | integer \| null |  | KET_WORKERD_PROCS; null clears back to the default |

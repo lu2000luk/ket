@@ -800,9 +800,14 @@
         "name": "error: not_found",
         "op_result": {
           "error": {
+            "cause": "It was deleted, its id or name is wrong, or your role does not include it.",
             "code": "not_found",
             "details": {
               "key": "x"
+            },
+            "fix": {
+              "docs": "admin/troubleshooting.md#a-member-cannot-see-something",
+              "text": "Check the id and that the right project and environment are open. Ask an admin when you should have access."
             },
             "message": "flag not found"
           }
@@ -810,13 +815,18 @@
         "result": {
           "content": [
             {
-              "text": "not_found: flag not found\n{\"code\":\"not_found\",\"key\":\"x\",\"message\":\"flag not found\"}",
+              "text": "not_found: flag not found\n{\"cause\":\"It was deleted, its id or name is wrong, or your role does not include it.\",\"code\":\"not_found\",\"fix\":{\"docs\":\"admin/troubleshooting.md#a-member-cannot-see-something\",\"text\":\"Check the id and that the right project and environment are open. Ask an admin when you should have access.\"},\"key\":\"x\",\"message\":\"flag not found\"}",
               "type": "text"
             }
           ],
           "isError": true,
           "structuredContent": {
+            "cause": "It was deleted, its id or name is wrong, or your role does not include it.",
             "code": "not_found",
+            "fix": {
+              "docs": "admin/troubleshooting.md#a-member-cannot-see-something",
+              "text": "Check the id and that the right project and environment are open. Ask an admin when you should have access."
+            },
             "key": "x",
             "message": "flag not found"
           }
@@ -826,6 +836,7 @@
         "name": "error: invalid_input",
         "op_result": {
           "error": {
+            "cause": "One or more fields hold a value this action does not accept.",
             "code": "invalid_input",
             "details": {
               "errors": [
@@ -835,18 +846,23 @@
                 }
               ]
             },
+            "fix": {
+              "docs": "reference/errors.md",
+              "text": "Correct the fields named in the message, then send it again."
+            },
             "message": "invalid input"
           }
         },
         "result": {
           "content": [
             {
-              "text": "invalid_input: invalid input\n{\"code\":\"invalid_input\",\"errors\":[{\"message\":\"is required\",\"path\":\"/key\"}],\"message\":\"invalid input\"}",
+              "text": "invalid_input: invalid input\n{\"cause\":\"One or more fields hold a value this action does not accept.\",\"code\":\"invalid_input\",\"errors\":[{\"message\":\"is required\",\"path\":\"/key\"}],\"fix\":{\"docs\":\"reference/errors.md\",\"text\":\"Correct the fields named in the message, then send it again.\"},\"message\":\"invalid input\"}",
               "type": "text"
             }
           ],
           "isError": true,
           "structuredContent": {
+            "cause": "One or more fields hold a value this action does not accept.",
             "code": "invalid_input",
             "errors": [
               {
@@ -854,6 +870,10 @@
                 "path": "/key"
               }
             ],
+            "fix": {
+              "docs": "reference/errors.md",
+              "text": "Correct the fields named in the message, then send it again."
+            },
             "message": "invalid input"
           }
         }
@@ -54219,7 +54239,7 @@
         "readOnlyHint": true,
         "title": "Get a download link for a crash attachment"
       },
-      "description": "Get a download link for a crash attachment.\n\nReturns a download URL for one attachment of a crash occurrence (a file, minidump, view hierarchy or log\nthe SDK sent with the crash), valid for 5 minutes and usable without other auth. The attachment list with\nids is in crashes.get `payload.attachments` (entries with `stored: true` can be downloaded). Attachments are\nkept 30 days. Every call is audited as a sensitive read. Agents need an explicit pii:read grant, since\nattachments can hold end-user data.\n\nRisk: read. Permission: crashes:read.\nExample input: {\"crash_id\":\"0193f1c2-5a2b-7c3d-8e4f-123456789abc\",\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"id\":\"att_01h455vb4pex5vsknk084sn02q\"}",
+      "description": "Get a download link for a crash attachment.\n\nReturns a download URL for one attachment of a crash occurrence (a file, minidump, view hierarchy or log\nthe SDK sent with the crash), valid for 5 minutes and usable without other auth. The attachment list with\nids is in crashes.get `payload.attachments` (entries with `stored: true` can be downloaded). Attachments are\nkept KET_CRASH_ATTACHMENT_RETENTION_DAYS (30 by default). Every call is audited as a sensitive read. Agents need an explicit pii:read grant, since\nattachments can hold end-user data.\n\nRisk: read. Permission: crashes:read.\nExample input: {\"crash_id\":\"0193f1c2-5a2b-7c3d-8e4f-123456789abc\",\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"id\":\"att_01h455vb4pex5vsknk084sn02q\"}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -100580,7 +100600,7 @@
         "readOnlyHint": true,
         "title": "List chart annotations"
       },
-      "description": "List chart annotations.\n\nLists the project's chart annotations newest first: notes members, API keys, SDKs, the CLI and scripts wrote\n(kind manual or api) and automatic ones (deploy, release, flag, experiment, incident, broadcast,\nscript_deploy, ai_routing; source auto). Filters: env_id (that env and project-wide ones), scope/scope_id,\nkinds, from/to (overlapping), tags (any), q (text). Hidden ones and kinds turned off in the settings are left\nout unless include_hidden. Paged with limit/after.\n\nRisk: read. Permission: insights:read.\nExample input: {\"from\":\"2026-12-01T00:00:00Z\",\"limit\":20,\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\"}",
+      "description": "List chart annotations.\n\nLists the project's chart annotations newest first: notes members, API keys, SDKs, the CLI and scripts wrote\n(kind manual or api) and automatic ones (deploy, release, flag, experiment, incident, broadcast,\nscript_deploy, ai_routing, infra; source auto). Filters: env_id (that env and project-wide ones), scope/scope_id,\nkinds, from/to (overlapping), tags (any), q (text). Hidden ones and kinds turned off in the settings are left\nout unless include_hidden. Paged with limit/after.\n\nRisk: read. Permission: insights:read.\nExample input: {\"from\":\"2026-12-01T00:00:00Z\",\"limit\":20,\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\"}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -100613,6 +100633,7 @@
                 "broadcast",
                 "script_deploy",
                 "ai_routing",
+                "infra",
                 "grafana",
                 "api"
               ],
@@ -100852,7 +100873,7 @@
         "readOnlyHint": true,
         "title": "Get annotation settings"
       },
-      "description": "Get annotation settings.\n\nReturns the project's automatic annotation settings: per kind (deploy, release, flag, experiment, incident,\nbroadcast, script_deploy, ai_routing) whether it shows and in which envs (default: production-kind envs for\ndeploy, flag and script_deploy, every env for the rest; ai_routing is off by default), and how long automatic\nannotations are kept (retention_days, default 730).\n\nRisk: read. Permission: insights:read.\nExample input: {\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\"}",
+      "description": "Get annotation settings.\n\nReturns the project's automatic annotation settings: per kind (deploy, release, flag, experiment, incident,\nbroadcast, script_deploy, ai_routing, infra) whether it shows and in which envs (default: production-kind envs for\ndeploy, flag and script_deploy, every env for the rest; ai_routing is off by default), and how long automatic\nannotations are kept (retention_days, default 730).\n\nRisk: read. Permission: insights:read.\nExample input: {\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\"}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -127060,7 +127081,7 @@
         "readOnlyHint": true,
         "title": "State of a Cloudflare connection"
       },
-      "description": "State of a Cloudflare connection.\n\nOne Cloudflare connection: its health (failing after three failed checks in a row, degraded when the token\nexpires soon), the accounts it uses, what is left of Cloudflare's API limit, and the destinations that\nuse it with their delivery counters. Pasted destinations have no connection: cloudflare_destinations.list shows\nthose of an environment. Calls nothing at Cloudflare; integrations.check_now runs the check at once.\n\nRisk: read. Permission: integrations:read.\nExample input: {\"id\":\"cloudflare\",\"org_id\":\"org_01h455vb4pex5vsknk084sn02q\"}",
+      "description": "State of a Cloudflare connection.\n\nOne Cloudflare connection: its health (failing after three failed checks in a row, degraded when the token\nexpires soon), the accounts it uses, what is left of Cloudflare's API limit, and the destinations and\nLogpush jobs that use it with their delivery counters. Pasted destinations have no connection: cloudflare_destinations.list shows\nthose of an environment. Calls nothing at Cloudflare; integrations.check_now runs the check at once.\n\nRisk: read. Permission: integrations:read.\nExample input: {\"id\":\"cloudflare\",\"org_id\":\"org_01h455vb4pex5vsknk084sn02q\"}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -127457,6 +127478,318 @@
                 },
                 "verified_at": {
                   "description": "the first request that arrived, Cloudflare's empty test included; null = none yet",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "logpush_jobs": {
+            "description": "the Logpush jobs that use it, in every environment",
+            "items": {
+              "description": "a Cloudflare Logpush job that delivers to Ket",
+              "properties": {
+                "annotate": {
+                  "description": "audit logs: the changes that become chart annotations (default workers, waf, dns, cache); empty = none",
+                  "items": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
+                "cloudflare": {
+                  "description": "what Cloudflare last said of an api job, read every 5 minutes",
+                  "properties": {
+                    "checked_at": {
+                      "description": "when Ket asked",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "error": {
+                      "description": "why that failed",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "last_complete": {
+                      "description": "up to when its logs were delivered",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "last_error": {
+                      "description": "its last failed delivery",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "cloudflare_job_id": {
+                  "description": "its id at Cloudflare, when Ket made or adopted it",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "counters": {
+                  "description": "totals since it was created, up to a minute late",
+                  "properties": {
+                    "bytes": {
+                      "description": "bytes received, as sent",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "deduped": {
+                      "description": "repeated uploads recognised and not stored again",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "items": {
+                      "description": "logs and edge rows stored",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "limited": {
+                      "description": "requests left out over `KET_LOGPUSH_EDGE_ROWS_PER_S`",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "rejected": {
+                      "description": "records Ket could not read or the PII policy dropped",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "requests": {
+                      "description": "requests received",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "sampled": {
+                      "description": "requests left out by edge_mode errors",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    }
+                  },
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "created_at": {
+                  "description": "creation time",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "created_by": {
+                  "description": "the member who created it (`mem_...`)",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "dataset": {
+                  "description": "the Logpush dataset",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "edge_mode": {
+                  "description": "http_requests without a kept trace: errors stores server errors, blocked requests and worker failures; all stores every request (default errors)",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "enabled": {
+                  "description": "false: Cloudflare keeps the job but sends nothing (default true)",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "endpoint": {
+                  "description": "Ket's address for the job, without the key",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "env_id": {
+                  "description": "the environment its data goes to",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "fields": {
+                  "description": "the fields Cloudflare sends (default: those Ket reads); cloudflare_logpush.guide lists them and the required ones",
+                  "items": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
+                "filter": {
+                  "description": "Cloudflare's filter, e.g. `{\"where\": {\"key\": \"EdgeResponseStatus\", \"operator\": \"geq\", \"value\": 500}}`, at most 1,000 bytes as JSON; null = everything",
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "id": {
+                  "description": "`cfj_` id",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "integration_id": {
+                  "description": "the Cloudflare connection it uses; null for one made by hand",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "key_id": {
+                  "description": "its secret key, which works for this job only",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "key_live": {
+                  "description": "false: the key is revoked or expired, so Cloudflare gets 401",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "key_prefix": {
+                  "description": "the first 12 characters of the key's token",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "last_delivery_at": {
+                  "description": "the last stored delivery, up to a minute late",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "last_error": {
+                  "description": "why Ket last refused a delivery or left out some of its records",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "last_error_at": {
+                  "description": "when that was",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "mode": {
+                  "description": "paste: made at Cloudflare by hand, and fields, filter, sample_rate and enabled are what Ket proposed; api: made or adopted by Ket, which keeps both sides the same",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "name": {
+                  "description": "the job's name at Cloudflare",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "sample_rate": {
+                  "description": "the share of records Cloudflare sends (default 1)",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "scope": {
+                  "description": "whether it reads an account or a zone (domain)",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "scope_id": {
+                  "description": "that account's or zone's id; null when unknown (a job made by hand)",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "scope_name": {
+                  "description": "the zone's domain",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "updated_at": {
+                  "description": "last change",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "verified_at": {
+                  "description": "the first request that arrived, Cloudflare's test file included; null = none yet",
                   "type": [
                     "string",
                     "null"
@@ -129082,6 +129415,2197 @@
         "type": "object"
       },
       "title": "Update a Cloudflare destination"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "cloudflare_logpush.adopt",
+        "io.ket/permission": "integrations:write",
+        "io.ket/risk": "write",
+        "io.ket/toolset": "integrations"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Adopt a Cloudflare Logpush job"
+      },
+      "description": "Adopt a Cloudflare Logpush job.\n\nTakes over a Logpush job that already delivers to this Ket but is not in it, e.g. after a restore or one made by\na script: cloudflare_logpush.list with integration shows them (unmanaged). Ket reads the job's dataset, fields,\nfilter and state, then replaces the key in its destination with a new one of its own; the job goes on where it\nwas. Refused for a job that delivers to another host, sends another format than ndjson, or is in Ket already.\nNeeds keys:write too.\n\nRisk: write. Permission: integrations:write.\nExample input: {\"cloudflare_job_id\":\"146\",\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"integration\":\"cloudflare\",\"scope\":\"zone\",\"scope_id\":\"example.com\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "annotate": {
+            "description": "audit logs: the changes that become chart annotations (default workers, waf, dns, cache); empty = none",
+            "items": {
+              "enum": [
+                "workers",
+                "waf",
+                "dns",
+                "cache",
+                "page_rules",
+                "logpush"
+              ],
+              "type": "string"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
+          "cloudflare_job_id": {
+            "description": "the job's id at Cloudflare",
+            "pattern": "^[0-9]{1,20}$",
+            "type": "string"
+          },
+          "confirmation_id": {
+            "description": "`prp_` id of an approved proposal: repeats a call that answered confirmation_required",
+            "type": "string"
+          },
+          "edge_mode": {
+            "description": "http_requests without a kept trace: errors stores server errors, blocked requests and worker failures; all stores every request (default errors)",
+            "enum": [
+              "errors",
+              "all"
+            ],
+            "type": "string"
+          },
+          "env_id": {
+            "description": "Environment id (`env_...`)",
+            "type": "string"
+          },
+          "integration": {
+            "description": "the Cloudflare connection (id or name) that reaches the job; needs integrations:admin there",
+            "type": "string"
+          },
+          "scope": {
+            "description": "whether the job reads an account or a zone",
+            "enum": [
+              "account",
+              "zone"
+            ],
+            "type": "string"
+          },
+          "scope_id": {
+            "description": "the account id, or the zone's id or domain",
+            "maxLength": 255,
+            "type": "string"
+          }
+        },
+        "required": [
+          "env_id",
+          "integration",
+          "scope",
+          "scope_id",
+          "cloudflare_job_id"
+        ],
+        "type": "object"
+      },
+      "name": "cloudflare_logpush_adopt",
+      "outputSchema": {
+        "description": "a Cloudflare Logpush job that delivers to Ket",
+        "properties": {
+          "annotate": {
+            "description": "audit logs: the changes that become chart annotations (default workers, waf, dns, cache); empty = none",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "cloudflare": {
+            "description": "what Cloudflare last said of an api job, read every 5 minutes",
+            "properties": {
+              "checked_at": {
+                "description": "when Ket asked",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "error": {
+                "description": "why that failed",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "last_complete": {
+                "description": "up to when its logs were delivered",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "last_error": {
+                "description": "its last failed delivery",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "cloudflare_job_id": {
+            "description": "its id at Cloudflare, when Ket made or adopted it",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "counters": {
+            "description": "totals since it was created, up to a minute late",
+            "properties": {
+              "bytes": {
+                "description": "bytes received, as sent",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "deduped": {
+                "description": "repeated uploads recognised and not stored again",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "items": {
+                "description": "logs and edge rows stored",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "limited": {
+                "description": "requests left out over `KET_LOGPUSH_EDGE_ROWS_PER_S`",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "rejected": {
+                "description": "records Ket could not read or the PII policy dropped",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "requests": {
+                "description": "requests received",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "sampled": {
+                "description": "requests left out by edge_mode errors",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "created_at": {
+            "description": "creation time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_by": {
+            "description": "the member who created it (`mem_...`)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dataset": {
+            "description": "the Logpush dataset",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "edge_mode": {
+            "description": "http_requests without a kept trace: errors stores server errors, blocked requests and worker failures; all stores every request (default errors)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "enabled": {
+            "description": "false: Cloudflare keeps the job but sends nothing (default true)",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "endpoint": {
+            "description": "Ket's address for the job, without the key",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "env_id": {
+            "description": "the environment its data goes to",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fields": {
+            "description": "the fields Cloudflare sends (default: those Ket reads); cloudflare_logpush.guide lists them and the required ones",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "filter": {
+            "description": "Cloudflare's filter, e.g. `{\"where\": {\"key\": \"EdgeResponseStatus\", \"operator\": \"geq\", \"value\": 500}}`, at most 1,000 bytes as JSON; null = everything",
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "`cfj_` id",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "integration_id": {
+            "description": "the Cloudflare connection it uses; null for one made by hand",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "key_id": {
+            "description": "its secret key, which works for this job only",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "key_live": {
+            "description": "false: the key is revoked or expired, so Cloudflare gets 401",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "key_prefix": {
+            "description": "the first 12 characters of the key's token",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_delivery_at": {
+            "description": "the last stored delivery, up to a minute late",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_error": {
+            "description": "why Ket last refused a delivery or left out some of its records",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_error_at": {
+            "description": "when that was",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mode": {
+            "description": "paste: made at Cloudflare by hand, and fields, filter, sample_rate and enabled are what Ket proposed; api: made or adopted by Ket, which keeps both sides the same",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "the job's name at Cloudflare",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sample_rate": {
+            "description": "the share of records Cloudflare sends (default 1)",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "scope": {
+            "description": "whether it reads an account or a zone (domain)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scope_id": {
+            "description": "that account's or zone's id; null when unknown (a job made by hand)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scope_name": {
+            "description": "the zone's domain",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updated_at": {
+            "description": "last change",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "verified_at": {
+            "description": "the first request that arrived, Cloudflare's test file included; null = none yet",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Adopt a Cloudflare Logpush job"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "cloudflare_logpush.delete",
+        "io.ket/permission": "integrations:delete",
+        "io.ket/risk": "destructive",
+        "io.ket/toolset": "integrations"
+      },
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Delete a Cloudflare Logpush job"
+      },
+      "description": "Delete a Cloudflare Logpush job.\n\nDeletes the job at Cloudflare when Ket made or adopted it, then in Ket, and revokes its key at once, an old key\nstill in its grace included. When Cloudflare refuses, nothing is deleted; ket_only leaves Cloudflare out. A job\nmade by hand stays at Cloudflare: delete it there too, or its deliveries fail with 401. The logs, edge requests\nand annotations already stored stay.\n\nRisk: destructive. Permission: integrations:delete.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"id\":\"cfj_01h455vb4pex5vsknk084sn02q\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "confirmation_id": {
+            "description": "`prp_` id of an approved proposal: repeats a call that answered confirmation_required",
+            "type": "string"
+          },
+          "env_id": {
+            "description": "Environment id (`env_...`)",
+            "type": "string"
+          },
+          "id": {
+            "description": "job id (`cfj_...`)",
+            "type": "string"
+          },
+          "ket_only": {
+            "description": "leave the job at Cloudflare, whose deliveries then fail with 401 (default false); for a connection that is gone",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "env_id",
+          "id"
+        ],
+        "type": "object"
+      },
+      "name": "cloudflare_logpush_delete",
+      "outputSchema": {
+        "description": "a Cloudflare Logpush job that delivers to Ket",
+        "properties": {
+          "annotate": {
+            "description": "audit logs: the changes that become chart annotations (default workers, waf, dns, cache); empty = none",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "cloudflare": {
+            "description": "what Cloudflare last said of an api job, read every 5 minutes",
+            "properties": {
+              "checked_at": {
+                "description": "when Ket asked",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "error": {
+                "description": "why that failed",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "last_complete": {
+                "description": "up to when its logs were delivered",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "last_error": {
+                "description": "its last failed delivery",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "cloudflare_job_id": {
+            "description": "its id at Cloudflare, when Ket made or adopted it",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "counters": {
+            "description": "totals since it was created, up to a minute late",
+            "properties": {
+              "bytes": {
+                "description": "bytes received, as sent",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "deduped": {
+                "description": "repeated uploads recognised and not stored again",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "items": {
+                "description": "logs and edge rows stored",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "limited": {
+                "description": "requests left out over `KET_LOGPUSH_EDGE_ROWS_PER_S`",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "rejected": {
+                "description": "records Ket could not read or the PII policy dropped",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "requests": {
+                "description": "requests received",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "sampled": {
+                "description": "requests left out by edge_mode errors",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "created_at": {
+            "description": "creation time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_by": {
+            "description": "the member who created it (`mem_...`)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dataset": {
+            "description": "the Logpush dataset",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "edge_mode": {
+            "description": "http_requests without a kept trace: errors stores server errors, blocked requests and worker failures; all stores every request (default errors)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "enabled": {
+            "description": "false: Cloudflare keeps the job but sends nothing (default true)",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "endpoint": {
+            "description": "Ket's address for the job, without the key",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "env_id": {
+            "description": "the environment its data goes to",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fields": {
+            "description": "the fields Cloudflare sends (default: those Ket reads); cloudflare_logpush.guide lists them and the required ones",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "filter": {
+            "description": "Cloudflare's filter, e.g. `{\"where\": {\"key\": \"EdgeResponseStatus\", \"operator\": \"geq\", \"value\": 500}}`, at most 1,000 bytes as JSON; null = everything",
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "`cfj_` id",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "integration_id": {
+            "description": "the Cloudflare connection it uses; null for one made by hand",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "key_id": {
+            "description": "its secret key, which works for this job only",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "key_live": {
+            "description": "false: the key is revoked or expired, so Cloudflare gets 401",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "key_prefix": {
+            "description": "the first 12 characters of the key's token",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_delivery_at": {
+            "description": "the last stored delivery, up to a minute late",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_error": {
+            "description": "why Ket last refused a delivery or left out some of its records",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_error_at": {
+            "description": "when that was",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mode": {
+            "description": "paste: made at Cloudflare by hand, and fields, filter, sample_rate and enabled are what Ket proposed; api: made or adopted by Ket, which keeps both sides the same",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "the job's name at Cloudflare",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sample_rate": {
+            "description": "the share of records Cloudflare sends (default 1)",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "scope": {
+            "description": "whether it reads an account or a zone (domain)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scope_id": {
+            "description": "that account's or zone's id; null when unknown (a job made by hand)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scope_name": {
+            "description": "the zone's domain",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updated_at": {
+            "description": "last change",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "verified_at": {
+            "description": "the first request that arrived, Cloudflare's test file included; null = none yet",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Delete a Cloudflare Logpush job"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "cloudflare_logpush.get",
+        "io.ket/permission": "integrations:read",
+        "io.ket/risk": "read",
+        "io.ket/toolset": "integrations"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Get a Cloudflare Logpush job"
+      },
+      "description": "Get a Cloudflare Logpush job.\n\nOne Logpush job: its settings, whether a request has arrived yet (verified_at), the last delivery and error, its\ntotals and, for a job Ket made at Cloudflare, what Cloudflare last said of it. Never its key's token.\n\nRisk: read. Permission: integrations:read.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"id\":\"cfj_01h455vb4pex5vsknk084sn02q\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "env_id": {
+            "description": "Environment id (`env_...`)",
+            "type": "string"
+          },
+          "id": {
+            "description": "job id (`cfj_...`)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "env_id",
+          "id"
+        ],
+        "type": "object"
+      },
+      "name": "cloudflare_logpush_get",
+      "outputSchema": {
+        "description": "a Cloudflare Logpush job that delivers to Ket",
+        "properties": {
+          "annotate": {
+            "description": "audit logs: the changes that become chart annotations (default workers, waf, dns, cache); empty = none",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "cloudflare": {
+            "description": "what Cloudflare last said of an api job, read every 5 minutes",
+            "properties": {
+              "checked_at": {
+                "description": "when Ket asked",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "error": {
+                "description": "why that failed",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "last_complete": {
+                "description": "up to when its logs were delivered",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "last_error": {
+                "description": "its last failed delivery",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "cloudflare_job_id": {
+            "description": "its id at Cloudflare, when Ket made or adopted it",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "counters": {
+            "description": "totals since it was created, up to a minute late",
+            "properties": {
+              "bytes": {
+                "description": "bytes received, as sent",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "deduped": {
+                "description": "repeated uploads recognised and not stored again",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "items": {
+                "description": "logs and edge rows stored",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "limited": {
+                "description": "requests left out over `KET_LOGPUSH_EDGE_ROWS_PER_S`",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "rejected": {
+                "description": "records Ket could not read or the PII policy dropped",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "requests": {
+                "description": "requests received",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "sampled": {
+                "description": "requests left out by edge_mode errors",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "created_at": {
+            "description": "creation time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_by": {
+            "description": "the member who created it (`mem_...`)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dataset": {
+            "description": "the Logpush dataset",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "edge_mode": {
+            "description": "http_requests without a kept trace: errors stores server errors, blocked requests and worker failures; all stores every request (default errors)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "enabled": {
+            "description": "false: Cloudflare keeps the job but sends nothing (default true)",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "endpoint": {
+            "description": "Ket's address for the job, without the key",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "env_id": {
+            "description": "the environment its data goes to",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fields": {
+            "description": "the fields Cloudflare sends (default: those Ket reads); cloudflare_logpush.guide lists them and the required ones",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "filter": {
+            "description": "Cloudflare's filter, e.g. `{\"where\": {\"key\": \"EdgeResponseStatus\", \"operator\": \"geq\", \"value\": 500}}`, at most 1,000 bytes as JSON; null = everything",
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "`cfj_` id",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "integration_id": {
+            "description": "the Cloudflare connection it uses; null for one made by hand",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "key_id": {
+            "description": "its secret key, which works for this job only",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "key_live": {
+            "description": "false: the key is revoked or expired, so Cloudflare gets 401",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "key_prefix": {
+            "description": "the first 12 characters of the key's token",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_delivery_at": {
+            "description": "the last stored delivery, up to a minute late",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_error": {
+            "description": "why Ket last refused a delivery or left out some of its records",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_error_at": {
+            "description": "when that was",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mode": {
+            "description": "paste: made at Cloudflare by hand, and fields, filter, sample_rate and enabled are what Ket proposed; api: made or adopted by Ket, which keeps both sides the same",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "the job's name at Cloudflare",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sample_rate": {
+            "description": "the share of records Cloudflare sends (default 1)",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "scope": {
+            "description": "whether it reads an account or a zone (domain)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scope_id": {
+            "description": "that account's or zone's id; null when unknown (a job made by hand)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scope_name": {
+            "description": "the zone's domain",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updated_at": {
+            "description": "last change",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "verified_at": {
+            "description": "the first request that arrived, Cloudflare's test file included; null = none yet",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Get a Cloudflare Logpush job"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "cloudflare_logpush.guide",
+        "io.ket/permission": "integrations:read",
+        "io.ket/risk": "read",
+        "io.ket/toolset": "integrations"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Get the Cloudflare Logpush setup guide"
+      },
+      "description": "Get the Cloudflare Logpush setup guide.\n\nWhat to enter at Cloudflare for a Logpush job of a dataset, or for an existing job: destination_conf, the body\nof Cloudflare's jobs API with the fields Ket reads and the filter, the same as a curl command, the page in\nCloudflare's dashboard, and every field the dataset has. The key is a placeholder: only create and rotate_key\nshow it. notes says what would stop the data, such as a public URL Cloudflare cannot reach. Creates nothing.\n\nRisk: read. Permission: integrations:read.\nExample input: {\"dataset\":\"workers_trace_events\",\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "dataset": {
+            "description": "the dataset to set up; needed without id",
+            "enum": [
+              "access_requests",
+              "account_abuse_protection_events",
+              "audit_logs",
+              "audit_logs_v2",
+              "biso_user_actions",
+              "casb_findings",
+              "device_posture_results",
+              "dex_application_tests",
+              "dex_device_state_events",
+              "dns_firewall_logs",
+              "dns_logs",
+              "email_security_alerts",
+              "email_security_post_delivery_events",
+              "firewall_events",
+              "gateway_dns",
+              "gateway_http",
+              "gateway_network",
+              "http_requests",
+              "ipsec_logs",
+              "magic_bgp_logs",
+              "magic_ids_detections",
+              "mcp_portal_logs",
+              "mnm_flow_logs",
+              "nel_reports",
+              "network_analytics_logs",
+              "page_shield_events",
+              "sinkhole_http_logs",
+              "spectrum_events",
+              "ssh_logs",
+              "turnstile_events",
+              "warp_config_changes",
+              "warp_toggle_changes",
+              "websocket_analytics",
+              "workers_trace_events",
+              "zero_trust_network_sessions",
+              "zero_trust_risk_events"
+            ],
+            "type": "string"
+          },
+          "env_id": {
+            "description": "Environment id (`env_...`)",
+            "type": "string"
+          },
+          "id": {
+            "description": "a job of the environment (`cfj_...`) instead of a dataset",
+            "type": "string"
+          },
+          "scope": {
+            "description": "account or zone, for a dataset Cloudflare has for both",
+            "enum": [
+              "account",
+              "zone"
+            ],
+            "type": "string"
+          },
+          "scope_id": {
+            "description": "the account or zone id to fill in",
+            "maxLength": 255,
+            "type": "string"
+          }
+        },
+        "required": [
+          "env_id"
+        ],
+        "type": "object"
+      },
+      "name": "cloudflare_logpush_guide",
+      "outputSchema": {
+        "properties": {
+          "curl": {
+            "description": "a command that creates the job with your own Cloudflare token",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dashboard_url": {
+            "description": "Cloudflare's Logpush page",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dataset": {
+            "description": "the dataset",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "destination_conf": {
+            "description": "the job's destination; `ket_sk_...` stands for the key, which create and rotate_key show once",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "docs_url": {
+            "description": "Cloudflare's guide to HTTP destinations",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fields": {
+            "description": "every field of the dataset Ket takes",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "the job shown (`cfj_...`); null = the values a new job would get",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "job": {
+            "description": "the body for Cloudflare's jobs API",
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "notes": {
+            "description": "what is wrong or still to do",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "required_fields": {
+            "description": "the fields Ket needs",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "scope": {
+            "description": "the one shown",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scopes": {
+            "description": "where Cloudflare has the dataset: account, zone or both",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "token_url": {
+            "description": "Cloudflare's API token page with Ket's permissions filled in, for cloudflare.connect",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Get the Cloudflare Logpush setup guide"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "cloudflare_logpush.list",
+        "io.ket/permission": "integrations:read",
+        "io.ket/risk": "read",
+        "io.ket/toolset": "integrations"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "List Cloudflare Logpush jobs"
+      },
+      "description": "List Cloudflare Logpush jobs.\n\nThe Cloudflare Logpush jobs that deliver to this environment, oldest first, `limit` per page (pass `next` as\n`after`): dataset, account or zone, fields and filter, key, when the first request arrived (verified_at), the\nlast delivery and error, and the totals of stored, unreadable, repeated and left out records. With integration it\nlists only that connection's jobs and asks Cloudflare for jobs that already deliver to this Ket without being\nin it (unmanaged), which cloudflare_logpush.adopt takes over.\n\nRisk: read. Permission: integrations:read.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "after": {
+            "description": "`next` of the previous page",
+            "type": "string"
+          },
+          "dataset": {
+            "description": "only this dataset",
+            "enum": [
+              "access_requests",
+              "account_abuse_protection_events",
+              "audit_logs",
+              "audit_logs_v2",
+              "biso_user_actions",
+              "casb_findings",
+              "device_posture_results",
+              "dex_application_tests",
+              "dex_device_state_events",
+              "dns_firewall_logs",
+              "dns_logs",
+              "email_security_alerts",
+              "email_security_post_delivery_events",
+              "firewall_events",
+              "gateway_dns",
+              "gateway_http",
+              "gateway_network",
+              "http_requests",
+              "ipsec_logs",
+              "magic_bgp_logs",
+              "magic_ids_detections",
+              "mcp_portal_logs",
+              "mnm_flow_logs",
+              "nel_reports",
+              "network_analytics_logs",
+              "page_shield_events",
+              "sinkhole_http_logs",
+              "spectrum_events",
+              "ssh_logs",
+              "turnstile_events",
+              "warp_config_changes",
+              "warp_toggle_changes",
+              "websocket_analytics",
+              "workers_trace_events",
+              "zero_trust_network_sessions",
+              "zero_trust_risk_events"
+            ],
+            "type": "string"
+          },
+          "env_id": {
+            "description": "Environment id (`env_...`)",
+            "type": "string"
+          },
+          "integration": {
+            "description": "a Cloudflare connection (id or name): only its jobs, and with them (first page) the unmanaged ones",
+            "type": "string"
+          },
+          "limit": {
+            "description": "page size (default 50)",
+            "maximum": 200,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "env_id"
+        ],
+        "type": "object"
+      },
+      "name": "cloudflare_logpush_list",
+      "outputSchema": {
+        "properties": {
+          "jobs": {
+            "description": "the jobs, oldest first",
+            "items": {
+              "description": "a Cloudflare Logpush job that delivers to Ket",
+              "properties": {
+                "annotate": {
+                  "description": "audit logs: the changes that become chart annotations (default workers, waf, dns, cache); empty = none",
+                  "items": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
+                "cloudflare": {
+                  "description": "what Cloudflare last said of an api job, read every 5 minutes",
+                  "properties": {
+                    "checked_at": {
+                      "description": "when Ket asked",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "error": {
+                      "description": "why that failed",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "last_complete": {
+                      "description": "up to when its logs were delivered",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "last_error": {
+                      "description": "its last failed delivery",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "cloudflare_job_id": {
+                  "description": "its id at Cloudflare, when Ket made or adopted it",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "counters": {
+                  "description": "totals since it was created, up to a minute late",
+                  "properties": {
+                    "bytes": {
+                      "description": "bytes received, as sent",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "deduped": {
+                      "description": "repeated uploads recognised and not stored again",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "items": {
+                      "description": "logs and edge rows stored",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "limited": {
+                      "description": "requests left out over `KET_LOGPUSH_EDGE_ROWS_PER_S`",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "rejected": {
+                      "description": "records Ket could not read or the PII policy dropped",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "requests": {
+                      "description": "requests received",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "sampled": {
+                      "description": "requests left out by edge_mode errors",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    }
+                  },
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "created_at": {
+                  "description": "creation time",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "created_by": {
+                  "description": "the member who created it (`mem_...`)",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "dataset": {
+                  "description": "the Logpush dataset",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "edge_mode": {
+                  "description": "http_requests without a kept trace: errors stores server errors, blocked requests and worker failures; all stores every request (default errors)",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "enabled": {
+                  "description": "false: Cloudflare keeps the job but sends nothing (default true)",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "endpoint": {
+                  "description": "Ket's address for the job, without the key",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "env_id": {
+                  "description": "the environment its data goes to",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "fields": {
+                  "description": "the fields Cloudflare sends (default: those Ket reads); cloudflare_logpush.guide lists them and the required ones",
+                  "items": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
+                "filter": {
+                  "description": "Cloudflare's filter, e.g. `{\"where\": {\"key\": \"EdgeResponseStatus\", \"operator\": \"geq\", \"value\": 500}}`, at most 1,000 bytes as JSON; null = everything",
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "id": {
+                  "description": "`cfj_` id",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "integration_id": {
+                  "description": "the Cloudflare connection it uses; null for one made by hand",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "key_id": {
+                  "description": "its secret key, which works for this job only",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "key_live": {
+                  "description": "false: the key is revoked or expired, so Cloudflare gets 401",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "key_prefix": {
+                  "description": "the first 12 characters of the key's token",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "last_delivery_at": {
+                  "description": "the last stored delivery, up to a minute late",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "last_error": {
+                  "description": "why Ket last refused a delivery or left out some of its records",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "last_error_at": {
+                  "description": "when that was",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "mode": {
+                  "description": "paste: made at Cloudflare by hand, and fields, filter, sample_rate and enabled are what Ket proposed; api: made or adopted by Ket, which keeps both sides the same",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "name": {
+                  "description": "the job's name at Cloudflare",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "sample_rate": {
+                  "description": "the share of records Cloudflare sends (default 1)",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "scope": {
+                  "description": "whether it reads an account or a zone (domain)",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "scope_id": {
+                  "description": "that account's or zone's id; null when unknown (a job made by hand)",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "scope_name": {
+                  "description": "the zone's domain",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "updated_at": {
+                  "description": "last change",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "verified_at": {
+                  "description": "the first request that arrived, Cloudflare's test file included; null = none yet",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "unmanaged": {
+            "description": "jobs at Cloudflare that deliver to this Ket but are not in it, for cloudflare_logpush.adopt; null without integration",
+            "items": {
+              "properties": {
+                "cloudflare_job_id": {
+                  "description": "the job's id at Cloudflare",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "dataset": {
+                  "description": "its dataset",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "destination": {
+                  "description": "where it delivers, without parameters",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "enabled": {
+                  "description": "whether it runs",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "error": {
+                  "description": "Cloudflare's last error of it",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "name": {
+                  "description": "its name",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "scope": {
+                  "description": "what it reads",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "scope_id": {
+                  "description": "the account or zone id",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "scope_name": {
+                  "description": "the zone's domain",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "supported": {
+                  "description": "Ket takes its dataset",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "unmanaged_truncated": {
+            "description": "the connection reaches more zones than the 50 that were read for unmanaged jobs",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "List Cloudflare Logpush jobs"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "cloudflare_logpush.update",
+        "io.ket/permission": "integrations:write",
+        "io.ket/risk": "write",
+        "io.ket/toolset": "integrations"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Update a Cloudflare Logpush job"
+      },
+      "description": "Update a Cloudflare Logpush job.\n\nChanges a Logpush job. edge_mode and annotate say what Ket does with its records and apply on every node within\nseconds. name, fields, filter, sample_rate and enabled belong to the job at Cloudflare: Ket changes them there\nfirst when it made or adopted the job, and nothing changes when Cloudflare refuses. For a job made by hand they\nare only noted in Ket: change them at Cloudflare too (cloudflare_logpush.guide shows the body). The dataset and\nthe account or zone are fixed: create another job instead.\n\nRisk: write. Permission: integrations:write.\nExample input: {\"edge_mode\":\"all\",\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"id\":\"cfj_01h455vb4pex5vsknk084sn02q\",\"sample_rate\":0.1}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "annotate": {
+            "description": "audit logs: the changes that become chart annotations (default workers, waf, dns, cache); empty = none",
+            "items": {
+              "enum": [
+                "workers",
+                "waf",
+                "dns",
+                "cache",
+                "page_rules",
+                "logpush"
+              ],
+              "type": "string"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
+          "confirmation_id": {
+            "description": "`prp_` id of an approved proposal: repeats a call that answered confirmation_required",
+            "type": "string"
+          },
+          "edge_mode": {
+            "description": "http_requests without a kept trace: errors stores server errors, blocked requests and worker failures; all stores every request (default errors)",
+            "enum": [
+              "errors",
+              "all"
+            ],
+            "type": "string"
+          },
+          "enabled": {
+            "description": "false: Cloudflare keeps the job but sends nothing (default true)",
+            "type": "boolean"
+          },
+          "env_id": {
+            "description": "Environment id (`env_...`)",
+            "type": "string"
+          },
+          "fields": {
+            "description": "the fields Cloudflare sends (default: those Ket reads); cloudflare_logpush.guide lists them and the required ones",
+            "items": {
+              "maxLength": 128,
+              "type": "string"
+            },
+            "maxItems": 300,
+            "minItems": 1,
+            "type": "array",
+            "uniqueItems": true
+          },
+          "filter": {
+            "additionalProperties": true,
+            "description": "Cloudflare's filter, e.g. `{\"where\": {\"key\": \"EdgeResponseStatus\", \"operator\": \"geq\", \"value\": 500}}`, at most 1,000 bytes as JSON; null = everything",
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "job id (`cfj_...`)",
+            "type": "string"
+          },
+          "name": {
+            "description": "the job's name at Cloudflare",
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "sample_rate": {
+            "description": "the share of records Cloudflare sends (default 1)",
+            "exclusiveMinimum": 0,
+            "maximum": 1,
+            "type": "number"
+          }
+        },
+        "required": [
+          "env_id",
+          "id"
+        ],
+        "type": "object"
+      },
+      "name": "cloudflare_logpush_update",
+      "outputSchema": {
+        "description": "a Cloudflare Logpush job that delivers to Ket",
+        "properties": {
+          "annotate": {
+            "description": "audit logs: the changes that become chart annotations (default workers, waf, dns, cache); empty = none",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "cloudflare": {
+            "description": "what Cloudflare last said of an api job, read every 5 minutes",
+            "properties": {
+              "checked_at": {
+                "description": "when Ket asked",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "error": {
+                "description": "why that failed",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "last_complete": {
+                "description": "up to when its logs were delivered",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "last_error": {
+                "description": "its last failed delivery",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "cloudflare_job_id": {
+            "description": "its id at Cloudflare, when Ket made or adopted it",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "counters": {
+            "description": "totals since it was created, up to a minute late",
+            "properties": {
+              "bytes": {
+                "description": "bytes received, as sent",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "deduped": {
+                "description": "repeated uploads recognised and not stored again",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "items": {
+                "description": "logs and edge rows stored",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "limited": {
+                "description": "requests left out over `KET_LOGPUSH_EDGE_ROWS_PER_S`",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "rejected": {
+                "description": "records Ket could not read or the PII policy dropped",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "requests": {
+                "description": "requests received",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "sampled": {
+                "description": "requests left out by edge_mode errors",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "created_at": {
+            "description": "creation time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_by": {
+            "description": "the member who created it (`mem_...`)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dataset": {
+            "description": "the Logpush dataset",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "edge_mode": {
+            "description": "http_requests without a kept trace: errors stores server errors, blocked requests and worker failures; all stores every request (default errors)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "enabled": {
+            "description": "false: Cloudflare keeps the job but sends nothing (default true)",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "endpoint": {
+            "description": "Ket's address for the job, without the key",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "env_id": {
+            "description": "the environment its data goes to",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fields": {
+            "description": "the fields Cloudflare sends (default: those Ket reads); cloudflare_logpush.guide lists them and the required ones",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "filter": {
+            "description": "Cloudflare's filter, e.g. `{\"where\": {\"key\": \"EdgeResponseStatus\", \"operator\": \"geq\", \"value\": 500}}`, at most 1,000 bytes as JSON; null = everything",
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "`cfj_` id",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "integration_id": {
+            "description": "the Cloudflare connection it uses; null for one made by hand",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "key_id": {
+            "description": "its secret key, which works for this job only",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "key_live": {
+            "description": "false: the key is revoked or expired, so Cloudflare gets 401",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "key_prefix": {
+            "description": "the first 12 characters of the key's token",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_delivery_at": {
+            "description": "the last stored delivery, up to a minute late",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_error": {
+            "description": "why Ket last refused a delivery or left out some of its records",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_error_at": {
+            "description": "when that was",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mode": {
+            "description": "paste: made at Cloudflare by hand, and fields, filter, sample_rate and enabled are what Ket proposed; api: made or adopted by Ket, which keeps both sides the same",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "the job's name at Cloudflare",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sample_rate": {
+            "description": "the share of records Cloudflare sends (default 1)",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "scope": {
+            "description": "whether it reads an account or a zone (domain)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scope_id": {
+            "description": "that account's or zone's id; null when unknown (a job made by hand)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scope_name": {
+            "description": "the zone's domain",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updated_at": {
+            "description": "last change",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "verified_at": {
+            "description": "the first request that arrived, Cloudflare's test file included; null = none yet",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Update a Cloudflare Logpush job"
     },
     {
       "_meta": {
@@ -139162,7 +141686,7 @@
             "description": "a secret key that works only on the ingest path of one resource; null = a general key",
             "properties": {
               "id": {
-                "description": "the resource's id, e.g. a `cfd_` id",
+                "description": "the resource's id, a `cfd_` or `cfj_` id",
                 "type": [
                   "string",
                   "null"
@@ -139481,7 +142005,7 @@
                   "description": "a secret key that works only on the ingest path of one resource; null = a general key",
                   "properties": {
                     "id": {
-                      "description": "the resource's id, e.g. a `cfd_` id",
+                      "description": "the resource's id, a `cfd_` or `cfj_` id",
                       "type": [
                         "string",
                         "null"
@@ -139791,7 +142315,7 @@
             "description": "a secret key that works only on the ingest path of one resource; null = a general key",
             "properties": {
               "id": {
-                "description": "the resource's id, e.g. a `cfd_` id",
+                "description": "the resource's id, a `cfd_` or `cfj_` id",
                 "type": [
                   "string",
                   "null"
@@ -140144,7 +142668,7 @@
             "description": "a secret key that works only on the ingest path of one resource; null = a general key",
             "properties": {
               "id": {
-                "description": "the resource's id, e.g. a `cfd_` id",
+                "description": "the resource's id, a `cfd_` or `cfj_` id",
                 "type": [
                   "string",
                   "null"
@@ -149050,7 +151574,7 @@
         "readOnlyHint": false,
         "title": "Import a file into an audience list"
       },
-      "description": "Import a file into an audience list.\n\nStarts an import of a CSV (UTF-8, UTF-16 or Latin-1; delimiter sniffed) or XLSX file into an upload list:\ncontent inline (text, or base64 with encoding base64), or without content an upload link to PUT up to 200 MiB\nto. Mapping fields given here update the list first. The import runs in the background (audience_lists.get\nshows its counts): rows are normalized, de-duplicated and matched to users; the new snapshot replaces the old\none when it finishes. Unmatched and invalid rows go to the unmatched file (audience_lists.unmatched).\n\nRisk: write. Permission: messaging:write.\nExample input: {\"content\":\"Email,First name\\nada@example.com,Ada\\n\",\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"id\":\"aul_01h455vb4pex5vsknk084sn02q\"}",
+      "description": "Import a file into an audience list.\n\nStarts an import of a CSV (UTF-8, UTF-16 or Latin-1; delimiter sniffed) or XLSX file into an upload list:\ncontent inline (text, or base64 with encoding base64), or without content an upload link to PUT the file\nto (at most max_bytes: KET_UPLOAD_MAX_MB, 200 MB by default). Mapping fields given here update the list first. The import runs in the background (audience_lists.get\nshows its counts): rows are normalized, de-duplicated and matched to users; the new snapshot replaces the old\none when it finishes. Unmatched and invalid rows go to the unmatched file (audience_lists.unmatched).\n\nRisk: write. Permission: messaging:write.\nExample input: {\"content\":\"Email,First name\\nada@example.com,Ada\\n\",\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"id\":\"aul_01h455vb4pex5vsknk084sn02q\"}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -187224,7 +189748,7 @@
         "readOnlyHint": true,
         "title": "The instance settings and where each value comes from"
       },
-      "description": "The instance settings and where each value comes from.\n\nThe boot settings an instance admin can also store in the instance (worker counts, private-network egress,\nWAL and spool caps, trusted proxies and CDN geo headers, MCP, public URL, ...): each with its KET_* variable,\ntype and unit, effective value, default, source (env: the variable is set and wins, read-only; instance:\nstored; default) and restart (true: the change applies after an instance restart). restart_allowed: instance.restart is available.\nNeeds instance admin.\n\nRisk: read. Permission: instance:admin.\nExample input: {\"org_id\":\"org_01h455vb4pex5vsknk084sn02q\"}",
+      "description": "The instance settings and where each value comes from.\n\nThe boot settings an instance admin can also store in the instance (worker counts, private-network egress,\nWAL and spool caps, retention days, session length, trusted proxies and CDN geo headers, MCP, public URL, ...): each with its KET_* variable,\ntype and unit, effective value, default, source (env: the variable is set and wins, read-only; instance:\nstored; default) and restart (true: the change applies after an instance restart). restart_allowed: instance.restart is available.\nNeeds instance admin.\n\nRisk: read. Permission: instance:admin.\nExample input: {\"org_id\":\"org_01h455vb4pex5vsknk084sn02q\"}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -187260,6 +189784,12 @@
                 "key": {
                   "type": [
                     "string",
+                    "null"
+                  ]
+                },
+                "max": {
+                  "type": [
+                    "number",
                     "null"
                   ]
                 },
@@ -187344,6 +189874,15 @@
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
+          "ai_conversation_retention_days": {
+            "description": "KET_AI_CONVERSATION_RETENTION_DAYS; null clears back to the default",
+            "maximum": 3650,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "client_ip_headers": {
             "description": "KET_CLIENT_IP_HEADERS; null clears back to the default",
             "items": {
@@ -187453,6 +189992,15 @@
               "null"
             ]
           },
+          "crash_attachment_retention_days": {
+            "description": "KET_CRASH_ATTACHMENT_RETENTION_DAYS; null clears back to the default",
+            "maximum": 365,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "crash_spool_max_bytes": {
             "description": "KET_CRASH_SPOOL_MAX_BYTES; null clears back to the default",
             "minimum": 1,
@@ -187463,6 +190011,15 @@
           },
           "crash_spool_retention_s": {
             "description": "KET_CRASH_SPOOL_RETENTION_S; null clears back to the default",
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "debug_artifact_retention_days": {
+            "description": "KET_DEBUG_ARTIFACT_RETENTION_DAYS; null clears back to the default",
+            "maximum": 3650,
             "minimum": 1,
             "type": [
               "integer",
@@ -187652,6 +190209,79 @@
               "null"
             ]
           },
+          "job_history_retention_days": {
+            "description": "KET_JOB_HISTORY_RETENTION_DAYS; null clears back to the default",
+            "maximum": 365,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "logpush_edge_rows_per_s": {
+            "description": "KET_LOGPUSH_EDGE_ROWS_PER_S; null clears back to the default",
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "logpush_max_annotations": {
+            "description": "KET_LOGPUSH_MAX_ANNOTATIONS; null clears back to the default",
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "logpush_max_body_mb": {
+            "description": "KET_LOGPUSH_MAX_BODY_MB; null clears back to the default",
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "logpush_max_jobs": {
+            "description": "KET_LOGPUSH_MAX_JOBS; null clears back to the default",
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "logpush_max_lines": {
+            "description": "KET_LOGPUSH_MAX_LINES; null clears back to the default",
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "logpush_max_ratio": {
+            "description": "KET_LOGPUSH_MAX_RATIO; null clears back to the default",
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "logpush_timeout_s": {
+            "description": "KET_LOGPUSH_TIMEOUT_S; null clears back to the default",
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "logpush_upload_interval_s": {
+            "description": "KET_LOGPUSH_UPLOAD_INTERVAL_S; null clears back to the default",
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "mcp_profile": {
             "description": "KET_MCP_PROFILE; null clears back to the default",
             "enum": [
@@ -187668,6 +190298,15 @@
             "description": "KET_MCP_PUBLIC_DOCS; null clears back to the default",
             "type": [
               "boolean",
+              "null"
+            ]
+          },
+          "oauth_refresh_ttl_days": {
+            "description": "KET_OAUTH_REFRESH_TTL_DAYS; null clears back to the default",
+            "maximum": 365,
+            "minimum": 1,
+            "type": [
+              "integer",
               "null"
             ]
           },
@@ -187742,6 +190381,15 @@
               "null"
             ]
           },
+          "session_ttl_days": {
+            "description": "KET_SESSION_TTL_DAYS; null clears back to the default",
+            "maximum": 365,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "symbolizer_threads": {
             "description": "KET_SYMBOLIZER_THREADS; null clears back to the default",
             "minimum": 1,
@@ -187760,8 +190408,35 @@
               "null"
             ]
           },
+          "upload_max_mb": {
+            "description": "KET_UPLOAD_MAX_MB; null clears back to the default",
+            "maximum": 2048,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "wal_max_bytes": {
             "description": "KET_WAL_MAX_BYTES; null clears back to the default",
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "webhook_delivery_retention_days": {
+            "description": "KET_WEBHOOK_DELIVERY_RETENTION_DAYS; null clears back to the default",
+            "maximum": 365,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "webhook_disable_after_days": {
+            "description": "KET_WEBHOOK_DISABLE_AFTER_DAYS; null clears back to the default",
+            "maximum": 90,
             "minimum": 1,
             "type": [
               "integer",
@@ -187819,6 +190494,12 @@
                 "key": {
                   "type": [
                     "string",
+                    "null"
+                  ]
+                },
+                "max": {
+                  "type": [
+                    "number",
                     "null"
                   ]
                 },
@@ -189504,6 +192185,12 @@
                     "null"
                   ]
                 },
+                "max": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
                 "min": {
                   "type": [
                     "number",
@@ -189814,6 +192501,12 @@
                 "key": {
                   "type": [
                     "string",
+                    "null"
+                  ]
+                },
+                "max": {
+                  "type": [
+                    "number",
                     "null"
                   ]
                 },
@@ -190218,6 +192911,12 @@
                 "key": {
                   "type": [
                     "string",
+                    "null"
+                  ]
+                },
+                "max": {
+                  "type": [
+                    "number",
                     "null"
                   ]
                 },
@@ -211590,7 +214289,7 @@
         "readOnlyHint": true,
         "title": "List script dead letters"
       },
-      "description": "List script dead letters.\n\nScript jobs of the environment that failed every attempt (webhooks.receive, jobs.run, cron and durable hook\ninvocations) and were discarded; kept 30 days. Newest first (default 50, at most 100; pass `next` as `before`\nfor the next page). Each shows the hook, attempts and the last errors, never the job's payload. Retry with\nscript_dead_letters.retry or delete with script_dead_letters.discard.\n\nRisk: read. Permission: scripts:deploy.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\"}",
+      "description": "List script dead letters.\n\nScript jobs of the environment that failed every attempt (webhooks.receive, jobs.run, cron and durable hook\ninvocations) and were discarded; kept KET_JOB_HISTORY_RETENTION_DAYS (30 by default). Newest first (default 50, at most 100; pass `next` as `before`\nfor the next page). Each shows the hook, attempts and the last errors, never the job's payload. Retry with\nscript_dead_letters.retry or delete with script_dead_letters.discard.\n\nRisk: read. Permission: scripts:deploy.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\"}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -228614,7 +231313,7 @@
         "readOnlyHint": true,
         "title": "List incoming webhook deliveries"
       },
-      "description": "List incoming webhook deliveries.\n\nThe newest requests to an incoming endpoint (default 50, at most 100; optionally one status): received (a job\nran the handlers), duplicate (a redelivery inside the provider's window, acknowledged without a second run) or\nrejected with the reason (source_ip, missing_signature, stale_timestamp, bad_signature, payload_too_large,\ninvalid_body), the client IP and body size. Bodies and headers are never logged; replay a received one with\nincoming_webhooks.replay. Kept 30 days.\n\nRisk: read. Permission: pipelines:read.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"id\":\"whk_01h455vb4pex5vsknk084sn02q\"}",
+      "description": "List incoming webhook deliveries.\n\nThe newest requests to an incoming endpoint (default 50, at most 100; optionally one status): received (a job\nran the handlers), duplicate (a redelivery inside the provider's window, acknowledged without a second run) or\nrejected with the reason (source_ip, missing_signature, stale_timestamp, bad_signature, payload_too_large,\ninvalid_body), the client IP and body size. Bodies and headers are never logged; replay a received one with\nincoming_webhooks.replay. Kept KET_WEBHOOK_DELIVERY_RETENTION_DAYS (30 by default).\n\nRisk: read. Permission: pipelines:read.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"id\":\"whk_01h455vb4pex5vsknk084sn02q\"}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {

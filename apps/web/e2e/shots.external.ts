@@ -2,7 +2,7 @@
 // Windmill and a journey node, its JSON view, a test with the tool's answer, and an external invocation.
 import { mockError } from "@ket/api/mock";
 import type { Fixture, Shot } from "./shots.manifest";
-import { catalog, scriptOps } from "./shots.scripts";
+import { catalog, listOps, scriptOps } from "./shots.scripts";
 
 const AREA = "external";
 const ago = (mins: number) => new Date(Date.now() - mins * 60_000).toISOString();
@@ -193,7 +193,7 @@ export const EXTERNAL_SHOTS: Shot[] = [
     area: AREA,
     name: "create",
     route: "/acme/app/production/scripts",
-    ops: ops(ORDERS),
+    ops: { ...ops(ORDERS), ...listOps },
     play: async (page) => {
       await page.getByRole("button", { name: "New script" }).first().click();
       await page.getByRole("textbox", { name: "Name" }).fill("Order sync");
