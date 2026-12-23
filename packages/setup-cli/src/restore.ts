@@ -3,29 +3,33 @@
 // install questions run (or a bill is read), then the network, volumes, secrets and databases are created with Ket
 // stopped, `ket backup restore --mode empty` runs in `docker run --rm` against them, and the Ket container starts.
 import { isAbsolute, resolve } from "node:path";
-import { fromBill } from "./bill.ts";
+import { fromBill, toBill } from "./bill.ts";
 import { commandLine, type Docker } from "./docker.ts";
 import {
   apply,
-  checkDocker,
-  checkImage,
-  cleanupCommands,
+  checkAnswers,
   defaultsUi,
   type InstallOpts,
+  leftover,
   nodeIo,
   offerBill,
+  portAsk,
   preflight,
+  prepareHost,
   printPlan,
-  pull,
+  pullDatabases,
   pullDocs,
   realChecks,
   realMapCount,
   stepFix,
+  today,
 } from "./install.ts";
-import { emptyState, resolveSecrets } from "./manage.ts";
+import { emptyState, gather, resolveSecrets, uninstall } from "./manage.ts";
 import { type Answers, names, validAbsPath, validKeyring } from "./model.ts";
 import { ketOneOff, planInstall, runName, type Step } from "./plan.ts";
+import { memoryWarning } from "./preflight.ts";
 import { type AskCtx, ask, summary } from "./questions.ts";
+import { afterVolumes, RESTORE_MARK, restoreMarkStep, saveBillStep } from "./saved.ts";
 import { SetupError, type Ui } from "./tui.ts";
 
 export interface RestoreOpts extends InstallOpts {
@@ -366,6 +370,35 @@ async function keyringFromBackup(docker: Docker, a: Answers, steps: Step[]): Pro
   await dropKeyringFile(docker, a);
 }
 
+/**
+ * A restore of this name that stopped half-way holds nothing but part of a backup: it is removed so this one can start
+ * from empty. False when the answer is no.
+ */
+async function clearUnfinished(
+  docker: Docker,
+  ui: Ui,
+  a: Answers,
+  opts: RestoreOpts,
+): Promise<boolean> {
+  const state = await gather(docker, a.name, a.image, []);
+  if (!state.secretFiles.has(RESTORE_MARK) || state.containers.has(names(a.name).ket)) return true;
+  ui.warn(`An earlier restore of ${a.name} did not finish.`);
+  if (!opts.yes && !(await ui.confirm("Remove it and start over?", true))) {
+    ui.info("Nothing was changed.");
+    return false;
+  }
+  // its name was just confirmed, and everything in its volumes came from the backup
+  const typed: Ui = { ...ui, text: async () => a.name };
+  const code = await uninstall(docker, typed, {
+    name: a.name,
+    volumes: true,
+    images: false,
+    yes: true,
+    dryRun: false,
+  });
+  return code === 0;
+}
+
 export async function restore(docker: Docker, ui: Ui, opts: RestoreOpts): Promise<number> {
   const cwd = opts.cwd ?? process.cwd();
   ui.say(
@@ -406,10 +439,7 @@ export async function restore(docker: Docker, ui: Ui, opts: RestoreOpts): Promis
   let h: HeaderFacts | null = null;
   const env: Record<string, string> = {};
   if (!opts.dryRun) {
-    const info = await ui.spin("Checking Docker", () => checkDocker(docker));
-    memBytes = info.memBytes;
-    await checkImage(docker, ui, image);
-    await pull(docker, ui, image);
+    memBytes = (await prepareHost(docker, ui, image, opts)).memBytes;
     if (billed !== null) await pullDocs(docker, ui, billed);
     Object.assign(env, await askCredentials(ui, src, opts));
     h = await inspect(docker, ui, image, src, env);
@@ -445,6 +475,7 @@ export async function restore(docker: Docker, ui: Ui, opts: RestoreOpts): Promis
       name: opts.name,
       expert: opts.expert,
       memBytes,
+      ...(opts.dryRun || opts.yes ? {} : { portProblem: portAsk(docker, opts) }),
       restore: true,
       check: opts.dryRun ? async () => null : realChecks(docker, opts.image),
       mapCount: opts.dryRun ? async () => null : realMapCount(docker, opts.image),
@@ -481,7 +512,10 @@ export async function restore(docker: Docker, ui: Ui, opts: RestoreOpts): Promis
   if (opts.skipPreverify) flags.push("--skip-preverify");
 
   const steps = planInstall(a, opts.setupVersion);
-  const [first, ketSteps] = split(a, steps);
+  const [before, ketSteps] = split(a, steps);
+  const first = afterVolumes(before, [restoreMarkStep(a.name, a.image, shown(src))]);
+  // lifts the mark; built when it runs: the keyring may come out of the backup in between
+  const kept = () => saveBillStep(a.name, a.image, toBill(a, opts.setupVersion, today()), true);
   const cmd = restoreArgs(a, src, env, flags);
   ui.say("");
   for (const l of summary(a).filter((x) => !x.startsWith("Owner"))) ui.say(`  ${l}`);
@@ -491,14 +525,19 @@ export async function restore(docker: Docker, ui: Ui, opts: RestoreOpts): Promis
     printPlan(ui, first);
     const secrets = Object.keys(env).length > 0 ? "   # env: backup credentials, not shown" : "";
     ui.say(`${commandLine(cmd)}${secrets}`);
-    printPlan(ui, ketSteps);
+    printPlan(ui, [kept(), ...ketSteps]);
     return 0;
   }
+  const low = memoryWarning(a, memBytes);
+  if (low !== null) ui.warn(low);
   if (!opts.yes && !(await ui.confirm("Create the install and restore the backup?", true))) {
     ui.info("Nothing was created.");
     return 1;
   }
+  if (!(await clearUnfinished(docker, ui, a, opts))) return 1;
   await preflight(docker, a, steps);
+  await checkAnswers(docker, a, steps, opts);
+  await pullDatabases(docker, ui, a, steps);
   await apply(docker, ui, first, opts);
   if (fromBackup) await keyringFile(docker, a);
 
@@ -509,10 +548,8 @@ export async function restore(docker: Docker, ui: Ui, opts: RestoreOpts): Promis
     if (fromBackup) await dropKeyringFile(docker, a);
     for (const m of Array.isArray(report?.mismatches) ? report.mismatches.map(obj) : [])
       ui.fail(`${String(m.table)}: ${String(m.reason)}`);
-    ui.warn(
-      "Ket was not started. To remove this partial install before running ket-setup restore again:",
-    );
-    for (const c of cleanupCommands(first)) ui.say(`  ${c}`);
+    ui.warn("Ket was not started. Running the restore again replaces this unfinished one.");
+    await leftover(docker, ui, first, opts);
     throw new SetupError(
       `restore failed (exit ${r.code}${exitReason[r.code] ? `: ${exitReason[r.code]}` : ""}): ${tail(r.err) || tail(r.out)}`,
       r.code >= 2 && r.code <= 5 ? r.code : 1,
@@ -530,7 +567,13 @@ export async function restore(docker: Docker, ui: Ui, opts: RestoreOpts): Promis
     );
   }
 
-  await apply(docker, ui, ketSteps, opts, false);
+  await apply(
+    docker,
+    ui,
+    [kept(), ...ketSteps],
+    { ...opts, resume: `ket-setup --name ${a.name}` },
+    false,
+  );
   const n = names(a.name);
   ui.ok(`Ket is up: ${a.publicUrl}`);
   ui.say(`  logs:    docker logs -f ${n.ket}`);

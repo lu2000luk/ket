@@ -21,6 +21,9 @@ export interface Images {
 }
 
 export const MIN_DOCKER_MAJOR = 24;
+/** GiB Docker must have (--min-memory, --min-disk; 0 turns the check off). */
+export const MIN_MEMORY_GIB = 1.5;
+export const MIN_DISK_GIB = 5;
 export const DORIS_MAP_COUNT = 2_000_000;
 export const SECRETS_MOUNT = "/run/ket-secrets";
 

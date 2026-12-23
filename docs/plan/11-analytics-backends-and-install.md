@@ -659,6 +659,13 @@ Ket container. The exit code is the restore's (2–5); a failure prints the clea
 `--skip-preverify` and `--accept-unauthenticated` pass through. The "clean Docker host" criterion is covered by the
 fake-docker tests (`test/restore.test.ts`), not run against a real host.
 
+As built (Milestone H, #124), hardening of §12.3 and §12.5:
+
+- **Preflight** (`src/preflight.ts`), all through Docker so it describes the machine Docker runs on: engine OS and architecture, Podman's `docker` shim, memory (`--min-memory`, 1.5 GiB) and free disk (`--min-disk`, 5 GiB, `df` in a throwaway container) of a new install, every published port (published for a moment by a throwaway container, so Docker, Windows' reserved ranges and rootless limits answer for themselves), storage that is missing, in use or not writable, and registry errors sorted into DNS/proxy, TLS/clock, rate limit and missing platform. Every message has the exact fix for the host's OS. Database images are pulled before anything is created.
+- **Reruns**: the bill is kept in `<name>-secrets` as `bill.toml` (it holds no secret). An interactive run or `--yes` on an existing name continues or repairs it from that bill, which replaces #203's refusal; `status` and `upgrade` work without a file and `ket-setup bill` prints it. Credentials count as used by a database only once its volume holds files, so a run that stopped before the database started can generate them again.
+- **Half-finished runs**: a failed new install offers to remove what it created (`--rollback`), only objects of that run; Ctrl-C prints how to continue. A restore leaves a mark in the secrets volume until it finished: Ket is not started on it, and the next restore of that name replaces it.
+- Not built: a resume inside `ket backup restore` from ket-setup (`--resume` exists in the CLI); an unfinished restore starts over, since its target was empty.
+
 As built (track I, #206): the operator docs are `docs/guides/self-hosting/` (index `README.md`: analytics-backends,
 setup-cli, binaries, cli, migrate) and `docs/reference/bill-toml.md`, linked from `docs/guides/README.md`. They mark
 Doris "tested by fakes" and list what this build lacks (DuckDB/Doris SQL editor, the `ket_funnel` jar and its

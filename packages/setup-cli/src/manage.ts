@@ -1,20 +1,42 @@
 // An existing install (11 §12.5–§12.6): `--bill` reconcile and upgrade, `status`, `uninstall`. Every Docker object
 // of an install carries `io.ket.install=<name>`; containers also carry `io.ket.spec`, the hash of their run
 // arguments, so a reconcile keeps what is unchanged and recreates only what the bill changed.
-import { fromBill, setBillTag, splitImage } from "./bill.ts";
+import { fromBill, setBillTag, splitImage, toBill } from "./bill.ts";
 import type { Docker } from "./docker.ts";
 import {
   apply,
-  checkDocker,
-  checkImage,
+  checkAnswers,
   type InstallOpts,
   nodeIo,
+  platformOf,
+  prepareHost,
   printPlan,
-  pull,
+  pullDatabases,
   pullDocs,
+  realMapCount,
+  today,
 } from "./install.ts";
-import { type Answers, names, VERSION, validKeyBase, validKeyring } from "./model.ts";
+import {
+  type Answers,
+  DORIS_MAP_COUNT,
+  MIN_DISK_GIB,
+  MIN_MEMORY_GIB,
+  names,
+  VERSION,
+  validKeyBase,
+  validKeyring,
+} from "./model.ts";
 import { billHeader, ketOneOff, planInstall, runName, SPEC_LABEL, type Step } from "./plan.ts";
+import { checkDisk, checkMemory, checkStorage, memoryWarning } from "./preflight.ts";
+import {
+  afterVolumes,
+  RESTORE_MARK,
+  readSaved,
+  SAVED_BILL,
+  sameBill,
+  saveBillStep,
+  savedOf,
+} from "./saved.ts";
 import { genKeyBase, genKeyring, genPassword, managedAppSecrets } from "./secrets.ts";
 import { SetupError, type Ui } from "./tui.ts";
 
@@ -102,7 +124,7 @@ export async function gather(
       "--entrypoint",
       "ls",
       image,
-      "-1",
+      "-1A",
       "/s",
     ]);
     if (r.code !== 0)
@@ -175,8 +197,8 @@ export function reconcileSteps(steps: Step[], state: State, recreate: Set<string
 
 /**
  * Fills the secrets missing from the volume (11 §12.5): generated ones are generated again, pasted ones are asked
- * for on a TTY; without a TTY a missing pasted secret fails. Credentials a database volume already holds, and the
- * keyring of existing data (`dataPresent`), are never regenerated. Returns the files it generated.
+ * for on a TTY; without a TTY a missing pasted secret fails. Credentials a database volume already holds (`used`),
+ * and the keyring of existing data (`dataPresent`), are never regenerated. Returns the files it generated.
  */
 export async function resolveSecrets(
   ui: Ui,
@@ -185,6 +207,7 @@ export async function resolveSecrets(
   dryRun: boolean,
   dataPresent: () => Promise<boolean> = async () =>
     a.storage.kind !== "volume" || state.volumes.has(a.storage.source),
+  used: (volume: string) => Promise<boolean> = async (v) => state.volumes.has(v),
 ): Promise<string[]> {
   const n = names(a.name);
   const missing = new Set(Object.keys(a.secrets).filter((f) => !state.secretFiles.has(f)));
@@ -206,12 +229,17 @@ export async function resolveSecrets(
     const gone = group.filter((f) => missing.has(f));
     if (gone.length > 0) {
       const volume = appKind === "postgres" ? n.postgres : n.libsql;
-      if (gone.length < group.length) lost(gone[0], `${group.join(" and ")} belong together`);
-      if (state.volumes.has(volume))
-        lost(gone[0], `the database in ${volume} keeps its credentials`);
+      const held = await used(volume);
+      if (held && gone.length < group.length)
+        lost(gone[0], `${group.join(" and ")} belong together`);
+      if (held) lost(gone[0], `the database in ${volume} keeps its credentials`);
       if (group.some((f) => a.secrets[f].source !== "generated")) lost(gone[0], "it was pasted");
       Object.assign(a.secrets, managedAppSecrets(appKind, a.name));
-      for (const f of group) missing.delete(f);
+      for (const f of group) {
+        missing.delete(f);
+        // one of the pair may be there from a run that stopped between the two: both are written again
+        state.secretFiles.delete(f);
+      }
       generated.push(...group);
     }
   }
@@ -223,7 +251,7 @@ export async function resolveSecrets(
   };
   for (const f of [...missing].sort()) {
     const s = a.secrets[f];
-    if (f === "KET_DORIS_PASSWORD" && a.analytics.managed && state.volumes.has(n.dorisFe))
+    if (f === "KET_DORIS_PASSWORD" && a.analytics.managed && (await used(n.dorisFe)))
       lost(f, `Doris in ${n.dorisFe} keeps its root password`);
     // a pasted keyring is asked for: typing the old one is how existing data is reattached
     if (f === "KET_ENCRYPTION_KEYS" && s.source === "generated" && (await dataPresent()))
@@ -248,11 +276,18 @@ export async function resolveSecrets(
 
 /** Whether the Ket data (volume, existing volume or bind path) holds anything: then its keyring must not change. */
 async function hasData(docker: Docker, a: Answers, state: State): Promise<boolean> {
-  if (a.storage.kind === "volume") return state.volumes.has(a.storage.source);
-  const mount =
+  if (a.storage.kind === "volume" && !state.volumes.has(a.storage.source)) return false;
+  return holds(
+    docker,
+    a.image,
     a.storage.kind === "bind"
       ? ["--mount", `type=bind,source=${a.storage.source},target=/v,readonly`]
-      : ["-v", `${a.storage.source}:/v:ro`];
+      : ["-v", `${a.storage.source}:/v:ro`],
+  );
+}
+
+/** Whether what `mount` puts at /v has any file: the volumes of a run that stopped early are still empty. */
+async function holds(docker: Docker, image: string, mount: string[]): Promise<boolean> {
   const r = await docker([
     "run",
     "--rm",
@@ -261,7 +296,7 @@ async function hasData(docker: Docker, a: Answers, state: State): Promise<boolea
     ...mount,
     "--entrypoint",
     "ls",
-    a.image,
+    image,
     "-A",
     "/v",
   ]);
@@ -296,6 +331,14 @@ export interface BillOpts extends InstallOpts {
   bill: string;
 }
 
+/** A restore that never finished: starting Ket on half of the data would look like a working install. */
+export const unfinishedRestore = (name: string): SetupError =>
+  new SetupError(
+    `${name} is a restore that did not finish, so its data is incomplete`,
+    1,
+    `run the restore again, it replaces this one: ket-setup restore --name ${name} --from <backup>; or remove it: ket-setup uninstall --name ${name} --volumes`,
+  );
+
 /** `ket-setup --bill`: steps 1–5 without questions, as a reconcile against what exists (11 §12.5). */
 export async function billInstall(docker: Docker, ui: Ui, opts: BillOpts): Promise<number> {
   const a = fromBill(opts.bill);
@@ -310,12 +353,15 @@ export async function billInstall(docker: Docker, ui: Ui, opts: BillOpts): Promi
   ui.say(billHeader(a, opts.setupVersion, opts.dryRun));
   if (opts.dryRun) {
     await resolveSecrets(ui, a, emptyState(), true);
-    printPlan(ui, planInstall(a, opts.setupVersion));
+    printPlan(
+      ui,
+      afterVolumes(planInstall(a, opts.setupVersion), [
+        saveBillStep(a.name, a.image, toBill(a, opts.setupVersion, today())),
+      ]),
+    );
     return 0;
   }
-  await ui.spin("Checking Docker", () => checkDocker(docker));
-  await checkImage(docker, ui, a.image);
-  await pull(docker, ui, a.image);
+  const info = await prepareHost(docker, ui, a.image, opts, false);
   await pullDocs(docker, ui, a);
   const state = await gather(docker, a.name, a.image, planInstall(a, opts.setupVersion));
   if (state.foreign.length > 0) {
@@ -325,17 +371,22 @@ export async function billInstall(docker: Docker, ui: Ui, opts: BillOpts): Promi
       "rename or remove them (docker rename, docker rm), or choose another name in the bill",
     );
   }
-  if (
-    a.storage.kind === "existing" &&
-    (await docker(["volume", "inspect", a.storage.source])).code !== 0
-  ) {
-    throw new SetupError(
-      `the volume ${a.storage.source} does not exist`,
-      1,
-      `create it (docker volume create ${a.storage.source}) or correct [storage] in the bill`,
-    );
+  if (state.secretFiles.has(RESTORE_MARK)) throw unfinishedRestore(a.name);
+  const fresh = state.containers.size === 0 && state.volumes.size === 0;
+  if (fresh) {
+    checkMemory(info, opts.minMemory ?? MIN_MEMORY_GIB, platformOf(opts));
+    await checkDisk(docker, a.image, opts.minDisk ?? MIN_DISK_GIB, platformOf(opts));
   }
-  const generated = await resolveSecrets(ui, a, state, false, () => hasData(docker, a, state));
+  // before anything mounts it: docker run creates a volume that is missing
+  await checkStorage(docker, a);
+  const generated = await resolveSecrets(
+    ui,
+    a,
+    state,
+    false,
+    () => hasData(docker, a, state),
+    async (v) => state.volumes.has(v) && (await holds(docker, a.image, ["-v", `${v}:/v:ro`])),
+  );
   const steps = planInstall(a, opts.setupVersion);
   const d = diff(steps, state);
   const recreate = new Set<string>();
@@ -383,8 +434,31 @@ export async function billInstall(docker: Docker, ui: Ui, opts: BillOpts): Promi
     );
   }
   for (const c of d.keep) ui.info(`${c} unchanged`);
-  const fresh = state.containers.size === 0 && state.volumes.size === 0;
-  await apply(docker, ui, [...reconcileSteps(steps, state, recreate), ...stops], opts, fresh);
+  const starts = d.keep.filter((c) => state.containers.get(c)?.state !== "running");
+  const touched = new Set([...d.create, ...recreate, ...starts]);
+  if (touched.size > 0) {
+    const low = memoryWarning(a, info.memBytes);
+    if (low !== null) ui.warn(low);
+    if (a.analytics.kind === "doris" && a.analytics.managed) {
+      const count = await realMapCount(docker, a.image)();
+      if (count !== null && count < DORIS_MAP_COUNT)
+        ui.warn(
+          `vm.max_map_count is ${count}, Doris needs ${DORIS_MAP_COUNT}: sudo sysctl -w vm.max_map_count=${DORIS_MAP_COUNT} (Docker Desktop: wsl -d docker-desktop sysctl -w vm.max_map_count=${DORIS_MAP_COUNT})`,
+        );
+    }
+    await checkAnswers(docker, a, steps, opts, touched);
+    await pullDatabases(docker, ui, a, steps);
+  }
+  const text = toBill(a, opts.setupVersion, today());
+  const kept = state.secretFiles.has(SAVED_BILL) ? await readSaved(docker, a.name, a.image) : null;
+  const save = kept !== null && sameBill(kept, text) ? [] : [saveBillStep(a.name, a.image, text)];
+  await apply(
+    docker,
+    ui,
+    [...afterVolumes(reconcileSteps(steps, state, recreate), save), ...stops],
+    opts,
+    fresh,
+  );
   const changed = [...d.create, ...recreate];
   if (changed.length > 0) ui.ok(`Created or recreated: ${changed.join(", ")}`);
   if (changed.length === 0 && stops.length === 0) ui.ok(`${a.name} is up to date`);
@@ -416,6 +490,7 @@ export function compareTags(x: string, y: string): number | null {
 /**
  * `ket-setup upgrade [--version X]`: sets `[image] tag`, reconciles, and writes the bill back on success. Without
  * --version the tag is this ket-setup's own version, never one older than the bill's (a downgrade past migrations).
+ * Without a bill file, the bill kept in the secrets volume is used, and only that one is updated.
  */
 export async function upgrade(
   docker: Docker,
@@ -423,7 +498,15 @@ export async function upgrade(
   opts: InstallOpts & { billPath: string; tag?: string },
 ): Promise<number> {
   const io = opts.io ?? nodeIo;
-  const before = io.read(opts.billPath);
+  const file = io.exists(opts.billPath);
+  const name = opts.name ?? "ket";
+  const before = file ? io.read(opts.billPath) : await savedOf(docker, name, opts.image);
+  if (before === null)
+    throw new SetupError(
+      `${opts.billPath} does not exist, and ${name} keeps no bill in its secrets volume`,
+      2,
+      "run ket-setup upgrade in the folder of your bill.toml, or pass --bill <file> or --name <install>",
+    );
   let tag = opts.tag;
   if (tag === undefined) {
     const [, current] = splitImage(fromBill(before).image);
@@ -439,7 +522,7 @@ export async function upgrade(
   }
   const text = setBillTag(before, tag);
   const code = await billInstall(docker, ui, { ...opts, bill: text });
-  if (code === 0 && !opts.dryRun) {
+  if (code === 0 && !opts.dryRun && file) {
     io.write(opts.billPath, text);
     ui.ok(`${opts.billPath}: [image] tag = "${tag}"`);
   }
@@ -468,9 +551,11 @@ async function volumeSize(docker: Docker, image: string, volume: string): Promis
 export async function status(
   docker: Docker,
   ui: Ui,
-  opts: { name: string; bill?: string; setupVersion: string },
+  opts: { name: string; bill?: string; setupVersion: string; image: string },
 ): Promise<number> {
-  const a = opts.bill === undefined ? null : fromBill(opts.bill);
+  const saved = opts.bill === undefined ? await savedOf(docker, opts.name, opts.image) : null;
+  const text = opts.bill ?? saved;
+  const a = text === null ? null : fromBill(text);
   const name = a?.name ?? opts.name;
   const steps = a ? planInstall(a, opts.setupVersion) : [];
   const state = await gather(docker, name, "", steps);
@@ -497,10 +582,11 @@ export async function status(
         .filter((c) => c !== names(name).docs || state.containers.get(c)?.state === "running")
         .map((c) => `${c}: not in the bill`),
     ];
-    if (drift.length === 0) ui.ok("matches the bill");
+    if (drift.length === 0)
+      ui.ok(saved === null ? "matches the bill" : "matches the bill kept in its secrets volume");
     for (const l of drift) ui.warn(`drift: ${l}`);
   } else {
-    ui.info("no bill.toml here: drift not checked (--bill <file>)");
+    ui.info("no bill.toml here and none in the secrets volume: drift not checked (--bill <file>)");
   }
   return 0;
 }

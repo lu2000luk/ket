@@ -36,6 +36,8 @@ interface Fake {
   restoreCode: number;
   report: unknown;
   keyring: string;
+  /** Files of the secrets volume of an earlier, unfinished restore. */
+  left?: string[];
 }
 
 /** A docker CLI that answers what ket-setup restore runs; nothing exists before. */
@@ -48,6 +50,10 @@ function fakeDocker(f: Fake) {
     if (a0 === "version")
       return ok(JSON.stringify({ Client: { Version: "29.0" }, Server: { Version: "29.0" } }));
     if (a0 === "info" || a0 === "manifest" || a0 === "pull") return ok("{}");
+    if (a0 === "volume" && a1 === "ls")
+      return ok(f.left === undefined ? "" : "ket-data\nket-secrets");
+    if (a0 === "volume" && a1 === "rm") delete f.left;
+    if (args.includes("ls") && args.includes("/s")) return ok((f.left ?? []).join("\n"));
     if (a0 === "ps") return ok("");
     if (a1 === "inspect") return { code: 1, out: "", err: "No such object" };
     if (a0 === "inspect") return ok("running 0 healthy");
@@ -361,4 +367,24 @@ test("restore --bill honours [docs]: the site image is pulled and its container 
     r.out,
     /Docs site {4}ghcr\.io\/lu2000luk\/ket-docs:0\.1\.0 at http:\/\/localhost:8080\/docs/,
   );
+});
+
+test("a restore is marked until it is verified; running it again replaces an unfinished one", async () => {
+  const env = { KET_BACKUP_PASSPHRASE: "p" };
+  const f = fake({ left: [".ket-setup-restore", "KET_CH_PASSWORD"] });
+  const no = await cli(["restore", "/backups/x.ketbak", "--name", "ket"], f, ["n"], env);
+  assert.notEqual(no.code, 0);
+  assert.ok(f.left, "nothing is removed without a yes");
+  const r = await cli(["restore", "/backups/x.ketbak", "--yes"], f, [], env);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /An earlier restore of ket did not finish/);
+  const gone = idx(r.calls, (a) => a.join(" ") === "volume rm ket-data");
+  const vol = idx(r.calls, (a) => a[0] === "volume" && a[1] === "create");
+  const mark = idx(r.calls, (a) => a.at(-1) === "cat > /s/.ket-setup-restore");
+  const load = idx(r.calls, (a) => a.includes("restore") && a.includes("backup"));
+  const lift = idx(r.calls, (a) => (a.at(-1) ?? "").endsWith("&& rm -f /s/.ket-setup-restore"));
+  const ket = idx(r.calls, (a) => a[1] === "-d" && a[a.indexOf("--name") + 1] === "ket");
+  const order = [gone, vol, mark, load, lift, ket];
+  assert.ok(gone >= 0 && order.every((x, i) => i === 0 || order[i - 1] < x), order.join(" "));
+  assert.match(r.calls[lift].opts?.input ?? "", /KET_ENCRYPTION_KEYS", source = "pasted"/);
 });

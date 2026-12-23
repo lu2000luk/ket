@@ -126,6 +126,16 @@ interface World {
   data: string;
   /** A container whose `docker run -d` fails. */
   failRun?: string;
+  /** The first docker call this matches fails (a run cut off in the middle). */
+  failOn?: (args: string[]) => boolean;
+  /** The bill kept in the secrets volume. */
+  bill: string;
+  /** Host ports in use: port → container holding it ("" = another program). */
+  busy: Map<number, string>;
+  /** Free KiB `df` reports. */
+  freeKb: number;
+  /** `docker info`. */
+  info: Record<string, unknown>;
 }
 
 const world = (): World => ({
@@ -136,6 +146,10 @@ const world = (): World => ({
   schema: "✔ app DB: up to date\n✔ analytics: up to date",
   stopped: new Set(),
   data: "",
+  bill: "",
+  busy: new Map(),
+  freeKb: 100 * 1024 ** 2,
+  info: {},
 });
 
 /** A docker CLI over an in-memory world: just enough of every command ket-setup runs. */
@@ -146,13 +160,20 @@ function fakeWorld(w: World) {
   const docker: Docker = async (args, opts) => {
     calls.push({ args, opts });
     const ok = (out = "") => ({ code: 0, out, err: "" });
+    if (w.failOn?.(args)) return { code: 1, out: "", err: "Cannot connect to the Docker daemon" };
     const no = { code: 1, out: "", err: "No such object" };
     const [a0, a1] = args;
     const filter = labelOf(args, "label=io.ket.install");
     const last = args[args.length - 1];
     if (a0 === "version")
       return ok(JSON.stringify({ Client: { Version: "29.0" }, Server: { Version: "29.0" } }));
-    if (a0 === "info" || a0 === "manifest" || a0 === "pull" || a0 === "exec") return ok("{}");
+    if (a0 === "info") return ok(JSON.stringify(w.info));
+    if (a0 === "manifest" || a0 === "pull" || a0 === "exec") return ok("{}");
+    if (a0 === "ps" && args.some((x) => x.startsWith("publish="))) {
+      const by = w.busy.get(Number(labelOf(args, "publish"))) ?? "";
+      return ok(by === "" ? "" : `${by}\t${w.containers.get(by)?.install ?? ""}`);
+    }
+    if (a0 === "ps" && args.some((x) => x.startsWith("volume="))) return ok("");
     if (a0 === "ps") {
       const rows = [...w.containers]
         .filter(([, c]) => c.install === filter)
@@ -178,11 +199,16 @@ function fakeWorld(w: World) {
     }
     if ((a0 === "network" || a0 === "volume") && a1 === "rm") {
       (a0 === "network" ? w.networks : w.volumes).delete(last);
+      if (last.endsWith("-secrets")) w.files.clear();
       return ok();
     }
     if (a1 === "inspect") {
       const m = a0 === "network" ? w.networks : a0 === "volume" ? w.volumes : w.containers;
-      return m.has(last) ? ok("[]") : no;
+      if (args.includes("{{.Config.Image}}")) {
+        const c = w.containers.get(last);
+        return c ? ok(`${c.image}\n`) : no;
+      }
+      return a0 !== "image" && m.has(last) ? ok("[]") : no;
     }
     if (a0 === "inspect") return ok("running 0 healthy");
     if (a0 === "stop") {
@@ -210,14 +236,27 @@ function fakeWorld(w: World) {
       });
       return ok();
     }
+    if (a0 === "run" && args.includes("df"))
+      return ok(
+        `Filesystem 1024-blocks Used Available Capacity Mounted on\noverlay 1 1 ${w.freeKb} 1% /\n`,
+      );
+    if (a0 === "run" && args.includes("true")) {
+      const port = Number(args[args.indexOf("-p") + 1].split(":").at(-2));
+      return w.busy.has(port)
+        ? { code: 125, out: "", err: `Bind for 0.0.0.0:${port} failed: port is already allocated` }
+        : ok();
+    }
+    if (a0 === "run" && args.includes("cat")) return last === "/s/bill.toml" ? ok(w.bill) : no;
+    if (a0 === "run" && last.startsWith("touch ")) return ok();
     if (a0 === "run" && args.includes("ls") && args.includes("/v")) return ok(w.data);
     if (a0 === "run" && args.includes("ls")) return ok([...w.files].join("\n"));
     if (a0 === "run" && args.includes("du")) return ok("12M\t/v");
     if (a0 === "run" && args.includes("schema")) return ok(w.schema);
     if (a0 === "run" && args.join(" ").includes("CREATE DATABASE")) return ok();
     if (a0 === "run" && args.includes("-i")) {
-      const file = /\/s\/([^\s&]+)/.exec(last)?.[1] ?? "";
+      const file = (/\/s\/([^\s&]+)/.exec(last)?.[1] ?? "").replace(/\.new$/, "");
       w.files.add(file);
+      if (file === "bill.toml") w.bill = opts?.input ?? "";
       return ok();
     }
     throw new Error(`fake docker: unhandled ${args.join(" ")}`);
@@ -261,6 +300,7 @@ test("--bill installs unattended; a second run with the same bill changes nothin
     "KET_CH_PASSWORD",
     "KET_ENCRYPTION_KEYS",
     "KET_SECRET_KEY_BASE",
+    "bill.toml",
   ]);
   assert.deepEqual([...w.volumes.keys()].sort(), ["ket-clickhouse", "ket-data", "ket-secrets"]);
   // generated secrets reached docker on stdin only
@@ -346,6 +386,7 @@ test("missing secrets: generated ones come back, pasted ones need a TTY, the key
   assert.deepEqual(created(regen.calls), ["ket-clickhouse", "ket"]);
   assert.doesNotMatch(regen.out, /up to date/);
   w.files.delete("KET_ENCRYPTION_KEYS");
+  w.data = "app.db";
   const keyring = await cli(["--bill", BILL, "--yes"], w, io);
   assert.equal(keyring.code, 1);
   assert.match(keyring.out, /the data in ket-data is encrypted with it/);
@@ -517,7 +558,7 @@ test("a reconcile that fails on an existing install prints no cleanup of its liv
   const r = await cli(["--bill", BILL, "--yes"], w, io);
   assert.equal(r.code, 1);
   assert.doesNotMatch(r.out, /docker rm -f/);
-  assert.match(r.out, /run ket-setup --bill again/);
+  assert.match(r.out, /run ket-setup --bill .*bill\.toml again/);
 });
 
 test("a stopped container the bill keeps is started again", async () => {
@@ -766,4 +807,169 @@ test("[docs] enabled = false or a removed table stops the container and drops KE
     assert.equal(un.code, 0, un.out);
     assert.ok(!w.containers.has("ket-docs"));
   }
+});
+
+// --- reruns and half-finished runs (11 §12.5, #124) --------------------------------------------------------------
+
+const NAME = ["--name", "ket"];
+const secretsOf = (calls: { args: string[]; opts?: RunOpts }[]) =>
+  calls
+    .map((c) => /cat > \/s\/([A-Za-z_-]+) /.exec(c.args.at(-1) ?? "")?.[1])
+    .filter((x) => x !== undefined);
+
+test("a run cut off after any step is continued by the same command, without asking again", async () => {
+  const cuts: [string, (a: string[]) => boolean][] = [
+    [
+      "the first volume",
+      (a) => a[0] === "volume" && a[1] === "create" && a.at(-1) === "ket-secrets",
+    ],
+    ["the keyring", (a) => (a.at(-1) ?? "").includes("/s/KET_ENCRYPTION_KEYS ")],
+    ["ClickHouse", (a) => a[1] === "-d" && a.includes("ket-clickhouse")],
+    ["Ket", (a) => a[1] === "-d" && a[a.indexOf("--name") + 1] === "ket"],
+  ];
+  for (const [what, failOn] of cuts) {
+    const w = world();
+    w.failOn = failOn;
+    const first = await cli(["--bill", BILL, "--yes"], w, memIo({ [BILL]: FIXTURE }));
+    assert.equal(first.code, 1, what);
+    assert.match(first.out, /To continue from here: ket-setup --bill/, what);
+    assert.match(first.out, /docker network rm ket\n/, what);
+    delete w.failOn;
+    const before = new Set(w.files);
+    // the bill came along in the secrets volume, unless that is what failed
+    const again =
+      what === "the first volume"
+        ? await cli(["--bill", BILL, "--yes"], w, memIo({ [BILL]: FIXTURE }))
+        : await cli([...NAME, "--yes"], w, memIo({}));
+    assert.equal(again.code, 0, `${what}: ${again.out}`);
+    assert.deepEqual([...w.containers.keys()].sort(), ["ket", "ket-clickhouse"], what);
+    for (const f of secretsOf(again.calls))
+      assert.ok(!before.has(f ?? ""), `${what}: ${f} was written twice`);
+    assert.ok(["KET_CH_PASSWORD", "KET_ENCRYPTION_KEYS"].every((f) => w.files.has(f)));
+    assert.match((await cli(["status"], w, memIo({}))).out, /matches the bill kept in/);
+  }
+});
+
+test("--rollback removes what a failed new run created, and nothing of an existing install", async () => {
+  const w = world();
+  w.failRun = "ket";
+  const io = memIo({ [BILL]: FIXTURE });
+  const r = await cli(["--bill", BILL, "--yes", "--rollback"], w, io);
+  assert.equal(r.code, 1);
+  assert.match(r.out, /Rolled back/);
+  assert.deepEqual([w.containers.size, w.volumes.size, w.networks.size], [0, 0, 0]);
+  delete w.failRun;
+  assert.equal((await cli(["--bill", BILL, "--yes"], w, io)).code, 0);
+  io.files[BILL] = FIXTURE.replace('KET_LOG_LEVEL = "debug"', 'KET_LOG_LEVEL = "info"');
+  w.failRun = "ket";
+  assert.equal((await cli(["--bill", BILL, "--yes", "--rollback"], w, io)).code, 1);
+  assert.equal(w.volumes.size, 3, "data of an install that worked before is never rolled back");
+});
+
+test("ket-setup on a complete install checks it; removing it asks for the name", async () => {
+  const w = world();
+  assert.equal((await cli(["--bill", BILL, "--yes"], w, memIo({ [BILL]: FIXTURE }))).code, 0);
+  const again = await cli([...NAME, "--yes"], w, memIo({}));
+  assert.equal(again.code, 0, again.out);
+  assert.deepEqual(created(again.calls), []);
+  assert.match(again.out, /already here and runs ghcr\.io\/lu2000luk\/ket:0\.1\.0/);
+  w.stopped.add("ket");
+  const repair = await cli(NAME, w, memIo({}), memTerm(["1"]));
+  assert.equal(repair.code, 0, repair.out);
+  assert.match(repair.out, /ket stopped/);
+  assert.ok(!w.stopped.has("ket"));
+  const cancel = await cli(NAME, w, memIo({}), memTerm(["4"]));
+  assert.equal(cancel.code, 1);
+  assert.match(cancel.out, /Nothing was changed/);
+  const wrong = await cli(NAME, w, memIo({}), memTerm(["3", "nope"]));
+  assert.equal(wrong.code, 2);
+  assert.equal(w.volumes.size, 3);
+  // removed, then the questions start over
+  const over = await cli(NAME, w, memIo({}), memTerm(["3", "ket"]));
+  assert.equal(over.code, 2, "no answers left");
+  assert.equal(w.volumes.size, 0);
+});
+
+test("containers and volumes without a kept bill are never touched under --yes", async () => {
+  const w = world();
+  w.volumes.set("ket-data", "ket");
+  const r = await cli([...NAME, "--yes"], w, memIo({}));
+  assert.equal(r.code, 1);
+  assert.match(r.out, /keeps no bill .*\n.*Fix: .*ket-setup uninstall --name ket --volumes/);
+  assert.ok(w.volumes.has("ket-data"));
+});
+
+test("without a bill file: bill prints the kept one, upgrade and status use it", async () => {
+  const w = world();
+  assert.equal((await cli(["bill"], w, memIo({}))).code, 1);
+  assert.equal((await cli(["--bill", BILL, "--yes"], w, memIo({ [BILL]: FIXTURE }))).code, 0);
+  const text = (await cli(["bill"], w, memIo({}))).out;
+  assert.deepEqual(fromBill(text), fromBill(FIXTURE));
+  const io = memIo({});
+  const up = await cli(["upgrade", "--version", "0.2.0", "--yes"], w, io);
+  assert.equal(up.code, 0, up.out);
+  assert.deepEqual(io.files, {}, "no file is left behind");
+  assert.equal(fromBill(w.bill).image, "ghcr.io/lu2000luk/ket:0.2.0");
+  assert.match((await cli(["status"], w, io)).out, /matches the bill kept in/);
+  const none = await cli(["upgrade", "--name", "other"], w, io);
+  assert.equal(none.code, 2);
+  assert.match(none.out, /keeps no bill/);
+});
+
+test("an unfinished restore is never started as an install", async () => {
+  const w = world();
+  assert.equal((await cli(["--bill", BILL, "--yes"], w, memIo({ [BILL]: FIXTURE }))).code, 0);
+  w.files.add(".ket-setup-restore");
+  for (const argv of [NAME, ["--bill", BILL, "--yes"]]) {
+    const r = await cli(argv, w, memIo({ [BILL]: FIXTURE }));
+    assert.equal(r.code, 1);
+    assert.match(r.out, /restore that did not finish.*\n.*ket-setup restore --name ket --from/);
+  }
+});
+
+test("busy ports, a full disk and little memory stop a new install before anything is created", async () => {
+  const cases: [(w: World) => void, RegExp, string[]][] = [
+    [
+      (w) => w.busy.set(8080, ""),
+      /port 8080 is in use by another program.*\n.*Fix: find it with/,
+      [],
+    ],
+    [
+      (w) => {
+        w.containers.set("web", { spec: "", image: "x", install: "" });
+        w.busy.set(9090, "web");
+      },
+      /port 9090 is in use by the container web.*\n.*docker stop web/,
+      [],
+    ],
+    [(w) => (w.freeKb = 1024 ** 2), /1\.0 GiB free on Docker's disk/, ["--min-disk", "0"]],
+    [
+      (w) => (w.info = { MemTotal: 1024 ** 3 }),
+      /Docker has 1\.0 GiB of memory/,
+      ["--min-memory", "0.5"],
+    ],
+  ];
+  for (const [set, re, off] of cases) {
+    const w = world();
+    set(w);
+    const r = await cli(["--bill", BILL, "--yes"], w, memIo({ [BILL]: FIXTURE }));
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, re);
+    assert.equal(w.volumes.size + w.networks.size, 0);
+    if (off.length > 0)
+      assert.equal(
+        (await cli(["--bill", BILL, "--yes", ...off], w, memIo({ [BILL]: FIXTURE }))).code,
+        0,
+      );
+  }
+  // our own container on the port is no conflict: the reconcile recreates it
+  const w = world();
+  const io = memIo({ [BILL]: FIXTURE });
+  assert.equal((await cli(["--bill", BILL, "--yes"], w, io)).code, 0);
+  w.busy.set(8080, "ket");
+  w.busy.set(9090, "ket");
+  io.files[BILL] = FIXTURE.replace('KET_LOG_LEVEL = "debug"', 'KET_LOG_LEVEL = "info"');
+  const r = await cli(["--bill", BILL, "--yes"], w, io);
+  assert.equal(r.code, 0, r.out);
+  assert.deepEqual(created(r.calls), ["ket"]);
 });
