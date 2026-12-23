@@ -14900,7 +14900,12 @@
           "optional": false,
           "signature": "annotations: AnnotationsUtils",
           "doc": "Chart annotations of the script's project (22 §20); needs capabilities({ annotations: \"read\" | \"write\" }).",
-          "examples": []
+          "examples": [
+            {
+              "source": "docs/guides/annotations.md",
+              "code": "await utils.annotations.create({ text: \"Prices updated\", at: started, endAt: Date.now(), tags: [\"prices\"] });"
+            }
+          ]
         },
         {
           "name": "legal",

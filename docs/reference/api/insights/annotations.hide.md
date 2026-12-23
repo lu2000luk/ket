@@ -48,6 +48,7 @@ Response `200`:
   "created_by": "key_01h455vb4pex5vsknk084sn02q",
   "ends_at": null,
   "env_id": "env_01h455vb4pex5vsknk084sn02q",
+  "grafana": [],
   "hidden": true,
   "hidden_at": "2026-12-10T10:00:00.000000Z",
   "id": "ann_01h455vb4pex5vsknk084sn02q",

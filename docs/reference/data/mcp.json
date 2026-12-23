@@ -66652,12 +66652,14 @@
                   ]
                 },
                 "created_at": {
+                  "description": "when the row was written",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "created_by": {
+                  "description": "the member, key or script id, or the Grafana login; null: automatic",
                   "type": [
                     "string",
                     "null"
@@ -66677,6 +66679,42 @@
                     "null"
                   ]
                 },
+                "grafana": {
+                  "description": "its copies in Grafana, one per `grafana` integration that syncs it",
+                  "items": {
+                    "properties": {
+                      "deleted": {
+                        "description": "deleted in Grafana, so hidden here (annotations.unhide creates it again)",
+                        "type": [
+                          "boolean",
+                          "null"
+                        ]
+                      },
+                      "integration_id": {
+                        "description": "`int_` id",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "url": {
+                        "description": "where it shows in Grafana",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "type": [
+                      "object",
+                      "null"
+                    ]
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
                 "hidden": {
                   "description": "hidden by a member (annotations.hide)",
                   "type": [
@@ -66685,6 +66723,7 @@
                   ]
                 },
                 "hidden_at": {
+                  "description": "when it was hidden",
                   "type": [
                     "string",
                     "null"
@@ -66698,6 +66737,7 @@
                   ]
                 },
                 "kind": {
+                  "description": "what it marks: manual (a member's note), api, grafana or an automatic kind",
                   "type": [
                     "string",
                     "null"
@@ -66711,12 +66751,14 @@
                   ]
                 },
                 "project_id": {
+                  "description": "`prj_` id",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "scope": {
+                  "description": "where it shows: every time chart, one dashboard's tiles or one insight",
                   "type": [
                     "string",
                     "null"
@@ -66730,6 +66772,7 @@
                   ]
                 },
                 "source": {
+                  "description": "what wrote it",
                   "type": [
                     "string",
                     "null"
@@ -66743,12 +66786,14 @@
                   ]
                 },
                 "starts_at": {
+                  "description": "the moment, or the start of the range",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "tags": {
+                  "description": "labels to filter by, here and in Grafana",
                   "items": {
                     "type": [
                       "string",
@@ -66768,12 +66813,14 @@
                   ]
                 },
                 "updated_at": {
+                  "description": "when the row last changed",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "url": {
+                  "description": "a link to what it marks",
                   "type": [
                     "string",
                     "null"
@@ -99830,6 +99877,7 @@
             "type": "string"
           },
           "tags": {
+            "description": "labels to filter by",
             "items": {
               "maxLength": 64,
               "type": "string"
@@ -99844,9 +99892,12 @@
             "type": "string"
           },
           "url": {
-            "description": "an http(s) link to what it marks",
+            "description": "an http(s) link to what it marks; null: none",
             "maxLength": 2000,
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -99866,12 +99917,14 @@
             ]
           },
           "created_at": {
+            "description": "when the row was written",
             "type": [
               "string",
               "null"
             ]
           },
           "created_by": {
+            "description": "the member, key or script id, or the Grafana login; null: automatic",
             "type": [
               "string",
               "null"
@@ -99891,6 +99944,42 @@
               "null"
             ]
           },
+          "grafana": {
+            "description": "its copies in Grafana, one per `grafana` integration that syncs it",
+            "items": {
+              "properties": {
+                "deleted": {
+                  "description": "deleted in Grafana, so hidden here (annotations.unhide creates it again)",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "integration_id": {
+                  "description": "`int_` id",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "url": {
+                  "description": "where it shows in Grafana",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "hidden": {
             "description": "hidden by a member (annotations.hide)",
             "type": [
@@ -99899,6 +99988,7 @@
             ]
           },
           "hidden_at": {
+            "description": "when it was hidden",
             "type": [
               "string",
               "null"
@@ -99912,6 +100002,7 @@
             ]
           },
           "kind": {
+            "description": "what it marks: manual (a member's note), api, grafana or an automatic kind",
             "type": [
               "string",
               "null"
@@ -99925,12 +100016,14 @@
             ]
           },
           "project_id": {
+            "description": "`prj_` id",
             "type": [
               "string",
               "null"
             ]
           },
           "scope": {
+            "description": "where it shows: every time chart, one dashboard's tiles or one insight",
             "type": [
               "string",
               "null"
@@ -99944,6 +100037,7 @@
             ]
           },
           "source": {
+            "description": "what wrote it",
             "type": [
               "string",
               "null"
@@ -99957,12 +100051,14 @@
             ]
           },
           "starts_at": {
+            "description": "the moment, or the start of the range",
             "type": [
               "string",
               "null"
             ]
           },
           "tags": {
+            "description": "labels to filter by, here and in Grafana",
             "items": {
               "type": [
                 "string",
@@ -99982,12 +100078,14 @@
             ]
           },
           "updated_at": {
+            "description": "when the row last changed",
             "type": [
               "string",
               "null"
             ]
           },
           "url": {
+            "description": "a link to what it marks",
             "type": [
               "string",
               "null"
@@ -100020,7 +100118,7 @@
         "readOnlyHint": false,
         "title": "Delete a chart annotation"
       },
-      "description": "Delete a chart annotation.\n\nDeletes a manual or API annotation (undo: annotations.create with its fields). Automatic annotations are hidden instead (annotations.hide). Sends annotation.deleted.\n\nRisk: destructive. Permission: insights:write.\nExample input: {\"id\":\"ann_01h455vb4pex5vsknk084sn02q\",\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\"}",
+      "description": "Delete a chart annotation.\n\nDeletes a manual or API annotation, also in Grafana when it is synced (undo: annotations.create with its fields). Automatic annotations and those Grafana owns are hidden instead (annotations.hide). Sends annotation.deleted.\n\nRisk: destructive. Permission: insights:write.\nExample input: {\"id\":\"ann_01h455vb4pex5vsknk084sn02q\",\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\"}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -100054,12 +100152,14 @@
             ]
           },
           "created_at": {
+            "description": "when the row was written",
             "type": [
               "string",
               "null"
             ]
           },
           "created_by": {
+            "description": "the member, key or script id, or the Grafana login; null: automatic",
             "type": [
               "string",
               "null"
@@ -100079,6 +100179,42 @@
               "null"
             ]
           },
+          "grafana": {
+            "description": "its copies in Grafana, one per `grafana` integration that syncs it",
+            "items": {
+              "properties": {
+                "deleted": {
+                  "description": "deleted in Grafana, so hidden here (annotations.unhide creates it again)",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "integration_id": {
+                  "description": "`int_` id",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "url": {
+                  "description": "where it shows in Grafana",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "hidden": {
             "description": "hidden by a member (annotations.hide)",
             "type": [
@@ -100087,6 +100223,7 @@
             ]
           },
           "hidden_at": {
+            "description": "when it was hidden",
             "type": [
               "string",
               "null"
@@ -100100,6 +100237,7 @@
             ]
           },
           "kind": {
+            "description": "what it marks: manual (a member's note), api, grafana or an automatic kind",
             "type": [
               "string",
               "null"
@@ -100113,12 +100251,14 @@
             ]
           },
           "project_id": {
+            "description": "`prj_` id",
             "type": [
               "string",
               "null"
             ]
           },
           "scope": {
+            "description": "where it shows: every time chart, one dashboard's tiles or one insight",
             "type": [
               "string",
               "null"
@@ -100132,6 +100272,7 @@
             ]
           },
           "source": {
+            "description": "what wrote it",
             "type": [
               "string",
               "null"
@@ -100145,12 +100286,14 @@
             ]
           },
           "starts_at": {
+            "description": "the moment, or the start of the range",
             "type": [
               "string",
               "null"
             ]
           },
           "tags": {
+            "description": "labels to filter by, here and in Grafana",
             "items": {
               "type": [
                 "string",
@@ -100170,12 +100313,14 @@
             ]
           },
           "updated_at": {
+            "description": "when the row last changed",
             "type": [
               "string",
               "null"
             ]
           },
           "url": {
+            "description": "a link to what it marks",
             "type": [
               "string",
               "null"
@@ -100238,12 +100383,14 @@
             ]
           },
           "created_at": {
+            "description": "when the row was written",
             "type": [
               "string",
               "null"
             ]
           },
           "created_by": {
+            "description": "the member, key or script id, or the Grafana login; null: automatic",
             "type": [
               "string",
               "null"
@@ -100263,6 +100410,42 @@
               "null"
             ]
           },
+          "grafana": {
+            "description": "its copies in Grafana, one per `grafana` integration that syncs it",
+            "items": {
+              "properties": {
+                "deleted": {
+                  "description": "deleted in Grafana, so hidden here (annotations.unhide creates it again)",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "integration_id": {
+                  "description": "`int_` id",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "url": {
+                  "description": "where it shows in Grafana",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "hidden": {
             "description": "hidden by a member (annotations.hide)",
             "type": [
@@ -100271,6 +100454,7 @@
             ]
           },
           "hidden_at": {
+            "description": "when it was hidden",
             "type": [
               "string",
               "null"
@@ -100284,6 +100468,7 @@
             ]
           },
           "kind": {
+            "description": "what it marks: manual (a member's note), api, grafana or an automatic kind",
             "type": [
               "string",
               "null"
@@ -100297,12 +100482,14 @@
             ]
           },
           "project_id": {
+            "description": "`prj_` id",
             "type": [
               "string",
               "null"
             ]
           },
           "scope": {
+            "description": "where it shows: every time chart, one dashboard's tiles or one insight",
             "type": [
               "string",
               "null"
@@ -100316,6 +100503,7 @@
             ]
           },
           "source": {
+            "description": "what wrote it",
             "type": [
               "string",
               "null"
@@ -100329,12 +100517,14 @@
             ]
           },
           "starts_at": {
+            "description": "the moment, or the start of the range",
             "type": [
               "string",
               "null"
             ]
           },
           "tags": {
+            "description": "labels to filter by, here and in Grafana",
             "items": {
               "type": [
                 "string",
@@ -100354,12 +100544,14 @@
             ]
           },
           "updated_at": {
+            "description": "when the row last changed",
             "type": [
               "string",
               "null"
             ]
           },
           "url": {
+            "description": "a link to what it marks",
             "type": [
               "string",
               "null"
@@ -100426,12 +100618,14 @@
             ]
           },
           "created_at": {
+            "description": "when the row was written",
             "type": [
               "string",
               "null"
             ]
           },
           "created_by": {
+            "description": "the member, key or script id, or the Grafana login; null: automatic",
             "type": [
               "string",
               "null"
@@ -100451,6 +100645,42 @@
               "null"
             ]
           },
+          "grafana": {
+            "description": "its copies in Grafana, one per `grafana` integration that syncs it",
+            "items": {
+              "properties": {
+                "deleted": {
+                  "description": "deleted in Grafana, so hidden here (annotations.unhide creates it again)",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "integration_id": {
+                  "description": "`int_` id",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "url": {
+                  "description": "where it shows in Grafana",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "hidden": {
             "description": "hidden by a member (annotations.hide)",
             "type": [
@@ -100459,6 +100689,7 @@
             ]
           },
           "hidden_at": {
+            "description": "when it was hidden",
             "type": [
               "string",
               "null"
@@ -100472,6 +100703,7 @@
             ]
           },
           "kind": {
+            "description": "what it marks: manual (a member's note), api, grafana or an automatic kind",
             "type": [
               "string",
               "null"
@@ -100485,12 +100717,14 @@
             ]
           },
           "project_id": {
+            "description": "`prj_` id",
             "type": [
               "string",
               "null"
             ]
           },
           "scope": {
+            "description": "where it shows: every time chart, one dashboard's tiles or one insight",
             "type": [
               "string",
               "null"
@@ -100504,6 +100738,7 @@
             ]
           },
           "source": {
+            "description": "what wrote it",
             "type": [
               "string",
               "null"
@@ -100517,12 +100752,14 @@
             ]
           },
           "starts_at": {
+            "description": "the moment, or the start of the range",
             "type": [
               "string",
               "null"
             ]
           },
           "tags": {
+            "description": "labels to filter by, here and in Grafana",
             "items": {
               "type": [
                 "string",
@@ -100542,12 +100779,14 @@
             ]
           },
           "updated_at": {
+            "description": "when the row last changed",
             "type": [
               "string",
               "null"
             ]
           },
           "url": {
+            "description": "a link to what it marks",
             "type": [
               "string",
               "null"
@@ -100580,7 +100819,7 @@
         "readOnlyHint": true,
         "title": "List chart annotations"
       },
-      "description": "List chart annotations.\n\nLists the project's chart annotations newest first: notes members, API keys, SDKs, the CLI and scripts wrote\n(kind manual or api) and automatic ones (deploy, release, flag, experiment, incident, broadcast,\nscript_deploy, ai_routing; source auto). Filters: env_id (that env and project-wide ones), scope/scope_id,\nkinds, from/to (overlapping), tags (any), q (text). Hidden ones and kinds turned off in the settings are left\nout unless include_hidden. Paged with limit/after.\n\nRisk: read. Permission: insights:read.\nExample input: {\"from\":\"2026-12-01T00:00:00Z\",\"limit\":20,\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\"}",
+      "description": "List chart annotations.\n\nLists the project's chart annotations newest first: notes members, API keys, SDKs, the CLI and scripts wrote\n(kind manual or api) and automatic ones (deploy, release, flag, experiment, incident, broadcast,\nscript_deploy, ai_routing; source auto) and those pulled from Grafana (kind grafana). Filters: env_id (that env and project-wide ones), scope/scope_id,\nkinds, from/to (overlapping), tags (any), q (text). Hidden ones and kinds turned off in the settings are left\nout unless include_hidden. Paged with limit/after.\n\nRisk: read. Permission: insights:read.\nExample input: {\"from\":\"2026-12-01T00:00:00Z\",\"limit\":20,\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\"}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -100680,12 +100919,14 @@
                   ]
                 },
                 "created_at": {
+                  "description": "when the row was written",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "created_by": {
+                  "description": "the member, key or script id, or the Grafana login; null: automatic",
                   "type": [
                     "string",
                     "null"
@@ -100705,6 +100946,42 @@
                     "null"
                   ]
                 },
+                "grafana": {
+                  "description": "its copies in Grafana, one per `grafana` integration that syncs it",
+                  "items": {
+                    "properties": {
+                      "deleted": {
+                        "description": "deleted in Grafana, so hidden here (annotations.unhide creates it again)",
+                        "type": [
+                          "boolean",
+                          "null"
+                        ]
+                      },
+                      "integration_id": {
+                        "description": "`int_` id",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "url": {
+                        "description": "where it shows in Grafana",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "type": [
+                      "object",
+                      "null"
+                    ]
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
                 "hidden": {
                   "description": "hidden by a member (annotations.hide)",
                   "type": [
@@ -100713,6 +100990,7 @@
                   ]
                 },
                 "hidden_at": {
+                  "description": "when it was hidden",
                   "type": [
                     "string",
                     "null"
@@ -100726,6 +101004,7 @@
                   ]
                 },
                 "kind": {
+                  "description": "what it marks: manual (a member's note), api, grafana or an automatic kind",
                   "type": [
                     "string",
                     "null"
@@ -100739,12 +101018,14 @@
                   ]
                 },
                 "project_id": {
+                  "description": "`prj_` id",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "scope": {
+                  "description": "where it shows: every time chart, one dashboard's tiles or one insight",
                   "type": [
                     "string",
                     "null"
@@ -100758,6 +101039,7 @@
                   ]
                 },
                 "source": {
+                  "description": "what wrote it",
                   "type": [
                     "string",
                     "null"
@@ -100771,12 +101053,14 @@
                   ]
                 },
                 "starts_at": {
+                  "description": "the moment, or the start of the range",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "tags": {
+                  "description": "labels to filter by, here and in Grafana",
                   "items": {
                     "type": [
                       "string",
@@ -100796,12 +101080,14 @@
                   ]
                 },
                 "updated_at": {
+                  "description": "when the row last changed",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "url": {
+                  "description": "a link to what it marks",
                   "type": [
                     "string",
                     "null"
@@ -101002,12 +101288,14 @@
             ]
           },
           "created_at": {
+            "description": "when the row was written",
             "type": [
               "string",
               "null"
             ]
           },
           "created_by": {
+            "description": "the member, key or script id, or the Grafana login; null: automatic",
             "type": [
               "string",
               "null"
@@ -101027,6 +101315,42 @@
               "null"
             ]
           },
+          "grafana": {
+            "description": "its copies in Grafana, one per `grafana` integration that syncs it",
+            "items": {
+              "properties": {
+                "deleted": {
+                  "description": "deleted in Grafana, so hidden here (annotations.unhide creates it again)",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "integration_id": {
+                  "description": "`int_` id",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "url": {
+                  "description": "where it shows in Grafana",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "hidden": {
             "description": "hidden by a member (annotations.hide)",
             "type": [
@@ -101035,6 +101359,7 @@
             ]
           },
           "hidden_at": {
+            "description": "when it was hidden",
             "type": [
               "string",
               "null"
@@ -101048,6 +101373,7 @@
             ]
           },
           "kind": {
+            "description": "what it marks: manual (a member's note), api, grafana or an automatic kind",
             "type": [
               "string",
               "null"
@@ -101061,12 +101387,14 @@
             ]
           },
           "project_id": {
+            "description": "`prj_` id",
             "type": [
               "string",
               "null"
             ]
           },
           "scope": {
+            "description": "where it shows: every time chart, one dashboard's tiles or one insight",
             "type": [
               "string",
               "null"
@@ -101080,6 +101408,7 @@
             ]
           },
           "source": {
+            "description": "what wrote it",
             "type": [
               "string",
               "null"
@@ -101093,12 +101422,14 @@
             ]
           },
           "starts_at": {
+            "description": "the moment, or the start of the range",
             "type": [
               "string",
               "null"
             ]
           },
           "tags": {
+            "description": "labels to filter by, here and in Grafana",
             "items": {
               "type": [
                 "string",
@@ -101118,12 +101449,14 @@
             ]
           },
           "updated_at": {
+            "description": "when the row last changed",
             "type": [
               "string",
               "null"
             ]
           },
           "url": {
+            "description": "a link to what it marks",
             "type": [
               "string",
               "null"
@@ -101156,7 +101489,7 @@
         "readOnlyHint": false,
         "title": "Change a chart annotation"
       },
-      "description": "Change a chart annotation.\n\nChanges an annotation's text, time (starts_at, ends_at; null ends_at makes it a moment), tags, color, url,\nscope or env (null: every env). Omitted fields are kept. Automatic annotations cannot be edited (hide them\nwith annotations.hide). Sends annotation.updated for manual and API ones.\n\nRisk: write. Permission: insights:write.\nExample input: {\"id\":\"ann_01h455vb4pex5vsknk084sn02q\",\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\",\"text\":\"Launched checkout v2\"}",
+      "description": "Change a chart annotation.\n\nChanges an annotation's text, time (starts_at, ends_at; null ends_at makes it a moment), tags, color, url,\nscope or env (null: every env). Omitted fields are kept. Automatic annotations cannot be edited (hide them\nwith annotations.hide). Sends annotation.updated for manual and API ones; synced ones change in Grafana too.\n\nRisk: write. Permission: insights:write.\nExample input: {\"id\":\"ann_01h455vb4pex5vsknk084sn02q\",\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\",\"text\":\"Launched checkout v2\"}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -101220,6 +101553,7 @@
             "type": "string"
           },
           "tags": {
+            "description": "labels to filter by",
             "items": {
               "maxLength": 64,
               "type": "string"
@@ -101234,9 +101568,12 @@
             "type": "string"
           },
           "url": {
-            "description": "an http(s) link to what it marks",
+            "description": "an http(s) link to what it marks; null: none",
             "maxLength": 2000,
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -101256,12 +101593,14 @@
             ]
           },
           "created_at": {
+            "description": "when the row was written",
             "type": [
               "string",
               "null"
             ]
           },
           "created_by": {
+            "description": "the member, key or script id, or the Grafana login; null: automatic",
             "type": [
               "string",
               "null"
@@ -101281,6 +101620,42 @@
               "null"
             ]
           },
+          "grafana": {
+            "description": "its copies in Grafana, one per `grafana` integration that syncs it",
+            "items": {
+              "properties": {
+                "deleted": {
+                  "description": "deleted in Grafana, so hidden here (annotations.unhide creates it again)",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "integration_id": {
+                  "description": "`int_` id",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "url": {
+                  "description": "where it shows in Grafana",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "hidden": {
             "description": "hidden by a member (annotations.hide)",
             "type": [
@@ -101289,6 +101664,7 @@
             ]
           },
           "hidden_at": {
+            "description": "when it was hidden",
             "type": [
               "string",
               "null"
@@ -101302,6 +101678,7 @@
             ]
           },
           "kind": {
+            "description": "what it marks: manual (a member's note), api, grafana or an automatic kind",
             "type": [
               "string",
               "null"
@@ -101315,12 +101692,14 @@
             ]
           },
           "project_id": {
+            "description": "`prj_` id",
             "type": [
               "string",
               "null"
             ]
           },
           "scope": {
+            "description": "where it shows: every time chart, one dashboard's tiles or one insight",
             "type": [
               "string",
               "null"
@@ -101334,6 +101713,7 @@
             ]
           },
           "source": {
+            "description": "what wrote it",
             "type": [
               "string",
               "null"
@@ -101347,12 +101727,14 @@
             ]
           },
           "starts_at": {
+            "description": "the moment, or the start of the range",
             "type": [
               "string",
               "null"
             ]
           },
           "tags": {
+            "description": "labels to filter by, here and in Grafana",
             "items": {
               "type": [
                 "string",
@@ -101372,12 +101754,14 @@
             ]
           },
           "updated_at": {
+            "description": "when the row last changed",
             "type": [
               "string",
               "null"
             ]
           },
           "url": {
+            "description": "a link to what it marks",
             "type": [
               "string",
               "null"
@@ -102665,12 +103049,14 @@
                   ]
                 },
                 "created_at": {
+                  "description": "when the row was written",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "created_by": {
+                  "description": "the member, key or script id, or the Grafana login; null: automatic",
                   "type": [
                     "string",
                     "null"
@@ -102690,6 +103076,42 @@
                     "null"
                   ]
                 },
+                "grafana": {
+                  "description": "its copies in Grafana, one per `grafana` integration that syncs it",
+                  "items": {
+                    "properties": {
+                      "deleted": {
+                        "description": "deleted in Grafana, so hidden here (annotations.unhide creates it again)",
+                        "type": [
+                          "boolean",
+                          "null"
+                        ]
+                      },
+                      "integration_id": {
+                        "description": "`int_` id",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "url": {
+                        "description": "where it shows in Grafana",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "type": [
+                      "object",
+                      "null"
+                    ]
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
                 "hidden": {
                   "description": "hidden by a member (annotations.hide)",
                   "type": [
@@ -102698,6 +103120,7 @@
                   ]
                 },
                 "hidden_at": {
+                  "description": "when it was hidden",
                   "type": [
                     "string",
                     "null"
@@ -102711,6 +103134,7 @@
                   ]
                 },
                 "kind": {
+                  "description": "what it marks: manual (a member's note), api, grafana or an automatic kind",
                   "type": [
                     "string",
                     "null"
@@ -102724,12 +103148,14 @@
                   ]
                 },
                 "project_id": {
+                  "description": "`prj_` id",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "scope": {
+                  "description": "where it shows: every time chart, one dashboard's tiles or one insight",
                   "type": [
                     "string",
                     "null"
@@ -102743,6 +103169,7 @@
                   ]
                 },
                 "source": {
+                  "description": "what wrote it",
                   "type": [
                     "string",
                     "null"
@@ -102756,12 +103183,14 @@
                   ]
                 },
                 "starts_at": {
+                  "description": "the moment, or the start of the range",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "tags": {
+                  "description": "labels to filter by, here and in Grafana",
                   "items": {
                     "type": [
                       "string",
@@ -102781,12 +103210,14 @@
                   ]
                 },
                 "updated_at": {
+                  "description": "when the row last changed",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "url": {
+                  "description": "a link to what it marks",
                   "type": [
                     "string",
                     "null"
@@ -103089,12 +103520,14 @@
                   ]
                 },
                 "created_at": {
+                  "description": "when the row was written",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "created_by": {
+                  "description": "the member, key or script id, or the Grafana login; null: automatic",
                   "type": [
                     "string",
                     "null"
@@ -103114,6 +103547,42 @@
                     "null"
                   ]
                 },
+                "grafana": {
+                  "description": "its copies in Grafana, one per `grafana` integration that syncs it",
+                  "items": {
+                    "properties": {
+                      "deleted": {
+                        "description": "deleted in Grafana, so hidden here (annotations.unhide creates it again)",
+                        "type": [
+                          "boolean",
+                          "null"
+                        ]
+                      },
+                      "integration_id": {
+                        "description": "`int_` id",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "url": {
+                        "description": "where it shows in Grafana",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "type": [
+                      "object",
+                      "null"
+                    ]
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
                 "hidden": {
                   "description": "hidden by a member (annotations.hide)",
                   "type": [
@@ -103122,6 +103591,7 @@
                   ]
                 },
                 "hidden_at": {
+                  "description": "when it was hidden",
                   "type": [
                     "string",
                     "null"
@@ -103135,6 +103605,7 @@
                   ]
                 },
                 "kind": {
+                  "description": "what it marks: manual (a member's note), api, grafana or an automatic kind",
                   "type": [
                     "string",
                     "null"
@@ -103148,12 +103619,14 @@
                   ]
                 },
                 "project_id": {
+                  "description": "`prj_` id",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "scope": {
+                  "description": "where it shows: every time chart, one dashboard's tiles or one insight",
                   "type": [
                     "string",
                     "null"
@@ -103167,6 +103640,7 @@
                   ]
                 },
                 "source": {
+                  "description": "what wrote it",
                   "type": [
                     "string",
                     "null"
@@ -103180,12 +103654,14 @@
                   ]
                 },
                 "starts_at": {
+                  "description": "the moment, or the start of the range",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "tags": {
+                  "description": "labels to filter by, here and in Grafana",
                   "items": {
                     "type": [
                       "string",
@@ -103205,12 +103681,14 @@
                   ]
                 },
                 "updated_at": {
+                  "description": "when the row last changed",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "url": {
+                  "description": "a link to what it marks",
                   "type": [
                     "string",
                     "null"
@@ -103489,12 +103967,14 @@
                   ]
                 },
                 "created_at": {
+                  "description": "when the row was written",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "created_by": {
+                  "description": "the member, key or script id, or the Grafana login; null: automatic",
                   "type": [
                     "string",
                     "null"
@@ -103514,6 +103994,42 @@
                     "null"
                   ]
                 },
+                "grafana": {
+                  "description": "its copies in Grafana, one per `grafana` integration that syncs it",
+                  "items": {
+                    "properties": {
+                      "deleted": {
+                        "description": "deleted in Grafana, so hidden here (annotations.unhide creates it again)",
+                        "type": [
+                          "boolean",
+                          "null"
+                        ]
+                      },
+                      "integration_id": {
+                        "description": "`int_` id",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "url": {
+                        "description": "where it shows in Grafana",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "type": [
+                      "object",
+                      "null"
+                    ]
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
                 "hidden": {
                   "description": "hidden by a member (annotations.hide)",
                   "type": [
@@ -103522,6 +104038,7 @@
                   ]
                 },
                 "hidden_at": {
+                  "description": "when it was hidden",
                   "type": [
                     "string",
                     "null"
@@ -103535,6 +104052,7 @@
                   ]
                 },
                 "kind": {
+                  "description": "what it marks: manual (a member's note), api, grafana or an automatic kind",
                   "type": [
                     "string",
                     "null"
@@ -103548,12 +104066,14 @@
                   ]
                 },
                 "project_id": {
+                  "description": "`prj_` id",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "scope": {
+                  "description": "where it shows: every time chart, one dashboard's tiles or one insight",
                   "type": [
                     "string",
                     "null"
@@ -103567,6 +104087,7 @@
                   ]
                 },
                 "source": {
+                  "description": "what wrote it",
                   "type": [
                     "string",
                     "null"
@@ -103580,12 +104101,14 @@
                   ]
                 },
                 "starts_at": {
+                  "description": "the moment, or the start of the range",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "tags": {
+                  "description": "labels to filter by, here and in Grafana",
                   "items": {
                     "type": [
                       "string",
@@ -103605,12 +104128,14 @@
                   ]
                 },
                 "updated_at": {
+                  "description": "when the row last changed",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "url": {
+                  "description": "a link to what it marks",
                   "type": [
                     "string",
                     "null"
@@ -103822,12 +104347,14 @@
                   ]
                 },
                 "created_at": {
+                  "description": "when the row was written",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "created_by": {
+                  "description": "the member, key or script id, or the Grafana login; null: automatic",
                   "type": [
                     "string",
                     "null"
@@ -103847,6 +104374,42 @@
                     "null"
                   ]
                 },
+                "grafana": {
+                  "description": "its copies in Grafana, one per `grafana` integration that syncs it",
+                  "items": {
+                    "properties": {
+                      "deleted": {
+                        "description": "deleted in Grafana, so hidden here (annotations.unhide creates it again)",
+                        "type": [
+                          "boolean",
+                          "null"
+                        ]
+                      },
+                      "integration_id": {
+                        "description": "`int_` id",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "url": {
+                        "description": "where it shows in Grafana",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "type": [
+                      "object",
+                      "null"
+                    ]
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
                 "hidden": {
                   "description": "hidden by a member (annotations.hide)",
                   "type": [
@@ -103855,6 +104418,7 @@
                   ]
                 },
                 "hidden_at": {
+                  "description": "when it was hidden",
                   "type": [
                     "string",
                     "null"
@@ -103868,6 +104432,7 @@
                   ]
                 },
                 "kind": {
+                  "description": "what it marks: manual (a member's note), api, grafana or an automatic kind",
                   "type": [
                     "string",
                     "null"
@@ -103881,12 +104446,14 @@
                   ]
                 },
                 "project_id": {
+                  "description": "`prj_` id",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "scope": {
+                  "description": "where it shows: every time chart, one dashboard's tiles or one insight",
                   "type": [
                     "string",
                     "null"
@@ -103900,6 +104467,7 @@
                   ]
                 },
                 "source": {
+                  "description": "what wrote it",
                   "type": [
                     "string",
                     "null"
@@ -103913,12 +104481,14 @@
                   ]
                 },
                 "starts_at": {
+                  "description": "the moment, or the start of the range",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "tags": {
+                  "description": "labels to filter by, here and in Grafana",
                   "items": {
                     "type": [
                       "string",
@@ -103938,12 +104508,14 @@
                   ]
                 },
                 "updated_at": {
+                  "description": "when the row last changed",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "url": {
+                  "description": "a link to what it marks",
                   "type": [
                     "string",
                     "null"
@@ -104356,12 +104928,14 @@
                   ]
                 },
                 "created_at": {
+                  "description": "when the row was written",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "created_by": {
+                  "description": "the member, key or script id, or the Grafana login; null: automatic",
                   "type": [
                     "string",
                     "null"
@@ -104381,6 +104955,42 @@
                     "null"
                   ]
                 },
+                "grafana": {
+                  "description": "its copies in Grafana, one per `grafana` integration that syncs it",
+                  "items": {
+                    "properties": {
+                      "deleted": {
+                        "description": "deleted in Grafana, so hidden here (annotations.unhide creates it again)",
+                        "type": [
+                          "boolean",
+                          "null"
+                        ]
+                      },
+                      "integration_id": {
+                        "description": "`int_` id",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "url": {
+                        "description": "where it shows in Grafana",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "type": [
+                      "object",
+                      "null"
+                    ]
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
                 "hidden": {
                   "description": "hidden by a member (annotations.hide)",
                   "type": [
@@ -104389,6 +104999,7 @@
                   ]
                 },
                 "hidden_at": {
+                  "description": "when it was hidden",
                   "type": [
                     "string",
                     "null"
@@ -104402,6 +105013,7 @@
                   ]
                 },
                 "kind": {
+                  "description": "what it marks: manual (a member's note), api, grafana or an automatic kind",
                   "type": [
                     "string",
                     "null"
@@ -104415,12 +105027,14 @@
                   ]
                 },
                 "project_id": {
+                  "description": "`prj_` id",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "scope": {
+                  "description": "where it shows: every time chart, one dashboard's tiles or one insight",
                   "type": [
                     "string",
                     "null"
@@ -104434,6 +105048,7 @@
                   ]
                 },
                 "source": {
+                  "description": "what wrote it",
                   "type": [
                     "string",
                     "null"
@@ -104447,12 +105062,14 @@
                   ]
                 },
                 "starts_at": {
+                  "description": "the moment, or the start of the range",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "tags": {
+                  "description": "labels to filter by, here and in Grafana",
                   "items": {
                     "type": [
                       "string",
@@ -104472,12 +105089,14 @@
                   ]
                 },
                 "updated_at": {
+                  "description": "when the row last changed",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "url": {
+                  "description": "a link to what it marks",
                   "type": [
                     "string",
                     "null"
@@ -104716,12 +105335,14 @@
                   ]
                 },
                 "created_at": {
+                  "description": "when the row was written",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "created_by": {
+                  "description": "the member, key or script id, or the Grafana login; null: automatic",
                   "type": [
                     "string",
                     "null"
@@ -104741,6 +105362,42 @@
                     "null"
                   ]
                 },
+                "grafana": {
+                  "description": "its copies in Grafana, one per `grafana` integration that syncs it",
+                  "items": {
+                    "properties": {
+                      "deleted": {
+                        "description": "deleted in Grafana, so hidden here (annotations.unhide creates it again)",
+                        "type": [
+                          "boolean",
+                          "null"
+                        ]
+                      },
+                      "integration_id": {
+                        "description": "`int_` id",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "url": {
+                        "description": "where it shows in Grafana",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "type": [
+                      "object",
+                      "null"
+                    ]
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
                 "hidden": {
                   "description": "hidden by a member (annotations.hide)",
                   "type": [
@@ -104749,6 +105406,7 @@
                   ]
                 },
                 "hidden_at": {
+                  "description": "when it was hidden",
                   "type": [
                     "string",
                     "null"
@@ -104762,6 +105420,7 @@
                   ]
                 },
                 "kind": {
+                  "description": "what it marks: manual (a member's note), api, grafana or an automatic kind",
                   "type": [
                     "string",
                     "null"
@@ -104775,12 +105434,14 @@
                   ]
                 },
                 "project_id": {
+                  "description": "`prj_` id",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "scope": {
+                  "description": "where it shows: every time chart, one dashboard's tiles or one insight",
                   "type": [
                     "string",
                     "null"
@@ -104794,6 +105455,7 @@
                   ]
                 },
                 "source": {
+                  "description": "what wrote it",
                   "type": [
                     "string",
                     "null"
@@ -104807,12 +105469,14 @@
                   ]
                 },
                 "starts_at": {
+                  "description": "the moment, or the start of the range",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "tags": {
+                  "description": "labels to filter by, here and in Grafana",
                   "items": {
                     "type": [
                       "string",
@@ -104832,12 +105496,14 @@
                   ]
                 },
                 "updated_at": {
+                  "description": "when the row last changed",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "url": {
+                  "description": "a link to what it marks",
                   "type": [
                     "string",
                     "null"
@@ -105062,12 +105728,14 @@
                         ]
                       },
                       "created_at": {
+                        "description": "when the row was written",
                         "type": [
                           "string",
                           "null"
                         ]
                       },
                       "created_by": {
+                        "description": "the member, key or script id, or the Grafana login; null: automatic",
                         "type": [
                           "string",
                           "null"
@@ -105087,6 +105755,42 @@
                           "null"
                         ]
                       },
+                      "grafana": {
+                        "description": "its copies in Grafana, one per `grafana` integration that syncs it",
+                        "items": {
+                          "properties": {
+                            "deleted": {
+                              "description": "deleted in Grafana, so hidden here (annotations.unhide creates it again)",
+                              "type": [
+                                "boolean",
+                                "null"
+                              ]
+                            },
+                            "integration_id": {
+                              "description": "`int_` id",
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "url": {
+                              "description": "where it shows in Grafana",
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "type": [
+                            "object",
+                            "null"
+                          ]
+                        },
+                        "type": [
+                          "array",
+                          "null"
+                        ]
+                      },
                       "hidden": {
                         "description": "hidden by a member (annotations.hide)",
                         "type": [
@@ -105095,6 +105799,7 @@
                         ]
                       },
                       "hidden_at": {
+                        "description": "when it was hidden",
                         "type": [
                           "string",
                           "null"
@@ -105108,6 +105813,7 @@
                         ]
                       },
                       "kind": {
+                        "description": "what it marks: manual (a member's note), api, grafana or an automatic kind",
                         "type": [
                           "string",
                           "null"
@@ -105121,12 +105827,14 @@
                         ]
                       },
                       "project_id": {
+                        "description": "`prj_` id",
                         "type": [
                           "string",
                           "null"
                         ]
                       },
                       "scope": {
+                        "description": "where it shows: every time chart, one dashboard's tiles or one insight",
                         "type": [
                           "string",
                           "null"
@@ -105140,6 +105848,7 @@
                         ]
                       },
                       "source": {
+                        "description": "what wrote it",
                         "type": [
                           "string",
                           "null"
@@ -105153,12 +105862,14 @@
                         ]
                       },
                       "starts_at": {
+                        "description": "the moment, or the start of the range",
                         "type": [
                           "string",
                           "null"
                         ]
                       },
                       "tags": {
+                        "description": "labels to filter by, here and in Grafana",
                         "items": {
                           "type": [
                             "string",
@@ -105178,12 +105889,14 @@
                         ]
                       },
                       "updated_at": {
+                        "description": "when the row last changed",
                         "type": [
                           "string",
                           "null"
                         ]
                       },
                       "url": {
+                        "description": "a link to what it marks",
                         "type": [
                           "string",
                           "null"
@@ -105426,12 +106139,14 @@
                   ]
                 },
                 "created_at": {
+                  "description": "when the row was written",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "created_by": {
+                  "description": "the member, key or script id, or the Grafana login; null: automatic",
                   "type": [
                     "string",
                     "null"
@@ -105451,6 +106166,42 @@
                     "null"
                   ]
                 },
+                "grafana": {
+                  "description": "its copies in Grafana, one per `grafana` integration that syncs it",
+                  "items": {
+                    "properties": {
+                      "deleted": {
+                        "description": "deleted in Grafana, so hidden here (annotations.unhide creates it again)",
+                        "type": [
+                          "boolean",
+                          "null"
+                        ]
+                      },
+                      "integration_id": {
+                        "description": "`int_` id",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "url": {
+                        "description": "where it shows in Grafana",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "type": [
+                      "object",
+                      "null"
+                    ]
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
                 "hidden": {
                   "description": "hidden by a member (annotations.hide)",
                   "type": [
@@ -105459,6 +106210,7 @@
                   ]
                 },
                 "hidden_at": {
+                  "description": "when it was hidden",
                   "type": [
                     "string",
                     "null"
@@ -105472,6 +106224,7 @@
                   ]
                 },
                 "kind": {
+                  "description": "what it marks: manual (a member's note), api, grafana or an automatic kind",
                   "type": [
                     "string",
                     "null"
@@ -105485,12 +106238,14 @@
                   ]
                 },
                 "project_id": {
+                  "description": "`prj_` id",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "scope": {
+                  "description": "where it shows: every time chart, one dashboard's tiles or one insight",
                   "type": [
                     "string",
                     "null"
@@ -105504,6 +106259,7 @@
                   ]
                 },
                 "source": {
+                  "description": "what wrote it",
                   "type": [
                     "string",
                     "null"
@@ -105517,12 +106273,14 @@
                   ]
                 },
                 "starts_at": {
+                  "description": "the moment, or the start of the range",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "tags": {
+                  "description": "labels to filter by, here and in Grafana",
                   "items": {
                     "type": [
                       "string",
@@ -105542,12 +106300,14 @@
                   ]
                 },
                 "updated_at": {
+                  "description": "when the row last changed",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "url": {
+                  "description": "a link to what it marks",
                   "type": [
                     "string",
                     "null"
@@ -105991,12 +106751,14 @@
                   ]
                 },
                 "created_at": {
+                  "description": "when the row was written",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "created_by": {
+                  "description": "the member, key or script id, or the Grafana login; null: automatic",
                   "type": [
                     "string",
                     "null"
@@ -106016,6 +106778,42 @@
                     "null"
                   ]
                 },
+                "grafana": {
+                  "description": "its copies in Grafana, one per `grafana` integration that syncs it",
+                  "items": {
+                    "properties": {
+                      "deleted": {
+                        "description": "deleted in Grafana, so hidden here (annotations.unhide creates it again)",
+                        "type": [
+                          "boolean",
+                          "null"
+                        ]
+                      },
+                      "integration_id": {
+                        "description": "`int_` id",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "url": {
+                        "description": "where it shows in Grafana",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "type": [
+                      "object",
+                      "null"
+                    ]
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
                 "hidden": {
                   "description": "hidden by a member (annotations.hide)",
                   "type": [
@@ -106024,6 +106822,7 @@
                   ]
                 },
                 "hidden_at": {
+                  "description": "when it was hidden",
                   "type": [
                     "string",
                     "null"
@@ -106037,6 +106836,7 @@
                   ]
                 },
                 "kind": {
+                  "description": "what it marks: manual (a member's note), api, grafana or an automatic kind",
                   "type": [
                     "string",
                     "null"
@@ -106050,12 +106850,14 @@
                   ]
                 },
                 "project_id": {
+                  "description": "`prj_` id",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "scope": {
+                  "description": "where it shows: every time chart, one dashboard's tiles or one insight",
                   "type": [
                     "string",
                     "null"
@@ -106069,6 +106871,7 @@
                   ]
                 },
                 "source": {
+                  "description": "what wrote it",
                   "type": [
                     "string",
                     "null"
@@ -106082,12 +106885,14 @@
                   ]
                 },
                 "starts_at": {
+                  "description": "the moment, or the start of the range",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "tags": {
+                  "description": "labels to filter by, here and in Grafana",
                   "items": {
                     "type": [
                       "string",
@@ -106107,12 +106912,14 @@
                   ]
                 },
                 "updated_at": {
+                  "description": "when the row last changed",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "url": {
+                  "description": "a link to what it marks",
                   "type": [
                     "string",
                     "null"
@@ -106580,12 +107387,14 @@
                   ]
                 },
                 "created_at": {
+                  "description": "when the row was written",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "created_by": {
+                  "description": "the member, key or script id, or the Grafana login; null: automatic",
                   "type": [
                     "string",
                     "null"
@@ -106605,6 +107414,42 @@
                     "null"
                   ]
                 },
+                "grafana": {
+                  "description": "its copies in Grafana, one per `grafana` integration that syncs it",
+                  "items": {
+                    "properties": {
+                      "deleted": {
+                        "description": "deleted in Grafana, so hidden here (annotations.unhide creates it again)",
+                        "type": [
+                          "boolean",
+                          "null"
+                        ]
+                      },
+                      "integration_id": {
+                        "description": "`int_` id",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "url": {
+                        "description": "where it shows in Grafana",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "type": [
+                      "object",
+                      "null"
+                    ]
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
                 "hidden": {
                   "description": "hidden by a member (annotations.hide)",
                   "type": [
@@ -106613,6 +107458,7 @@
                   ]
                 },
                 "hidden_at": {
+                  "description": "when it was hidden",
                   "type": [
                     "string",
                     "null"
@@ -106626,6 +107472,7 @@
                   ]
                 },
                 "kind": {
+                  "description": "what it marks: manual (a member's note), api, grafana or an automatic kind",
                   "type": [
                     "string",
                     "null"
@@ -106639,12 +107486,14 @@
                   ]
                 },
                 "project_id": {
+                  "description": "`prj_` id",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "scope": {
+                  "description": "where it shows: every time chart, one dashboard's tiles or one insight",
                   "type": [
                     "string",
                     "null"
@@ -106658,6 +107507,7 @@
                   ]
                 },
                 "source": {
+                  "description": "what wrote it",
                   "type": [
                     "string",
                     "null"
@@ -106671,12 +107521,14 @@
                   ]
                 },
                 "starts_at": {
+                  "description": "the moment, or the start of the range",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "tags": {
+                  "description": "labels to filter by, here and in Grafana",
                   "items": {
                     "type": [
                       "string",
@@ -106696,12 +107548,14 @@
                   ]
                 },
                 "updated_at": {
+                  "description": "when the row last changed",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "url": {
+                  "description": "a link to what it marks",
                   "type": [
                     "string",
                     "null"
@@ -107006,12 +107860,14 @@
                   ]
                 },
                 "created_at": {
+                  "description": "when the row was written",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "created_by": {
+                  "description": "the member, key or script id, or the Grafana login; null: automatic",
                   "type": [
                     "string",
                     "null"
@@ -107031,6 +107887,42 @@
                     "null"
                   ]
                 },
+                "grafana": {
+                  "description": "its copies in Grafana, one per `grafana` integration that syncs it",
+                  "items": {
+                    "properties": {
+                      "deleted": {
+                        "description": "deleted in Grafana, so hidden here (annotations.unhide creates it again)",
+                        "type": [
+                          "boolean",
+                          "null"
+                        ]
+                      },
+                      "integration_id": {
+                        "description": "`int_` id",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "url": {
+                        "description": "where it shows in Grafana",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "type": [
+                      "object",
+                      "null"
+                    ]
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
                 "hidden": {
                   "description": "hidden by a member (annotations.hide)",
                   "type": [
@@ -107039,6 +107931,7 @@
                   ]
                 },
                 "hidden_at": {
+                  "description": "when it was hidden",
                   "type": [
                     "string",
                     "null"
@@ -107052,6 +107945,7 @@
                   ]
                 },
                 "kind": {
+                  "description": "what it marks: manual (a member's note), api, grafana or an automatic kind",
                   "type": [
                     "string",
                     "null"
@@ -107065,12 +107959,14 @@
                   ]
                 },
                 "project_id": {
+                  "description": "`prj_` id",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "scope": {
+                  "description": "where it shows: every time chart, one dashboard's tiles or one insight",
                   "type": [
                     "string",
                     "null"
@@ -107084,6 +107980,7 @@
                   ]
                 },
                 "source": {
+                  "description": "what wrote it",
                   "type": [
                     "string",
                     "null"
@@ -107097,12 +107994,14 @@
                   ]
                 },
                 "starts_at": {
+                  "description": "the moment, or the start of the range",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "tags": {
+                  "description": "labels to filter by, here and in Grafana",
                   "items": {
                     "type": [
                       "string",
@@ -107122,12 +108021,14 @@
                   ]
                 },
                 "updated_at": {
+                  "description": "when the row last changed",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "url": {
+                  "description": "a link to what it marks",
                   "type": [
                     "string",
                     "null"
@@ -112145,12 +113046,14 @@
                   ]
                 },
                 "created_at": {
+                  "description": "when the row was written",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "created_by": {
+                  "description": "the member, key or script id, or the Grafana login; null: automatic",
                   "type": [
                     "string",
                     "null"
@@ -112170,6 +113073,42 @@
                     "null"
                   ]
                 },
+                "grafana": {
+                  "description": "its copies in Grafana, one per `grafana` integration that syncs it",
+                  "items": {
+                    "properties": {
+                      "deleted": {
+                        "description": "deleted in Grafana, so hidden here (annotations.unhide creates it again)",
+                        "type": [
+                          "boolean",
+                          "null"
+                        ]
+                      },
+                      "integration_id": {
+                        "description": "`int_` id",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "url": {
+                        "description": "where it shows in Grafana",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "type": [
+                      "object",
+                      "null"
+                    ]
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
                 "hidden": {
                   "description": "hidden by a member (annotations.hide)",
                   "type": [
@@ -112178,6 +113117,7 @@
                   ]
                 },
                 "hidden_at": {
+                  "description": "when it was hidden",
                   "type": [
                     "string",
                     "null"
@@ -112191,6 +113131,7 @@
                   ]
                 },
                 "kind": {
+                  "description": "what it marks: manual (a member's note), api, grafana or an automatic kind",
                   "type": [
                     "string",
                     "null"
@@ -112204,12 +113145,14 @@
                   ]
                 },
                 "project_id": {
+                  "description": "`prj_` id",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "scope": {
+                  "description": "where it shows: every time chart, one dashboard's tiles or one insight",
                   "type": [
                     "string",
                     "null"
@@ -112223,6 +113166,7 @@
                   ]
                 },
                 "source": {
+                  "description": "what wrote it",
                   "type": [
                     "string",
                     "null"
@@ -112236,12 +113180,14 @@
                   ]
                 },
                 "starts_at": {
+                  "description": "the moment, or the start of the range",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "tags": {
+                  "description": "labels to filter by, here and in Grafana",
                   "items": {
                     "type": [
                       "string",
@@ -112261,12 +113207,14 @@
                   ]
                 },
                 "updated_at": {
+                  "description": "when the row last changed",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "url": {
+                  "description": "a link to what it marks",
                   "type": [
                     "string",
                     "null"
@@ -112828,12 +113776,14 @@
                   ]
                 },
                 "created_at": {
+                  "description": "when the row was written",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "created_by": {
+                  "description": "the member, key or script id, or the Grafana login; null: automatic",
                   "type": [
                     "string",
                     "null"
@@ -112853,6 +113803,42 @@
                     "null"
                   ]
                 },
+                "grafana": {
+                  "description": "its copies in Grafana, one per `grafana` integration that syncs it",
+                  "items": {
+                    "properties": {
+                      "deleted": {
+                        "description": "deleted in Grafana, so hidden here (annotations.unhide creates it again)",
+                        "type": [
+                          "boolean",
+                          "null"
+                        ]
+                      },
+                      "integration_id": {
+                        "description": "`int_` id",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "url": {
+                        "description": "where it shows in Grafana",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "type": [
+                      "object",
+                      "null"
+                    ]
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
                 "hidden": {
                   "description": "hidden by a member (annotations.hide)",
                   "type": [
@@ -112861,6 +113847,7 @@
                   ]
                 },
                 "hidden_at": {
+                  "description": "when it was hidden",
                   "type": [
                     "string",
                     "null"
@@ -112874,6 +113861,7 @@
                   ]
                 },
                 "kind": {
+                  "description": "what it marks: manual (a member's note), api, grafana or an automatic kind",
                   "type": [
                     "string",
                     "null"
@@ -112887,12 +113875,14 @@
                   ]
                 },
                 "project_id": {
+                  "description": "`prj_` id",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "scope": {
+                  "description": "where it shows: every time chart, one dashboard's tiles or one insight",
                   "type": [
                     "string",
                     "null"
@@ -112906,6 +113896,7 @@
                   ]
                 },
                 "source": {
+                  "description": "what wrote it",
                   "type": [
                     "string",
                     "null"
@@ -112919,12 +113910,14 @@
                   ]
                 },
                 "starts_at": {
+                  "description": "the moment, or the start of the range",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "tags": {
+                  "description": "labels to filter by, here and in Grafana",
                   "items": {
                     "type": [
                       "string",
@@ -112944,12 +113937,14 @@
                   ]
                 },
                 "updated_at": {
+                  "description": "when the row last changed",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "url": {
+                  "description": "a link to what it marks",
                   "type": [
                     "string",
                     "null"

@@ -28,9 +28,9 @@ Add a chart annotation. Permission `insights:write`, risk write · REST: [`annot
 | `scope_id` | string |  | `dsh_` (scope dashboard) or `ins_` (scope insight) |
 | `source` | "api" \| "sdk" \| "cli" |  | what wrote it, for API keys (default sdk for server keys, else api) |
 | `starts_at` | string (date-time) |  | the moment, or the start of a range |
-| `tags` | string[] |  |  |
+| `tags` | string[] |  | labels to filter by |
 | `text` | string | yes | ≤ 1000 characters of inline Markdown (bold, italics, links, code) |
-| `url` | string |  | an http(s) link to what it marks |
+| `url` | string \| null |  | an http(s) link to what it marks; null: none |
 
 ### `annotations_delete`
 
@@ -124,9 +124,9 @@ Change a chart annotation. Permission `insights:write`, risk write (idempotent) 
 | `scope` | "project" \| "dashboard" \| "insight" |  | project (every time chart), dashboard (its tiles) or insight (wherever it shows) |
 | `scope_id` | string |  | `dsh_` (scope dashboard) or `ins_` (scope insight) |
 | `starts_at` | string (date-time) |  | the moment, or the start of a range |
-| `tags` | string[] |  |  |
+| `tags` | string[] |  | labels to filter by |
 | `text` | string |  | ≤ 1000 characters of inline Markdown (bold, italics, links, code) |
-| `url` | string |  | an http(s) link to what it marks |
+| `url` | string \| null |  | an http(s) link to what it marks; null: none |
 
 ### `attribution_compare`
 

@@ -159,7 +159,6 @@
       "example:users.created",
       "example:users.deleted",
       "example:users.merged",
-      "example:utils.annotations",
       "example:utils.bool",
       "example:utils.bucket",
       "example:utils.clamp",

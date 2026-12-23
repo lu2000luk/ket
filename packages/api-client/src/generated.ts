@@ -2336,32 +2336,52 @@ export interface Schemas {
   Annotation: {
     /** chart-1..chart-8 */
     color?: string;
+    /** when the row was written */
     created_at?: string;
+    /** the member, key or script id, or the Grafana login; null: automatic */
     created_by?: string | null;
     /** null: a moment; now for an open range */
     ends_at?: string | null;
     /** null: every env of the project */
     env_id?: string | null;
+    /** its copies in Grafana, one per `grafana` integration that syncs it */
+    grafana?: Array<{
+      /** deleted in Grafana, so hidden here (annotations.unhide creates it again) */
+      deleted?: boolean;
+      /** `int_` id */
+      integration_id?: string;
+      /** where it shows in Grafana */
+      url?: string | null;
+    }>;
     /** hidden by a member (annotations.hide) */
     hidden?: boolean;
+    /** when it was hidden */
     hidden_at?: string | null;
     /** `ann_` id */
     id?: string;
+    /** what it marks: manual (a member's note), api, grafana or an automatic kind */
     kind?: "manual" | "deploy" | "release" | "flag" | "experiment" | "incident" | "broadcast" | "script_deploy" | "ai_routing" | "grafana" | "api";
     /** an automatic range still running (a firing incident) */
     open?: boolean;
+    /** `prj_` id */
     project_id?: string;
+    /** where it shows: every time chart, one dashboard's tiles or one insight */
     scope?: "project" | "dashboard" | "insight";
     /** `dsh_` or `ins_` id */
     scope_id?: string | null;
+    /** what wrote it */
     source?: "member" | "api" | "sdk" | "script" | "cli" | "auto" | "grafana";
     /** the entity an automatic annotation describes */
     source_ref?: string | null;
+    /** the moment, or the start of the range */
     starts_at?: string;
+    /** labels to filter by, here and in Grafana */
     tags?: Array<string>;
     /** inline Markdown (bold, italics, links, code) */
     text?: string;
+    /** when the row last changed */
     updated_at?: string;
+    /** a link to what it marks */
     url?: string | null;
     /** shown on charts: not hidden and its kind on for its env (annotations.settings_get) */
     visible?: boolean;
@@ -18484,11 +18504,12 @@ export interface Ops {
       source?: "api" | "sdk" | "cli";
       /** the moment, or the start of a range */
       starts_at?: string;
+      /** labels to filter by */
       tags?: Array<string>;
       /** ≤ 1000 characters of inline Markdown (bold, italics, links, code) */
       text: string;
-      /** an http(s) link to what it marks */
-      url?: string;
+      /** an http(s) link to what it marks; null: none */
+      url?: string | null;
     };
     output: Schemas["Annotation"];
   };
@@ -18598,11 +18619,12 @@ export interface Ops {
       scope_id?: string;
       /** the moment, or the start of a range */
       starts_at?: string;
+      /** labels to filter by */
       tags?: Array<string>;
       /** ≤ 1000 characters of inline Markdown (bold, italics, links, code) */
       text?: string;
-      /** an http(s) link to what it marks */
-      url?: string;
+      /** an http(s) link to what it marks; null: none */
+      url?: string | null;
     };
     output: Schemas["Annotation"];
   };

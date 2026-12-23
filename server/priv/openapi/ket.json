@@ -24709,12 +24709,14 @@
             "x-validate": null
           },
           "created_at": {
+            "description": "when the row was written",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
             "x-validate": null
           },
           "created_by": {
+            "description": "the member, key or script id, or the Grafana login; null: automatic",
             "nullable": true,
             "type": "string",
             "x-struct": null,
@@ -24735,6 +24737,38 @@
             "x-struct": null,
             "x-validate": null
           },
+          "grafana": {
+            "description": "its copies in Grafana, one per `grafana` integration that syncs it",
+            "items": {
+              "properties": {
+                "deleted": {
+                  "description": "deleted in Grafana, so hidden here (annotations.unhide creates it again)",
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "integration_id": {
+                  "description": "`int_` id",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "url": {
+                  "description": "where it shows in Grafana",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
           "hidden": {
             "description": "hidden by a member (annotations.hide)",
             "type": "boolean",
@@ -24742,6 +24776,7 @@
             "x-validate": null
           },
           "hidden_at": {
+            "description": "when it was hidden",
             "format": "date-time",
             "nullable": true,
             "type": "string",
@@ -24755,6 +24790,7 @@
             "x-validate": null
           },
           "kind": {
+            "description": "what it marks: manual (a member's note), api, grafana or an automatic kind",
             "enum": [
               "manual",
               "deploy",
@@ -24779,11 +24815,13 @@
             "x-validate": null
           },
           "project_id": {
+            "description": "`prj_` id",
             "type": "string",
             "x-struct": null,
             "x-validate": null
           },
           "scope": {
+            "description": "where it shows: every time chart, one dashboard's tiles or one insight",
             "enum": [
               "project",
               "dashboard",
@@ -24801,6 +24839,7 @@
             "x-validate": null
           },
           "source": {
+            "description": "what wrote it",
             "enum": [
               "member",
               "api",
@@ -24822,12 +24861,14 @@
             "x-validate": null
           },
           "starts_at": {
+            "description": "the moment, or the start of the range",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
             "x-validate": null
           },
           "tags": {
+            "description": "labels to filter by, here and in Grafana",
             "items": {
               "type": "string",
               "x-struct": null,
@@ -24844,12 +24885,14 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when the row last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
             "x-validate": null
           },
           "url": {
+            "description": "a link to what it marks",
             "nullable": true,
             "type": "string",
             "x-struct": null,
@@ -95075,6 +95118,7 @@
                       "created_by": "key_01h455vb4pex5vsknk084sn02q",
                       "ends_at": null,
                       "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "grafana": [],
                       "hidden": false,
                       "hidden_at": null,
                       "id": "ann_01h455vb4pex5vsknk084sn02q",
@@ -163051,7 +163095,7 @@
     "/api/v1/projects/{project_id}/annotations/{id}": {
       "delete": {
         "callbacks": {},
-        "description": "Deletes a manual or API annotation (undo: annotations.create with its fields). Automatic annotations are hidden instead (annotations.hide). Sends annotation.deleted.",
+        "description": "Deletes a manual or API annotation, also in Grafana when it is synced (undo: annotations.create with its fields). Automatic annotations and those Grafana owns are hidden instead (annotations.hide). Sends annotation.deleted.",
         "operationId": "annotations.delete",
         "parameters": [
           {
@@ -163092,6 +163136,7 @@
                       "created_by": "key_01h455vb4pex5vsknk084sn02q",
                       "ends_at": null,
                       "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "grafana": [],
                       "hidden": false,
                       "hidden_at": null,
                       "id": "ann_01h455vb4pex5vsknk084sn02q",
@@ -163202,6 +163247,7 @@
                       "created_by": "key_01h455vb4pex5vsknk084sn02q",
                       "ends_at": null,
                       "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "grafana": [],
                       "hidden": false,
                       "hidden_at": null,
                       "id": "ann_01h455vb4pex5vsknk084sn02q",
@@ -163269,7 +163315,7 @@
       },
       "patch": {
         "callbacks": {},
-        "description": "Changes an annotation's text, time (starts_at, ends_at; null ends_at makes it a moment), tags, color, url,\nscope or env (null: every env). Omitted fields are kept. Automatic annotations cannot be edited (hide them\nwith annotations.hide). Sends annotation.updated for manual and API ones.\n",
+        "description": "Changes an annotation's text, time (starts_at, ends_at; null ends_at makes it a moment), tags, color, url,\nscope or env (null: every env). Omitted fields are kept. Automatic annotations cannot be edited (hide them\nwith annotations.hide). Sends annotation.updated for manual and API ones; synced ones change in Grafana too.\n",
         "operationId": "annotations.update",
         "parameters": [
           {
@@ -163359,6 +163405,7 @@
                     "x-validate": null
                   },
                   "tags": {
+                    "description": "labels to filter by",
                     "items": {
                       "maxLength": 64,
                       "type": "string",
@@ -163379,8 +163426,9 @@
                     "x-validate": null
                   },
                   "url": {
-                    "description": "an http(s) link to what it marks",
+                    "description": "an http(s) link to what it marks; null: none",
                     "maxLength": 2000,
+                    "nullable": true,
                     "type": "string",
                     "x-struct": null,
                     "x-validate": null
@@ -163407,6 +163455,7 @@
                       "created_by": "key_01h455vb4pex5vsknk084sn02q",
                       "ends_at": null,
                       "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "grafana": [],
                       "hidden": false,
                       "hidden_at": null,
                       "id": "ann_01h455vb4pex5vsknk084sn02q",
@@ -183983,6 +184032,7 @@
                       "created_by": "key_01h455vb4pex5vsknk084sn02q",
                       "ends_at": null,
                       "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "grafana": [],
                       "hidden": true,
                       "hidden_at": "2026-12-10T10:00:00.000000Z",
                       "id": "ann_01h455vb4pex5vsknk084sn02q",
@@ -197611,7 +197661,7 @@
     "/api/v1/projects/{project_id}/annotations": {
       "get": {
         "callbacks": {},
-        "description": "Lists the project's chart annotations newest first: notes members, API keys, SDKs, the CLI and scripts wrote\n(kind manual or api) and automatic ones (deploy, release, flag, experiment, incident, broadcast,\nscript_deploy, ai_routing; source auto). Filters: env_id (that env and project-wide ones), scope/scope_id,\nkinds, from/to (overlapping), tags (any), q (text). Hidden ones and kinds turned off in the settings are left\nout unless include_hidden. Paged with limit/after.\n",
+        "description": "Lists the project's chart annotations newest first: notes members, API keys, SDKs, the CLI and scripts wrote\n(kind manual or api) and automatic ones (deploy, release, flag, experiment, incident, broadcast,\nscript_deploy, ai_routing; source auto) and those pulled from Grafana (kind grafana). Filters: env_id (that env and project-wide ones), scope/scope_id,\nkinds, from/to (overlapping), tags (any), q (text). Hidden ones and kinds turned off in the settings are left\nout unless include_hidden. Paged with limit/after.\n",
         "operationId": "annotations.list",
         "parameters": [
           {
@@ -197804,6 +197854,7 @@
                           "created_by": "key_01h455vb4pex5vsknk084sn02q",
                           "ends_at": null,
                           "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                          "grafana": [],
                           "hidden": false,
                           "hidden_at": null,
                           "id": "ann_01h455vb4pex5vsknk084sn02q",
@@ -197968,6 +198019,7 @@
                     "x-validate": null
                   },
                   "tags": {
+                    "description": "labels to filter by",
                     "items": {
                       "maxLength": 64,
                       "type": "string",
@@ -197988,8 +198040,9 @@
                     "x-validate": null
                   },
                   "url": {
-                    "description": "an http(s) link to what it marks",
+                    "description": "an http(s) link to what it marks; null: none",
                     "maxLength": 2000,
+                    "nullable": true,
                     "type": "string",
                     "x-struct": null,
                     "x-validate": null
@@ -198019,6 +198072,7 @@
                       "created_by": "key_01h455vb4pex5vsknk084sn02q",
                       "ends_at": null,
                       "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "grafana": [],
                       "hidden": false,
                       "hidden_at": null,
                       "id": "ann_01h455vb4pex5vsknk084sn02q",
