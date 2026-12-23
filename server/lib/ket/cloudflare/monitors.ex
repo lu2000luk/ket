@@ -1,12 +1,14 @@
 defmodule Ket.Cloudflare.Monitors do
   @moduledoc """
-  Tracked workers and traffic zones as KRM monitors (28 §15.1): `platform = 'cloudflare'`, `group_key =
-  'cloudflare:<account id>'`, without agent, token or config editor. `platform_ref`: `kind` (`worker` | `zone`),
-  `integration_id`, `account_id`, and `script_name` (`modified_on`) or `zone_id` and `zone`.
+  Tracked workers, traffic zones and the usage of accounts as KRM monitors (28 §15.1, §19 idea 8): `platform =
+  'cloudflare'`, `group_key = 'cloudflare:<account id>'`, without agent, token or config editor. `platform_ref`: `kind`
+  (`worker` | `zone` | `account`), `integration_id`, `account_id`, and `script_name` (`modified_on`, `version`,
+  `crons`) or `zone_id` and `zone`.
 
-  - Names: `cf.<script>` and `cf.zone.<zone>`, with a numeric suffix when taken.
+  - Names: `cf.<script>`, `cf.zone.<zone>` and `cf.account.<id>`, with a numeric suffix when taken.
   - **State** follows the data: `online` while the worker exists or has requests, `degraded` while its error ratio of
-    the last 15 minutes is over its limit (5 % unless the worker sets its own), `retired` once it is missing from the
+    the last 15 minutes is over its limit (5 % unless the worker sets its own) or the last run of one of its Cron
+    Triggers is missing (`Ket.Cloudflare.Crons`), `retired` once it is missing from the
     account's script list for 24 hours, untracked, or its connection is gone or off. Never `offline`: a worker without
     traffic is not down. `krm.statusChanged` fires as for every monitor.
   - Retired monitors are deleted after `KET_CLOUDFLARE_RETIRED_KEEP_DAYS`; their series keep their own retention.
@@ -40,6 +42,7 @@ defmodule Ket.Cloudflare.Monitors do
   end
 
   defp ref_key(%{"kind" => "zone"} = ref), do: {"zone", ref["account_id"], ref["zone_id"]}
+  defp ref_key(%{"kind" => "account", "account_id" => id}), do: {"account", id, id}
   defp ref_key(ref), do: {"worker", ref["account_id"], ref["script_name"]}
 
   @doc "The monitor of `item` (a tracked worker or zone of `install`), created on first sight."
@@ -54,6 +57,7 @@ defmodule Ket.Cloudflare.Monitors do
     ref =
       case item do
         %{kind: "zone"} -> Map.merge(ref, %{"zone_id" => item.id, "zone" => item.name})
+        %{kind: "account"} -> ref
         _ -> Map.put(ref, "script_name", item.script)
       end
 
@@ -65,9 +69,11 @@ defmodule Ket.Cloudflare.Monitors do
 
   defp create(item, ref, org_id) do
     {name, what} =
-      if item.kind == "zone",
-        do: {"cf.zone." <> Platform.slug(item.name), "zone #{item.name}"},
-        else: {"cf." <> Platform.slug(item.script), "Worker #{item.script}"}
+      case item.kind do
+        "zone" -> {"cf.zone." <> Platform.slug(item.name), "zone #{item.name}"}
+        "account" -> {"cf.account." <> Platform.slug(item.id), "account #{item.id}, usage"}
+        "worker" -> {"cf." <> Platform.slug(item.script), "Worker #{item.script}"}
+      end
 
     case Platform.target(item.env_id) do
       %{org_id: ^org_id} = target ->
@@ -105,7 +111,8 @@ defmodule Ket.Cloudflare.Monitors do
 
   @doc """
   Sets a worker monitor's state (see the moduledoc) from `facts`: `present` (in the script list; nil when unknown),
-  `seen_ms` (last in the list or with requests), `ratio` and its `limit`. A disabled monitor stays disabled.
+  `seen_ms` (last in the list or with requests), `ratio` and its `limit`, `late` (`{cron, ms}` of a run that did not
+  arrive). A disabled monitor stays disabled.
   """
   @spec follow(Monitor.t(), map(), integer()) :: {:ok, Monitor.t()}
   def follow(%Monitor{enabled: false} = m, _facts, _now), do: {:ok, m}
@@ -117,6 +124,11 @@ defmodule Ket.Cloudflare.Monitors do
 
       is_float(facts.ratio) and facts.ratio > facts.limit ->
         Krm.set_state(m, "degraded", "cloudflare: #{percent(facts.ratio)} errors in 15 minutes")
+
+      match?({_, _}, facts[:late]) ->
+        {cron, ms} = facts.late
+        at = ms |> div(1000) |> DateTime.from_unix!() |> Calendar.strftime("%H:%M UTC")
+        Krm.set_state(m, "degraded", "cloudflare: the #{at} run of #{cron} did not arrive")
 
       true ->
         Krm.set_state(m, "online", "cloudflare: running")
@@ -132,7 +144,7 @@ defmodule Ket.Cloudflare.Monitors do
   """
   @spec retire_untracked([Integration.t()], String.t() | nil) :: :ok
   def retire_untracked(installs, only \\ nil) do
-    tracked = for i <- installs, t <- Workers.tracked(i), into: MapSet.new(), do: key(i.id, t)
+    tracked = for i <- installs, t <- Workers.monitored(i), into: MapSet.new(), do: key(i.id, t)
 
     for m <- Repo.all(from(m in Monitor, where: m.platform == @platform and m.state != "retired")),
         ref = m.platform_ref || %{},
@@ -147,6 +159,9 @@ defmodule Ket.Cloudflare.Monitors do
 
   defp monitor_key(%{"kind" => "zone"} = ref, env_id),
     do: {ref["integration_id"], "zone", ref["zone_id"], env_id}
+
+  defp monitor_key(%{"kind" => "account"} = ref, env_id),
+    do: {ref["integration_id"], "account", ref["account_id"], env_id}
 
   defp monitor_key(ref, env_id),
     do: {ref["integration_id"], "worker", "#{ref["account_id"]}/#{ref["script_name"]}", env_id}

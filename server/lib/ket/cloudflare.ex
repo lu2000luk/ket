@@ -19,12 +19,19 @@ defmodule Ket.Cloudflare do
     exceptions and security events Cloudflare delivered, for the alert metrics.
   - **Requests** (#583, 28 §13-§14): `Ket.Cloudflare.Edge` answers Cloudflare's side of one request by ray id (the HTTP
     row, firewall events, the Worker's run); `Ket.Traces.Workers` joins Worker spans to request traces.
-  - **Scripts, hooks and extras** (#586, #587, 28 §18, §19): see the "Added" modules below.
+  - **Scripts and hooks** (#586, 28 §18): `Ket.Cloudflare.Script` answers `utils.cloudflare`; `Hooks` fires
+    `cloudflare.workerException` (`Exceptions`, which also makes crashes of them), `.deployChanged` (`Deploys`, with a
+    chart annotation) and `.deliveryChanged` (`DeliveryWatch`).
+  - **Extras** (#587, 28 §19): `TailWorker` uploads and attaches the Tail Worker; `WorkersLogs` reads Workers Logs for
+    federated searches and the backfill; `ZoneTracing` joins a zone's traces with the origin's; `Crons` finds missed
+    runs, `Queues` and `Usage` read queues and the month's usage for the poller. AI Gateway and Zaraz events are
+    Logpush datasets (`Logpush.Mapper`).
   """
   use Boundary,
     deps: [
       Ket.Analytics,
       Ket.Annotations,
+      Ket.Audit,
       Ket.Compliance,
       Ket.Config,
       Ket.Egress,
@@ -34,9 +41,12 @@ defmodule Ket.Cloudflare do
       Ket.Integrations,
       Ket.Keys,
       Ket.Krm,
+      Ket.Obs.Query,
       Ket.Otel,
+      Ket.Proxy,
       Ket.Railway,
       Ket.Repo,
+      Ket.Scripts,
       Ket.Tenancy,
       Ket.Trace,
       Ket.Traces,
@@ -45,11 +55,16 @@ defmodule Ket.Cloudflare do
     ],
     exports: [
       Client,
+      Crons,
       Delivery,
+      DeliveryWatch,
+      Deploys,
       Destination,
       Destinations,
       Edge,
       Events,
+      Exceptions,
+      Hooks,
       Kind,
       Logpush,
       Logpush.Datasets,
@@ -61,10 +76,16 @@ defmodule Ket.Cloudflare do
       Otel,
       Poller,
       Queries,
+      Queues,
       Remote,
+      Script,
+      TailWorker,
       TokenCheck,
+      Usage,
       WorkerExports,
-      Workers
+      Workers,
+      WorkersLogs,
+      ZoneTracing
     ]
 
   import Ecto.Query, only: [from: 2]
@@ -82,8 +103,12 @@ defmodule Ket.Cloudflare do
 
   @doc "The value of config key `key` (`Ket.Config`: env var, instance setting or default)."
   @spec setting(atom()) :: term()
-  def setting(key),
-    do: Keyword.get(Application.get_env(:ket, :boot, []), key) || Ket.Config.default(key)
+  def setting(key) do
+    case Keyword.get(Application.get_env(:ket, :boot, []), key) do
+      nil -> Ket.Config.default(key)
+      value -> value
+    end
+  end
 
   @doc "The most accounts one install may use (`KET_CLOUDFLARE_MAX_ACCOUNTS`)."
   @spec max_accounts() :: pos_integer()

@@ -33,9 +33,17 @@ defmodule Ket.Cloudflare.TokenCheck do
     analytics_read: "Account · Account Analytics · Read"
   }
 
-  @doc "The Cloudflare permission of each `can` feature, as Cloudflare's token page names it."
+  # what the extras of 28 §19 need: named when Cloudflare refuses, not probed, so a token without them is complete
+  @extra %{
+    queues_read: "Account · Queues · Read",
+    zone_read: "Zone · Zone · Read",
+    zone_tracing_read: "Zone · Zone Observability · Read",
+    zone_tracing_write: "Zone · Zone Observability · Edit"
+  }
+
+  @doc "The Cloudflare permission of each feature, as Cloudflare's token page names it."
   @spec permissions() :: %{atom() => String.t()}
-  def permissions, do: @permissions
+  def permissions, do: Map.merge(@permissions, @extra)
 
   @doc "Checks `token`; `opts`: `account_id` (for an account-owned token that cannot list its account)."
   @spec run(String.t(), keyword()) :: {:ok, map()} | {:error, Error.t()}

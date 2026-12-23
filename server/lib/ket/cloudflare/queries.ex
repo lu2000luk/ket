@@ -11,9 +11,12 @@ defmodule Ket.Cloudflare.Queries do
   | `workers`, `workers_hourly` | `workersInvocationsAdaptive` | minute (hour), script, status: requests, errors, subrequests |
   | `latency`, `latency_hourly` | `workersInvocationsAdaptive` | minute (hour), script: CPU and wall time quantiles (microseconds) |
   | `zone_requests` | `httpRequestsAdaptiveGroups` | minute, edge status, of end-user requests only (`requestSource`) |
+  | `usage` | `workersInvocationsAdaptive` | none: the account's requests and CPU time of the range |
+  | `queue` | `queueBacklogAdaptiveGroups`, `queueMessageOperationsAdaptiveGroups` | none: one queue's average backlog and retries |
 
   Cloudflare answers at most `limit/0` rows per query. Sources:
-  https://developers.cloudflare.com/analytics/graphql-api/tutorials/querying-workers-metrics/ and
+  https://developers.cloudflare.com/analytics/graphql-api/tutorials/querying-workers-metrics/,
+  https://developers.cloudflare.com/queues/observability/metrics/ and
   https://developers.cloudflare.com/analytics/graphql-api/limits/
   """
   alias Ket.Railway.GQL
@@ -31,6 +34,8 @@ defmodule Ket.Cloudflare.Queries do
   def all do
     %{
       probe: account("KetProbe", 1, [], [], [{"sum", [], ["requests"]}]),
+      usage: account("KetUsage", 1, [], [], [{"sum", [], ["requests", "cpuTimeUs"]}]),
+      queue: queue(),
       workers: counts("KetWorkers", "datetimeMinute"),
       workers_hourly: counts("KetWorkersHourly", "datetimeHour"),
       latency: latency("KetWorkersLatency", "datetimeMinute"),
@@ -63,6 +68,26 @@ defmodule Ket.Cloudflare.Queries do
   # the path is the fixed priv snapshot, never caller input
   # sobelow_skip ["Traversal.FileModule"]
   def schema, do: :ket |> Application.app_dir(@path) |> File.read!() |> Jason.decode!()
+
+  defp queue do
+    filter = [limit: 1, filter: @range ++ [queueId: {:var, "queue"}]]
+
+    %{
+      op: :query,
+      name: "KetQueue",
+      vars: [{"account", "string!"}, {"queue", "string!"} | @time],
+      select: [
+        {"viewer", [],
+         [
+           {"accounts", [filter: [accountTag: {:var, "account"}]],
+            [
+              {"queueBacklogAdaptiveGroups", filter, [{"avg", [], ["messages", "bytes"]}]},
+              {"queueMessageOperationsAdaptiveGroups", filter, [{"avg", [], ["retryCount"]}]}
+            ]}
+         ]}
+      ]
+    }
+  end
 
   defp counts(name, time) do
     scripts(name, [

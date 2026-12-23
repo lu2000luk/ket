@@ -54,6 +54,22 @@ defmodule Ket.Cloudflare.Workers do
     workers ++ zones
   end
 
+  @doc """
+  What of install `i` has a monitor: `tracked/1` and, for the usage of `Ket.Cloudflare.Usage`, each account with a
+  tracked worker (`%{kind: "account", id, account, env_id}`), in the install's env, else its first worker's.
+  """
+  @spec monitored(Integration.t()) :: [map()]
+  def monitored(i) do
+    tracked = tracked(i)
+
+    accounts =
+      for %{kind: "worker"} = w <- tracked do
+        %{kind: "account", id: w.account, account: w.account, env_id: env(i, nil) || w.env_id}
+      end
+
+    tracked ++ Enum.uniq_by(accounts, & &1.id)
+  end
+
   defp env(i, id), do: (i.config["worker_envs"] || %{})[id] || i.config["env_id"] || i.env_id
 
   @doc """

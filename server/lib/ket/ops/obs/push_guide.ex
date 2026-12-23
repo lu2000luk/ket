@@ -137,9 +137,9 @@ defmodule Ket.Ops.Obs.PushGuide do
 
   defp obs_kind(kind) do
     with {:ok, mod} <- Kinds.fetch(kind) do
-      if Obs.kind?(mod),
+      if Obs.kind?(mod) and Obs.signals(mod, "push") != [],
         do: {:ok, mod},
-        else: {:error, Error.new(:invalid_input, "#{kind} is not an observability kind")}
+        else: {:error, Error.new(:invalid_input, "#{kind} has no push guide")}
     end
   end
 

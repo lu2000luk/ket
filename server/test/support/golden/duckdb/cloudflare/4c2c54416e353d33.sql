@@ -1,0 +1,30 @@
+SELECT json_extract_string(attrs, '$."cloudflare.script_name"') AS script, service_name, json_extract_string(attrs, '$."faas.cron"') AS cron,
+  toString(source) AS path,
+  json_extract_string(attrs, '$."cloudflare.scheduled_time"') AS scheduled,
+  toUnixTimestamp64Milli(ts) AS started
+FROM ket.otel_spans
+WHERE env_id = {env:UUID} AND ts >= fromUnixTimestamp64Milli({from:Int64}, 'UTC') AND ts < fromUnixTimestamp64Milli({to:Int64}, 'UTC')
+  AND source IN ('cloudflare', 'cloudflare:logpush', 'cloudflare:tail') AND json_extract_string(attrs, '$."faas.cron"') != ''
+ORDER BY started
+LIMIT 10000
+
+-- env = "00000000-0000-0000-0000-000000000001"
+-- from = 1797760800000
+-- to = 1797847200000
+
+
+-- next statement
+SELECT json_extract_string(attrs, '$."cloudflare.script_name"') AS script, service_name, json_extract_string(attrs, '$."faas.cron"') AS cron,
+  toString(source) AS path,
+  json_extract_string(attrs, '$."cloudflare.scheduled_time"') AS scheduled,
+  toUnixTimestamp64Milli(ts) AS started
+FROM ket.otel_logs
+WHERE env_id = {env:UUID} AND ts >= fromUnixTimestamp64Milli({from:Int64}, 'UTC') AND ts < fromUnixTimestamp64Milli({to:Int64}, 'UTC')
+  AND source IN ('cloudflare', 'cloudflare:logpush', 'cloudflare:tail') AND json_extract_string(attrs, '$."faas.cron"') != ''
+ORDER BY started
+LIMIT 10000
+
+-- env = "00000000-0000-0000-0000-000000000001"
+-- from = 1797760800000
+-- to = 1797847200000
+

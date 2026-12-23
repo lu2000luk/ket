@@ -32,13 +32,19 @@ defmodule Ket.Cloudflare.WorkerExports do
   @spec list(Integration.t(), keyword()) ::
           {:ok, {[map()], String.t() | nil}} | {:error, Error.t()}
   def list(install, opts \\ []) do
-    with {:ok, api} <- Api.open(install),
-         {:ok, accounts} <- accounts(api, opts[:account_id]),
-         {:ok, rows} <- workers(api, accounts) do
+    with {:ok, rows} <- all(install, opts[:account_id]) do
       rows
       |> Enum.filter(&wanted?(&1, opts))
       |> Repo.Page.list(&key/1, opts[:limit], opts[:after])
     end
+  end
+
+  @doc "Every row of `list/2`, of one account or of all."
+  @spec all(Integration.t(), String.t() | nil) :: {:ok, [map()]} | {:error, Error.t()}
+  def all(install, account_id \\ nil) do
+    with {:ok, api} <- Api.open(install),
+         {:ok, accounts} <- accounts(api, account_id),
+         do: workers(api, accounts)
   end
 
   defp key(w), do: "#{w.script}/#{w.account_id}"
@@ -120,6 +126,7 @@ defmodule Ket.Cloudflare.WorkerExports do
   defp own_names(install_id) do
     install_id
     |> Destinations.of_install()
+    |> Enum.filter(&(&1.mode == :api))
     |> Enum.group_by(& &1.account_id, & &1.name)
   end
 
@@ -194,6 +201,7 @@ defmodule Ket.Cloudflare.WorkerExports do
     all =
       for d <- Destinations.of_install(install.id),
           d.account_id == account,
+          d.mode == :api,
           d.cloudflare_ref != nil,
           do: d
 
@@ -240,7 +248,7 @@ defmodule Ket.Cloudflare.WorkerExports do
 
   @doc """
   Takes Ket's destinations out of `attrs.scripts` again and restores what was there before. `attrs`: `scripts`,
-  `account_id`, `dry_run`. Results as `enable/2`.
+  `account_id`, `dry_run`; `names` (signal → destination names) takes only those out. Results as `enable/2`.
   """
   @spec disable(Integration.t(), map()) :: {:ok, [map()]} | {:error, Error.t()}
   def disable(install, attrs) do
@@ -251,7 +259,8 @@ defmodule Ket.Cloudflare.WorkerExports do
       each(api, attrs.scripts, account, fn worker ->
         row = row(api.install_id, account, worker)
         # every name of ours, those the worker's own config brought included
-        names = Map.new(@signals, &{&1, Enum.uniq(ours ++ ((row && row.destinations[&1]) || []))})
+        all = Map.new(@signals, &{&1, Enum.uniq(ours ++ ((row && row.destinations[&1]) || []))})
+        names = attrs[:names] || all
         unwire(api, account, worker, row, names, attrs)
       end)
     end

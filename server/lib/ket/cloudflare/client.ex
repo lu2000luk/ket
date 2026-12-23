@@ -50,7 +50,7 @@ defmodule Ket.Cloudflare.Client do
 
   @doc """
   One REST call: `path` is a list of segments (each is percent-encoded). `opts`: `query` (keyword), `json` (a body),
-  `permission` (shown when Cloudflare refuses), `timeout`, `deadline` (monotonic ms shared by several calls: past it
+  or `body` with `content_type`, `permission` (shown when Cloudflare refuses), `timeout`, `deadline` (monotonic ms shared by several calls: past it
   the call fails with reason `deadline`). `{:ok, result, meta}` with the envelope's `result`, its
   `result_info` and the Cloudflare request id (`cf-ray`), for audit entries.
   """
@@ -59,7 +59,9 @@ defmodule Ket.Cloudflare.Client do
   def request(token, method, path, opts \\ []) do
     query = if q = opts[:query], do: "?" <> URI.encode_query(q), else: ""
     segments = Enum.map_join(path, &("/" <> URI.encode(&1, fn c -> URI.char_unreserved?(c) end)))
-    body = if Keyword.has_key?(opts, :json), do: Jason.encode!(opts[:json]), else: ""
+
+    body =
+      if Keyword.has_key?(opts, :json), do: Jason.encode!(opts[:json]), else: opts[:body] || ""
 
     call(token, method, url() <> segments <> query, body, opts, fn resp ->
       case Jason.decode(resp.body) do
@@ -140,7 +142,7 @@ defmodule Ket.Cloudflare.Client do
     result =
       with :ok <- unpaused(token),
            {:ok, timeout} <- timeout(opts),
-           {:ok, resp} <- send_request(token, method, url, body, timeout, opts[:deadline]) do
+           {:ok, resp} <- send_request(token, method, url, body, timeout, opts) do
         observe(token, resp)
 
         cond do
@@ -184,10 +186,12 @@ defmodule Ket.Cloudflare.Client do
     )
   end
 
-  defp send_request(token, method, url, body, timeout, deadline) do
+  defp send_request(token, method, url, body, timeout, opts) do
+    deadline = opts[:deadline]
+
     headers = [
       {"authorization", "Bearer " <> token},
-      {"content-type", "application/json"},
+      {"content-type", opts[:content_type] || "application/json"},
       {"accept", "application/json"},
       {"user-agent", "ket"}
     ]

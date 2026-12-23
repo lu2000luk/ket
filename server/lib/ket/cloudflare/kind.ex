@@ -4,7 +4,7 @@ defmodule Ket.Cloudflare.Kind do
   Destinations that receive Workers traces and logs work without an install; an install adds what needs Cloudflare's
   API. Capabilities: `otel_push_setup` (Ket sets the export up at Cloudflare, #581), `platform_metrics` (worker
   metrics, #585), `platform_edge` (edge data on request traces, #583), `platform_events` (deploys, #587),
-  `otel_federated` and `otel_backfill` (Workers Logs, #588).
+  `otel_federated` and `otel_backfill` (Workers Logs, `Ket.Cloudflare.WorkersLogs`, #587).
 
   `config`: `token_kind` (`user` or `account`), `account_ids`, `zone_ids`, `env_id` (the Ket env that gets the
   data by default), and for worker metrics `workers`, `worker_envs`, `worker_error_ratios` (`Ket.Cloudflare.Workers`),
@@ -18,8 +18,9 @@ defmodule Ket.Cloudflare.Kind do
   @behaviour Ket.Integrations.Kind
 
   alias Ket.Cloudflare
-  alias Ket.Cloudflare.{Delivery, LogpushJobs, TokenCheck}
+  alias Ket.Cloudflare.{Delivery, LogpushJobs, TokenCheck, WorkersLogs}
   alias Ket.Error
+  alias Ket.Integrations.Obs
 
   @impl true
   def meta,
@@ -119,6 +120,23 @@ defmodule Ket.Cloudflare.Kind do
   def capabilities,
     do:
       ~w(platform_metrics platform_edge platform_events otel_federated otel_backfill otel_push_setup)
+
+  @doc "What the connection does with telemetry (`Ket.Integrations.Obs`): Workers Logs read on demand and imported."
+  def matrix, do: WorkersLogs.matrix()
+
+  @impl true
+  def query(install, query, _opts), do: WorkersLogs.query(install, query)
+
+  def backfill(install, page, _opts), do: WorkersLogs.page(install, page)
+
+  @impl true
+  def sync(install, %{kind: :backfill} = args, _opts), do: Obs.sync(__MODULE__, install, args)
+
+  def sync(_install, _args, _opts),
+    do:
+      {:error,
+       "Workers Logs are read when you search. To store them in Ket, start integrations.backfill with a from time " <>
+         "in the last 7 days."}
 
   # a secret ref is resolved, and checked, when the install is used
   @impl true
