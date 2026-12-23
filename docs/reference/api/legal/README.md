@@ -24,6 +24,7 @@
 | [`legal_envelopes.remind`](legal_envelopes.remind.md) | `POST /api/v1/projects/{project_id}/legal/envelopes/{id}/remind` | Remind the signers |
 | [`legal_envelopes.request`](legal_envelopes.request.md) | `POST /api/v1/projects/{project_id}/legal/envelopes/request` | Send a document of a pre-approved template for signature |
 | [`legal_envelopes.send`](legal_envelopes.send.md) | `POST /api/v1/projects/{project_id}/legal/envelopes/{id}/send` | Send a document for signature |
+| [`legal_envelopes.signing_url`](legal_envelopes.signing_url.md) | `POST /api/v1/projects/{project_id}/legal/envelopes/{id}/signing-url` | Get a signer's embedded signing link |
 | [`legal_envelopes.trail`](legal_envelopes.trail.md) | `GET /api/v1/projects/{project_id}/legal/envelopes/{id}/trail` | Read the signing trail of an envelope |
 | [`legal_envelopes.update`](legal_envelopes.update.md) | `PATCH /api/v1/projects/{project_id}/legal/envelopes/{id}` | Change a draft envelope |
 | [`legal_envelopes.verify`](legal_envelopes.verify.md) | `GET /api/v1/projects/{project_id}/legal/envelopes/{id}/verify` | Check the evidence of an envelope |

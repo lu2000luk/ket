@@ -20,7 +20,8 @@ GET /api/v1/projects/{project_id}/legal/envelopes/{id}/download
 
 Returns a link to the signed PDF of a completed envelope with its certificate of completion, valid for five minutes, or
 the PDF as base64 with inline: true. It names the signers, so it needs pii:read. Every call is audited and is a step of
-the signing trail. The unsigned original comes from legal_documents.download.
+the signing trail. An e-signature integration may give its certificate as a file of its own (file: certificate). The
+unsigned original comes from legal_documents.download.
 
 ## Parameters
 
@@ -28,6 +29,7 @@ the signing trail. The unsigned original comes from legal_documents.download.
 |---|---|---|---|---|
 | `project_id` | path | string | yes | Project id (`prj_...`) |
 | `id` | path | string | yes | envelope id (`lge_...`) |
+| `file` | query | "signed" \| "certificate" |  | signed (default): the signed PDF; certificate: the certificate file of an e-signature integration |
 | `inline` | query | boolean |  | return the PDF as base64 in `data` instead of a link |
 
 ## Example

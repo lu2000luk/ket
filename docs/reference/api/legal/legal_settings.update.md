@@ -19,7 +19,7 @@ PATCH /api/v1/projects/{project_id}/legal/settings
 | Idempotent | yes |
 | MCP tool | [`legal_settings_update`](../../mcp/legal.md#legal_settings_update) |
 
-Changes the owner's company facts (merged; null or an empty text removes one), the default locale, the paper size, e-signature options (signing, merged; null: the default) or signing_authorities (all of them). Documents already rendered keep their text and sent envelopes their dates. The seal has legal_settings.set_seal.
+Changes the owner's company facts (merged; null or an empty text removes one), the default locale, the paper size, esign_provider (ket or an e-signature integration), e-signature options (signing, merged; null: the default) or signing_authorities (all of them). Documents already rendered keep their text and sent envelopes their dates. The seal has legal_settings.set_seal.
 
 ## Parameters
 
@@ -28,6 +28,7 @@ Changes the owner's company facts (merged; null or an empty text removes one), t
 | `project_id` | path | string | yes | Project id (`prj_...`) |
 | `company` | body | object |  | the owner's company facts templates read as owner.* |
 | `default_locale` | body | string |  | locale, e.g. en or pt-BR |
+| `esign_provider` | body | string |  | who collects signatures when an envelope names no provider: ket, or an integration that provides esign (id or name) |
 | `paper` | body | "a4" \| "letter" |  | paper of rendered PDFs |
 | `signing` | body | object |  | the built-in e-signature; null puts an option back to its default |
 | `signing_authorities` | body | string[] |  | members (`mem_...`) who may sign for the owner |
@@ -70,6 +71,7 @@ Response `200`:
     "website": null
   },
   "default_locale": "en",
+  "esign_provider": "ket",
   "paper": "a4",
   "seal": {
     "issuer": "Acme Ltd",

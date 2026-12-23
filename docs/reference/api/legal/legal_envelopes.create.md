@@ -21,7 +21,8 @@ POST /api/v1/projects/{project_id}/legal/envelopes
 Prepares the current version of a ready (or declined) document for electronic signature, as a draft nobody hears of
 until legal_envelopes.send. signers: party people by name and email, the owner's by member_id (a signing authority of
 legal_settings; auto: true signs with their stored signature). Every signer needs a signature box: the signature tags
-of a rendered document, or fields on an uploaded PDF. A document has one open envelope at a time. The result is a
+of a rendered document, or fields on an uploaded PDF. A document has one open envelope at a time. provider: an
+e-signature integration signs instead of Ket. The result is a
 simple electronic signature with evidence (ESIGN, eIDAS); whether that is enough is not legal advice.
 
 ## Parameters
@@ -30,13 +31,16 @@ simple electronic signature with evidence (ESIGN, eIDAS); whether that is enough
 |---|---|---|---|---|
 | `project_id` | path | string | yes | Project id (`prj_...`) |
 | `document_id` | body | string | yes | document id (`lgd_...`) or number, e.g. `DPA-2026-0001` |
+| `embedded` | body | boolean |  | integrations only: nobody is mailed, your app sends each signer to legal_envelopes.signing_url (default false) |
 | `expiry_days` | body | integer |  | days the signers have (default: the setting) |
 | `fields` | body | object[] |  | boxes on an uploaded PDF, in points from the bottom left corner of the page (a rendered document has its signature tags) |
 | `locale` | body | string |  | locale, e.g. en or pt-BR |
 | `message` | body | string \| null |  | a note to the signers in the email |
 | `order` | body | "sequential" \| "parallel" |  | ask one after the other (default) or all at once |
+| `provider` | body | string |  | who collects the signatures: ket (the built-in e-signature) or the id or name of an integration that provides esign (DocuSign, Dropbox Sign, Documenso, OpenSign); default: legal_settings esign_provider |
 | `reminder_days` | body | integer |  | days between reminders; 0: none |
 | `reminder_max` | body | integer |  | most reminders per signer |
+| `return_url` | body | string \| null |  | integrations only: where a signer goes after signing |
 | `signers` | body | object[] | yes | who signs, in signing order; members who sign automatically come after the others and copies (cc) last |
 
 ## Example
@@ -68,6 +72,7 @@ Response `200`:
 ```json
 {
   "bytes": null,
+  "certificate": false,
   "closed_at": null,
   "completed_at": null,
   "created_at": "2026-12-10T09:00:00.000000Z",
@@ -75,9 +80,11 @@ Response `200`:
   "document_id": "lgd_01h455vb4pex5vsknk084sn02q",
   "document_number": "DPA-2026-0001",
   "document_title": "Data Processing Agreement",
+  "embedded": false,
   "error": null,
   "expires_at": null,
   "expiry_days": 30,
+  "external_id": null,
   "fields": [],
   "id": "lge_01h455vb4pex5vsknk084sn02q",
   "locale": "en",
@@ -88,6 +95,7 @@ Response `200`:
   "provider": "ket",
   "reminder_days": 3,
   "reminder_max": 3,
+  "return_url": null,
   "sent_at": null,
   "sha256": null,
   "signers": [

@@ -149,14 +149,17 @@ Prepare a document for signature. Permission `legal:admin`, risk write · REST: 
 |---|---|---|---|
 | `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
 | `document_id` | string | yes | document id (`lgd_...`) or number, e.g. `DPA-2026-0001` |
+| `embedded` | boolean |  | integrations only: nobody is mailed, your app sends each signer to legal_envelopes.signing_url (default false) |
 | `expiry_days` | integer |  | days the signers have (default: the setting) |
 | `fields` | object[] |  | boxes on an uploaded PDF, in points from the bottom left corner of the page (a rendered document has its signature tags) |
 | `locale` | string |  | locale, e.g. en or pt-BR |
 | `message` | string \| null |  | a note to the signers in the email |
 | `order` | "sequential" \| "parallel" |  | ask one after the other (default) or all at once |
 | `project_id` | string | yes | Project id (`prj_...`) |
+| `provider` | string |  | who collects the signatures: ket (the built-in e-signature) or the id or name of an integration that provides esign (DocuSign, Dropbox Sign, Documenso, OpenSign); default: legal_settings esign_provider |
 | `reminder_days` | integer |  | days between reminders; 0: none |
 | `reminder_max` | integer |  | most reminders per signer |
+| `return_url` | string \| null |  | integrations only: where a signer goes after signing |
 | `signers` | object[] | yes | who signs, in signing order; members who sign automatically come after the others and copies (cc) last |
 
 ### `legal_envelopes_download`
@@ -165,6 +168,7 @@ Download the signed PDF. Permission `legal:read`, risk read (read-only, idempote
 
 | Argument | Type | Required | Description |
 |---|---|---|---|
+| `file` | "signed" \| "certificate" |  | signed (default): the signed PDF; certificate: the certificate file of an e-signature integration |
 | `id` | string | yes | envelope id (`lge_...`) |
 | `inline` | boolean |  | return the PDF as base64 in `data` instead of a link |
 | `project_id` | string | yes | Project id (`prj_...`) |
@@ -229,6 +233,7 @@ Change a draft envelope. Permission `legal:admin`, risk write (idempotent) · RE
 | Argument | Type | Required | Description |
 |---|---|---|---|
 | `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `embedded` | boolean |  | integrations only: nobody is mailed, your app sends each signer to legal_envelopes.signing_url (default false) |
 | `expiry_days` | integer |  | days the signers have (default: the setting) |
 | `fields` | object[] |  | boxes on an uploaded PDF, in points from the bottom left corner of the page (a rendered document has its signature tags) |
 | `id` | string | yes | envelope id (`lge_...`) |
@@ -236,8 +241,10 @@ Change a draft envelope. Permission `legal:admin`, risk write (idempotent) · RE
 | `message` | string \| null |  | a note to the signers in the email |
 | `order` | "sequential" \| "parallel" |  | ask one after the other (default) or all at once |
 | `project_id` | string | yes | Project id (`prj_...`) |
+| `provider` | string |  | who collects the signatures: ket (the built-in e-signature) or the id or name of an integration that provides esign (DocuSign, Dropbox Sign, Documenso, OpenSign); default: legal_settings esign_provider |
 | `reminder_days` | integer |  | days between reminders; 0: none |
 | `reminder_max` | integer |  | most reminders per signer |
+| `return_url` | string \| null |  | integrations only: where a signer goes after signing |
 | `signers` | object[] |  | who signs, in signing order; members who sign automatically come after the others and copies (cc) last |
 
 ### `legal_envelopes_verify`
@@ -385,6 +392,7 @@ Change the project's legal settings. Permission `legal:admin`, risk write (idemp
 | `company` | object |  | the owner's company facts templates read as owner.* |
 | `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
 | `default_locale` | string |  | locale, e.g. en or pt-BR |
+| `esign_provider` | string |  | who collects signatures when an envelope names no provider: ket, or an integration that provides esign (id or name) |
 | `paper` | "a4" \| "letter" |  | paper of rendered PDFs |
 | `project_id` | string | yes | Project id (`prj_...`) |
 | `signing` | object |  | the built-in e-signature; null puts an option back to its default |

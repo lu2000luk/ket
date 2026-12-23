@@ -147893,7 +147893,7 @@
         "readOnlyHint": false,
         "title": "Prepare a document for signature"
       },
-      "description": "Prepare a document for signature.\n\nPrepares the current version of a ready (or declined) document for electronic signature, as a draft nobody hears of\nuntil legal_envelopes.send. signers: party people by name and email, the owner's by member_id (a signing authority of\nlegal_settings; auto: true signs with their stored signature). Every signer needs a signature box: the signature tags\nof a rendered document, or fields on an uploaded PDF. A document has one open envelope at a time. The result is a\nsimple electronic signature with evidence (ESIGN, eIDAS); whether that is enough is not legal advice.\n\nRisk: write. Permission: legal:admin.\nExample input: {\"document_id\":\"DPA-2026-0001\",\"message\":\"Please sign by Friday.\",\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\",\"signers\":[{\"email\":\"erika@example.com\",\"name\":\"Erika Muster\",\"role\":\"party\",\"title\":\"CEO\"},{\"member_id\":\"mem_01h455vb4pex5vsknk084sn02q\",\"role\":\"owner\"}]}",
+      "description": "Prepare a document for signature.\n\nPrepares the current version of a ready (or declined) document for electronic signature, as a draft nobody hears of\nuntil legal_envelopes.send. signers: party people by name and email, the owner's by member_id (a signing authority of\nlegal_settings; auto: true signs with their stored signature). Every signer needs a signature box: the signature tags\nof a rendered document, or fields on an uploaded PDF. A document has one open envelope at a time. provider: an\ne-signature integration signs instead of Ket. The result is a\nsimple electronic signature with evidence (ESIGN, eIDAS); whether that is enough is not legal advice.\n\nRisk: write. Permission: legal:admin.\nExample input: {\"document_id\":\"DPA-2026-0001\",\"message\":\"Please sign by Friday.\",\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\",\"signers\":[{\"email\":\"erika@example.com\",\"name\":\"Erika Muster\",\"role\":\"party\",\"title\":\"CEO\"},{\"member_id\":\"mem_01h455vb4pex5vsknk084sn02q\",\"role\":\"owner\"}]}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -147904,6 +147904,10 @@
           "document_id": {
             "description": "document id (`lgd_...`) or number, e.g. `DPA-2026-0001`",
             "type": "string"
+          },
+          "embedded": {
+            "description": "integrations only: nobody is mailed, your app sends each signer to legal_envelopes.signing_url (default false)",
+            "type": "boolean"
           },
           "expiry_days": {
             "description": "days the signers have (default: the setting)",
@@ -147999,6 +148003,11 @@
             "description": "Project id (`prj_...`)",
             "type": "string"
           },
+          "provider": {
+            "description": "who collects the signatures: ket (the built-in e-signature) or the id or name of an integration that provides esign (DocuSign, Dropbox Sign, Documenso, OpenSign); default: legal_settings esign_provider",
+            "maxLength": 100,
+            "type": "string"
+          },
           "reminder_days": {
             "description": "days between reminders; 0: none",
             "maximum": 90,
@@ -148010,6 +148019,14 @@
             "maximum": 20,
             "minimum": 0,
             "type": "integer"
+          },
+          "return_url": {
+            "description": "integrations only: where a signer goes after signing",
+            "maxLength": 2000,
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "signers": {
             "description": "who signs, in signing order; members who sign automatically come after the others and copies (cc) last",
@@ -148087,8 +148104,15 @@
               "null"
             ]
           },
+          "certificate": {
+            "description": "the integration gave a certificate file (download with file: certificate); Ket's own is part of the PDF",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "closed_at": {
-            "description": "when it was declined, voided or expired",
+            "description": "when it was declined, voided or expired, or failed",
             "type": [
               "string",
               "null"
@@ -148136,8 +148160,15 @@
               "null"
             ]
           },
+          "embedded": {
+            "description": "the integration mails nobody: signers come from your app (signing_url)",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "error": {
-            "description": "why the signed PDF is not made yet; it is tried again every hour",
+            "description": "why it failed, or what does not work right now (the signed PDF, the integration); tried again every hour",
             "type": [
               "string",
               "null"
@@ -148154,6 +148185,13 @@
             "description": "days the signers have",
             "type": [
               "number",
+              "null"
+            ]
+          },
+          "external_id": {
+            "description": "the integration's id of it; null: Ket's own, or not handed over yet",
+            "type": [
+              "string",
               "null"
             ]
           },
@@ -148230,6 +148268,13 @@
             "description": "most reminders per signer",
             "type": [
               "number",
+              "null"
+            ]
+          },
+          "return_url": {
+            "description": "where a signer goes after signing at the integration",
+            "type": [
+              "string",
               "null"
             ]
           },
@@ -148378,7 +148423,7 @@
                   ]
                 },
                 "verification": {
-                  "description": "how they prove who they are",
+                  "description": "how they prove who they are; provider: as the integration asks",
                   "type": [
                     "string",
                     "null"
@@ -148443,10 +148488,18 @@
         "readOnlyHint": true,
         "title": "Download the signed PDF"
       },
-      "description": "Download the signed PDF.\n\nReturns a link to the signed PDF of a completed envelope with its certificate of completion, valid for five minutes, or\nthe PDF as base64 with inline: true. It names the signers, so it needs pii:read. Every call is audited and is a step of\nthe signing trail. The unsigned original comes from legal_documents.download.\n\nRisk: read. Permission: legal:read.\nExample input: {\"id\":\"lge_01h455vb4pex5vsknk084sn02q\",\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\"}",
+      "description": "Download the signed PDF.\n\nReturns a link to the signed PDF of a completed envelope with its certificate of completion, valid for five minutes, or\nthe PDF as base64 with inline: true. It names the signers, so it needs pii:read. Every call is audited and is a step of\nthe signing trail. An e-signature integration may give its certificate as a file of its own (file: certificate). The\nunsigned original comes from legal_documents.download.\n\nRisk: read. Permission: legal:read.\nExample input: {\"id\":\"lge_01h455vb4pex5vsknk084sn02q\",\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\"}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
+          "file": {
+            "description": "signed (default): the signed PDF; certificate: the certificate file of an e-signature integration",
+            "enum": [
+              "signed",
+              "certificate"
+            ],
+            "type": "string"
+          },
           "id": {
             "description": "envelope id (`lge_...`)",
             "type": "string"
@@ -148560,8 +148613,15 @@
               "null"
             ]
           },
+          "certificate": {
+            "description": "the integration gave a certificate file (download with file: certificate); Ket's own is part of the PDF",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "closed_at": {
-            "description": "when it was declined, voided or expired",
+            "description": "when it was declined, voided or expired, or failed",
             "type": [
               "string",
               "null"
@@ -148609,8 +148669,15 @@
               "null"
             ]
           },
+          "embedded": {
+            "description": "the integration mails nobody: signers come from your app (signing_url)",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "error": {
-            "description": "why the signed PDF is not made yet; it is tried again every hour",
+            "description": "why it failed, or what does not work right now (the signed PDF, the integration); tried again every hour",
             "type": [
               "string",
               "null"
@@ -148627,6 +148694,13 @@
             "description": "days the signers have",
             "type": [
               "number",
+              "null"
+            ]
+          },
+          "external_id": {
+            "description": "the integration's id of it; null: Ket's own, or not handed over yet",
+            "type": [
+              "string",
               "null"
             ]
           },
@@ -148703,6 +148777,13 @@
             "description": "most reminders per signer",
             "type": [
               "number",
+              "null"
+            ]
+          },
+          "return_url": {
+            "description": "where a signer goes after signing at the integration",
+            "type": [
+              "string",
               "null"
             ]
           },
@@ -148851,7 +148932,7 @@
                   ]
                 },
                 "verification": {
-                  "description": "how they prove who they are",
+                  "description": "how they prove who they are; provider: as the integration asks",
                   "type": [
                     "string",
                     "null"
@@ -148971,8 +149052,15 @@
                     "null"
                   ]
                 },
+                "certificate": {
+                  "description": "the integration gave a certificate file (download with file: certificate); Ket's own is part of the PDF",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
                 "closed_at": {
-                  "description": "when it was declined, voided or expired",
+                  "description": "when it was declined, voided or expired, or failed",
                   "type": [
                     "string",
                     "null"
@@ -149020,8 +149108,15 @@
                     "null"
                   ]
                 },
+                "embedded": {
+                  "description": "the integration mails nobody: signers come from your app (signing_url)",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
                 "error": {
-                  "description": "why the signed PDF is not made yet; it is tried again every hour",
+                  "description": "why it failed, or what does not work right now (the signed PDF, the integration); tried again every hour",
                   "type": [
                     "string",
                     "null"
@@ -149038,6 +149133,13 @@
                   "description": "days the signers have",
                   "type": [
                     "number",
+                    "null"
+                  ]
+                },
+                "external_id": {
+                  "description": "the integration's id of it; null: Ket's own, or not handed over yet",
+                  "type": [
+                    "string",
                     "null"
                   ]
                 },
@@ -149114,6 +149216,13 @@
                   "description": "most reminders per signer",
                   "type": [
                     "number",
+                    "null"
+                  ]
+                },
+                "return_url": {
+                  "description": "where a signer goes after signing at the integration",
+                  "type": [
+                    "string",
                     "null"
                   ]
                 },
@@ -149262,7 +149371,7 @@
                         ]
                       },
                       "verification": {
-                        "description": "how they prove who they are",
+                        "description": "how they prove who they are; provider: as the integration asks",
                         "type": [
                           "string",
                           "null"
@@ -149382,8 +149491,15 @@
               "null"
             ]
           },
+          "certificate": {
+            "description": "the integration gave a certificate file (download with file: certificate); Ket's own is part of the PDF",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "closed_at": {
-            "description": "when it was declined, voided or expired",
+            "description": "when it was declined, voided or expired, or failed",
             "type": [
               "string",
               "null"
@@ -149431,8 +149547,15 @@
               "null"
             ]
           },
+          "embedded": {
+            "description": "the integration mails nobody: signers come from your app (signing_url)",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "error": {
-            "description": "why the signed PDF is not made yet; it is tried again every hour",
+            "description": "why it failed, or what does not work right now (the signed PDF, the integration); tried again every hour",
             "type": [
               "string",
               "null"
@@ -149449,6 +149572,13 @@
             "description": "days the signers have",
             "type": [
               "number",
+              "null"
+            ]
+          },
+          "external_id": {
+            "description": "the integration's id of it; null: Ket's own, or not handed over yet",
+            "type": [
+              "string",
               "null"
             ]
           },
@@ -149525,6 +149655,13 @@
             "description": "most reminders per signer",
             "type": [
               "number",
+              "null"
+            ]
+          },
+          "return_url": {
+            "description": "where a signer goes after signing at the integration",
+            "type": [
+              "string",
               "null"
             ]
           },
@@ -149673,7 +149810,7 @@
                   ]
                 },
                 "verification": {
-                  "description": "how they prove who they are",
+                  "description": "how they prove who they are; provider: as the integration asks",
                   "type": [
                     "string",
                     "null"
@@ -149738,7 +149875,7 @@
         "readOnlyHint": false,
         "title": "Send a document for signature"
       },
-      "description": "Send a document for signature.\n\nSends a draft envelope: the signers get their links by email, in order or all at once, and the document is\nout_for_signature with this exact version. When the last one has signed, the signed PDF with its certificate is made\nand mailed to everybody (webhook legal_document.signed). Needs an email connection or KET_SMTP_URL, and KET_PUBLIC_URL.\n\nRisk: egress. Permission: legal:admin.\nExample input: {\"id\":\"lge_01h455vb4pex5vsknk084sn02q\",\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\"}",
+      "description": "Send a document for signature.\n\nSends a draft envelope: the signers get their links by email, in order or all at once, and the document is\nout_for_signature with this exact version. When the last one has signed, the signed PDF with its certificate is made\nand mailed to everybody (webhook legal_document.signed). Needs an email connection or KET_SMTP_URL, and KET_PUBLIC_URL.\nWith an e-signature integration as provider it goes there within seconds and the integration mails the signers; when\nit refuses, the envelope is failed with the reason in error.\n\nRisk: egress. Permission: legal:admin.\nExample input: {\"id\":\"lge_01h455vb4pex5vsknk084sn02q\",\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\"}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -149771,8 +149908,15 @@
               "null"
             ]
           },
+          "certificate": {
+            "description": "the integration gave a certificate file (download with file: certificate); Ket's own is part of the PDF",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "closed_at": {
-            "description": "when it was declined, voided or expired",
+            "description": "when it was declined, voided or expired, or failed",
             "type": [
               "string",
               "null"
@@ -149820,8 +149964,15 @@
               "null"
             ]
           },
+          "embedded": {
+            "description": "the integration mails nobody: signers come from your app (signing_url)",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "error": {
-            "description": "why the signed PDF is not made yet; it is tried again every hour",
+            "description": "why it failed, or what does not work right now (the signed PDF, the integration); tried again every hour",
             "type": [
               "string",
               "null"
@@ -149838,6 +149989,13 @@
             "description": "days the signers have",
             "type": [
               "number",
+              "null"
+            ]
+          },
+          "external_id": {
+            "description": "the integration's id of it; null: Ket's own, or not handed over yet",
+            "type": [
+              "string",
               "null"
             ]
           },
@@ -149914,6 +150072,13 @@
             "description": "most reminders per signer",
             "type": [
               "number",
+              "null"
+            ]
+          },
+          "return_url": {
+            "description": "where a signer goes after signing at the integration",
+            "type": [
+              "string",
               "null"
             ]
           },
@@ -150062,7 +150227,7 @@
                   ]
                 },
                 "verification": {
-                  "description": "how they prove who they are",
+                  "description": "how they prove who they are; provider: as the integration asks",
                   "type": [
                     "string",
                     "null"
@@ -150292,6 +150457,10 @@
             "description": "`prp_` id of an approved proposal: repeats a call that answered confirmation_required",
             "type": "string"
           },
+          "embedded": {
+            "description": "integrations only: nobody is mailed, your app sends each signer to legal_envelopes.signing_url (default false)",
+            "type": "boolean"
+          },
           "expiry_days": {
             "description": "days the signers have (default: the setting)",
             "maximum": 180,
@@ -150390,6 +150559,11 @@
             "description": "Project id (`prj_...`)",
             "type": "string"
           },
+          "provider": {
+            "description": "who collects the signatures: ket (the built-in e-signature) or the id or name of an integration that provides esign (DocuSign, Dropbox Sign, Documenso, OpenSign); default: legal_settings esign_provider",
+            "maxLength": 100,
+            "type": "string"
+          },
           "reminder_days": {
             "description": "days between reminders; 0: none",
             "maximum": 90,
@@ -150401,6 +150575,14 @@
             "maximum": 20,
             "minimum": 0,
             "type": "integer"
+          },
+          "return_url": {
+            "description": "integrations only: where a signer goes after signing",
+            "maxLength": 2000,
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "signers": {
             "description": "who signs, in signing order; members who sign automatically come after the others and copies (cc) last",
@@ -150477,8 +150659,15 @@
               "null"
             ]
           },
+          "certificate": {
+            "description": "the integration gave a certificate file (download with file: certificate); Ket's own is part of the PDF",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "closed_at": {
-            "description": "when it was declined, voided or expired",
+            "description": "when it was declined, voided or expired, or failed",
             "type": [
               "string",
               "null"
@@ -150526,8 +150715,15 @@
               "null"
             ]
           },
+          "embedded": {
+            "description": "the integration mails nobody: signers come from your app (signing_url)",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "error": {
-            "description": "why the signed PDF is not made yet; it is tried again every hour",
+            "description": "why it failed, or what does not work right now (the signed PDF, the integration); tried again every hour",
             "type": [
               "string",
               "null"
@@ -150544,6 +150740,13 @@
             "description": "days the signers have",
             "type": [
               "number",
+              "null"
+            ]
+          },
+          "external_id": {
+            "description": "the integration's id of it; null: Ket's own, or not handed over yet",
+            "type": [
+              "string",
               "null"
             ]
           },
@@ -150620,6 +150823,13 @@
             "description": "most reminders per signer",
             "type": [
               "number",
+              "null"
+            ]
+          },
+          "return_url": {
+            "description": "where a signer goes after signing at the integration",
+            "type": [
+              "string",
               "null"
             ]
           },
@@ -150768,7 +150978,7 @@
                   ]
                 },
                 "verification": {
-                  "description": "how they prove who they are",
+                  "description": "how they prove who they are; provider: as the integration asks",
                   "type": [
                     "string",
                     "null"
@@ -150955,8 +151165,15 @@
               "null"
             ]
           },
+          "certificate": {
+            "description": "the integration gave a certificate file (download with file: certificate); Ket's own is part of the PDF",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "closed_at": {
-            "description": "when it was declined, voided or expired",
+            "description": "when it was declined, voided or expired, or failed",
             "type": [
               "string",
               "null"
@@ -151004,8 +151221,15 @@
               "null"
             ]
           },
+          "embedded": {
+            "description": "the integration mails nobody: signers come from your app (signing_url)",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "error": {
-            "description": "why the signed PDF is not made yet; it is tried again every hour",
+            "description": "why it failed, or what does not work right now (the signed PDF, the integration); tried again every hour",
             "type": [
               "string",
               "null"
@@ -151022,6 +151246,13 @@
             "description": "days the signers have",
             "type": [
               "number",
+              "null"
+            ]
+          },
+          "external_id": {
+            "description": "the integration's id of it; null: Ket's own, or not handed over yet",
+            "type": [
+              "string",
               "null"
             ]
           },
@@ -151098,6 +151329,13 @@
             "description": "most reminders per signer",
             "type": [
               "number",
+              "null"
+            ]
+          },
+          "return_url": {
+            "description": "where a signer goes after signing at the integration",
+            "type": [
+              "string",
               "null"
             ]
           },
@@ -151246,7 +151484,7 @@
                   ]
                 },
                 "verification": {
-                  "description": "how they prove who they are",
+                  "description": "how they prove who they are; provider: as the integration asks",
                   "type": [
                     "string",
                     "null"
@@ -152982,6 +153220,13 @@
               "null"
             ]
           },
+          "esign_provider": {
+            "description": "who collects signatures when an envelope names no provider: ket, or an integration that provides esign (id or name)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "paper": {
             "description": "paper of rendered PDFs",
             "type": [
@@ -153404,6 +153649,13 @@
               "null"
             ]
           },
+          "esign_provider": {
+            "description": "who collects signatures when an envelope names no provider: ket, or an integration that provides esign (id or name)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "paper": {
             "description": "paper of rendered PDFs",
             "type": [
@@ -153817,6 +154069,13 @@
               "null"
             ]
           },
+          "esign_provider": {
+            "description": "who collects signatures when an envelope names no provider: ket, or an integration that provides esign (id or name)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "paper": {
             "description": "paper of rendered PDFs",
             "type": [
@@ -154078,7 +154337,7 @@
         "readOnlyHint": false,
         "title": "Change the project's legal settings"
       },
-      "description": "Change the project's legal settings.\n\nChanges the owner's company facts (merged; null or an empty text removes one), the default locale, the paper size, e-signature options (signing, merged; null: the default) or signing_authorities (all of them). Documents already rendered keep their text and sent envelopes their dates. The seal has legal_settings.set_seal.\n\nRisk: write. Permission: legal:admin.\nExample input: {\"company\":{\"legal_name\":\"Acme Ltd\",\"privacy_email\":\"privacy@acme.example\"},\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\"}",
+      "description": "Change the project's legal settings.\n\nChanges the owner's company facts (merged; null or an empty text removes one), the default locale, the paper size, esign_provider (ket or an e-signature integration), e-signature options (signing, merged; null: the default) or signing_authorities (all of them). Documents already rendered keep their text and sent envelopes their dates. The seal has legal_settings.set_seal.\n\nRisk: write. Permission: legal:admin.\nExample input: {\"company\":{\"legal_name\":\"Acme Ltd\",\"privacy_email\":\"privacy@acme.example\"},\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\"}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -154232,6 +154491,11 @@
           "default_locale": {
             "description": "locale, e.g. en or pt-BR",
             "maxLength": 20,
+            "type": "string"
+          },
+          "esign_provider": {
+            "description": "who collects signatures when an envelope names no provider: ket, or an integration that provides esign (id or name)",
+            "maxLength": 100,
             "type": "string"
           },
           "paper": {
@@ -154568,6 +154832,13 @@
           },
           "default_locale": {
             "description": "locale, e.g. en or pt-BR",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "esign_provider": {
+            "description": "who collects signatures when an envelope names no provider: ket, or an integration that provides esign (id or name)",
             "type": [
               "string",
               "null"
@@ -239236,7 +239507,7 @@
         "readOnlyHint": false,
         "title": "Create an incoming webhook endpoint"
       },
-      "description": "Create an incoming webhook endpoint.\n\nCreates an endpoint third parties POST to (`url`, no Ket key): each request is verified in Ket over the raw\nbody by `scheme` (standard_webhooks, stripe, github, gitlab, gitea, slack, shopify, twilio, jwt, basic, hmac,\nbearer, grafana, cap, typeform, tally, surveymonkey, url_secret (`?key=` in the URL) or none), stored, answered 202, and runs the environment's `webhooks.incoming(name).receive` script handlers\nas a durable job. Stripe, Slack, Shopify and Twilio need the provider's signing secret; the others generate one\nwhen absent. `allowed_cidrs` limits the callers' addresses, `handlers` the scripts that run. The secret is\nreturned only here, and never to an agent or MCP caller (they may create endpoints that generate one).\n\nRisk: write. Permission: pipelines:write.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"name\":\"stripe\",\"scheme\":\"stripe\"}",
+      "description": "Create an incoming webhook endpoint.\n\nCreates an endpoint third parties POST to (`url`, no Ket key): each request is verified in Ket over the raw\nbody by `scheme` (standard_webhooks, stripe, github, gitlab, gitea, slack, shopify, twilio, jwt, basic, hmac,\nbearer, grafana, cap, typeform, tally, surveymonkey, url_secret (`?key=` in the URL),\ndocusign, dropbox_sign, documenso, opensign or none), stored, answered 202, and runs the environment's `webhooks.incoming(name).receive` script handlers\nas a durable job. Stripe, Slack, Shopify and Twilio need the provider's signing secret; the others generate one\nwhen absent. `allowed_cidrs` limits the callers' addresses, `handlers` the scripts that run. The secret is\nreturned only here, and never to an agent or MCP caller (they may create endpoints that generate one).\n\nRisk: write. Permission: pipelines:write.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"name\":\"stripe\",\"scheme\":\"stripe\"}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -239294,7 +239565,11 @@
               "typeform",
               "tally",
               "surveymonkey",
-              "url_secret"
+              "url_secret",
+              "docusign",
+              "dropbox_sign",
+              "documenso",
+              "opensign"
             ],
             "type": "string"
           },

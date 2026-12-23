@@ -60,6 +60,7 @@ Response `200`:
     "website": null
   },
   "default_locale": "en",
+  "esign_provider": "ket",
   "paper": "a4",
   "seal": {
     "issuer": "Acme Ltd",
