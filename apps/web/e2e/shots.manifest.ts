@@ -13,6 +13,7 @@ import { liveStream, peopleOps } from "./people.fixtures";
 import { AD_SPEND_SHOTS } from "./shots.ad-spend";
 import { AI_CONFIG_SHOTS } from "./shots.ai-config";
 import { ALERT_SHOTS } from "./shots.alerts";
+import { ANNOTATION_SHOTS } from "./shots.annotations";
 import { BACKUP_SHOTS } from "./shots.backups";
 import { BROADCAST_SHOTS } from "./shots.broadcasts";
 import { CRASH_SHOTS } from "./shots.crash";
@@ -756,6 +757,7 @@ const PAGE_SHOTS: Shot[] = [
   ...DSR_FORM_SHOTS,
   ...UI_KIT_SHOTS,
   ...AD_SPEND_SHOTS,
+  ...ANNOTATION_SHOTS,
   ...viewShots([...CRASH_SHOTS, ...FLAG_SHOTS]),
   ...shareShots,
   ...reportShots,
