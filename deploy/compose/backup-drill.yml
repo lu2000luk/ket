@@ -1,0 +1,91 @@
+# The stack of the restore drill (scripts/backup-drill/drill.mjs starts, destroys and restores it; 13 §8.8, #124).
+# Not an install to run: fixed throwaway credentials, no published port. The DRILL_* variables come from the script.
+name: ket-drill
+
+services:
+  ket:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile
+    image: ${KET_DRILL_IMAGE:-ket:local}
+    environment:
+      KET_PUBLIC_URL: http://localhost:8080
+      KET_SECRET_KEY_BASE: drill-only-secret-key-base-0123456789-0123456789-0123456789-0123456789
+      KET_ENCRYPTION_KEYS: drill:ZHJpbGwtb25seS1rZXlyaW5nLTAxMjM0NTY3ODktYWI=
+      KET_APP_DB_URL: ${DRILL_APP_DB_URL:-file:/var/lib/ket/app.db}
+      KET_ANALYTICS_DB: ${DRILL_ANALYTICS_DB:-clickhouse}
+      KET_CH_URL: http://clickhouse:8123/ket
+      KET_CH_USER: ket
+      KET_CH_PASSWORD: ket
+      KET_STORAGE_URL: file:///var/lib/ket/objects
+      KET_GEOIP_AUTO_UPDATE: "false"
+      KET_BACKUP_ACCESS_KEY_ID: AKTEST
+      KET_BACKUP_SECRET_ACCESS_KEY: drill
+      DRILL_EVENTS: ${DRILL_EVENTS:-20000}
+    volumes:
+      - ket-data:/var/lib/ket
+      - ../../scripts/backup-drill:/drill:ro
+      - ${DRILL_OUT:?run scripts/backup-drill/drill.mjs}:/out
+    healthcheck:
+      test:
+        - CMD
+        - bash
+        - -c
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/9090 &&
+          printf 'GET /_health/ready HTTP/1.0\r\n\r\n' >&3 &&
+          head -n1 <&3 | grep -q ' 200 '
+      interval: 2s
+      timeout: 5s
+      retries: 150
+    stop_grace_period: 60s
+
+  postgres:
+    image: postgres:17.12
+    environment: { POSTGRES_USER: ket, POSTGRES_PASSWORD: ket, POSTGRES_DB: ket }
+    volumes: [pg:/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD, pg_isready, -U, ket, -d, ket]
+      interval: 2s
+      retries: 60
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:25.8.33.6
+    environment:
+      CLICKHOUSE_DB: ket
+      CLICKHOUSE_USER: ket
+      CLICKHOUSE_PASSWORD: ket
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1
+    volumes:
+      - ch:/var/lib/clickhouse
+      - ./ch-s3/access.xml:/etc/clickhouse-server/config.d/access.xml:ro
+    ulimits:
+      nofile: { soft: 262144, hard: 262144 }
+    healthcheck:
+      test: [CMD-SHELL, "clickhouse-client --user ket --password ket -q 'SELECT 1'"]
+      interval: 2s
+      retries: 60
+
+  # Ket.Test.FakeS3 out of the test sources, run by the Ket image
+  r2: &store
+    image: ${KET_DRILL_IMAGE:-ket:local}
+    command: [eval, 'Code.eval_file("/drill/fake_s3.exs")']
+    environment: &store-env
+      DRILL_S3_MODE: r2
+      DRILL_FAKE_S3: /support/fake_s3.ex
+    volumes:
+      - ../../scripts/backup-drill:/drill:ro
+      - ../../server/test/support/fake_s3.ex:/support/fake_s3.ex:ro
+    healthcheck:
+      test: [CMD, bash, -c, "exec 3<>/dev/tcp/127.0.0.1/9000"]
+      interval: 2s
+      retries: 30
+  hf:
+    <<: *store
+    environment: { <<: *store-env, DRILL_S3_MODE: hf, DRILL_S3_CDN: hf-cdn }
+    networks: { default: { aliases: [hf-cdn] } }
+
+volumes:
+  ket-data:
+  pg:
+  ch:
