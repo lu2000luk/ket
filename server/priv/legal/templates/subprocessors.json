@@ -1,15 +1,7 @@
 {
   "vars_schema": {
     "type": "object",
-    "properties": {
-      "notice_days": {
-        "type": "integer",
-        "description": "Days of notice before a sub-processor is added or replaced; keep it equal to your DPA",
-        "default": 30,
-        "minimum": 1,
-        "maximum": 365
-      }
-    }
+    "properties": {}
   },
   "filled_by": {}
 }

@@ -258,12 +258,12 @@ defmodule Ket.Ops.Legal.PartiesUpdate do
 
   @impl true
   def run(_actor, input, opts) do
-    fields = [:signatory, :contacts | Party.fields()]
+    fields = [:signatory, :contacts, :notices | Party.fields()]
     attrs = input |> Op.params() |> Map.take(fields) |> Map.merge(Op.nulls(opts, fields))
 
     with {:ok, p} <- Parties.get(opts[:target].project_id, input.id),
          {:ok, new} <- Parties.update(p, attrs) do
-      company = for k <- Party.fields(), Map.get(p, k) != Map.get(new, k), do: k
+      company = for k <- [:notices | Party.fields()], Map.get(p, k) != Map.get(new, k), do: k
 
       # people are named in the audit log as changed, never with their data
       changes =

@@ -74,13 +74,18 @@ Response `200`:
     "effective_at": "2026-12-10",
     "env_id": "env_01h455vb4pex5vsknk084sn02q",
     "expires_at": null,
+    "facts_changed": null,
     "id": "lgd_01h455vb4pex5vsknk084sn02q",
     "locale": "en",
     "number": "DPA-2026-0001",
     "party_id": "lgp_01h455vb4pex5vsknk084sn02q",
     "party_name": "Example GmbH",
     "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+    "public_url": null,
+    "published_at": null,
+    "published_version": null,
     "renewal_days": null,
+    "slug": null,
     "status": "ready",
     "tags": [
       "2026"
@@ -92,7 +97,8 @@ Response `200`:
     "updated_at": "2026-12-10T09:00:00.000000Z",
     "vars": {
       "services": "the Example service"
-    }
+    },
+    "void_reason": null
   },
   "id": "lgd_01h455vb4pex5vsknk084sn02q",
   "version": {
@@ -102,7 +108,9 @@ Response `200`:
     "id": "ldv_01h455vb4pex5vsknk084sn02q",
     "locale": "en",
     "note": null,
+    "notice": null,
     "pages": 9,
+    "published_at": null,
     "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
     "source": "rendered",
     "template_version": 1,

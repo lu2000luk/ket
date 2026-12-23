@@ -104,6 +104,10 @@ defmodule Ket.DataRequests.Page do
     end
   end
 
+  @doc "The shared styles of public pages (`.dsr`), without a theme."
+  @spec base_css() :: String.t()
+  def base_css, do: @css
+
   @doc "The styles: the shared ones, the theme on `sel` and the form's own rules."
   @spec css(Form.t(), String.t(), String.t() | nil) :: String.t()
   def css(f, sel, scheme \\ nil), do: Theme.css(f.theme, sel, scheme) <> @css <> rules(f)
@@ -579,7 +583,9 @@ defmodule Ket.DataRequests.Page do
     ]
   end
 
-  defp language(l), do: @languages[l] || named(String.split(l, "-", parts: 2)) || l
+  @doc "A language's own name; the tag of one that is not listed."
+  @spec language(String.t()) :: String.t()
+  def language(l), do: @languages[l] || named(String.split(l, "-", parts: 2)) || l
 
   defp named([l, region]), do: @languages[l] && "#{@languages[l]} (#{region})"
   defp named(_), do: nil

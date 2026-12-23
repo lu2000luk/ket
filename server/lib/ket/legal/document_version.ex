@@ -6,6 +6,10 @@ defmodule Ket.Legal.DocumentVersion do
   (`Ket.Legal.Sealed`): `%{"markdown", "vars", "names", "file_key"}`, the rendered text, the values it was filled
   with, the personal data in it that is masked without `pii:read`, and the key its PDF is encrypted with. `source`
   is `rendered` or `uploaded` (no markdown, facts or fields).
+
+  A version that was ever published has `published_at` and stays public with its text (`public_markdown`: nothing in it
+  is secret any more). `notice` is what was mailed with it (22 §13.2): `%{"changes", "effective_at", "note",
+  "recipients", "sent_at", "by"}`.
   """
   use Ket.ID.Schema, prefix: "ldv"
 
@@ -28,6 +32,9 @@ defmodule Ket.Legal.DocumentVersion do
     field :fields, Ket.Types.JSON, default: []
     field :facts, Ket.Types.JSON
     field :note, :string
+    field :published_at, :utc_datetime_usec
+    field :public_markdown, :string
+    field :notice, Ket.Types.JSON
     field :created_by, :string
     timestamps(updated_at: false)
   end

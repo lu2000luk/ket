@@ -19,7 +19,7 @@ defmodule Ket.Integrations.Kinds do
     ScriptSources
   }
 
-  alias Ket.Integrations.Obs
+  alias Ket.Integrations.{Obs, Vendors}
 
   @builtin %{
     "discord" => Channels.Discord,
@@ -127,7 +127,7 @@ defmodule Ket.Integrations.Kinds do
     end
   end
 
-  @doc "One catalog entry: key, title, category, description, capabilities, config schema, inbound scheme, docs."
+  @doc "One catalog entry: key, title, category, description, capabilities, config schema, inbound scheme, vendor, docs."
   @spec describe(String.t(), module()) :: map()
   def describe(key, mod) do
     meta = mod.meta()
@@ -145,9 +145,19 @@ defmodule Ket.Integrations.Kinds do
       syncs: function_exported?(mod, :sync, 3),
       queries: function_exported?(mod, :query, 3),
       matrix: if(Obs.kind?(mod), do: mod.matrix()),
+      vendor: key |> Vendors.of(meta) |> vendor(),
       docs: meta[:docs]
     }
   end
+
+  defp vendor(nil), do: nil
+
+  defp vendor(v),
+    do:
+      Map.merge(
+        %{country: nil, location: nil, mechanism: nil, dpa_url: nil, hosts: [], personal: true},
+        v
+      )
 
   @doc "The catalog, sorted by category then title."
   @spec catalog() :: [map()]

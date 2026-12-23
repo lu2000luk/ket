@@ -582,6 +582,15 @@ Generated per project (Art 30(1) as controller for the owner's own end users and
 - **Publishing.** `legal_documents.publish` freezes a version and serves it at `GET /p/v1/legal/<org>/<project>/<slug>` (server-rendered HTML, no JavaScript, three-input theme like the DSR form, `?lang=`), with `.md`, `.json` and `.pdf` variants, `/v/<n>` for every past version and a changelog. Publishing the privacy or cookie policy can bump the banner's `policyVersion` (06 §5.3.5, "Re-ask visitors for consent", off by default for wording-only changes) and sets the banner's policy link. An embed snippet (`<iframe>` or a fetch of the `.json`) and the `legal_documents.public_url` Op serve apps that host policies themselves.
 - **Staleness.** When the facts a published document used change (a new sub-processor, a new purpose, a retention change), the document shows "Facts changed" with the diff and a one-click new draft; nothing republishes by itself.
 
+As built (Milestone H, #425):
+
+- **Sources.** `Ket.Compliance.Subprocessors` has plugin sources for integration installs (`vendor` metadata in the kind's `meta/0`, else `Ket.Integrations.Vendors`), message channels, CRM destinations and the mail server; `compliance.subprocessors` shows them too. A new kind (e-sign, §15) only adds `vendor` to its `meta/0`. An install of a vendor's kind on a host that is not the vendor's (a self-hosted Sentry) is named by its host. `Ket.Legal.Subprocessors` keeps the entries of one environment, its project and the org. DPF is a mechanism the owner can pick; no vendor claims it by default: the General Court upheld it (T-553/23), and the appeal C-703/25 P had no judgment on 2026-12-23. Vendors under SCCs say `sccs`.
+- **Overrides and manual entries** are one map per kind in `legal_settings` (`subprocessors`, `activities`), keyed by the generated entry or `manual:<n>`, instead of a `manual_subprocessors` list, and are written by `subprocessors.update_entry` and `ropa.update_manual` only.
+- **Notices.** The daily job renders the draft version, fires `legal_document.facts_changed` and mails the org's owners and admins once per change. `subprocessors.publish_notice` publishes and queues one mail per address: confirmed subscribers and the contacts (else the signatory) of every party with a ready, sent or signed DPA whose `notices` are on. `effective_at` defaults to `legal_settings.notice_days` (30). Objection links are signed (HMAC), name the version and who got the mail, work once and until the effective date. `legal_requests.list`, `.get`, `.approve` and `.reject` decide objections; #428 adds its `dpa` type to the same table and Ops.
+- **RoPA.** Activities `analytics`, `crashes`, `feedback`, `ai`, `messaging`, `privacy`, `agreements`, `accounts`, listed when the environment uses them. Replay (R-42) adds one entry to `Ket.Legal.Ropa`.
+- **Policies.** `legal_settings.legal_bases` holds the basis per purpose and activity, `cookies` the owner's cookies, `page` the theme, texts per language, `allowed_origins`, `subscriptions` and `confirmations_per_hour`. SDK storage names are exported by `@ket/js/storage-keys`; a test keeps them equal to `server/priv/legal/sdk-storage.json` and to the names in the source.
+- **Publishing.** Documents with one slug are the languages of one page. Every published version keeps its text in clear (`public_markdown`), so pages need no vault key. `/v/<n>` is `noindex`. Staleness compares only the sections a text prints.
+
 ## 14. Built-in e-signature
 
 ### 14.1 Flow
@@ -692,6 +701,8 @@ Rules: the agent never sends envelopes, signs, approves requests or publishes; t
 The public signing, request and policy endpoints are not member Ops; they are rate-limited public routes on the `KetWeb.Public` family (14 §16.1). Scripts: `utils.legal.documents(…)`, `.issue(…)` and `.status(…)` with capability `legal: "read" | "write"` (no send, void or sign from scripts; sending stays a member action unless a member pre-approves a template for scripted sending with `legal_templates.update` `script_send: true`, which allows `utils.legal.send(…)` for that template).
 
 As built (Milestone H, #424): `legal_templates.*`, `legal_parties.*`, `legal_documents.*` without publish, unpublish, void and public_url (#425, #426), `legal_documents.diff` in addition, `legal_facts.*`, and `legal_settings.get`/`.update` for the company facts, locale and paper. Documents are addressed by id or number, templates by id or key. `legal_parties.delete` and `legal_templates.delete` need `legal:delete` (org owner and admin). Without `pii:read`, people read as `•••` in the text and the PDF is refused; `legal_documents.download` is audited, and so is each use of its link. `utils.legal.issue` renders at once and returns the document with its `sha256`; `utils.legal.send` and `script_send` come with #426.
+
+As built (Milestone H, #425): `legal_documents.publish`, `.unpublish`, `.void`, `.public_url`, `subprocessors.list`, `.update_entry`, `.publish_notice` (with `dry_run`), `subprocessor_subscribers.list`, `.remove`, `ropa.get`, `.export`, `.update_manual` and `legal_requests.list`, `.get`, `.approve`, `.reject`. `reprompt` and `set_banner_link` of a publish change the consent banner, so they also need `compliance:admin`. `legal_documents.get` returns `facts_changes`, and the list marks `facts_changed`. Webhooks: `legal_document.published`, `legal_document.facts_changed`, `legal_request.received`, `subprocessors.changed`.
 
 # Part D — Annotations (H, feature 12)
 
@@ -865,6 +876,8 @@ As built (Milestone H, #424): plus `legal_template_versions` (§12); all legal t
 - **Public pages** (signing, requests, policies, verification) follow 14 §19–§20: rate limits, no enumeration, no identity in URLs or logs, strict CSP.
 
 As built (Milestone H, #424): DSR requests name a user, distinct or device id, never an email address, so `app:legal_parties` is not registered as a DSR store: `legal_parties.delete` erases the people of a counterparty. #426 and #428 register their stores once requests can name an email.
+
+As built (Milestone H, #425): the same holds for `app:subprocessor_subscribers` and objections in `app:legal_requests`. Unsubscribing erases the address, `subprocessor_subscribers.remove` the row, and an address nobody confirmed goes after 7 days. Both tables hold the address sealed, plus a keyed hash to find it again.
 
 ## 26. Limits (defaults; env or project settings)
 

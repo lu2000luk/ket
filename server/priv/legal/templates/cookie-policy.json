@@ -13,22 +13,6 @@
         "description": "Page where visitors change their choice (https://…)",
         "pattern": "^https://[^\\s()<>]+$",
         "maxLength": 1000
-      },
-      "cookies": {
-        "type": "array",
-        "description": "Cookies and storage entries to list",
-        "items": {
-          "type": "object",
-          "properties": {
-            "name": { "type": "string", "maxLength": 200 },
-            "provider": { "type": "string", "maxLength": 200 },
-            "purpose": { "type": "string", "maxLength": 500 },
-            "lifetime": { "type": "string", "maxLength": 100 }
-          },
-          "required": ["name", "purpose"]
-        },
-        "default": [],
-        "maxItems": 500
       }
     }
   },
