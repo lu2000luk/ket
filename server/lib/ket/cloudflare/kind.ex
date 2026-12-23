@@ -91,7 +91,7 @@ defmodule Ket.Cloudflare.Kind do
           "type" => "array",
           "title" => "Zones with traffic metrics",
           "items" => %{"type" => "string", "maxLength" => 64},
-          "maxItems" => 50,
+          "maxItems" => Cloudflare.setting(:cloudflare_max_traffic_zones),
           "description" => "Zone ids; each costs one query per read"
         },
         "budget_share" => %{

@@ -153,7 +153,9 @@ defmodule Ket.Config do
     cloudflare_flush_s: [type: {:in, 5..3_600}, default: 60],
     cloudflare_max_workers: [type: {:in, 1..1_000}, default: 200],
     cloudflare_metrics_catchup_h: [type: {:in, 1..744}, default: 24],
-    cloudflare_retired_keep_days: [type: {:in, 1..3_650}, default: 30]
+    cloudflare_retired_keep_days: [type: {:in, 1..3_650}, default: 30],
+    cloudflare_scripts_every_s: [type: {:in, 60..21_600}, default: 900],
+    cloudflare_max_traffic_zones: [type: {:in, 1..1_000}, default: 50]
   ]
 
   # {key, env var, parser, required in prod?}
@@ -353,7 +355,9 @@ defmodule Ket.Config do
     {:cloudflare_flush_s, "KET_CLOUDFLARE_FLUSH_S", :pos_int, false},
     {:cloudflare_max_workers, "KET_CLOUDFLARE_MAX_WORKERS", :pos_int, false},
     {:cloudflare_metrics_catchup_h, "KET_CLOUDFLARE_METRICS_CATCHUP_H", :pos_int, false},
-    {:cloudflare_retired_keep_days, "KET_CLOUDFLARE_RETIRED_KEEP_DAYS", :pos_int, false}
+    {:cloudflare_retired_keep_days, "KET_CLOUDFLARE_RETIRED_KEEP_DAYS", :pos_int, false},
+    {:cloudflare_scripts_every_s, "KET_CLOUDFLARE_SCRIPTS_EVERY_S", :pos_int, false},
+    {:cloudflare_max_traffic_zones, "KET_CLOUDFLARE_MAX_TRAFFIC_ZONES", :pos_int, false}
   ]
 
   # boot settings an instance admin may also store in the app DB (`Ket.Config.Instance`): a set env var wins, then the
@@ -406,7 +410,9 @@ defmodule Ket.Config do
     cloudflare_flush_s: :live,
     cloudflare_max_workers: :live,
     cloudflare_metrics_catchup_h: :live,
-    cloudflare_retired_keep_days: :live
+    cloudflare_retired_keep_days: :live,
+    cloudflare_scripts_every_s: :live,
+    cloudflare_max_traffic_zones: :live
   ]
 
   # KET_TRUSTED_PROXIES presets (Ket.Proxy.Presets.names/0, kept equal by Ket.ProxyTest)

@@ -274,6 +274,47 @@ defmodule Ket.Cloudflare.MetricsTest do
       assert {:ok, %{script: "other"}} = track(c, %{account_id: "acc-2", script: "other"})
     end
 
+    test "calls made with an install read before another change lose nothing", c do
+      stale = install(c)
+
+      for {script, ratio} <- [{"a", 0.1}, {"b", 0.2}, {"c", 0.3}] do
+        attrs = %{script: script, error_ratio: ratio, backfill_days: 1}
+        assert {:ok, _, _, _} = Workers.track(stale, attrs, nil, c.now)
+      end
+
+      two = install(c)
+      assert {:ok, _, _, _} = Workers.untrack(two, %{script: "a"})
+      assert {:ok, _, _, _} = Workers.untrack(two, %{script: "b"})
+      assert [%{id: "acc-1/c", error_ratio: 0.3}] = Workers.tracked(install(c))
+      assert Map.keys(state(c)["backfill"]) == ["acc-1/c"]
+
+      # the limit counts what is stored, not what the caller read
+      saved = Application.get_env(:ket, :boot, [])
+      on_exit(fn -> Application.put_env(:ket, :boot, saved) end)
+      Application.put_env(:ket, :boot, Keyword.put(saved, :cloudflare_max_workers, 1))
+
+      assert {:error, %Error{details: %{reason: "max_workers"}}} =
+               Workers.track(stale, %{script: "d"}, nil, c.now)
+    end
+
+    test "the zone limit and the script list's interval are settings", c do
+      {:ok, _} = track(c)
+      saved = Application.get_env(:ket, :boot, [])
+      on_exit(fn -> Application.put_env(:ket, :boot, saved) end)
+
+      boot = [cloudflare_max_traffic_zones: 1, cloudflare_scripts_every_s: 60]
+      Application.put_env(:ket, :boot, Keyword.merge(saved, boot))
+      zones = &%{config: %{"traffic_zones" => &1}}
+
+      assert {:error, %Error{}} =
+               Integrations.update(%{org_id: c.org}, c.id, zones.(["z1", "z2"]))
+
+      assert {:ok, _, _} = Integrations.update(%{org_id: c.org}, c.id, zones.([]))
+
+      {:ok, _} = poll(c)
+      assert {:ok, %{ran: ["scripts"]}} = poll(c, 60, force: false)
+    end
+
     test "another environment: the old monitor retires, the new one starts at 0", c do
       {:ok, _} = track(c)
       put(c, "shop-api", 3, %{"success" => 10})

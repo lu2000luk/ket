@@ -185,7 +185,9 @@ events to Ket, they become the metric `cloudflare.security.events`.
 Cloudflare allows 300 analytics queries per 5 minutes and user. Ket uses at most 30 % of it: one account with up to 100
 Workers takes 2 queries per read, a zone takes 1. When that is not enough, zones are read less often first, then
 Workers. Two settings of the connection change this: `budget_share` (0.05 to 0.9) and `metrics_every_s` (300 to 3600).
-One connection tracks up to 200 Workers (`KET_CLOUDFLARE_MAX_WORKERS`).
+One connection tracks up to 200 Workers (`KET_CLOUDFLARE_MAX_WORKERS`) and 50 zones
+(`KET_CLOUDFLARE_MAX_TRAFFIC_ZONES`). Ket lists the account's Workers every 15 minutes
+(`KET_CLOUDFLARE_SCRIPTS_EVERY_S`) to see which ones were removed.
 
 ## Troubleshooting
 

@@ -165540,6 +165540,14 @@
               "null"
             ]
           },
+          "cloudflare_max_traffic_zones": {
+            "description": "KET_CLOUDFLARE_MAX_TRAFFIC_ZONES; null clears back to the default",
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "cloudflare_max_workers": {
             "description": "KET_CLOUDFLARE_MAX_WORKERS; null clears back to the default",
             "minimum": 1,
@@ -165558,6 +165566,14 @@
           },
           "cloudflare_retired_keep_days": {
             "description": "KET_CLOUDFLARE_RETIRED_KEEP_DAYS; null clears back to the default",
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "cloudflare_scripts_every_s": {
+            "description": "KET_CLOUDFLARE_SCRIPTS_EVERY_S; null clears back to the default",
             "minimum": 1,
             "type": [
               "integer",

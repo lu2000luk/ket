@@ -99,10 +99,12 @@ their series, for example CPU time p99 above 40 ms: `{metric: "krm.metric", filt
 
 `cloudflare.exceptions` and `cloudflare.security` take the aggregation `count` for the total of the window, need no
 tracked Worker, and read a group without rows as 0. A Worker that reports the same exception on several ways counts it
-once. `cloudflare.error_ratio` is a few minutes behind: use a `window_s` of 600 or more.
+once. `cloudflare.error_ratio` is a few minutes behind: use a `window_s` of 600 or more. Logpush
+batches also arrive minutes after their events: for `cloudflare.security`, and for the exceptions of Workers that only
+send Logpush, use a `window_s` of 900 or more.
 
 Two Cloudflare rules ship disabled and without routes: Cloudflare Worker errors (above 2 % for 10 minutes) and
-Cloudflare Worker exceptions (more than 10 per minute).
+Cloudflare Worker exceptions (more than 10 per minute over 15 minutes).
 
 ### Event rules, defaults and preview
 

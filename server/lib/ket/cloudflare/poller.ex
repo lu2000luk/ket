@@ -8,7 +8,7 @@ defmodule Ket.Cloudflare.Poller do
   | Stream | What | Every | Priority |
   |---|---|---|---|
   | `workers` | requests, errors, subrequests, CPU and wall time per tracked worker and minute | `metrics_every_s` (300 s) | 1 |
-  | `scripts` | `GET /accounts/{id}/workers/scripts`: which workers exist, and the monitor states | 900 s | 2 |
+  | `scripts` | `GET /accounts/{id}/workers/scripts`: which workers exist, and the monitor states | `KET_CLOUDFLARE_SCRIPTS_EVERY_S` (900 s) | 2 |
   | `zones` | end-user requests per status class of the `traffic_zones` | `metrics_every_s` | 3 |
   | `security` | the zones' firewall events stored from Logpush (no Cloudflare call) | `metrics_every_s` | 4 |
 
@@ -49,7 +49,6 @@ defmodule Ket.Cloudflare.Poller do
   @queries_per_5min 300
   @share 0.3
   @every_s 300
-  @scripts_every_s 900
   @slack_ms 5_000
   @lag_ms 2 * @minute
   @overlap_ms 10 * @minute
@@ -157,7 +156,12 @@ defmodule Ket.Cloudflare.Poller do
       Enum.filter(
         [
           %{name: "workers", priority: 1, every_s: ctx.every_s, queries: worker_queries(ctx)},
-          %{name: "scripts", priority: 2, every_s: @scripts_every_s, queries: 0},
+          %{
+            name: "scripts",
+            priority: 2,
+            every_s: Cloudflare.setting(:cloudflare_scripts_every_s),
+            queries: 0
+          },
           %{name: "zones", priority: 3, every_s: ctx.every_s, queries: length(ctx.zones)},
           %{name: "security", priority: 4, every_s: ctx.every_s, queries: 0}
         ],
@@ -712,10 +716,9 @@ defmodule Ket.Cloudflare.Poller do
   # --- state --------------------------------------------------------------------------------------------------------
 
   # read-modify-write of the stored state, so a track, untrack or backfill during a poll is not lost
-  defp save(%Integration{id: id}, fun) do
+  defp save(%Integration{} = i, fun) do
     {:ok, i} =
-      Repo.transact_write(fn ->
-        fresh = Repo.get!(Integration, id)
+      Integrations.with_lock(i, fn fresh ->
         cursor = Map.put(fresh.cursor || %{}, "metrics", fun.(state(fresh), fresh))
         {:ok, fresh |> Ecto.Changeset.change(cursor: cursor) |> Repo.update!()}
       end)

@@ -1521,7 +1521,8 @@ defmodule Ket.AlertRules do
       "metric" => "cloudflare.exceptions",
       "op" => ">",
       "threshold" => 10,
-      "window_s" => 300,
+      # Logpush batches arrive minutes after their events
+      "window_s" => 900,
       "group_by" => ["script"],
       "severity" => "error"
     }

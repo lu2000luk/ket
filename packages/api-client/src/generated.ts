@@ -24113,12 +24113,16 @@ export interface Ops {
       cloudflare_max_installs?: number | null;
       /** KET_CLOUDFLARE_MAX_SERVICES; null clears back to the default */
       cloudflare_max_services?: number | null;
+      /** KET_CLOUDFLARE_MAX_TRAFFIC_ZONES; null clears back to the default */
+      cloudflare_max_traffic_zones?: number | null;
       /** KET_CLOUDFLARE_MAX_WORKERS; null clears back to the default */
       cloudflare_max_workers?: number | null;
       /** KET_CLOUDFLARE_METRICS_CATCHUP_H; null clears back to the default */
       cloudflare_metrics_catchup_h?: number | null;
       /** KET_CLOUDFLARE_RETIRED_KEEP_DAYS; null clears back to the default */
       cloudflare_retired_keep_days?: number | null;
+      /** KET_CLOUDFLARE_SCRIPTS_EVERY_S; null clears back to the default */
+      cloudflare_scripts_every_s?: number | null;
       /** KET_CLOUDFLARE_TOKEN_CHECK_TIMEOUT_MS; null clears back to the default */
       cloudflare_token_check_timeout_ms?: number | null;
       /** KET_CLOUDFLARE_TOKEN_WARN_DAYS; null clears back to the default */

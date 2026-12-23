@@ -72,7 +72,7 @@ defmodule Ket.Integrations do
       Jobs.Run
     ]
 
-  import Ecto.Query, only: [from: 2]
+  import Ecto.Query, only: [from: 2, lock: 2]
 
   require Logger
 
@@ -335,8 +335,33 @@ defmodule Ket.Integrations do
   def update(target, ref, attrs) do
     with {:ok, i} <- get(target, ref),
          {:ok, mod} <- Kinds.fetch(i.kind) do
-      changed(apply_update(target, i, mod, attrs))
+      changed(locked_update(target, i, mod, attrs))
     end
+  end
+
+  defp locked_update(target, i, mod, attrs) do
+    result =
+      with_lock(i, fn i ->
+        with {:ok, i, changes} <- apply_update(target, i, mod, attrs), do: {:ok, {i, changes}}
+      end)
+
+    with {:ok, {i, changes}} <- result, do: {:ok, i, changes}
+  end
+
+  @doc """
+  Runs `fun` with install `i` read again under a row lock, in one write transaction (`fun` answers `{:ok, _}` or
+  `{:error, _}`), so a change computed from its `config` or `cursor` loses no concurrent one.
+  """
+  @spec with_lock(Integration.t(), (Integration.t() -> {:ok, r} | {:error, term()})) ::
+          {:ok, r} | {:error, term()}
+        when r: term()
+  def with_lock(%Integration{id: id}, fun) do
+    Repo.transact_write(fn ->
+      q = from i in Integration, where: i.id == ^id
+      # SQLite: the immediate transaction is the lock
+      q = if Repo.dialect() == :postgres, do: lock(q, "FOR UPDATE"), else: q
+      q |> Repo.one!() |> fun.()
+    end)
   end
 
   defp apply_update(target, i, mod, attrs) do

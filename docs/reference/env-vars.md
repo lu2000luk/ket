@@ -300,3 +300,5 @@ docker compose exec ket /opt/ket/bin/ket-entry doctor
 | <a id="ket_cloudflare_max_workers"></a>`KET_CLOUDFLARE_MAX_WORKERS` | integer ≥ 1, live | `200` | the most Workers whose metrics one Cloudflare connection reads (1 to 1000) |
 | <a id="ket_cloudflare_metrics_catchup_h"></a>`KET_CLOUDFLARE_METRICS_CATCHUP_H` | integer ≥ 1, live | `24` | how many hours of Cloudflare metrics Ket reads after it was down (1 to 744) |
 | <a id="ket_cloudflare_retired_keep_days"></a>`KET_CLOUDFLARE_RETIRED_KEEP_DAYS` | integer ≥ 1, live | `30` | days before the monitor of a removed or untracked Worker is deleted (1 to 3650) |
+| <a id="ket_cloudflare_scripts_every_s"></a>`KET_CLOUDFLARE_SCRIPTS_EVERY_S` | integer ≥ 1, live | `900` | seconds between two reads of an account's Worker list, which show removed Workers (60 to 21600) |
+| <a id="ket_cloudflare_max_traffic_zones"></a>`KET_CLOUDFLARE_MAX_TRAFFIC_ZONES` | integer ≥ 1, live | `50` | zones with traffic metrics per Cloudflare connection (1 to 1000) |

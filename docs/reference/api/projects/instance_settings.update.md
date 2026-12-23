@@ -40,9 +40,11 @@ admin; audited.
 | `cloudflare_max_destinations` | body | integer \| null |  | KET_CLOUDFLARE_MAX_DESTINATIONS; null clears back to the default |
 | `cloudflare_max_installs` | body | integer \| null |  | KET_CLOUDFLARE_MAX_INSTALLS; null clears back to the default |
 | `cloudflare_max_services` | body | integer \| null |  | KET_CLOUDFLARE_MAX_SERVICES; null clears back to the default |
+| `cloudflare_max_traffic_zones` | body | integer \| null |  | KET_CLOUDFLARE_MAX_TRAFFIC_ZONES; null clears back to the default |
 | `cloudflare_max_workers` | body | integer \| null |  | KET_CLOUDFLARE_MAX_WORKERS; null clears back to the default |
 | `cloudflare_metrics_catchup_h` | body | integer \| null |  | KET_CLOUDFLARE_METRICS_CATCHUP_H; null clears back to the default |
 | `cloudflare_retired_keep_days` | body | integer \| null |  | KET_CLOUDFLARE_RETIRED_KEEP_DAYS; null clears back to the default |
+| `cloudflare_scripts_every_s` | body | integer \| null |  | KET_CLOUDFLARE_SCRIPTS_EVERY_S; null clears back to the default |
 | `cloudflare_token_check_timeout_ms` | body | integer \| null |  | KET_CLOUDFLARE_TOKEN_CHECK_TIMEOUT_MS; null clears back to the default |
 | `cloudflare_token_warn_days` | body | integer \| null |  | KET_CLOUDFLARE_TOKEN_WARN_DAYS; null clears back to the default |
 | `connectors_allow_local_files` | body | boolean \| null |  | KET_CONNECTORS_ALLOW_LOCAL_FILES; null clears back to the default |

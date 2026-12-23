@@ -1886,6 +1886,34 @@
       "setting": "live",
       "type": "integer ≥ 1",
       "values": null
+    },
+    {
+      "compose_only": false,
+      "default": "900",
+      "example": null,
+      "group": "Cloudflare",
+      "key": "cloudflare_scripts_every_s",
+      "meaning": "seconds between two reads of an account's Worker list, which show removed Workers (60 to 21600)",
+      "name": "KET_CLOUDFLARE_SCRIPTS_EVERY_S",
+      "required": false,
+      "secret": false,
+      "setting": "live",
+      "type": "integer ≥ 1",
+      "values": null
+    },
+    {
+      "compose_only": false,
+      "default": "50",
+      "example": null,
+      "group": "Cloudflare",
+      "key": "cloudflare_max_traffic_zones",
+      "meaning": "zones with traffic metrics per Cloudflare connection (1 to 1000)",
+      "name": "KET_CLOUDFLARE_MAX_TRAFFIC_ZONES",
+      "required": false,
+      "secret": false,
+      "setting": "live",
+      "type": "integer ≥ 1",
+      "values": null
     }
   ]
 }

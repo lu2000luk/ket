@@ -273,7 +273,8 @@ defmodule Ket.Cloudflare.MetricsStorageTest do
 
   test "exceptions per script: the largest of a Worker's paths; the shipped rule fires and resolves",
        c do
-    at = c.now - 2 * @m
+    # a Logpush batch arrives minutes after its events
+    at = c.now - 10 * @m
     for _ <- 1..3, do: span!(c, "shop-api", "exception", at)
     span!(c, "shop-api", "ok", at)
     script = %{"cloudflare.script_name" => "shop-api"}
@@ -291,13 +292,14 @@ defmodule Ket.Cloudflare.MetricsStorageTest do
     log!(c, "cron", %{invocation | "cloudflare.outcome" => "ok"}, at, %{source: "cloudflare"})
     log!(c, "shop-api", script, c.now - 20 * @m, tail)
 
-    assert Events.exceptions(c.env, {c.now - 5 * @m, c.now}, c.opts) ==
+    assert Events.exceptions(c.env, {c.now - 15 * @m, c.now}, c.opts) ==
              {:ok, %{"shop-api" => 5, "cron" => 1}}
 
-    # 5 in 5 minutes are 1 a minute
-    rule = rule!(c, "Cloudflare Worker exceptions", %{threshold: 0.9, resolve_after: 1})
+    # 5 in 15 minutes are a third a minute
+    rule = rule!(c, "Cloudflare Worker exceptions", %{threshold: 0.3, resolve_after: 1})
     :ok = eval(c, rule, c.now)
-    assert [%{state: :firing, labels: %{"script" => "shop-api"}, value: 1.0}] = open(rule)
+    assert [%{state: :firing, labels: %{"script" => "shop-api"}, value: value}] = open(rule)
+    assert_in_delta value, 1 / 3, 0.001
     :ok = eval(c, rule, c.now + 10 * @m)
     assert open(rule) == []
   end

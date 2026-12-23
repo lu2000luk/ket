@@ -4,7 +4,8 @@ defmodule Ket.AlertRules.Cloudflare do
   worker series themselves are KRM series, so `krm.metric` reads them unchanged; these are what it cannot say:
 
     * `cloudflare.exceptions` (env): worker exceptions per minute of the window, by script, counted from the spans,
-      logs, Logpush batches or Tail Worker rows Ket received (`Ket.Cloudflare.Events.exceptions/3`);
+      logs, Logpush batches or Tail Worker rows Ket received (`Ket.Cloudflare.Events.exceptions/3`).
+      Logpush rows arrive minutes after their events: use windows of 15 minutes and more for them;
     * `cloudflare.security` (env): security events per minute of the window, by action, source and zone, from the
       `firewall_events` Logpush rows (`Ket.Cloudflare.Events.security/3`);
     * `cloudflare.error_ratio` (env): failed requests over requests of tracked workers in the window, two
@@ -29,7 +30,8 @@ defmodule Ket.AlertRules.Cloudflare do
       group_by: ["script"],
       zero: true,
       description:
-        "Uncaught exceptions of Cloudflare Workers, from their traces, logs, Logpush or a Tail Worker"
+        "Uncaught exceptions of Cloudflare Workers, from their traces, logs, Logpush or a Tail Worker. " <>
+          "Logpush arrives minutes late: use a window_s of 900 or more"
     },
     %{
       key: "cloudflare.security",
@@ -41,7 +43,8 @@ defmodule Ket.AlertRules.Cloudflare do
       group_by: ["action", "source", "zone"],
       zero: true,
       description:
-        "Requests Cloudflare blocked, challenged or logged, from firewall event Logpush"
+        "Requests Cloudflare blocked, challenged or logged, from firewall event Logpush. It arrives minutes " <>
+          "late: use a window_s of 900 or more"
     },
     %{
       key: "cloudflare.error_ratio",

@@ -111872,6 +111872,14 @@
                     "x-struct": null,
                     "x-validate": null
                   },
+                  "cloudflare_scripts_every_s": {
+                    "description": "KET_CLOUDFLARE_SCRIPTS_EVERY_S; null clears back to the default",
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "cloudflare_api_timeout_ms": {
                     "description": "KET_CLOUDFLARE_API_TIMEOUT_MS; null clears back to the default",
                     "minimum": 1,
@@ -112206,6 +112214,14 @@
                     "description": "KET_INGEST_REGION_SUBDIVISION_HEADER; null clears back to the default",
                     "nullable": true,
                     "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "cloudflare_max_traffic_zones": {
+                    "description": "KET_CLOUDFLARE_MAX_TRAFFIC_ZONES; null clears back to the default",
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
                     "x-struct": null,
                     "x-validate": null
                   },

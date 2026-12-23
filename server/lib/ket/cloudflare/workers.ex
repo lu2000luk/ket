@@ -65,6 +65,16 @@ defmodule Ket.Cloudflare.Workers do
   @spec track(Integration.t(), map(), [String.t()] | nil, integer()) ::
           {:ok, Integration.t(), String.t(), map()} | {:error, Error.t()}
   def track(%Integration{} = i, attrs, scripts, now) do
+    with {:ok, {i, id, new?, before}} <- Integrations.with_lock(i, &put(&1, attrs, scripts)) do
+      worker = Enum.find(tracked(i), &(&1.id == id))
+      i = if before && before.env_id != worker.env_id, do: moved(i, id), else: i
+      i = if new?, do: history(i, id, attrs[:backfill_days] || 7, now), else: i
+      Poller.enqueue(i.id)
+      {:ok, i, id, %{worker: [before, worker]}}
+    end
+  end
+
+  defp put(i, attrs, scripts) do
     with {:ok, account} <- account(i, attrs[:account_id]),
          :ok <- script(attrs.script, account, scripts),
          id = account <> "/" <> attrs.script,
@@ -74,13 +84,8 @@ defmodule Ket.Cloudflare.Workers do
          :ok <- has_env(i, id, attrs[:env_id]),
          :ok <- Cloudflare.own_env(attrs[:env_id], i.org_id),
          before = Enum.find(tracked(i), &(&1.id == id)),
-         {:ok, i, _} <- save(i, changes(i, id, attrs, old)) do
-      worker = Enum.find(tracked(i), &(&1.id == id))
-      i = if before && before.env_id != worker.env_id, do: moved(i, id), else: i
-      i = if new?, do: history(i, id, attrs[:backfill_days] || 7, now), else: i
-      Poller.enqueue(i.id)
-      {:ok, i, id, %{worker: [before, worker]}}
-    end
+         {:ok, i, _} <- save(i, changes(i, id, attrs, old)),
+         do: {:ok, {i, id, new?, before}}
   end
 
   # the new env's monitor starts its own series, the old one's retires
@@ -110,6 +115,14 @@ defmodule Ket.Cloudflare.Workers do
   @spec untrack(Integration.t(), map()) ::
           {:ok, Integration.t(), String.t(), map()} | {:error, Error.t()}
   def untrack(%Integration{} = i, attrs) do
+    with {:ok, {i, id}} <- Integrations.with_lock(i, &remove(&1, attrs)) do
+      i = Poller.forget(i, [id])
+      Monitors.retire_untracked([i], i.id)
+      {:ok, i, id, %{worker: [id, nil]}}
+    end
+  end
+
+  defp remove(i, attrs) do
     with {:ok, account} <- account(i, attrs[:account_id]),
          {:ok, id} <- worker(i, account <> "/" <> attrs.script) do
       drop = fn key -> Map.delete(i.config[key] || %{}, id) end
@@ -120,11 +133,7 @@ defmodule Ket.Cloudflare.Workers do
         "worker_error_ratios" => drop.("worker_error_ratios")
       }
 
-      with {:ok, i, _} <- save(i, config) do
-        i = Poller.forget(i, [id])
-        Monitors.retire_untracked([i], i.id)
-        {:ok, i, id, %{worker: [id, nil]}}
-      end
+      with {:ok, i, _} <- save(i, config), do: {:ok, {i, id}}
     end
   end
 

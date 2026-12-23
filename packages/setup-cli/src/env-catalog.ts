@@ -768,6 +768,16 @@ export const ENV_GROUPS: { group: string; vars: EnvVar[] }[] = [
         "name": "KET_CLOUDFLARE_RETIRED_KEEP_DAYS",
         "def": "30",
         "help": "days before the monitor of a removed or untracked Worker is deleted (1 to 3650)"
+      },
+      {
+        "name": "KET_CLOUDFLARE_SCRIPTS_EVERY_S",
+        "def": "900",
+        "help": "seconds between two reads of an account's Worker list, which show removed Workers (60 to 21600)"
+      },
+      {
+        "name": "KET_CLOUDFLARE_MAX_TRAFFIC_ZONES",
+        "def": "50",
+        "help": "zones with traffic metrics per Cloudflare connection (1 to 1000)"
       }
     ]
   }

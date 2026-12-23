@@ -1302,6 +1302,7 @@ All env vars, validated at boot by `Ket.Config` (NimbleOptions); invalid config 
 | `KET_CLOUDFLARE_TOKEN_CHECK_TIMEOUT_MS` / `KET_CLOUDFLARE_TOKEN_WARN_DAYS` / `KET_CLOUDFLARE_API_MAX_PAGES` | 30000 / 7 / 20 | time limit of one whole token check; days before a token's expiry that its connection shows `degraded`; pages read of one Cloudflare list (28 §7) |
 | `KET_CLOUDFLARE_MAX_ACCOUNTS` / `KET_CLOUDFLARE_MAX_SERVICES` / `KET_CLOUDFLARE_FLUSH_S` | 20 / 200 / 60 | accounts per connection; workers in one destination's `service_map`; how often delivery counters are written (28 §20, §23) |
 | `KET_CLOUDFLARE_MAX_WORKERS` / `KET_CLOUDFLARE_METRICS_CATCHUP_H` / `KET_CLOUDFLARE_RETIRED_KEEP_DAYS` | 200 / 24 / 30 | tracked workers per connection; hours of worker metrics read after a pause; days before a retired worker monitor is deleted (28 §15, §23) |
+| `KET_CLOUDFLARE_SCRIPTS_EVERY_S` / `KET_CLOUDFLARE_MAX_TRAFFIC_ZONES` | 900 / 50 | seconds between two reads of an account's worker list; zones with traffic metrics per connection (28 §15, §23) |
 | `KET_WAL_DIR` / `KET_WAL_MAX_BYTES` | `/var/lib/ket/wal` / 20 GiB | §6.3 |
 | `KET_DRAIN_DELAY_MS` | 5000 | on SIGTERM, how long a release node stays up refusing new ingest with readiness down before it stops (08 §6; keep it under the orchestrator's grace period) |
 | `KET_WORKERD_BIN` / `KET_WORKERD_PROCS` / `KET_WORKERD_MEMORY_MAX` | `workerd` on `PATH` (the image bundles it) / **1** (OD-74) / 1 GiB | workerd binary, processes per scripts node, cgroup `memory.max` per process |
