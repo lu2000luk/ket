@@ -33,6 +33,7 @@ defmodule Ket.Test.FakeObs do
     st = %{
       vendor: vendor,
       retry_after: 0,
+      cut: nil,
       spans: data[:spans] || [],
       logs: data[:logs] || [],
       samples: data[:samples] || [],
@@ -72,6 +73,9 @@ defmodule Ket.Test.FakeObs do
 
   def rate_limit(%{agent: a}, n, retry_after \\ 0),
     do: Agent.update(a, &%{&1 | limited: n, retry_after: retry_after})
+
+  @doc "Reads of traces, logs and Grail metrics over more than `ms` answer half of their rows, marked as partial (#399)."
+  def cut(%{agent: a}, ms), do: Agent.update(a, &%{&1 | cut: ms})
 
   def requests(%{agent: a}), do: Agent.get(a, &Enum.reverse(&1.requests))
   def posts(%{agent: a}), do: Agent.get(a, &Enum.reverse(&1.posts))

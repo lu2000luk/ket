@@ -26,6 +26,7 @@ defmodule Ket.Integrations.Obs.Axiom do
     "us-east-1" => "https://us-east-1.aws.edge.axiom.co",
     "eu-central-1" => "https://eu-central-1.aws.edge.axiom.co"
   }
+  @partial "Axiom answered only part of the query (status.isPartial): read fewer services (services, exclude_services) or a shorter time"
   @bodies ~w(body message msg)
   @levels ~w(severity_text severity level)
   @services ~w(service.name service)
@@ -184,10 +185,9 @@ defmodule Ket.Integrations.Obs.Axiom do
   defp read(inst, signal, conds, window, limit, :longest) do
     stages = Enum.map(conds, &("where " <> &1)) ++ ["sort by duration desc", "limit #{limit}"]
 
-    case apl(inst, signal, Enum.join(stages, " | "), ns(window)) do
-      {:ok, rows} -> {:ok, items(signal, rows), length(rows) >= limit}
-      failure -> Common.failed(failure)
-    end
+    with {:ok, rows, more?} <-
+           inst |> apl(signal, Enum.join(stages, " | "), ns(window)) |> Common.one_page(limit),
+         do: {:ok, items(signal, rows), more?}
   end
 
   defp read(inst, signal, conds, window, limit, dir) do
@@ -214,9 +214,20 @@ defmodule Ket.Integrations.Obs.Axiom do
       json = %{"apl" => apl, "startTime" => from, "endTime" => to}
 
       case request(inst, "POST", "v1/query/_apl", query: %{"format" => "tabular"}, json: json) do
-        {:ok, %{"tables" => tables}} when is_list(tables) -> {:ok, rows(List.first(tables))}
-        {:ok, _} -> {:error, "the reply is not an Axiom query result"}
-        failure -> failure
+        {:ok, %{"status" => %{"isPartial" => true}, "tables" => [table | _]}} ->
+          {:cut, rows(table), @partial}
+
+        {:ok, %{"status" => %{"isPartial" => true}}} ->
+          {:cut, [], @partial}
+
+        {:ok, %{"tables" => tables}} when is_list(tables) ->
+          {:ok, rows(List.first(tables))}
+
+        {:ok, _} ->
+          {:error, "the reply is not an Axiom query result"}
+
+        failure ->
+          failure
       end
     end
   end
@@ -241,8 +252,12 @@ defmodule Ket.Integrations.Obs.Axiom do
 
   # the dataset's field names in the window
   defp fields(inst, signal, window) do
-    with {:ok, rows} <- apl(inst, signal, "getschema", ns(window)),
-         do: {:ok, MapSet.new(rows, & &1["ColumnName"])}
+    case apl(inst, signal, "getschema", ns(window)) do
+      {:ok, rows} -> {:ok, MapSet.new(rows, & &1["ColumnName"])}
+      # a filter on a field that is missing here would match nothing
+      {:cut, _rows, m} -> {:partial, m}
+      failure -> failure
+    end
   end
 
   # --- APL ----------------------------------------------------------------------------------------------------------
@@ -501,7 +516,7 @@ defmodule Ket.Integrations.Obs.Axiom do
     conds = ["trace_id == #{string(id)}"]
 
     case read(inst, "traces", conds, Common.trace_window(inst, q), 10_000, :asc) do
-      {:ok, spans, _more?} -> Common.trace_result(spans)
+      {:ok, spans, more?} -> Common.trace_result(spans, more?)
       failure -> Common.query_failed(failure)
     end
   end
@@ -597,8 +612,9 @@ defmodule Ket.Integrations.Obs.Axiom do
          [place | _] <- places(name, fields),
          stages =
            "summarize n = count() by v = tostring(#{place}) | sort by n desc | limit #{@names}",
-         {:ok, rows} <- apl(inst, signal, stages, ns(window)) do
-      {:ok, %{"values" => for(%{"v" => v} when v not in [nil, ""] <- rows, do: v)}}
+         {:ok, rows, cut?} <- inst |> apl(signal, stages, ns(window)) |> Common.rows() do
+      values = for %{"v" => v} when v not in [nil, ""] <- rows, do: v
+      {:ok, %{"values" => values, "partial" => cut?}}
     else
       [] -> {:ok, %{"values" => []}}
       failure -> answer(failure)

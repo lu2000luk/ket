@@ -6,17 +6,21 @@ defmodule Ket.Integrations.Obs.GrafanaCloud do
   auth `<instance id>:<token>`. Export is OTLP protobuf to the stack's gateway (from
   `/api/instances/<slug>/connections`) with a write token of its own.
 
-  A process looks a stack up once in ten minutes: a pull makes many reads, and a stack does not move.
+  A node looks a stack up once in ten minutes (`Ket.Integrations.Obs.cache/0`), since a stack does not move. While
+  grafana.com is unavailable the last answer counts on for up to a day; an export without one is retried.
   """
   @behaviour Ket.Integrations.Kind
   @behaviour Ket.Integrations.Obs
 
-  alias Ket.Integrations.Obs
+  alias Ket.Integrations.{Kinds, Obs}
   alias Ket.Integrations.Obs.{Common, Loki, Prometheus, Saas, Tempo}
   alias Ket.Obs.Query
 
   @all ~w(traces logs metrics)
   @ttl 600_000
+  # how long the last answer is kept for when grafana.com is unavailable, and the pause before it is asked again
+  @keep 86_400_000
+  @pause 30_000
   # signal => {vendor, the fields of the instance reply, the path its API is under}
   @backends %{
     "traces" => {Tempo, "htInstanceUrl", "htInstanceId", "/tempo"},
@@ -82,8 +86,11 @@ defmodule Ket.Integrations.Obs.GrafanaCloud do
         {:ok, stack} ->
           {:ok, %{"cluster" => stack["clusterSlug"], "without" => without(stack)}}
 
-        other ->
-          Saas.reachable(other, %{})
+        {:unavailable, _ms, answer} ->
+          Saas.reachable(answer, %{})
+
+        failure ->
+          Saas.reachable(failure, %{})
       end
     end
   end
@@ -138,6 +145,7 @@ defmodule Ket.Integrations.Obs.GrafanaCloud do
       Saas.otlp_wire(inst, signal, req, url, [auth])
     else
       {:ok, _} -> {:error, "the reply is not a Grafana Cloud stack: check the stack's name"}
+      {:unavailable, ms, _answer} -> {:retry, ms}
       failure -> Common.query_failed(failure)
     end
   end
@@ -173,6 +181,7 @@ defmodule Ket.Integrations.Obs.GrafanaCloud do
         {:error, "the stack has no #{signal} store: take #{signal} out of the pulled signals"}
       end
     else
+      {:unavailable, _ms, answer} -> Common.failed(answer)
       failure -> Common.failed(failure)
     end
   end
@@ -180,23 +189,36 @@ defmodule Ket.Integrations.Obs.GrafanaCloud do
   defp token(inst, key),
     do: Saas.secret(inst, key, "grafana.com, your organization, Access Policies")
 
-  # one lookup per process and ten minutes
+  # the token only as part of a hash: keys show up in crash reports
   defp stack(inst, token, path) do
-    key = {__MODULE__, inst.config["base_url"], inst.config["stack"], token, path}
+    id = {inst[:id], inst.config["base_url"], inst.config["stack"], token, path}
+    key = {__MODULE__, :crypto.hash(:sha256, :erlang.term_to_binary(id))}
     now = System.monotonic_time(:millisecond)
+    ttl = Keyword.get(Application.get_env(:ket, __MODULE__, []), :ttl, @ttl)
 
-    case Process.get(key) do
-      {at, stack} when now - at < @ttl ->
-        {:ok, stack}
-
-      _ ->
-        with {:ok, stack} <- lookup(inst, token, path) do
-          Process.put(key, {now, stack})
-          {:ok, stack}
-        end
+    case Cachex.get(Obs.cache(), key) do
+      {:ok, {at, stack}} when now - at < ttl -> {:ok, stack}
+      {:ok, {_at, stack}} -> refresh(inst, token, path, {key, now, ttl}, stack)
+      _ -> refresh(inst, token, path, {key, now, ttl}, nil)
     end
   end
 
+  defp refresh(inst, token, path, {key, now, ttl}, last) do
+    case lookup(inst, token, path) do
+      {:ok, stack} ->
+        Cachex.put(Obs.cache(), key, {now, stack}, expire: @keep)
+        {:ok, stack}
+
+      {:unavailable, ms, _answer} when last != nil ->
+        Cachex.put(Obs.cache(), key, {now - ttl + (ms || @pause), last}, expire: @keep)
+        {:ok, last}
+
+      failure ->
+        failure
+    end
+  end
+
+  # `{:unavailable, ms | nil, answer}` for what may pass: a rate limit, a 5xx, no connection
   defp lookup(inst, token, path) do
     slug = to_string(inst.config["stack"])
 
@@ -204,12 +226,20 @@ defmodule Ket.Integrations.Obs.GrafanaCloud do
       inst
       |> Saas.at("https://grafana.com/api")
       |> Saas.as(%{"bearer_token" => token})
-      |> Common.get("instances/#{slug}#{path}")
+      |> Common.send_request("GET", "instances/#{slug}#{path}", unreachable: true)
+      |> reply()
       |> found(slug)
     else
       {:error, "stack is not set: the <stack> of <stack>.grafana.net"}
     end
   end
+
+  defp reply({:ok, %{status: s, headers: h} = reply}) when s == 429 or s >= 500,
+    do: {:unavailable, Kinds.Otlp.retry_after(Map.to_list(h)), Common.decode(reply)}
+
+  defp reply({:ok, reply}), do: Common.decode(reply)
+  defp reply({:unreachable, m}), do: {:unavailable, nil, {:error, "grafana.com: " <> m}}
+  defp reply(failure), do: failure
 
   defp found({:error, :not_found}, slug),
     do:

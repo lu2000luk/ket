@@ -26,6 +26,10 @@ Pull, backfill, live queries and push work as they do for the
 These services bill by query, by scanned data or by request rate. Raise `interval_s`, or pull fewer signals
 (`pull_signals`), when a pull costs too much.
 
+A service may stop a query early, at a scan limit or a timeout, and return only part of the data. Ket then does not
+count the time range as read: it asks for smaller ranges, and if the smallest is still too much, the run fails with the
+setting to change. A live query marks such an answer as `partial`.
+
 ## Metrics
 
 Metrics are pulled by name, one value per step and series:
@@ -38,6 +42,9 @@ Metrics are pulled by name, one value per step and series:
 A step still changes while its data arrives, and Ket does not change a point it has stored. It therefore reads a step
 once it is `settle_s` old, so pulled metrics are about two minutes behind with the defaults. Raise `settle_s` when
 your services send late. Live queries have no such delay.
+
+Dynatrace and Honeycomb return at most 1,000 series per query. A run that reached this limit has `truncated` in its
+stats: split by fewer labels (`metric_labels`, `breakdowns`), because the series over the limit are missing.
 
 `grafana_cloud` reads the stack's Prometheus API, where this does not apply: it has `step_s` only.
 
@@ -52,6 +59,9 @@ your services send late. Live queries have no such delay.
 
 - Datadog keeps spans for 15 days by default, so a trace backfill reaches no further back.
 - A text search (`contains`) matches whole words. Metric queries take no regular expressions.
+- Ket sends delta sums as Datadog counts, everything else as gauges. A histogram or summary becomes the metrics
+  `<name>.count` and `<name>.sum`, and `<name>.min` and `<name>.max` when it has them. Its buckets and quantiles are not
+  sent, so Datadog shows no percentiles of it.
 - Datadog refuses points more than an hour old: metrics that Ket could not send for an hour are lost.
 
 ## Honeycomb
@@ -85,6 +95,7 @@ A live query names a calculation (`P95(duration_ms)`), or a column together with
 | `metric_names`, `metric_labels` | The metrics to pull and the attributes to split them by (default `service.name`) |
 
 - One query returns at most 5,000 rows. Ket reads a fuller window in halves.
+- Span events are read by trace, for the spans that have some.
 - New Relic keeps times in milliseconds: copied spans start on a whole millisecond.
 
 ## Axiom
@@ -109,7 +120,9 @@ Metrics are read with MPL, which Axiom offers as a public preview.
 | `log_selector`, `metric_selectors`, `step_s` | As for [`loki` and `prometheus`](prometheus-loki-tempo.md) |
 
 Ket asks Grafana Cloud for the addresses of the stack's Tempo, Loki, Mimir and OTLP gateway. If the gateway is not found,
-set `export_endpoint` to the address on the stack's OpenTelemetry tile.
+set `export_endpoint` to the address on the stack's OpenTelemetry tile. Ket keeps these addresses for ten minutes. While
+grafana.com does not answer, it goes on with the ones it has (for up to a day), and data without one waits and is sent
+again.
 
 ## Dynatrace
 
@@ -119,7 +132,7 @@ set `export_endpoint` to the address on the stack's OpenTelemetry tile.
 | `platform_token` | For reading. Scopes `storage:buckets:read`, `storage:spans:read`, `storage:logs:read`, `storage:metrics:read` |
 | `ingest_token` | To send Ket's data. Scopes `openTelemetryTrace.ingest`, `logs.ingest`, `metrics.ingest` |
 | `metric_names`, `metric_labels` | The metrics to pull and the dimensions to split them by (default `service.name`) |
-| `scan_limit_gb` | What one query may scan, 1 to 5000 GB (default 500). Dynatrace bills by scanned bytes |
+| `scan_limit_gb` | What one query may scan, 1 to 5000 GB (default 500). Dynatrace bills by scanned bytes. A pull that needs more reads shorter ranges |
 | `metrics_api` | `grail` (default), or `classic` for the Metrics API v2 |
 | `api_token`, `classic_url` | For `classic`: an API token with `metrics.read`, and the address when it is not `<environment>.live.dynatrace.com` |
 

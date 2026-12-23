@@ -67,10 +67,15 @@ defmodule Ket.Test.FakeObsSaas do
     rows =
       type |> datadog_rows(filter, st) |> Enum.sort_by(&{&1.ns, &1.i}, order) |> Enum.drop(offset)
 
+    cut? = cut?(st, String.to_integer(filter["to"]) - String.to_integer(filter["from"]))
+    rows = if cut?, do: half(rows), else: rows
+
     meta =
       if length(rows) > limit,
         do: %{"page" => %{"after" => Base.encode64("#{offset + limit}")}},
         else: %{}
+
+    meta = Map.merge(meta, %{"status" => if(cut?, do: "timeout", else: "done"), "warnings" => []})
 
     if limit > 1000,
       do: {:error, 400, "limit must be at most 1000"},
@@ -241,7 +246,8 @@ defmodule Ket.Test.FakeObsSaas do
         asked,
         st
       ) do
-    %{"apl" => apl, "startTime" => _, "endTime" => _} = asked
+    %{"apl" => apl, "startTime" => from, "endTime" => to} = asked
+    cut? = cut?(st, div(Common.iso_ns(to) - Common.iso_ns(from), 1_000_000))
     [dataset | stages] = split(apl, " | ")
 
     rows =
@@ -254,6 +260,9 @@ defmodule Ket.Test.FakeObsSaas do
         {:error, 400, m}
 
       {:ok, rows} ->
+        # the schema stays whole, so that filtered reads get to the rows
+        cut? = cut? and not String.contains?(apl, "getschema")
+        rows = if cut?, do: half(rows), else: rows
         names = rows |> Enum.flat_map(&Map.keys/1) |> Enum.uniq()
 
         table = %{
@@ -262,7 +271,7 @@ defmodule Ket.Test.FakeObsSaas do
           "columns" => for(n <- names, do: Enum.map(rows, & &1[n]))
         }
 
-        {:ok, %{"format" => "tabular", "status" => %{"isPartial" => false}, "tables" => [table]}}
+        {:ok, %{"format" => "tabular", "status" => %{"isPartial" => cut?}, "tables" => [table]}}
     end
   end
 
@@ -400,11 +409,34 @@ defmodule Ket.Test.FakeObsSaas do
     records =
       asked["query"] |> split(" | ") |> dql(window, st) |> Enum.take(asked["maxResultRecords"])
 
+    # one that means nothing for the result, and one that does
+    limit = %{
+      "severity" => "INFO",
+      "notificationType" => "LIMIT_ADDED",
+      "message" => "Your result has been limited to 1000."
+    }
+
+    scanned = %{
+      "severity" => "WARN",
+      "notificationType" => "SCAN_LIMIT_GBYTES",
+      "message" => "Your execution was stopped after 500 gigabytes of data were scanned."
+    }
+
+    {from, to} = window
+
+    {records, notes} =
+      if cut?(st, div(to - from, 1_000_000)),
+        do: {half(records), [limit, scanned]},
+        else: {records, [limit]}
+
     {:ok,
      %{
        "state" => "SUCCEEDED",
        "progress" => 100,
-       "result" => %{"records" => records, "metadata" => %{}}
+       "result" => %{
+         "records" => records,
+         "metadata" => %{"grail" => %{"notifications" => notes}}
+       }
      }}
   end
 
@@ -471,6 +503,10 @@ defmodule Ket.Test.FakeObsSaas do
   end
 
   def reply(_vendor, _conn, _asked, _st), do: :not_found
+
+  # `Ket.Test.FakeObs.cut/2`
+  defp cut?(st, ms), do: st.cut != nil and ms > st.cut
+  defp half(rows), do: Enum.take(rows, div(length(rows) + 1, 2))
 
   # --- datadog rows ---
 
@@ -1125,26 +1161,41 @@ defmodule Ket.Test.FakeObsSaas do
   # --- expressions ---
 
   # a boolean expression over `leaf.(condition)`; `words` are the vendor's or, and, not
-  defp eval(expr, {bor, band, bnot} = words, leaf) do
+  defp eval(expr, words, leaf), do: holds?(memo({expr, words}, fn -> parse(expr, words) end), leaf)
+
+  # a condition is parsed once per request, not once per row
+  defp memo(key, fun) do
+    case Process.get(key) do
+      nil -> fun.() |> tap(&Process.put(key, &1))
+      known -> known
+    end
+  end
+
+  defp holds?({:or, parts}, leaf), do: Enum.any?(parts, &holds?(&1, leaf))
+  defp holds?({:and, parts}, leaf), do: Enum.all?(parts, &holds?(&1, leaf))
+  defp holds?({:not, part}, leaf), do: not holds?(part, leaf)
+  defp holds?({:leaf, c}, leaf), do: leaf.(c)
+
+  defp parse(expr, {bor, band, bnot} = words) do
     expr = String.trim(expr)
     ors = split(expr, bor)
     ands = split(expr, band)
 
     cond do
       length(ors) > 1 ->
-        Enum.any?(ors, &eval(&1, words, leaf))
+        {:or, Enum.map(ors, &parse(&1, words))}
 
       length(ands) > 1 ->
-        Enum.all?(ands, &eval(&1, words, leaf))
+        {:and, Enum.map(ands, &parse(&1, words))}
 
       String.starts_with?(expr, bnot) ->
-        not eval(String.replace_prefix(expr, bnot, ""), words, leaf)
+        {:not, parse(String.replace_prefix(expr, bnot, ""), words)}
 
       wrapped?(expr) ->
-        eval(String.slice(expr, 1..-2//1), words, leaf)
+        parse(String.slice(expr, 1..-2//1), words)
 
       true ->
-        leaf.(expr)
+        {:leaf, expr}
     end
   end
 
@@ -1198,15 +1249,15 @@ defmodule Ket.Test.FakeObsSaas do
   end
 
   defp rule(c, rules) do
-    result =
-      Enum.find_value(rules, fn {re, fun} ->
-        with [_ | args] <- Regex.run(re, c), do: {:ok, fun.(args)}
-      end)
+    {i, args} =
+      memo({:rule, c}, fn ->
+        rules
+        |> Enum.with_index()
+        |> Enum.find_value(fn {{re, _}, i} -> with [_ | args] <- Regex.run(re, c), do: {i, args} end)
+      end) || raise "the fake does not know the condition #{c}"
 
-    case result do
-      {:ok, result} -> result
-      nil -> raise "the fake does not know the condition #{c}"
-    end
+    {_, fun} = Enum.at(rules, i)
+    fun.(args)
   end
 
   defp catch_error_message(fun) do
@@ -1223,8 +1274,10 @@ defmodule Ket.Test.FakeObsSaas do
   defp unquoted(s), do: s
 
   defp sql_literals(list) do
-    for [_, s] <- Regex.scan(~r/'((?:[^'\\]|\\.)*)'/s, list),
-        do: String.replace(s, ~r/\\(.)/s, "\\1")
+    memo({:literals, list}, fn ->
+      for [_, s] <- Regex.scan(~r/'((?:[^'\\]|\\.)*)'/s, list),
+          do: String.replace(s, ~r/\\(.)/s, "\\1")
+    end)
   end
 
   defp pad(list, n), do: list ++ List.duplicate("", n - length(list))

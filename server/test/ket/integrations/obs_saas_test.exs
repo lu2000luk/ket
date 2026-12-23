@@ -616,6 +616,113 @@ defmodule Ket.Integrations.ObsSaasTest do
     end
   end
 
+  # --- answers that are not whole -----------------------------------------------------------------------------------
+
+  test "a window the vendor does not finish is read in smaller ones", c do
+    for {kind, sigs} <- [
+          {"datadog", ~w(traces logs)},
+          {"axiom", ~w(traces logs)},
+          {"dynatrace", @all}
+        ],
+        sig <- sigs do
+      x = install(c, kind, data(c.now), %{"timeout_s" => 60})
+      x.i |> Ecto.Changeset.change(name: "old-#{x.i.id}") |> Repo.update!()
+      FakeObs.cut(x.f, 20 * @min)
+      to = if sig == "metrics", do: c.now - 10 * @min, else: c.now + 1000
+
+      params = %{
+        "from" => Common.iso(c.now - 180 * @min),
+        "to" => Common.iso(to),
+        "signals" => [sig]
+      }
+
+      assert {:ok, _, cursor} = sync(x, %{kind: :backfill, params: params}, c.now), kind
+      assert cursor["backfill"]["done"]
+      items = Enum.flat_map(pages(), &elem(&1, 2))
+      key = &(&1["span_id"] || &1["body"] || {&1["ts_ms"], &1["labels"]})
+      want = %{"traces" => 24, "logs" => 12, "metrics" => 340}[sig]
+      assert items |> Enum.uniq_by(key) |> length() == want, "#{kind} #{sig}"
+
+      # a pull halves its window too, and says what to change when nothing is small enough
+      FakeObs.cut(x.f, 2 * @min)
+      assert {:ok, st, _} = sync(only(x, sig), %{}, c.now), kind
+      assert st["pages"] > 1 and st["read"] > 0, "#{kind} #{sig}"
+      pages()
+      FakeObs.cut(x.f, 0)
+      assert {:error, m} = sync(only(x, sig), %{}, c.now)
+
+      assert m =~ "only part of the" and
+               m =~ if(kind == "dynatrace", do: "scan_limit_gb", else: "exclude_services")
+
+      assert pages() == []
+    end
+  end
+
+  test "a live answer the vendor did not finish is partial", c do
+    window = %{"from_ms" => c.now - 180 * @min, "to_ms" => c.now}
+
+    for kind <- ~w(datadog axiom dynatrace) do
+      x = install(c, kind, data(c.now))
+      x.i |> Ecto.Changeset.change(name: "old-#{x.i.id}") |> Repo.update!()
+      assert {:ok, %{"partial" => false}} = ask(x, "log_search", window)
+      FakeObs.cut(x.f, 0)
+
+      # also when there are enough rows: they need not be the newest
+      assert {:ok, %{"logs" => [_], "partial" => true}} =
+               ask(x, "log_search", Map.put(window, "limit", 1)),
+             kind
+
+      assert {:ok, %{"traces" => [_ | _], "partial" => true}} = ask(x, "trace_search", window),
+             kind
+
+      assert {:ok, %{"spans" => [_], "partial" => true}} =
+               ask(x, "trace_get", %{"trace_id" => hex(4, 32)}),
+             kind
+
+      # "not found" would be a guess
+      assert {:error, m} = ask(x, "trace_get", %{"trace_id" => hex(99, 32)})
+      assert m =~ "only part of the", kind
+    end
+
+    x = install(c, "dynatrace", data(c.now))
+    FakeObs.cut(x.f, 0)
+
+    assert {:ok, %{"series" => [_ | _], "partial" => true}} =
+             ask(x, "metric_range", Map.put(window, "name", "http_requests_total"))
+  end
+
+  test "a metric with more series than one query returns counts as truncated", c do
+    samples =
+      for n <- 1..1000,
+          do: %{
+            "name" => "http_requests_total",
+            "labels" => %{"job" => "api", "code" => "c#{n}"},
+            "ts_ms" => c.now - 4 * @min,
+            "value" => n
+          }
+
+    for kind <- ~w(dynatrace honeycomb), {n, want} <- [{1000, 1}, {999, 0}] do
+      x = install(c, kind, %{samples: Enum.take(samples, n)})
+      x.i |> Ecto.Changeset.change(name: "old-#{x.i.id}") |> Repo.update!()
+      assert {:ok, %{"truncated" => ^want}, _} = sync(only(x, "metrics"), %{}, c.now), kind
+      pages()
+    end
+  end
+
+  test "New Relic: span events are those of the page's traces, however busy the account is", c do
+    at = c.now - 2 * @min
+    long = span(1, 1, nil, "web", "job", at, {0, 60_000})
+    late = span(2, 2, nil, "web", "late", at + 55_000, {0, 1})
+
+    noise =
+      for n <- 1..10_500, do: span(100 + n, 100 + n, nil, "noise", "tick", at + n, {0, 1})
+
+    x = install(c, "newrelic", %{spans: [long, late | noise]}, %{"services" => ["web"]})
+    req = %{signal: "traces", from_ms: at, to_ms: c.now, limit: 5000}
+    assert {:ok, %{count: 2, full: false, request: request}} = x.mod.pull(x.inst, req, [])
+    for s <- Otlp.spans(request), do: assert([%{"name" => "retry"}] = s["events"], s["name"])
+  end
+
   # --- one kind's own behaviour -------------------------------------------------------------------------------------
 
   test "Datadog: cursor paging, the site's hosts, and a query of unquotable names", c do
@@ -963,6 +1070,99 @@ defmodule Ket.Integrations.ObsSaasTest do
         header = if sig == "metrics", do: "x-axiom-metrics-dataset", else: "x-axiom-dataset"
         assert post.headers[header] == "ds-" <> sig
       end
+    end
+
+    test "Datadog: histograms as count, sum, min and max, delta values as counts with their interval" do
+      at = 1_793_491_200
+      ns = &Integer.to_string(&1 * 1_000_000_000)
+
+      metric = fn name, field, temporality, point ->
+        times = %{"startTimeUnixNano" => ns.(at - 30), "timeUnixNano" => ns.(at)}
+
+        %{
+          "name" => name,
+          "unit" => "s",
+          field => %{
+            "aggregationTemporality" => temporality,
+            "dataPoints" => [Map.merge(times, point)]
+          }
+        }
+      end
+
+      hist = %{"count" => "4", "sum" => 2.5, "min" => 0.1, "max" => 1.5}
+
+      metrics = [
+        metric.("delta", "histogram", 1, hist),
+        metric.("total", "exponentialHistogram", 2, Map.drop(hist, ["min", "max"])),
+        metric.("quantiles", "summary", nil, %{"count" => "0", "sum" => 0}),
+        metric.("requests", "sum", "AGGREGATION_TEMPORALITY_DELTA", %{"asInt" => "7"}),
+        metric.("running", "sum", 2, %{"asInt" => "9"})
+      ]
+
+      req = %{"resourceMetrics" => [%{"scopeMetrics" => [%{"metrics" => metrics}]}]}
+
+      got =
+        for s <- Datadog.series_v2(req)["series"],
+            [%{"timestamp" => ^at, "value" => v}] = s["points"],
+            do: {s["metric"], s["type"], s["interval"], s["unit"], v}
+
+      assert got == [
+               {"delta.count", 1, 30, nil, 4.0},
+               {"delta.max", 3, nil, "s", 1.5},
+               {"delta.min", 3, nil, "s", 0.1},
+               {"delta.sum", 1, 30, "s", 2.5},
+               {"quantiles.count", 3, nil, nil, 0.0},
+               {"quantiles.sum", 3, nil, "s", 0.0},
+               {"requests", 1, 30, "s", 7.0},
+               {"running", 3, nil, "s", 9.0},
+               {"total.count", 3, nil, nil, 4.0},
+               {"total.sum", 3, nil, "s", 2.5}
+             ]
+    end
+
+    test "Grafana Cloud: batches share one lookup of the stack, and outlive grafana.com" do
+      f = FakeObs.start(%{}, "tok", :grafana_cloud)
+      {:ok, mod} = Kinds.fetch("grafana_cloud")
+      # an id of its own: the cache is the node's
+      inst = fn id ->
+        %{
+          id: "int_#{id}#{System.unique_integer([:positive])}",
+          config: %{"base_url" => f.url, "stack" => "ket"},
+          credentials: %{"write_token" => "tok"}
+        }
+      end
+
+      req = Otlp.request("traces", export_items("traces"))
+      # the forwarder sends every batch in a process of its own
+      post = fn i -> Task.await(Task.async(fn -> Obs.post(mod, i, "traces", req) end)) end
+      lookups = fn -> length(FakeObs.requests(f)) end
+
+      known = inst.("a")
+      assert :ok = post.(known)
+      assert :ok = post.(known)
+      # the stack and its gateway
+      assert lookups.() == 2
+      assert {:ok, keys} = Cachex.keys(Obs.cache())
+      refute inspect(keys) =~ "tok"
+
+      # without an answer from before the batch is kept, with one it goes out
+      FakeObs.rate_limit(f, 1, 7)
+      assert {:retry, 7000} = post.(inst.("b"))
+
+      Application.put_env(:ket, mod, ttl: 0)
+      on_exit(fn -> Application.delete_env(:ket, mod) end)
+      FakeObs.rate_limit(f, 2, 7)
+      sent = length(FakeObs.posts(f))
+      assert :ok = post.(known)
+      assert length(FakeObs.posts(f)) == sent + 1
+
+      # what will not pass is an error
+      assert {:error, m} = post.(put_in(known.credentials["write_token"], "nope"))
+      assert m =~ "401"
+
+      down = inst.("c")
+      FakeObs.stop(f)
+      assert {:retry, nil} = post.(down)
     end
 
     test "the regions' and environments' OTLP addresses" do

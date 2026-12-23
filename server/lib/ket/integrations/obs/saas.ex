@@ -108,6 +108,7 @@ defmodule Ket.Integrations.Obs.Saas do
 
   @doc "`{:ok, answer}` or a rate limit as `test/2`'s and `health/2`'s `{:ok, info}`: a busy vendor is reachable."
   def reachable({:ok, _}, info), do: {:ok, info}
+  def reachable({:cut, _rows, _message}, info), do: {:ok, info}
   def reachable({:ok, _rows, _cursor}, info), do: {:ok, info}
   def reachable({:rate_limited, _}, _info), do: {:ok, %{"rate_limited" => true}}
   def reachable(failure, _info), do: Common.failed(failure)
@@ -141,24 +142,29 @@ defmodule Ket.Integrations.Obs.Saas do
 
   @doc """
   A pull or backfill page of metrics: `read.(query, {start, stop, step})` gives the points of each of `queries` (what
-  the install's setting names) or a client failure. Without queries nothing is read.
+  the install's setting names) or a client failure, `{:more, points}` when the vendor had more series than it returns
+  (counted as `truncated` in the run). Without queries nothing is read. A window of one step cannot get smaller, so an
+  answer the vendor cut is an error there.
   """
   def metric_page(inst, mode, %{limit: limit} = req, queries, read) do
     window = if queries != [], do: buckets(inst, mode, req)
 
-    with {:ok, points} <- metric_points(window, queries, read),
+    with {:ok, points, more?} <- metric_points(window, queries, read),
          {:ok, page} <- Common.page(inst, "metrics", points, length(points) >= limit) do
       # how far the pull has read, not when the newest step began: freshness is about the former
-      {:ok, %{page | newest_ms: page.newest_ms && page.newest_ms + lag_ms(inst)}}
+      newest = page.newest_ms && page.newest_ms + lag_ms(inst)
+      {:ok, Map.merge(page, %{newest_ms: newest, truncated: more?})}
     end
   end
 
-  defp metric_points(nil, _queries, _read), do: {:ok, []}
+  defp metric_points(nil, _queries, _read), do: {:ok, [], false}
 
-  defp metric_points(window, queries, read) do
-    Enum.reduce_while(queries, {:ok, []}, fn query, {:ok, acc} ->
+  defp metric_points({start, stop, step} = window, queries, read) do
+    Enum.reduce_while(queries, {:ok, [], false}, fn query, {:ok, acc, more?} ->
       case read.(query, window) do
-        {:ok, points} -> {:cont, {:ok, points ++ acc}}
+        {:ok, points} -> {:cont, {:ok, points ++ acc, more?}}
+        {:more, points} -> {:cont, {:ok, points ++ acc, true}}
+        {:cut, _points, m} when stop - start > step -> {:halt, {:partial, m}}
         failure -> {:halt, Common.failed(failure)}
       end
     end)

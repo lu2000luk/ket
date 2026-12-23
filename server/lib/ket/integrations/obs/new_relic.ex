@@ -24,6 +24,8 @@ defmodule Ket.Integrations.Obs.NewRelic do
   @vendor_page 2000
   @range %{"page_size" => @max_rows, "max_range_s" => 86_400}
   @ids 100
+  # span events read for a page of spans; a page with more is read again in halves
+  @max_events 10_000
   @names 1000
   # TIMESERIES returns at most 366 buckets
   @buckets 366
@@ -171,24 +173,28 @@ defmodule Ket.Integrations.Obs.NewRelic do
 
   defp spans(inst, conds, window, limit, order) do
     with {:ok, rows, more?} <- rows(inst, "Span", conds, window, limit, order),
-         spans = rows |> Enum.map(&span/1) |> Enum.filter(&(&1["trace_id"] && &1["span_id"])),
-         {:ok, events} <- events(inst, rows, spans) do
-      {:ok, Enum.map(spans, &Map.put(&1, "events", events[&1["span_id"]] || [])), more?}
+         rows = for(r <- rows, s = span(r), s["trace_id"] && s["span_id"], do: {r, s}),
+         having = for({r, s} <- rows, (Otlp.int(r["nr.spanEventCount"]) || 0) > 0, do: s),
+         {:ok, events, more_events?} <- events(inst, having) do
+      events = Enum.group_by(events, &Otlp.hex(&1["span.id"]), &event/1)
+      spans = for {_, s} <- rows, do: Map.put(s, "events", events[s["span_id"]] || [])
+      {:ok, spans, more? or more_events?}
     end
   end
 
-  # span events are rows of their own; only asked for when a span says it has some
-  defp events(inst, rows, spans) do
-    if Enum.any?(rows, &((Otlp.int(&1["nr.spanEventCount"]) || 0) > 0)) do
-      from = spans |> Enum.map(&div(&1["start_ns"], 1_000_000)) |> Enum.min()
-      to = spans |> Enum.map(&div(&1["end_ns"], 1_000_000)) |> Enum.max()
+  # span events are rows of their own; only asked for by the traces of the spans that say they have some
+  defp events(_inst, []), do: {:ok, [], false}
 
-      with {:ok, rows, _more?} <- rows(inst, "SpanEvent", [], {from, to + 1}, 10_000, :asc) do
-        {:ok, Enum.group_by(rows, &Otlp.hex(&1["span.id"]), &event/1)}
-      end
-    else
-      {:ok, %{}}
-    end
+  defp events(inst, spans) do
+    from = spans |> Enum.map(&div(&1["start_ns"], 1_000_000)) |> Enum.min()
+    to = spans |> Enum.map(&div(&1["end_ns"], 1_000_000)) |> Enum.max()
+
+    spans
+    |> Enum.map(& &1["trace_id"])
+    |> Enum.uniq()
+    |> Common.whole(@ids, @max_events, fn ids, n ->
+      rows(inst, "SpanEvent", [one_of("trace.id", ids)], {from, to + 1}, n, :asc)
+    end)
   end
 
   defp event(r),

@@ -178,16 +178,18 @@ defmodule Ket.Integrations.Obs.Honeycomb do
     Saas.metric_page(inst, mode, req, queries, fn names, {from, to, _} = window ->
       with {:ok, calculations} <- calculations(names),
            {:ok, rows} <- run(inst, calculations, by, [], window) do
-        {:ok,
-         for(
-           {labels, t, values} <- rows,
-           t >= from and t < to,
-           {name, v} <- Enum.zip(names, values),
-           is_number(v),
-           do: Saas.point(name, labels, t, v)
-         )}
+        series = rows |> Enum.uniq_by(&elem(&1, 0)) |> length()
+        {if(series >= @groups, do: :more, else: :ok), points(rows, names, {from, to})}
       end
     end)
+  end
+
+  defp points(rows, names, {from, to}) do
+    for {labels, t, values} <- rows,
+        t >= from and t < to,
+        {name, v} <- Enum.zip(names, values),
+        is_number(v),
+        do: Saas.point(name, labels, t, v)
   end
 
   defp calculations(names) do

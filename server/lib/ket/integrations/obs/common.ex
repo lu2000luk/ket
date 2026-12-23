@@ -8,6 +8,10 @@ defmodule Ket.Integrations.Obs.Common do
 
   A client call answers `{:ok, json}`, `{:rate_limited, ms | nil}` on a `429`, `{:error, :not_found}` on a `404`,
   `{:error, :too_large}` for a reply over 4 MiB, or `{:error, message}`; `failed/1` turns the atoms into messages.
+
+  A vendor that stopped before it had read everything (a scan limit, a timeout) answers `{:cut, rows, message}`, the
+  message with the setting to change. `collect/4` hands it on as `{:cut, message}` in place of `more?`: a page then
+  is `{:partial, message}` (the runner asks for a smaller window), a live answer is `partial`.
   """
   alias Ket.Connectors.{HTTP, Observability}
   alias Ket.Error
@@ -91,7 +95,10 @@ defmodule Ket.Integrations.Obs.Common do
     with {:ok, reply} <- send_request(inst, method, path, opts), do: decode(reply)
   end
 
-  @doc "`request/4` without decoding: `{:ok, %{status, headers, body, truncated}}` whatever the status."
+  @doc """
+  `request/4` without decoding: `{:ok, %{status, headers, body, truncated}}` whatever the status. With the option
+  `unreachable: true` a failure that may pass (DNS, connection, timeout) is `{:unreachable, message}`.
+  """
   def send_request(inst, method, path, opts \\ []) do
     settings =
       inst.config
@@ -115,12 +122,22 @@ defmodule Ket.Integrations.Obs.Common do
       cfg = Observability.cfg(settings, creds)
 
       case HTTP.query(cfg, "request", payload, %{timeout: Obs.timeout_ms(inst), access: :write}) do
-        {:ok, reply} -> {:ok, reply}
-        {:error, %Error{message: m}} -> {:error, m}
-        {:error, {:connect, m}} -> {:error, m}
+        {:ok, reply} ->
+          {:ok, reply}
+
+        {:error, %Error{code: c, message: m}} when c in [:connector_error, :deadline_exceeded] ->
+          unreachable(m, opts)
+
+        {:error, %Error{message: m}} ->
+          {:error, m}
+
+        {:error, {:connect, m}} ->
+          unreachable(m, opts)
       end
     end
   end
+
+  defp unreachable(m, opts), do: {if(opts[:unreachable], do: :unreachable, else: :error), m}
 
   @doc "A `send_request/4` reply as the client's answer (the module doc)."
   def decode(%{status: 429, headers: h}),
@@ -182,6 +199,23 @@ defmodule Ket.Integrations.Obs.Common do
   def failed({:error, :too_large}), do: {:error, @too_large}
   def failed({:error, m}) when is_binary(m), do: {:error, m}
   def failed({:rate_limited, ms}), do: {:rate_limited, ms}
+  def failed({:partial, m}), do: {:error, m}
+  def failed({:cut, _rows, m}), do: {:error, m}
+
+  @doc "`fun` over the rows of a client answer, whole or cut; a failure stays."
+  def map_rows({:ok, rows}, fun), do: {:ok, fun.(rows)}
+  def map_rows({:cut, rows, m}, fun), do: {:cut, fun.(rows), m}
+  def map_rows(failure, _fun), do: failure
+
+  @doc "A client answer of rows as `{:ok, rows, cut?}` or a failure (`labels` queries)."
+  def rows({:ok, rows}), do: {:ok, rows, false}
+  def rows({:cut, rows, _m}), do: {:ok, rows, true}
+  def rows(failure), do: failure
+
+  @doc "The answer of one query for up to `limit` rows as `collect/4` gives it."
+  def one_page({:ok, rows}, limit), do: {:ok, rows, length(rows) >= limit}
+  def one_page({:cut, rows, m}, _limit), do: {:ok, rows, {:cut, m}}
+  def one_page(failure, _limit), do: failed(failure)
 
   @doc "A client failure as a normalized query's `{:error, message}`."
   def query_failed({:rate_limited, _}), do: {:error, "rate limited (HTTP 429): try again later"}
@@ -189,11 +223,12 @@ defmodule Ket.Integrations.Obs.Common do
 
   @doc """
   Reads vendor pages up to `limit` items: `fetch.(cursor, size)` answers `{:ok, items, next}` (`next` nil on the
-  last page) or a client failure. Answers `{:ok, items, more?}`. `size` is the vendor's page size; a reply over 4 MiB
+  last page) or a client failure. Answers `{:ok, items, more?}` (`more?` is `{:cut, message}` when the vendor stopped
+  early). `size` is the vendor's page size; a reply over 4 MiB
   is asked again at half of it, so big items shrink the page instead of failing the pull.
   """
   @spec collect(pos_integer(), pos_integer(), term(), (term(), pos_integer() -> term())) ::
-          {:ok, [term()], boolean()}
+          {:ok, [term()], boolean() | {:cut, String.t()}}
           | {:rate_limited, non_neg_integer() | nil}
           | {:error, String.t()}
   def collect(limit, size, cursor, fetch), do: collect([], limit, size, cursor, fetch)
@@ -213,6 +248,9 @@ defmodule Ket.Integrations.Obs.Common do
 
       {:ok, items, next} ->
         collect([items | acc], left - length(items), size, next, fetch)
+
+      {:cut, items, m} ->
+        {:ok, Enum.concat(Enum.reverse([items | acc])), {:cut, m}}
 
       {:error, :too_large} when ask > 1 ->
         collect(acc, left, div(ask, 2), cursor, fetch)
@@ -242,8 +280,12 @@ defmodule Ket.Integrations.Obs.Common do
     collect(limit, size, {window, []}, fn {window, seen}, n ->
       ask = n + length(seen)
 
-      with {:ok, rows} <- read.(window, ask) do
-        {:ok, rows -- seen, next_window(rows, ask, window, dir, time, max - size)}
+      case read.(window, ask) do
+        {:ok, rows} ->
+          {:ok, rows -- seen, next_window(rows, ask, window, dir, time, max - size)}
+
+        other ->
+          map_rows(other, &(&1 -- seen))
       end
     end)
   end
@@ -269,11 +311,19 @@ defmodule Ket.Integrations.Obs.Common do
   def whole(ids, size, n, read) do
     ids
     |> Enum.chunk_every(size)
-    |> Enum.reduce_while({:ok, [], false}, fn ids, {:ok, acc, _more?} ->
+    |> Enum.reduce_while({:ok, [], false}, fn ids, {:ok, acc, cut?} ->
       case read.(ids, n - length(acc)) do
-        {:ok, spans, false} -> {:cont, {:ok, acc ++ spans, false}}
-        {:ok, spans, true} -> {:halt, {:ok, acc ++ spans, true}}
-        failure -> {:halt, failure}
+        {:ok, spans, false} ->
+          {:cont, {:ok, acc ++ spans, cut?}}
+
+        {:ok, spans, {:cut, _}} when length(acc) + length(spans) < n ->
+          {:cont, {:ok, acc ++ spans, true}}
+
+        {:ok, spans, _more?} ->
+          {:halt, {:ok, acc ++ spans, true}}
+
+        failure ->
+          {:halt, failure}
       end
     end)
   end
@@ -287,7 +337,12 @@ defmodule Ket.Integrations.Obs.Common do
     end
   end
 
-  @doc "A pull page of normalized items that pass the install's service filter; `full` when the vendor had more."
+  @doc """
+  A pull page of normalized items that pass the install's service filter; `full` when the vendor had more,
+  `{:partial, message}` when it stopped early.
+  """
+  def page(_inst, _signal, _items, {:cut, m}), do: {:partial, m}
+
   def page(inst, signal, items, full) do
     items = keep_services(inst, items)
 
@@ -319,9 +374,15 @@ defmodule Ket.Integrations.Obs.Common do
   def unsupported(kind, query),
     do: {:error, "#{kind} does not answer #{Query.shape(query)} queries"}
 
-  @doc "The `trace_get` result of normalized spans (not_found when empty)."
-  def trace_result([]), do: {:error, "trace not found"}
-  def trace_result(spans), do: {:ok, %{"spans" => Enum.map(spans, &Otlp.view/1)}}
+  @doc "The `trace_get` result of normalized spans (not_found when empty), `partial` when the vendor stopped early."
+  def trace_result(spans, more? \\ false)
+  def trace_result([], {:cut, m}), do: {:error, m}
+  def trace_result([], _more?), do: {:error, "trace not found"}
+
+  def trace_result(spans, {:cut, _}),
+    do: {:ok, %{"spans" => Enum.map(spans, &Otlp.view/1), "partial" => true}}
+
+  def trace_result(spans, _more?), do: {:ok, %{"spans" => Enum.map(spans, &Otlp.view/1)}}
 
   @doc "Trace summaries from normalized spans grouped by trace, newest first, cut to `limit`."
   def summaries(spans, limit) do
@@ -399,7 +460,8 @@ defmodule Ket.Integrations.Obs.Common do
     with {:ok, found, more?} <- matching.(n, :newest),
          {ids, left} = found |> trace_ids() |> Enum.split(at_once(q)),
          {:ok, newest, cut?} <- whole_traces(ids, q, whole),
-         open? = (more? or left != []) and unsettled?(newest, q),
+         early? = match?({:cut, _}, more?),
+         open? = early? or ((more? or left != []) and unsettled?(newest, q)),
          {:ok, longest, cut_longest?} <-
            longest_traces(open? and long?(q), ids, n, q, matching, whole) do
       kept = (newest ++ longest) |> passing(q) |> Enum.take(q.limit)
@@ -456,7 +518,9 @@ defmodule Ket.Integrations.Obs.Common do
     order = if q.direction == "forward", do: :asc, else: :desc
     logs = kept |> Enum.sort_by(& &1["time_ns"], order) |> Enum.take(q.limit)
 
-    {:ok, %{"logs" => Enum.map(logs, &log_view/1), "partial" => more? and length(kept) < q.limit}}
+    # rows of a query that stopped early are not sure to be the first ones
+    partial = match?({:cut, _}, more?) or (more? and length(kept) < q.limit)
+    {:ok, %{"logs" => Enum.map(logs, &log_view/1), "partial" => partial}}
   end
 
   def log_result(failure, _q), do: query_failed(failure)

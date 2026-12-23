@@ -164,7 +164,10 @@ defmodule Ket.Integrations.Obs.Datadog do
 
     case request(inst, "POST", "api/v2/#{path(signal)}/events/search", json: body(signal, body)) do
       {:ok, %{"data" => rows} = reply} when is_list(rows) ->
-        {:ok, rows, get_in(reply, ["meta", "page", "after"])}
+        case cut(reply["meta"]) do
+          nil -> {:ok, rows, get_in(reply, ["meta", "page", "after"])}
+          message -> {:cut, rows, message}
+        end
 
       {:ok, _} ->
         {:error, "the reply is not a Datadog search result: check the site"}
@@ -173,6 +176,18 @@ defmodule Ket.Integrations.Obs.Datadog do
         failure
     end
   end
+
+  # a search that timed out, or lacks results of a part of the store, is a 200
+  defp cut(%{"status" => "timeout"}), do: cut_message("its search timed out")
+
+  defp cut(%{"warnings" => [w | _]}),
+    do: cut_message(String.slice(Common.text(w["detail"] || w["title"] || w), 0, 300))
+
+  defp cut(_meta), do: nil
+
+  defp cut_message(why),
+    do:
+      "Datadog answered only part of the search (#{why}): read fewer services (services, exclude_services) or a shorter time"
 
   defp path("traces"), do: "spans"
   defp path(signal), do: signal
@@ -473,7 +488,7 @@ defmodule Ket.Integrations.Obs.Datadog do
   @impl Ket.Integrations.Kind
   def query(inst, %Query.TraceGet{trace_id: id} = q, _opts) do
     case read(inst, "traces", [traces([id])], Common.trace_window(inst, q), 10_000, "timestamp") do
-      {:ok, spans, _more?} -> Common.trace_result(spans)
+      {:ok, spans, more?} -> Common.trace_result(spans, more?)
       failure -> Common.query_failed(failure)
     end
   end
@@ -746,23 +761,30 @@ defmodule Ket.Integrations.Obs.Datadog do
 
   defp level_name(l), do: l["severity_text"]
 
-  @doc "The gauge and sum points of an OTLP/JSON metrics request as Datadog v2 series (type 3, gauge)."
+  @doc """
+  An OTLP/JSON metrics request as Datadog v2 series: delta values as counts (type 1) with their interval, the rest as
+  gauges (type 3); histograms and summaries as `<name>.count`, `.sum`, `.min` and `.max` (`Otlp.measures/1`).
+  """
   def series_v2(req) do
     series =
-      for {{name, service, labels, unit}, points} <-
+      for {{name, service, labels, unit, delta?, interval}, points} <-
             req
-            |> Otlp.points()
-            |> Enum.group_by(&{&1["name"], &1["service"], &1["labels"], &1["unit"]})
+            |> Otlp.measures()
+            |> Enum.group_by(
+              &{&1["name"], &1["service"], &1["labels"], &1["unit"], &1["delta"],
+               &1["interval_s"]}
+            )
             |> Enum.sort() do
         %{
           "metric" => name,
-          "type" => 3,
+          "type" => if(delta?, do: 1, else: 3),
           "points" =>
             for(p <- points, do: %{"timestamp" => div(p["ts_ms"], 1000), "value" => p["value"]}),
           "tags" => ["service:#{service}" | for({k, v} <- Enum.sort(labels), do: "#{k}:#{v}")]
         }
         # "1" is OpenTelemetry's dimensionless unit, which Datadog does not know
         |> put("unit", if(unit != "1", do: unit))
+        |> put("interval", interval)
       end
 
     %{"series" => series}

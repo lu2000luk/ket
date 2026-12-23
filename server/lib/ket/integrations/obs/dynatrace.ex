@@ -7,7 +7,8 @@ defmodule Ket.Integrations.Obs.Dynatrace do
   Export is OTLP protobuf (Dynatrace takes no JSON) to `/api/v2/otlp` with an ingest token of its own.
 
   A trace id is a value of its own type in Grail: it is compared with `toUid("<hex>")`, a plain text finds nothing.
-  Queries read at most `scan_limit_gb`; Dynatrace answers what it found until then.
+  Queries read at most `scan_limit_gb` and fetch for at most `timeout_s`; Dynatrace then answers what it found until
+  then as SUCCEEDED, with the reason in `metadata.grail.notifications` (`{:cut, rows, message}` here).
 
   shortcut: OAuth clients are not supported (they need a token exchange with Dynatrace's SSO); a platform token reads
   the same data. Add them when an account may not create platform tokens.
@@ -37,7 +38,8 @@ defmodule Ket.Integrations.Obs.Dynatrace do
     "backfill" => Obs.row(@all, @range),
     "export" => Obs.row(@all, %{"format" => "otlp"}),
     "verify" => [
-      "The classic Metrics API documents its timestamps only as those of data points; Ket reads them as the end of a slot"
+      "The classic Metrics API documents its timestamps only as those of data points; Ket reads them as the end of a slot",
+      "Only the notification type LIMIT_ADDED is documented: Ket takes a notification that names the scan limit, a fetch timeout or a stopped or incomplete query as a partial result"
     ]
   }
 
@@ -186,14 +188,10 @@ defmodule Ket.Integrations.Obs.Dynatrace do
         else: &timeseries(inst, &1, "avg", [], by, &2)
 
     Saas.metric_page(inst, mode, req, inst.config["metric_names"] || [], fn name, window ->
-      with {:ok, series} <- read.(name, window) do
-        {:ok,
-         for(
-           {labels, points} <- series,
-           [t, v] <- points,
-           is_number(v),
-           do: Saas.point(key(name), labels, t, v)
-         )}
+      case read.(name, window) do
+        # Grail was asked for so many series only
+        {:ok, series} when length(series) >= @names -> {:more, points(name, series)}
+        answer -> Common.map_rows(answer, &points(name, &1))
       end
     end)
   end
@@ -203,11 +201,19 @@ defmodule Ket.Integrations.Obs.Dynatrace do
          do: Common.page(inst, signal, items, more?)
   end
 
+  defp points(name, series) do
+    for {labels, points} <- series,
+        [t, v] <- points,
+        is_number(v),
+        do: Saas.point(key(name), labels, t, v)
+  end
+
   defp read(inst, signal, conds, window, limit, :longest) do
-    case dql(inst, fetch(signal, conds) <> " | sort duration desc", window, limit) do
-      {:ok, rows} -> {:ok, items(signal, rows), length(rows) >= limit}
-      failure -> Common.failed(failure)
-    end
+    with {:ok, rows, more?} <-
+           inst
+           |> dql(fetch(signal, conds) <> " | sort duration desc", window, limit)
+           |> Common.one_page(limit),
+         do: {:ok, items(signal, rows), more?}
   end
 
   defp read(inst, signal, conds, {from, to}, limit, dir) do
@@ -275,8 +281,23 @@ defmodule Ket.Integrations.Obs.Dynatrace do
     with :pending <- state(first), do: {:error, "the reply is not a Grail query result"}
   end
 
-  defp state(%{"state" => "SUCCEEDED", "result" => %{"records" => records}}),
-    do: {:ok, Enum.reject(List.wrap(records), &is_nil/1)}
+  defp state(%{"state" => "SUCCEEDED", "result" => %{"records" => records} = result}) do
+    rows = Enum.reject(List.wrap(records), &is_nil/1)
+
+    case result
+         |> get_in(["metadata", "grail", "notifications"])
+         |> List.wrap()
+         |> Enum.find(&stopped?/1) do
+      nil ->
+        {:ok, rows}
+
+      n ->
+        why = String.slice(to_string(n["message"] || n["notificationType"]), 0, 300)
+
+        {:cut, rows,
+         "Dynatrace answered only part of the query (#{why}): raise scan_limit_gb or timeout_s, or read fewer services"}
+    end
+  end
 
   defp state(%{"state" => s}) when s in ["RUNNING", "NOT_STARTED"], do: :pending
 
@@ -284,6 +305,12 @@ defmodule Ket.Integrations.Obs.Dynatrace do
     do: {:error, "Dynatrace ended the query (#{s}): narrow it, or raise timeout_s"}
 
   defp state(_), do: :pending
+
+  # others are about the result's own limit, which every query sets, or about its fields
+  defp stopped?(n),
+    do:
+      "#{n["notificationType"]} #{n["message"]}" =~
+        ~r/scan.?limit|fetch.?timeout|gigabytes|was stopped|incomplete|partial/i
 
   # --- DQL ----------------------------------------------------------------------------------------------------------
 
@@ -373,8 +400,9 @@ defmodule Ket.Integrations.Obs.Dynatrace do
           if(filters == [], do: "", else: ", filter: {#{Enum.join(filters, " and ")}}") <>
           ", interval: #{div(step, 1000)}s"
 
-      with {:ok, records} <- dql(inst, query, {from, to}, @names),
-           do: {:ok, Enum.map(records, &series(&1, by, {from, to}))}
+      inst
+      |> dql(query, {from, to}, @names)
+      |> Common.map_rows(fn rs -> Enum.map(rs, &series(&1, by, {from, to})) end)
     end
   end
 
@@ -461,7 +489,7 @@ defmodule Ket.Integrations.Obs.Dynatrace do
     conds = ["trace.id == " <> trace(id)]
 
     case read(inst, "traces", conds, Common.trace_window(inst, q), 10_000, :asc) do
-      {:ok, spans, _more?} -> Common.trace_result(spans)
+      {:ok, spans, more?} -> Common.trace_result(spans, more?)
       failure -> Common.query_failed(failure)
     end
   end
@@ -520,6 +548,7 @@ defmodule Ket.Integrations.Obs.Dynatrace do
 
     case result do
       {:ok, series} -> Saas.series(series, length(series) >= @names)
+      {:cut, series, _message} -> Saas.series(series, true)
       failure -> Common.query_failed(failure)
     end
   end
@@ -530,19 +559,17 @@ defmodule Ket.Integrations.Obs.Dynatrace do
         with {:ok, reply} <- classic_get(inst, "api/v2/metrics", %{"pageSize" => 500}),
              do: {:ok, for(m <- List.wrap(reply["metrics"]), do: m["metricId"])}
       else
-        with {:ok, rows} <-
-               dql(
-                 inst,
-                 "metrics | fields metric.key | dedup metric.key",
-                 {q.from_ms, q.to_ms},
-                 @names
-               ),
-             do: {:ok, Enum.map(rows, & &1["metric.key"])}
+        inst
+        |> dql("metrics | fields metric.key | dedup metric.key", {q.from_ms, q.to_ms}, @names)
+        |> Common.map_rows(fn rows -> Enum.map(rows, & &1["metric.key"]) end)
       end
 
-    case result do
-      {:ok, names} -> {:ok, %{"values" => names |> Enum.uniq() |> Enum.sort()}}
-      failure -> Common.query_failed(failure)
+    case Common.rows(result) do
+      {:ok, names, cut?} ->
+        {:ok, %{"values" => names |> Enum.uniq() |> Enum.sort(), "partial" => cut?}}
+
+      failure ->
+        Common.query_failed(failure)
     end
   end
 
@@ -555,8 +582,9 @@ defmodule Ket.Integrations.Obs.Dynatrace do
     window = {q.from_ms, q.to_ms, max(div(q.to_ms - q.from_ms, 60_000), 1) * 60_000}
 
     with true <- is_binary(name_of) and not classic?(inst),
-         {:ok, series} <- timeseries(inst, name_of, "avg", [], [name], window) do
-      {:ok, %{"values" => for({%{^name => v}, _} <- series, do: v)}}
+         {:ok, series, cut?} <-
+           inst |> timeseries(name_of, "avg", [], [name], window) |> Common.rows() do
+      {:ok, %{"values" => for({%{^name => v}, _} <- series, do: v), "partial" => cut?}}
     else
       false -> {:ok, %{"values" => []}}
       failure -> Common.query_failed(failure)
@@ -584,9 +612,12 @@ defmodule Ket.Integrations.Obs.Dynatrace do
     dql =
       "#{fetch(signal, ["isNotNull(#{field(name)})"])} | summarize n = count(), by: {v = toString(#{field(name)})} | sort n desc"
 
-    case dql(inst, dql, {q.from_ms, q.to_ms}, @names) do
-      {:ok, rows} -> {:ok, %{"values" => for(%{"v" => v} when is_binary(v) <- rows, do: v)}}
-      failure -> Common.query_failed(failure)
+    case inst |> dql(dql, {q.from_ms, q.to_ms}, @names) |> Common.rows() do
+      {:ok, rows, cut?} ->
+        {:ok, %{"values" => for(%{"v" => v} when is_binary(v) <- rows, do: v), "partial" => cut?}}
+
+      failure ->
+        Common.query_failed(failure)
     end
   end
 
