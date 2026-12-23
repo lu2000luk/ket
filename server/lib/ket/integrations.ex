@@ -1794,11 +1794,16 @@ defmodule Ket.Integrations do
   end
 
   defp kind_validate(mod, config, creds) do
-    with true <- function_exported?(mod, :validate, 2),
-         {:error, msg} <- mod.validate(config, creds) do
-      {:error, Error.new(:invalid_input, msg, %{reason: "invalid_settings"})}
+    with :ok <- if(Obs.kind?(mod), do: Obs.check_filter(config), else: :ok),
+         :ok <-
+           if(function_exported?(mod, :validate, 2), do: mod.validate(config, creds), else: :ok) do
+      :ok
     else
-      _ -> :ok
+      {:error, msg} ->
+        {:error, Error.new(:invalid_input, msg, %{reason: "invalid_settings"})}
+
+      _ ->
+        :ok
     end
   end
 

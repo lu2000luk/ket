@@ -46,6 +46,17 @@ defmodule Ket.Ops.Peering.Calls do
   def pii(_actor), do: ["pii:read"]
 
   @doc false
+  # the risk of a peer's Op: its word for it, but a read only when this version knows the Op as a read too
+  def risk(%{"risk" => "read", "name" => name}) do
+    case Ket.Ops.fetch(name) do
+      {:ok, op} -> to_string(op.risk)
+      :error -> "write"
+    end
+  end
+
+  def risk(%{"risk" => risk}), do: risk
+
+  @doc false
   def remote_env,
     do: %Schema{
       type: :string,
@@ -75,12 +86,11 @@ defmodule Ket.Ops.Peering.Calls do
       )
 
   @doc false
-  # an analytics query on the peer
-  # `opts`: those of the Op's run/3
+  # an analytics query on the peer; `opts`: those of the Op's run/3, `perms`: what it takes here
   def query(actor, input, opts, perms, body) do
     target = opts[:target]
 
-    with :ok <- allowed(actor, target, ["analytics:read" | perms]),
+    with :ok <- allowed(actor, target, perms),
          {:ok, inst} <- install(target, input.integration),
          {:ok, env} <- Remote.env(inst, input.env),
          {:ok, %{"result" => %{} = r}} <-
@@ -103,6 +113,48 @@ defmodule Ket.Ops.Peering.Calls do
   @doc false
   # a hook's deadline (`Ket.Peering.Script`) may be under the Op's shortest timeout_ms
   def wait_ms(input, opts), do: opts[:peer_timeout_ms] || input.timeout_ms
+
+  @doc false
+  # an insight whose `source` is a peer (`Ket.Peering.Federated.insight_sources/1`): the result `insights.query` gives,
+  # for the permission `insights.query` takes, so a public dashboard link shows it as it shows a local one
+  def insight(%Actor{kind: :peer}, "peer:" <> _, _ast, _opts),
+    do:
+      {:error,
+       Error.new(
+         :forbidden,
+         "a share does not reach the other Ket instances connected to this one: leave out source, or ask that instance's admin for a share",
+         %{reason: "peer_source"}
+       )}
+
+  # a script's grant is per peer (`ketPeers`), which only `utils.ket.connect` checks
+  def insight(%Actor{kind: :script}, "peer:" <> _, _ast, _opts),
+    do:
+      {:error,
+       Error.new(
+         :forbidden,
+         "a script asks another Ket instance through its ketPeers capability: use utils.ket.connect(name).insights.query instead of source",
+         %{reason: "peer_source"}
+       )}
+
+  def insight(actor, "peer:" <> ref, ast, opts) do
+    [integration | env] = String.split(ref, "/", parts: 2)
+    input = %{integration: integration, env: List.first(env), timeout_ms: nil}
+    ast = Map.drop(ast, [:source, "source"])
+
+    with {:ok, r, _env} <- query(actor, input, opts, ["insights:read"], %{insight: ast}),
+         do: {:ok, atoms(r)}
+  end
+
+  # the readers of a result (annotations, digests) match on this instance's own keys
+  defp atoms(%{} = m), do: Map.new(m, fn {k, v} -> {atom(k), atoms(v)} end)
+  defp atoms(l) when is_list(l), do: Enum.map(l, &atoms/1)
+  defp atoms(v), do: v
+
+  defp atom(k) do
+    String.to_existing_atom(k)
+  rescue
+    ArgumentError -> k
+  end
 end
 
 defmodule Ket.Ops.Peering.PeersOp do
@@ -191,7 +243,7 @@ defmodule Ket.Ops.Peering.PeersOp do
   def writes?(target, input) do
     with {:ok, i} <- PeerView.integration(target, input.integration),
          %{spec: spec} <- Peers.op_schema(i.id, input.op) do
-      spec["risk"] != "read"
+      Calls.risk(spec) != "read"
     else
       _ -> false
     end
@@ -203,7 +255,7 @@ defmodule Ket.Ops.Peering.PeersOp do
 
     with {:ok, inst} <- Calls.install(t, input.integration),
          {:ok, schema} <- Remote.schema(inst, input.op),
-         risk = schema.spec["risk"],
+         risk = Calls.risk(schema.spec),
          :ok <- Calls.allowed(actor, t, needs(actor, input.op, risk, raw?(inst))),
          {:ok, result} <-
            Remote.op(inst, input.op, input.input || %{},
@@ -224,7 +276,7 @@ defmodule Ket.Ops.Peering.PeersOp do
         :error -> nil
       end
 
-    if(risk == "read" and local, do: [], else: ["integrations:write"]) ++
+    if(risk == "read", do: [], else: ["integrations:write"]) ++
       if(local, do: [local.permission], else: []) ++
       if(raw? and (local == nil or local.pii_output), do: Calls.pii(actor), else: [])
   end
@@ -317,7 +369,7 @@ defmodule Ket.Ops.Peering.PeersSQL do
       |> Map.reject(fn {_, v} -> v == nil end)
 
     with {:ok, r, env} <-
-           Calls.query(actor, input, opts, Calls.pii(actor), %{sql: sql}) do
+           Calls.query(actor, input, opts, ["analytics:read" | Calls.pii(actor)], %{sql: sql}) do
       {
         :ok,
         %{
@@ -400,7 +452,7 @@ defmodule Ket.Ops.Peering.PeersQuery do
   @impl true
   def run(actor, input, opts) do
     with {:ok, r, _env} <-
-           Calls.query(actor, input, opts, [], %{insight: input.insight}),
+           Calls.query(actor, input, opts, ["analytics:read"], %{insight: input.insight}),
          do: {:ok, r}
   end
 end

@@ -468,6 +468,7 @@ defmodule Ket.Otel.ForwardTest do
     {:ok, s} =
       Ops.run("otel_settings.update", c.admin, %{"env_id" => c.env, "store" => "forward_only"})
 
+    assert s.lost_signals == ["logs", "metrics"]
     assert ["received logs are neither" <> _, "received metrics are neither" <> _] = s.warnings
 
     post(c, :traces, spans(["a", "b"]), back)

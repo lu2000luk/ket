@@ -256,7 +256,8 @@ defmodule Ket.Ops.Peering.RequestsApprove do
   alias Ket.Error
   alias Ket.Ops.PeerGate
   alias Ket.Ops.Peering.{RequestView, Schemas, ShareView}
-  alias Ket.Peering.{Requests, Scope}
+  alias Ket.Peering.{Requests, Scope, Seal}
+  alias OpenApiSpex.Schema
 
   defmodule Input do
     @moduledoc false
@@ -269,7 +270,16 @@ defmodule Ket.Ops.Peering.RequestsApprove do
         # these two widen what was asked: `ket_shares.update` after the approval
         |> Map.drop([:allow_destructive, :pii])
         |> Map.merge(Schemas.org())
-        |> Map.put(:request_id, Schemas.request_ref()),
+        |> Map.merge(%{
+          request_id: Schemas.request_ref(),
+          code: %Schema{
+            type: :string,
+            minLength: 4,
+            maxLength: 40,
+            description:
+              "the code the other admin reads out, whole or its last 4 characters; another code refuses the approval"
+          }
+        }),
         [:org_id, :request_id]
       )
     )
@@ -290,7 +300,7 @@ defmodule Ket.Ops.Peering.RequestsApprove do
     description: """
     Gives the other Ket instance a share with what it asked for, or less: projects, envs, data_kinds, mode, ops, push
     and expires_at replace the requested ones and must stay inside them; row_filters, limits, ip_allow and sql narrow
-    further. First compare the request's code with the one the other admin sees. The share's key is sealed to the
+    further. Pass the code the other admin reads out as code: a request with another code is refused. The share's key is sealed to the
     requester and never shown; its instance picks it up within seconds and has a day to do so. push needs the target
     environment here, {events: {env_id}}: requested kinds left out are not allowed. PII comes masked and destructive
     Ops are off; ket_shares.update can change both later.
@@ -331,6 +341,7 @@ defmodule Ket.Ops.Peering.RequestsApprove do
     changes = Schemas.attrs(input, opts, [:ops])
 
     with {:ok, r} <- Requests.get(input.org_id, input.request_id),
+         :ok <- code(input.code, Requests.code(r)),
          asked = Scope.resolve(r.requested, input.org_id),
          {:ok, attrs} <- Scope.narrow(asked, changes, DateTime.utc_now()),
          :ok <- ops_inside(attrs, asked),
@@ -342,6 +353,23 @@ defmodule Ket.Ops.Peering.RequestsApprove do
        |> Map.new(fn {k, v} -> {k, [nil, v]} end)
        |> Map.merge(%{share_id: [nil, share.id], request_id: [nil, r.id]})}
     end
+  end
+
+  defp code(nil, _shown), do: :ok
+
+  defp code(typed, shown) do
+    typed = Seal.normalize_code(typed)
+
+    if typed == shown or
+         (byte_size(typed) == 8 and String.ends_with?(shown, String.slice(typed, 3, 5))),
+       do: :ok,
+       else:
+         {:error,
+          Error.new(
+            :invalid_input,
+            "that is not the code of this request: it may come from someone else. Find the right one with peering_requests.list and its code, or reject this one",
+            %{reason: "wrong_code", field: "code"}
+          )}
   end
 
   # patterns are compared by the Ops they allow, not by their text

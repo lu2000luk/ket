@@ -1,23 +1,31 @@
 // The annotation sync of a `grafana` install (22 §21): which way it runs, what it takes and what the last pull did.
 // The settings themselves are the install's form.
 import type { Schemas } from "@ket/api";
+import type { OpInput } from "@/lib/api";
+import { useOpPages } from "@/lib/data";
 import { formatNumber, type MessageKey, t } from "@/lib/i18n";
 import { Ago, Facts, Section } from "./kit";
-
-type Run = Schemas["IntegrationRun"];
 
 const CHANGES = ["created", "updated", "deleted", "hidden"];
 
 export function GrafanaAnnotations({
   config,
-  runs,
+  input,
 }: {
   config: Record<string, unknown>;
-  runs: Run[];
+  /** the install and where it is seen from */
+  input: OpInput;
 }) {
+  // the page the run list below reads too
+  const runs = useOpPages<Schemas["IntegrationRunsListOutput"]>("integration_runs.list", {
+    ...input,
+    limit: 50,
+  });
   const way = String(config.annotations ?? "push");
   const list = (key: string) => (Array.isArray(config[key]) ? (config[key] as string[]) : []);
-  const last = runs.find((r) => r.kind === "sync" && r.finished_at);
+  const last = runs.data?.pages
+    .flatMap((p) => p.runs ?? [])
+    .find((r) => r.kind === "sync" && r.finished_at);
   const changes = CHANGES.filter((k) => Number(last?.stats?.[k] ?? 0) > 0).map(
     (k) => `${t(`integrations.stat.${k}` as MessageKey)} ${formatNumber(Number(last?.stats?.[k]))}`,
   );

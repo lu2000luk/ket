@@ -35,6 +35,25 @@ defmodule Ket.Peering.Federated do
     end
   end
 
+  @doc "The peers' environments whose events an insight can count, as `Ket.Integrations.Imports.sources/1` lists sources."
+  @spec insight_sources(map()) :: [map()]
+  def insight_sources(target) do
+    for %{row: %{kind: "ket", enabled: true} = i, overridden_by: nil} <- Integrations.list(target),
+        %{hello: %{"share" => share} = hello} = peer <- [Peers.get(i.id)],
+        "events" in (share["data_kinds"] || []),
+        envs = hello["environments"] || [],
+        %{"id" => id} = e <- envs do
+      %{
+        source: "peer:#{i.id}/#{id}",
+        name: name(i, e, envs),
+        kind: "ket",
+        aggregate_only: false,
+        status: if(peer.error, do: "failing", else: "ok"),
+        primary: false
+      }
+    end
+  end
+
   defp of_env(i, envs, target) do
     # opened once, here in the caller: the queries run in other processes
     inst = Integrations.resolved(i, target.env_id)

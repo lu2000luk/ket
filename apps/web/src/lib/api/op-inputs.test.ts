@@ -7,12 +7,15 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
+import { DEFAULT_LIMITS } from "@/components/peering/share-editor";
+import { LIMITS } from "@/components/settings/telemetry";
 
 type Schema = {
   type?: string;
   enum?: unknown[];
   maximum?: number;
   minimum?: number;
+  description?: string;
   maxLength?: number;
   minLength?: number;
   $ref?: string;
@@ -256,6 +259,18 @@ describe("literal Op inputs match the Op schemas (server/priv/openapi/ket.json)"
       "id: required, missing",
     ]);
     expect(check(s, readObject(`{ ...base, limit: 200, kind: cond ? "a" : "c" }`))).toEqual([]);
+  });
+
+  it("the limits the forms copy are the server's", () => {
+    const share = opSpecs().get("ket_shares.create")?.props.limits;
+    const server = Object.entries(deref(share)?.properties ?? {}).map(([k, p]) => [
+      k,
+      [Number(p.description?.replace("default ", "")), p.minimum, p.maximum],
+    ]);
+    expect(Object.fromEntries(server)).toEqual(DEFAULT_LIMITS);
+    const otel = opSpecs().get("otel_settings.update")?.props ?? {};
+    for (const [name, min, max] of LIMITS)
+      expect([name, otel[name]?.minimum, otel[name]?.maximum]).toEqual([name, min, max]);
   });
 
   it("every literal input in apps/web is valid", () => {

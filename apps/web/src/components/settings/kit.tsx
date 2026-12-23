@@ -287,6 +287,26 @@ export function EnvKind({ kind }: { kind: string | null | undefined }) {
   );
 }
 
+/** Text with its `code` set as code (schema descriptions are written that way). */
+export function Coded({ children }: { children: string }) {
+  return children.split(/`([^`\n]+)`/).map((part, i) =>
+    i % 2 ? (
+      // biome-ignore lint/suspicious/noArrayIndexKey: the parts of one fixed text
+      <code key={i} className="font-mono">
+        {part}
+      </code>
+    ) : (
+      part
+    ),
+  );
+}
+
+const Help = ({ children }: { children: string }) => (
+  <FieldDescription>
+    <Coded>{children}</Coded>
+  </FieldDescription>
+);
+
 export const when = (iso: string | null | undefined) => (iso ? formatDateTime(iso) : "—");
 
 /** A relative time ("3 h ago") with the absolute time on hover (DESIGN.md checklist 24). */
@@ -461,7 +481,10 @@ export function SettingsForm({
   layout = "panel",
   hint,
   dialog,
+  action,
+  onReset,
   children,
+  after,
 }: {
   fields: FieldSpec[];
   value: Record<string, unknown>;
@@ -477,8 +500,14 @@ export function SettingsForm({
   hint?: ReactNode;
   /** inside a `DialogPopup`: the fields in its panel, Cancel and the save button in its footer (DESIGN.md "Dialogs") */
   dialog?: boolean;
+  /** the button runs something instead of saving: it also works with nothing filled in */
+  action?: boolean;
+  /** Reset was pressed: put back what `extra` changed */
+  onReset?: () => void;
   /** content above the fields (dialog mode), e.g. a picker whose value goes in `extra` */
   children?: ReactNode;
+  /** the same below the fields */
+  after?: ReactNode;
 }) {
   const [initial] = useState<Draft>(() => toDraft(fields, value));
   const [draft, setDraft] = useState<Draft>(initial);
@@ -495,7 +524,7 @@ export function SettingsForm({
     setErrors(r.errors);
     if (Object.keys(r.errors).length) return;
     const changes = { ...r.changes, ...extra };
-    if (Object.keys(changes).length === 0) {
+    if (!action && Object.keys(changes).length === 0) {
       toast.success(t("settings.no_changes"));
       return;
     }
@@ -542,6 +571,7 @@ export function SettingsForm({
           </OptionalFields>
         </div>
       )}
+      {after}
     </>
   );
   const save = (
@@ -588,6 +618,7 @@ export function SettingsForm({
                     setDraft(initial);
                     setErrors({});
                     setResets((n) => n + 1);
+                    onReset?.();
                   }}
                 >
                   {t("settings.reset")}
@@ -659,7 +690,7 @@ function SqlField({
           />
         </Suspense>
       </div>
-      {f.help && <FieldDescription>{f.help}</FieldDescription>}
+      {f.help && <Help>{f.help}</Help>}
       {err}
     </Field>
   );
@@ -697,7 +728,7 @@ function FieldInput({
         />
         <div className="flex flex-col gap-1">
           <FieldLabel htmlFor={id}>{f.label}</FieldLabel>
-          {f.help && <FieldDescription>{f.help}</FieldDescription>}
+          {f.help && <Help>{f.help}</Help>}
         </div>
       </Field>
     );
@@ -726,7 +757,7 @@ function FieldInput({
             ))}
           </SelectPopup>
         </Select>
-        {f.help && <FieldDescription>{f.help}</FieldDescription>}
+        {f.help && <Help>{f.help}</Help>}
         {err}
       </Field>
     );
@@ -745,7 +776,7 @@ function FieldInput({
           value={text.split("\n").filter(Boolean)}
           onChange={(v) => onChange(v.join("\n"))}
         />
-        {f.help && <FieldDescription>{f.help}</FieldDescription>}
+        {f.help && <Help>{f.help}</Help>}
         {err}
       </Field>
     );
@@ -791,7 +822,7 @@ function FieldInput({
           onChange={(e) => onChange(e.target.value)}
         />
       )}
-      {f.help && <FieldDescription>{f.help}</FieldDescription>}
+      {f.help && <Help>{f.help}</Help>}
       {err}
     </Field>
   );

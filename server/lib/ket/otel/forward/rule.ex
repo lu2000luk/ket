@@ -340,7 +340,9 @@ defmodule Ket.Otel.Forward.Rule do
   defp target("resource"), do: :resource
   defp target(_), do: :attrs
 
-  defp compile_filter(src) do
+  @doc "A filter expression ready for `Ket.Otel.Forward.Item.vars/1`, or why it is not one (also a pull's filter)."
+  @spec compile_filter(String.t()) :: {:ok, term()} | {:error, Error.t()}
+  def compile_filter(src) do
     case Expr.compile(src, vars: @vars) do
       {:ok, %{locality: :server}} ->
         error("filter", "cannot use cohorts or other server lookups")

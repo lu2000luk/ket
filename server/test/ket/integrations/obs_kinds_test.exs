@@ -11,7 +11,7 @@ defmodule Ket.Integrations.ObsKindsTest do
   alias Ket.{Integrations, Ops, Repo}
   alias Ket.Integrations.{Integration, Kinds, Obs, Run}
   alias Ket.Integrations.Obs.{Common, Loki, Otlp, Prometheus}
-  alias Ket.Obs.Query
+  alias Ket.Obs.{Federation, Query}
   alias Ket.Test.{ConnectorsFixture, FakeObs}
 
   @kinds %{
@@ -64,6 +64,16 @@ defmodule Ket.Integrations.ObsKindsTest do
       send(self(), {:busy, sig})
       {:ok, %{"read" => 1000, "written" => 1000}}
     end
+  end
+
+  defmodule FilterSink do
+    @moduledoc false
+    # a filter that only logs can pass
+    def write(_inst, _env_id, "logs", _req, _token),
+      do: {:ok, %{"read" => 3, "written" => 1, "deduped" => 0, "filtered" => 2}}
+
+    def write(_inst, _env_id, _sig, _req, _token),
+      do: {:ok, %{"read" => 3, "written" => 0, "deduped" => 0, "filtered" => 3}}
   end
 
   setup do
@@ -264,6 +274,16 @@ defmodule Ket.Integrations.ObsKindsTest do
       end
 
       assert st["read"] == 3000
+    end
+
+    test "a run names the signals of which the filter kept nothing", c do
+      x = install(c, "tempo")
+      inst = %{x.inst | config: Map.delete(x.inst.config, "pull_signals")}
+      args = %{kind: :sync, params: %{}, cursor: %{}}
+      assert {:ok, st, _} = Obs.sync(MultiKind, inst, args, now: c.now, sink: FilterSink)
+      assert Enum.sort(st["filtered_out"]) == ["metrics", "traces"]
+      assert {:ok, st, _} = Obs.sync(MultiKind, inst, args, now: c.now, sink: BusySink)
+      refute is_map_key(st, "filtered_out")
     end
 
     test "a cursor older than the pull range counts the skipped gap", c do
@@ -543,6 +563,34 @@ defmodule Ket.Integrations.ObsKindsTest do
 
       assert {:error, %Ket.Error{code: :invalid_input}} =
                Ops.run("obs.push_guide", c.admin, %{env_id: c.env, kind: "slack"})
+    end
+
+    test "federated_signals turns live queries off per signal; a broken pull_filter is refused",
+         c do
+      x = install(c, "loki", %{})
+
+      names = fn ->
+        for %{name: "loki"} = s <- Federation.sources(c.target), do: s.signals
+      end
+
+      assert names.() == [["logs"]]
+
+      set = fn config ->
+        Ops.run("integrations.update", c.admin, %{
+          org_id: c.org,
+          env_id: c.env,
+          id: x.i.id,
+          config: config
+        })
+      end
+
+      assert {:ok, _} = set.(%{"federated_signals" => []})
+      assert names.() == []
+
+      assert {:error, %Ket.Error{code: :invalid_input, message: "pull_filter" <> _}} =
+               set.(%{"pull_filter" => "severity >="})
+
+      assert {:ok, _} = set.(%{"pull_filter" => "severity >= 13"})
     end
 
     test "integrations.backfill takes signals; the pull tick starts due pulls once", c do

@@ -33,6 +33,7 @@ import { nodesEn } from "./nodes";
 import { obsTilesEn } from "./obs-tiles";
 import { opsAlertsEn } from "./ops-alerts";
 import { otelEn } from "./otel";
+import { peeringEn } from "./peering";
 import { peopleEn } from "./people";
 import { queryBuilderEn } from "./query-builder";
 import { railwayEn } from "./railway";
@@ -56,6 +57,7 @@ export const en = {
   ...broadcastsEn,
   ...adSpendEn,
   ...otelEn,
+  ...peeringEn,
   ...obsTilesEn,
   ...grafanaJsonEn,
   ...widgetsEn,

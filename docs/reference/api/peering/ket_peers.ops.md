@@ -21,7 +21,7 @@ GET /api/v1/environments/{env_id}/ket_peers/{integration}/ops
 
 The other instance behind a ket integration as of the last handshake (peer: its name, version, share, limits,
 environments, and error when the handshake fails) and the Ops it lets this one call, by name, from the local
-cache: risk, method, path and schema_hash; schemas: true adds descriptions and JSON Schemas. q searches the names;
+cache: risk (a read unknown to this version counts as write), method, path and schema_hash; schemas: true adds descriptions and JSON Schemas. q searches the names;
 paged with limit/after. The schemas are the other side's version. Refresh with ket_peers.handshake.
 
 ## Parameters

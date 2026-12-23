@@ -22574,6 +22574,29 @@
         "x-struct": "Elixir.Ket.Ops.Messaging.TemplatesList.Output",
         "x-validate": null
       },
+      "KetPeersPairingsOutput": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "pairings": {
+            "items": {
+              "$ref": "#/components/schemas/KetPairing"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "KetPeersPairingsOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Peering.PeersPairings.Output",
+        "x-validate": null
+      },
       "RailwayOAuthCompleteOutput": {
         "properties": {
           "check": {
@@ -41498,6 +41521,158 @@
         "x-struct": "Elixir.Ket.Ops.AdSpendSources.TestMapping.Output",
         "x-validate": null
       },
+      "KetSharesPreviewOutput": {
+        "properties": {
+          "allowed_count": {
+            "description": "Ops the draft allows, on all pages",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "filter_errors": {
+            "additionalProperties": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "description": "per data kind why its row filter does not compile",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "ops": {
+            "description": "the Ops that can be shared at all, by name",
+            "items": {
+              "properties": {
+                "allowed": {
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "data_kinds": {
+                  "description": "what it reads or writes",
+                  "items": {
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "fix": {
+                  "description": "what to change to allow it",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "name": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "reason": {
+                  "description": "what refuses it: mode, data_kinds, ops, row_filter, ...",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "risk": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "summary": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "sample": {
+            "nullable": true,
+            "properties": {
+              "checked": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "data_kind": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "passed": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "rows": {
+                "items": {
+                  "properties": {
+                    "passes": {
+                      "type": "boolean",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "row": {
+                      "additionalProperties": true,
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    }
+                  },
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "variables": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "description": "per data kind that takes a row filter: its variables and their types",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "KetSharesPreviewOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Peering.SharesPreview.Output",
+        "x-validate": null
+      },
       "ForgesPreviewRulesOutput": {
         "properties": {
           "files": {
@@ -42099,6 +42274,22 @@
             "x-struct": null,
             "x-validate": null
           },
+          "lost_signals": {
+            "description": "forward_only: the signals no forward rule takes, which are lost",
+            "items": {
+              "enum": [
+                "traces",
+                "logs",
+                "metrics"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
           "max_attribute_value_bytes": {
             "description": "default 4096",
             "type": "integer",
@@ -42164,7 +42355,7 @@
             "x-validate": null
           },
           "warnings": {
-            "description": "forward_only: the signals no forward rule takes, which are lost",
+            "description": "forward_only: lost_signals, each as a sentence with the fix",
             "items": {
               "type": "string",
               "x-struct": null,
@@ -53180,7 +53371,7 @@
                   "x-validate": null
                 },
                 "kind": {
-                  "description": "integration kind; null for sdk and all",
+                  "description": "integration kind (ket: another Ket instance); null for sdk and all",
                   "nullable": true,
                   "type": "string",
                   "x-struct": null,
@@ -53198,7 +53389,7 @@
                   "x-validate": null
                 },
                 "source": {
-                  "description": "what a query's `source` takes: sdk, all, import:<kind> or int_...",
+                  "description": "what a query's `source` takes: sdk, all, import:<kind>, int_... or peer:int_.../env_...",
                   "type": "string",
                   "x-struct": null,
                   "x-validate": null
@@ -57088,7 +57279,7 @@
           },
           "stats": {
             "additionalProperties": true,
-            "description": "rows read/written/deduped/skipped, pages, rate-limit waits, latency_ms",
+            "description": "rows read/written/deduped/skipped/filtered, pages, rate-limit waits, latency_ms; filtered_out: the signals of which pull_filter kept nothing",
             "type": "object",
             "x-struct": null,
             "x-validate": null
@@ -78205,7 +78396,7 @@
     "/api/v1/orgs/{org_id}/peering/requests/{request_id}/approve": {
       "post": {
         "callbacks": {},
-        "description": "Gives the other Ket instance a share with what it asked for, or less: projects, envs, data_kinds, mode, ops, push\nand expires_at replace the requested ones and must stay inside them; row_filters, limits, ip_allow and sql narrow\nfurther. First compare the request's code with the one the other admin sees. The share's key is sealed to the\nrequester and never shown; its instance picks it up within seconds and has a day to do so. push needs the target\nenvironment here, {events: {env_id}}: requested kinds left out are not allowed. PII comes masked and destructive\nOps are off; ket_shares.update can change both later.\n",
+        "description": "Gives the other Ket instance a share with what it asked for, or less: projects, envs, data_kinds, mode, ops, push\nand expires_at replace the requested ones and must stay inside them; row_filters, limits, ip_allow and sql narrow\nfurther. Pass the code the other admin reads out as code: a request with another code is refused. The share's key is sealed to the\nrequester and never shown; its instance picks it up within seconds and has a day to do so. push needs the target\nenvironment here, {events: {env_id}}: requested kinds left out are not allowed. PII comes masked and destructive\nOps are off; ket_shares.update can change both later.\n",
         "operationId": "peering_requests.approve",
         "parameters": [
           {
@@ -78239,6 +78430,14 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "code": {
+                    "description": "the code the other admin reads out, whole or its last 4 characters; another code refuses the approval",
+                    "maxLength": 40,
+                    "minLength": 4,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "data_kinds": {
                     "description": "the data the peer reads",
                     "items": {
@@ -123335,10 +123534,10 @@
                     "x-validate": null
                   },
                   "source": {
-                    "description": "which collector's events count (12 §9.4): sdk (Ket's SDKs), all, import:<kind> (posthog, umami, matomo) or one import integration `int_...`; default the environment's primary analytics source",
-                    "maxLength": 64,
+                    "description": "which collector's events count (12 §9.4): sdk (Ket's SDKs), all, import:<kind> (posthog, umami, matomo), one import integration `int_...`, or a connected Ket instance (`peer:int_.../env_...`, asked live; `insights.sources` lists them); default the environment's primary analytics source",
+                    "maxLength": 72,
                     "nullable": true,
-                    "pattern": "^(sdk|all|import:[a-z][a-z0-9_]{0,31}|int_[0-9a-z]{26})$",
+                    "pattern": "^(sdk|all|import:[a-z][a-z0-9_]{0,31}|int_[0-9a-z]{26}|peer:int_[0-9a-z]{26}(/env_[0-9a-z]{26})?)$",
                     "type": "string",
                     "x-struct": null,
                     "x-validate": null
@@ -145996,7 +146195,7 @@
     "/api/v1/environments/{env_id}/obs/sources": {
       "get": {
         "callbacks": {},
-        "description": "Lists the sources obs.query asks in this environment, in merge order: local (Ket's own traces, logs and\nmetrics), Ket peers (one source per environment they share), then every enabled observability integration whose provides include otel_federated\n(Tempo, Jaeger, Zipkin, Loki, Prometheus, ...), each with the signals it answers, its health and whether a\ntrace can be imported from it (obs.import_trace).\n",
+        "description": "Lists the sources obs.query asks in this environment, in merge order: local (Ket's own traces, logs and\nmetrics), Ket peers (one source per environment they share), then every enabled observability integration whose provides include otel_federated (its federated_signals setting narrows the signals)\n(Tempo, Jaeger, Zipkin, Loki, Prometheus, ...), each with the signals it answers, its health and whether a\ntrace can be imported from it (obs.import_trace).\n",
         "operationId": "obs.sources",
         "parameters": [
           {
@@ -146232,6 +146431,157 @@
         "x-ket-permission": "keys:read",
         "x-ket-risk": "read",
         "x-ket-scope": "org"
+      }
+    },
+    "/api/v1/environments/{env_id}/ket_peers/pairings": {
+      "get": {
+        "callbacks": {},
+        "description": "The pairings started in this environment with ket_peers.pair, newest first, paged with limit/after: each with its\ncode, the other instance, what was asked for and the state ket_peers.pair_status shows. pending: true gives only\nthose that still wait for an admin of the other instance.\n",
+        "operationId": "ket_peers.pairings",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "only the pairings that still wait for the other admin (default false)",
+            "in": "query",
+            "name": "pending",
+            "required": false,
+            "schema": {
+              "description": "only the pairings that still wait for the other admin (default false)",
+              "type": "boolean",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "one pairing waits",
+                    "value": {
+                      "next": null,
+                      "pairings": [
+                        {
+                          "code": "KET-7F3K-9QXT-2M8D",
+                          "created_at": "2026-12-01T10:00:00.000000Z",
+                          "error": null,
+                          "expires_at": "2026-12-02T10:00:00.000000Z",
+                          "id": "kpr_01h455vb4pex5vsknk084sn02q",
+                          "integration_id": null,
+                          "name": "partner",
+                          "remote": {
+                            "instance_id": "5f0c1d2e-8f7a-4d61-a3f1-2b9c4e7d8a90",
+                            "name": "ket.example.com",
+                            "url": "https://ket.example.com"
+                          },
+                          "requested": {
+                            "data_kinds": [
+                              "events",
+                              "flags"
+                            ],
+                            "duration_s": null,
+                            "envs": [
+                              "production"
+                            ],
+                            "mode": "read",
+                            "ops": null,
+                            "projects": [
+                              "shop"
+                            ],
+                            "push": []
+                          },
+                          "status": "pending"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/KetPeersPairingsOutput"
+                }
+              }
+            },
+            "description": "List the pairings this environment started"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List the pairings this environment started",
+        "tags": [
+          "peering"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "pending": true
+            },
+            "note": "one pairing waits"
+          }
+        ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "pairings"
+        },
+        "x-ket-permission": "integrations:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/environments/{env_id}/data_keys/rotate": {
@@ -171512,7 +171862,7 @@
     "/api/v1/environments/{env_id}/ket_peers/{integration}/ops": {
       "get": {
         "callbacks": {},
-        "description": "The other instance behind a ket integration as of the last handshake (peer: its name, version, share, limits,\nenvironments, and error when the handshake fails) and the Ops it lets this one call, by name, from the local\ncache: risk, method, path and schema_hash; schemas: true adds descriptions and JSON Schemas. q searches the names;\npaged with limit/after. The schemas are the other side's version. Refresh with ket_peers.handshake.\n",
+        "description": "The other instance behind a ket integration as of the last handshake (peer: its name, version, share, limits,\nenvironments, and error when the handshake fails) and the Ops it lets this one call, by name, from the local\ncache: risk (a read unknown to this version counts as write), method, path and schema_hash; schemas: true adds descriptions and JSON Schemas. q searches the names;\npaged with limit/after. The schemas are the other side's version. Refresh with ket_peers.handshake.\n",
         "operationId": "ket_peers.ops",
         "parameters": [
           {
@@ -206754,6 +207104,240 @@
         "x-ket-permission": "experiments:read",
         "x-ket-risk": "read",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/orgs/{org_id}/ket_shares/preview": {
+      "post": {
+        "callbacks": {},
+        "description": "What a share with these data_kinds, row_filters, mode, ops, allow_destructive and sql would allow, without saving\nit: every Op that can be shared, whether the draft allows it and if not what to change (paged; q searches), the\nvariables each data kind's row filter may use and the errors of the filters given. With sample and env_id it also\ntests the filter of that data kind on the newest rows there and marks the ones the other instance would get;\npersonal data is masked without pii:read. Other fields are checked by ket_shares.create and ket_shares.update.\n",
+        "operationId": "ket_shares.preview",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "after": {
+                    "description": "`next` of the previous page",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "allow_destructive": {
+                    "description": "also Ops that need a confirmation; the peer calls them without one",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "data_kinds": {
+                    "description": "the data the peer reads",
+                    "items": {
+                      "enum": [
+                        "events",
+                        "users",
+                        "sessions",
+                        "traces",
+                        "logs",
+                        "metrics",
+                        "request_traces",
+                        "ai_requests",
+                        "crashes",
+                        "feedback",
+                        "insights",
+                        "flags",
+                        "cohorts",
+                        "computed"
+                      ],
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "env_id": {
+                    "description": "with sample: the environment to read",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "limit": {
+                    "description": "page size (default 50)",
+                    "maximum": 200,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "mode": {
+                    "enum": [
+                      "read",
+                      "read_write"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "ops": {
+                    "description": "Op names or patterns (`flags.*`) the peer may call; null: the read Ops of the data kinds",
+                    "items": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "nullable": true,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "q": {
+                    "description": "search: case-insensitive substring of the Op name or summary",
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "row_filters": {
+                    "additionalProperties": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "description": "per data kind a KEX expression over its row, e.g. {\"events\": \"event.name == 'purchase'\"}; replaces all filters",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "sample": {
+                    "description": "test the row filter of this data kind on the newest rows of env_id",
+                    "enum": [
+                      "events",
+                      "traces",
+                      "logs",
+                      "metrics"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "sample_rows": {
+                    "description": "rows to test (default 20)",
+                    "maximum": 100,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "sql": {
+                    "description": "read-only SQL allowed; it needs every data kind that has rows (default: on with events or traces)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Peering.SharesPreview.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "whether a share of flags allows flags.list",
+                    "value": {
+                      "allowed_count": 9,
+                      "filter_errors": {},
+                      "next": null,
+                      "ops": [
+                        {
+                          "allowed": true,
+                          "data_kinds": [
+                            "flags"
+                          ],
+                          "fix": null,
+                          "name": "flags.list",
+                          "reason": null,
+                          "risk": "read",
+                          "summary": "List flags"
+                        }
+                      ],
+                      "sample": null,
+                      "variables": {}
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/KetSharesPreviewOutput"
+                }
+              }
+            },
+            "description": "Check a Ket share before it is saved"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Check a Ket share before it is saved",
+        "tags": [
+          "peering"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "data_kinds": [
+                "flags"
+              ],
+              "org_id": "org_01h455vb4pex5vsknk084sn02q",
+              "q": "flags.list"
+            },
+            "note": "whether a share of flags allows flags.list"
+          }
+        ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "ops"
+        },
+        "x-ket-permission": "shares:admin",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
       }
     },
     "/api/v1/orgs/{org_id}/docs/activate": {
@@ -248076,6 +248660,7 @@
                       "endpoint": "/otlp",
                       "env_id": "env_01h455vb4pex5vsknk084sn02q",
                       "federation_cache_s": 30,
+                      "lost_signals": [],
                       "max_attribute_value_bytes": 4096,
                       "max_attributes": 128,
                       "max_forward_destinations": 20,
@@ -248281,6 +248866,7 @@
                       "endpoint": "/otlp",
                       "env_id": "env_01h455vb4pex5vsknk084sn02q",
                       "federation_cache_s": 30,
+                      "lost_signals": [],
                       "max_attribute_value_bytes": 4096,
                       "max_attributes": 128,
                       "max_forward_destinations": 20,
@@ -275454,7 +276040,7 @@
     "/api/v1/environments/{env_id}/analytics-sources": {
       "get": {
         "callbacks": {},
-        "description": "The analytics sources of one environment that `insights.query` and `insights.web` take as `source`: Ket's SDK\n(`sdk`), everything (`all`), each analytics import kind (`import:umami`, ...) and each import (`int_...`; a\ndisabled one too, its history stays).\n`aggregate_only` sources (Plausible; Matomo while its Visits Log is off) answer web analytics and trends of the\nimported numbers only; other insights refuse them with `details.reason: \"aggregate_only\"`. `primary` is the\nenvironment's primary analytics source (`ingest.update_settings`).\n",
+        "description": "The analytics sources of one environment that `insights.query` and `insights.web` take as `source`: Ket's SDK\n(`sdk`), everything (`all`), each analytics import kind (`import:umami`, ...) and each import (`int_...`; a\ndisabled one too, its history stays), and each environment a connected Ket instance shares events of\n(`peer:int_.../env_...`, asked live by `insights.query` and saved insights; not by `insights.web`).\n`aggregate_only` sources (Plausible; Matomo while its Visits Log is off) answer web analytics and trends of the\nimported numbers only; other insights refuse them with `details.reason: \"aggregate_only\"`. `primary` is the\nenvironment's primary analytics source (`ingest.update_settings`).\n",
         "operationId": "insights.sources",
         "parameters": [
           {

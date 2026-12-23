@@ -230,7 +230,8 @@ defmodule Ket.Ops.Integrations.RunView do
       stats: %Schema{
         type: :object,
         additionalProperties: true,
-        description: "rows read/written/deduped/skipped, pages, rate-limit waits, latency_ms"
+        description:
+          "rows read/written/deduped/skipped/filtered, pages, rate-limit waits, latency_ms; filtered_out: the signals of which pull_filter kept nothing"
       },
       error: %Schema{type: :string, nullable: true},
       created_by: %Schema{type: :string, nullable: true},

@@ -38,6 +38,11 @@ defmodule Ket.Ops.OtelSettings.Settings do
           warnings: %Schema{
             type: :array,
             items: %Schema{type: :string},
+            description: "forward_only: lost_signals, each as a sentence with the fix"
+          },
+          lost_signals: %Schema{
+            type: :array,
+            items: %Schema{type: :string, enum: ~w(traces logs metrics)},
             description: "forward_only: the signals no forward rule takes, which are lost"
           }
         },
@@ -52,14 +57,16 @@ defmodule Ket.Ops.OtelSettings.Settings do
     Stored.defaults()
     |> Map.merge(overrides)
     |> Map.new(fn {k, v} -> {String.to_existing_atom(k), v} end)
-    |> Map.merge(%{env_id: env_id, endpoint: "/otlp", warnings: []})
+    |> Map.merge(%{env_id: env_id, endpoint: "/otlp", warnings: [], lost_signals: []})
   end
 
   @doc false
   def view(env) do
+    lost = Forward.lost_signals(env)
+
     env.id
     |> example(Stored.effective((env.settings || %{})["otel"]))
-    |> Map.put(:warnings, env |> Forward.lost_signals() |> Enum.map(&lost/1))
+    |> Map.merge(%{lost_signals: lost, warnings: Enum.map(lost, &lost/1)})
   end
 
   defp lost(signal),

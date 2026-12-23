@@ -62,6 +62,17 @@ The state of a pairing this instance started. Permission `integrations:read`, ri
 | `env_id` | string | yes | Environment id (`env_...`) |
 | `pairing_id` | string | yes | `kpr_` id |
 
+### `ket_peers_pairings`
+
+List the pairings this environment started. Permission `integrations:read`, risk read (read-only, idempotent) · REST: [`ket_peers.pairings`](../api/peering/ket_peers.pairings.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `after` | string |  | `next` of the previous page |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `limit` | integer |  | page size (default 50) |
+| `pending` | boolean |  | only the pairings that still wait for the other admin (default false) |
+
 ### `ket_peers_query`
 
 Run an insight on a connected Ket instance. Permission `integrations:read`, risk read (read-only, idempotent) · REST: [`ket_peers.query`](../api/peering/ket_peers.query.md).
@@ -108,6 +119,26 @@ List the shares given to other Ket instances. Permission `shares:read`, risk rea
 | `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
 | `q` | string |  | search: case-insensitive substring of the name or description |
 | `revoked` | boolean |  | also revoked shares (default false) |
+
+### `ket_shares_preview`
+
+Check a Ket share before it is saved. Permission `shares:admin`, risk read (read-only, idempotent) · REST: [`ket_shares.preview`](../api/peering/ket_shares.preview.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `after` | string |  | `next` of the previous page |
+| `allow_destructive` | boolean |  | also Ops that need a confirmation; the peer calls them without one |
+| `data_kinds` | string[] |  | the data the peer reads |
+| `env_id` | string |  | with sample: the environment to read |
+| `limit` | integer |  | page size (default 50) |
+| `mode` | "read" \| "read_write" |  |  |
+| `ops` | string[] \| null |  | Op names or patterns (`flags.*`) the peer may call; null: the read Ops of the data kinds |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+| `q` | string |  | search: case-insensitive substring of the Op name or summary |
+| `row_filters` | object |  | per data kind a KEX expression over its row, e.g. {"events": "event.name == 'purchase'"}; replaces all filters |
+| `sample` | "events" \| "traces" \| "logs" \| "metrics" |  | test the row filter of this data kind on the newest rows of env_id |
+| `sample_rows` | integer |  | rows to test (default 20) |
+| `sql` | boolean |  | read-only SQL allowed; it needs every data kind that has rows (default: on with events or traces) |
 
 ### `ket_shares_revoke`
 
@@ -161,6 +192,7 @@ Approve a pairing request. Permission `shares:admin`, risk egress (open world) �
 
 | Argument | Type | Required | Description |
 |---|---|---|---|
+| `code` | string |  | the code the other admin reads out, whole or its last 4 characters; another code refuses the approval |
 | `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
 | `data_kinds` | string[] |  | the data the peer reads |
 | `description` | string \| null |  |  |

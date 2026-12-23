@@ -10,11 +10,13 @@
 | [`ket_peers.ops`](ket_peers.ops.md) | `GET /api/v1/environments/{env_id}/ket_peers/{integration}/ops` | What a connected Ket instance shares and which Ops it allows |
 | [`ket_peers.pair`](ket_peers.pair.md) | `POST /api/v1/environments/{env_id}/ket_peers/pair` | Ask another Ket instance to share data |
 | [`ket_peers.pair_status`](ket_peers.pair_status.md) | `GET /api/v1/environments/{env_id}/ket_peers/pairings/{pairing_id}` | The state of a pairing this instance started |
+| [`ket_peers.pairings`](ket_peers.pairings.md) | `GET /api/v1/environments/{env_id}/ket_peers/pairings` | List the pairings this environment started |
 | [`ket_peers.query`](ket_peers.query.md) | `POST /api/v1/environments/{env_id}/ket_peers/{integration}/query` | Run an insight on a connected Ket instance |
 | [`ket_peers.sql`](ket_peers.sql.md) | `POST /api/v1/environments/{env_id}/ket_peers/{integration}/sql` | Run SQL on a connected Ket instance |
 | [`ket_shares.create`](ket_shares.create.md) | `POST /api/v1/orgs/{org_id}/ket_shares` | Share data with another Ket instance |
 | [`ket_shares.get`](ket_shares.get.md) | `GET /api/v1/orgs/{org_id}/ket_shares/{share_id}` | Get a Ket share |
 | [`ket_shares.list`](ket_shares.list.md) | `GET /api/v1/orgs/{org_id}/ket_shares` | List the shares given to other Ket instances |
+| [`ket_shares.preview`](ket_shares.preview.md) | `POST /api/v1/orgs/{org_id}/ket_shares/preview` | Check a Ket share before it is saved |
 | [`ket_shares.revoke`](ket_shares.revoke.md) | `POST /api/v1/orgs/{org_id}/ket_shares/{share_id}/revoke` | Revoke a Ket share |
 | [`ket_shares.rotate_key`](ket_shares.rotate_key.md) | `POST /api/v1/orgs/{org_id}/ket_shares/{share_id}/rotate_key` | Give a Ket share a new key |
 | [`ket_shares.update`](ket_shares.update.md) | `PATCH /api/v1/orgs/{org_id}/ket_shares/{share_id}` | Change a Ket share |

@@ -143,6 +143,39 @@ defmodule Ket.Peering.Export do
          do: {:ok, Map.new(rows, fn [h, n] -> {int(h), int(n)} end)}
   end
 
+  @doc """
+  The newest `limit` rows of `kind` in the environment, each with whether the draft filter `src` (nil: none) lets it
+  pass: `{:ok, [%{passes, row}]}`, for an admin who edits a share (`ket_shares.preview`). `ctx` as for `page/4`.
+  Users take no sample: a filter means their merged row.
+  """
+  @spec sample(map(), String.t(), String.t(), String.t() | nil, pos_integer(), map()) ::
+          {:ok, [map()]} | {:error, Error.t() | String.t()}
+  def sample(creds, env_id, kind, src, limit, ctx) do
+    d = Ket.Analytics.dialect()
+    table = Filters.tables()[kind]
+    ctx = if ctx[:mask], do: Map.update!(ctx, :mask, &Map.merge(&1, covered(&1.keys))), else: ctx
+
+    with {:ok, cond} <- if(src, do: FilterSQL.compile(kind, src), else: {:ok, "true"}),
+         sql = """
+         SELECT pass_, #{d.json_row(names(table))} FROM (
+           SELECT r.pass_ AS pass_, r.ms_ AS ms_, #{selects(table, d)} FROM (
+             SELECT *, #{cond} AS pass_, #{d.to_unix_ms("ts")} AS ms_ FROM #{creds.database}.#{table}
+             WHERE env_id = {env:UUID} AND #{given(kind)}
+             ORDER BY ts DESC LIMIT {limit:UInt32}
+           ) AS r
+         ) AS o ORDER BY ms_ DESC
+         """,
+         {:ok, rows} <- query({sql, %{"env" => uuid(env_id), "limit" => limit}}, creds.query) do
+      {:ok,
+       for [pass, json] <- rows, row = Jason.decode!(json), not erased?(env_id, kind, row) do
+         %{passes: pass in [true, 1, "1", "true"], row: mask(kind, row, ctx[:mask])}
+       end}
+    end
+  end
+
+  @doc "The kinds `sample/6` reads."
+  def sampled, do: @kinds -- ["users"]
+
   # a DateTime64 again, so every dialect's `to_unix_ms` takes it
   defp hour(d), do: d.from_unix_ms("intDiv(#{d.to_unix_ms("ts")}, 3600000) * 3600000")
 

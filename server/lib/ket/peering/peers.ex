@@ -192,6 +192,15 @@ defmodule Ket.Peering.Peers do
     end
   end
 
+  @doc "One page of the environment's pairings, newest first; `opts[:open]`: only the pending ones."
+  @spec pairings(String.t(), keyword()) ::
+          {:ok, {[Pairing.t()], String.t() | nil}} | {:error, Error.t()}
+  def pairings(env_id, opts) do
+    q = from(p in Pairing, where: p.env_id == ^env_id)
+    q = if opts[:open], do: from(p in q, where: p.status == :pending), else: q
+    Page.query(q, [desc: :inserted_at, desc: :id], opts[:limit], opts[:after])
+  end
+
   @doc "One poll of a pairing: `:pending` (ask again later) or `:done`."
   @spec poll(String.t()) :: :pending | :done
   def poll(id) do

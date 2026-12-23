@@ -72,7 +72,8 @@ Ket: see [OpenTelemetry from local apps](../hosting/krm/custom-collection.md#ope
 
 ## Limits and partial success
 
-Per environment, with `otel_settings.get` / `otel_settings.update` (`PATCH /api/v1/environments/{env_id}/otel-settings`):
+Per environment, in the environment's settings → **Observability** → **Receiver**, or with `otel_settings.get` /
+`otel_settings.update` (`PATCH /api/v1/environments/{env_id}/otel-settings`):
 
 | Setting | Default | Range |
 |---|---|---|
@@ -87,6 +88,7 @@ Per environment, with `otel_settings.get` / `otel_settings.update` (`PATCH /api/
 | `store` | `all` | `forward_only`: keep nothing, only forward ([below](#keeping-nothing-in-ket)) |
 | `max_forward_rules` (per destination) | 32 | 1 to 200 |
 | `max_forward_destinations` | 20 | 1 to 100 |
+| `federation_cache_s` (seconds a live answer of another backend is reused) | 30 | 0 (off) to 600 |
 
 Attributes, events and links past a limit are dropped and counted in the item's `dropped`; long strings are cut.
 Rejected items (past `max_items`, spans without valid ids, items without a time, items the PII policy drops,
@@ -163,7 +165,8 @@ scrubbed and reshaped per destination.
 1. Install the destination: an `otlp` integration, an observability one (Tempo, Loki, Datadog, ...) or another Ket
    ([Ket to Ket](ket-to-ket.md#send-data-as-it-comes-in)).
 2. Add a forward rule for it with `forward_rules.create`
-   (`POST /api/v1/environments/{env_id}/forward_rules`). A destination without rules receives nothing.
+   (`POST /api/v1/environments/{env_id}/forward_rules`), or in the dashboard on the integration's **Forwarding** tab. A
+   destination without rules receives nothing.
 
 ```json
 {
@@ -182,7 +185,8 @@ scrubbed and reshaped per destination.
 ```
 
 An item takes the destination's **first enabled rule** whose signals and filter match, and only that one. To exclude
-something, put a rule with `"sample_pct": 0, "keep_errors": false` first (`forward_rules.reorder`).
+something, put a rule with `"sample_pct": 0, "keep_errors": false` first (`forward_rules.reorder`, or drag it there; with
+the keyboard, focus the handle and use the arrow keys).
 
 The parts of a rule, in the order they run:
 
@@ -202,7 +206,8 @@ that are exported at different moments can still land in different batches and t
 temporality for metrics whose labels you drop, or put the series in one export.
 
 `forward_rules.preview` runs a draft on the newest stored items or on a pasted OTLP/JSON request and answers every item
-before and after, the step that kept it back and the expected rate. Nothing is sent. Without `pii:read` (and always for
+before and after, the step that kept it back and the expected rate. Nothing is sent. The rule editor shows this beside
+the form while you type, for the newest stored items. Without `pii:read` (and always for
 the agent) the sample is masked before the rules run, so a filter on a masked key sees `[masked]`.
 
 Without `pii:read` a rule in front of an enabled `raw` one cannot be deleted, turned off, moved behind it or made to
@@ -239,7 +244,7 @@ are sent in separate requests.
 and metric pages, and alerts on them, then get no new data. It needs an enabled rule whose destination is on, and the
 last such rule cannot be removed while it is set. The write-ahead log still protects the items on their way.
 
-What no rule takes is lost: `otel_settings.get` and `.update` list the signals without a rule in `warnings`, and their
+What no rule takes is lost: `otel_settings.get` and `.update` list the signals without a rule in `lost_signals` (and as sentences in `warnings`), and their
 items are counted as dropped with the reason `unmatched` (`loop` for items that already went through this environment).
 An item your filters leave out is not counted.
 

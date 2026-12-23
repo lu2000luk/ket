@@ -104,7 +104,8 @@ defmodule Ket.Obs.FederationTest do
         %{
           kind: "tempo",
           name: "tempo",
-          config: %{"base_url" => f.url},
+          # the filter is for pulls: importing a trace by hand passes it by
+          config: %{"base_url" => f.url, "pull_filter" => "severity >= 13"},
           credentials: %{"bearer_token" => "tok"}
         },
         "test"

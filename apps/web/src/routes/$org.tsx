@@ -5,6 +5,7 @@ import {
   FolderGit2,
   KeyRound,
   LockKeyhole,
+  Network,
   PlugZap,
   ScrollText,
   Server,
@@ -152,6 +153,11 @@ function OrgNav({ org }: { org: MeOrg }) {
           {can(org, "dashboards:share") && (
             <NavLink href={`/${org.slug}/settings/shares`} icon={<Share2 aria-hidden />}>
               {t("share.settings_title")}
+            </NavLink>
+          )}
+          {can(org, "shares:read") && (
+            <NavLink href={`/${org.slug}/settings/ket-shares`} icon={<Network aria-hidden />}>
+              {t("nav.ket_shares")}
             </NavLink>
           )}
           {can(org, "backups:read") && (
