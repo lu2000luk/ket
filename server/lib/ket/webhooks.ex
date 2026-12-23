@@ -125,12 +125,21 @@ defmodule Ket.Webhooks do
                       restore.started restore.finished restore.failed ad_spend.token_refresh_failed
                       release.created annotation.created annotation.updated annotation.deleted
                       release.imported legal_document.expiring forge_pr.opened forge_pr.merged
-                      forge_pr.closed git_source.failing git_source.recovered git_source.write_failed)
+                      forge_pr.closed git_source.failing git_source.recovered git_source.write_failed
+                      git_source.migrated git_source.migration_failed)
 
   @git_source_example %{
     project_id: "prj_01h455vb4pex5vsknk084sn02q",
     integration_id: "int_01h455vb4pex5vsknk084sn02q",
     repository: "acme/app"
+  }
+
+  @git_migration_example %{
+    project_id: "prj_01h455vb4pex5vsknk084sn02q",
+    migration_id: "gmg_01h455vb4pex5vsknk084sn02q",
+    direction: "to_forge",
+    repository: "acme/app",
+    error: nil
   }
 
   @forge_pr_example %{
@@ -395,6 +404,18 @@ defmodule Ket.Webhooks do
     "git_source.recovered" => %{
       description: "A failing forge git source synced cleanly again.",
       example: Map.merge(@git_source_example, %{failures: 0, error: nil})
+    },
+    "git_source.migrated" => %{
+      description:
+        "A project's repository moved with its history: `direction` `to_forge` (it is `repository` now) or `to_ket` " <>
+          "(it is Ket's own again) (14 §7.6).",
+      example: @git_migration_example
+    },
+    "git_source.migration_failed" => %{
+      description:
+        "A move of a project's repository ended with `error`. The project works as before; starting it again goes on " <>
+          "where it stopped.",
+      example: %{@git_migration_example | error: "acme/app refused the push: GH013"}
     },
     "git_source.write_failed" => %{
       description:

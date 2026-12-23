@@ -43,7 +43,7 @@ defmodule Ket.Backups.Tables do
   @project ~w(annotation_settings annotations ai_catalog_overrides ai_eval_datasets ai_evaluators ai_model_aliases ai_presets ai_prompts
     ai_satisfaction_models ai_search_providers behavior_spaces clients cohorts computed_definitions config_vars
     connectors dashboards debug_artifact_uploads debug_artifacts digests elixir_hook_versions event_definitions
-    flag_code_refs flag_lifecycle_states flags forge_pull_requests forge_sources git_objects git_repos git_sources
+    flag_code_refs flag_lifecycle_states flags forge_pull_requests forge_sources git_migrations git_objects git_repos git_sources
     group_types insights legal_documents legal_parties legal_settings legal_templates message_templates metrics offers
     project_counters project_grants property_definitions registries releases script_versions scripts secrets
     subscription_topics surveys ui_items event_permissions)

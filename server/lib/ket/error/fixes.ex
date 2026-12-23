@@ -423,6 +423,11 @@ defmodule Ket.Error.Fixes do
         {"An admin turned maintenance mode on, or a restore is running.",
          "Wait until it ends. An admin can end it on the instance settings page.",
          page: @instance, docs: "admin/instance-settings.md#maintenance-mode"},
+      migrating:
+        {"The project's scripts are moving between Ket's repository and a forge.",
+         "Try again in a minute. The Git settings show how far the move is.",
+         page: {"/$org/$project/$env/settings/git", "Git"},
+         docs: "guides/git-forge-primary.md#move-with-your-history"},
       protocol_unsupported:
         {"The KRM agent and this server are too many versions apart.",
          "Update the older one of the two.", docs: "hosting/upgrades.md"},

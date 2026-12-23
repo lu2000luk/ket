@@ -37,12 +37,14 @@ defmodule Ket.GitSource.Jobs.Poll do
   @moduledoc """
   Every minute: a `Ket.GitSource.Jobs.Sync` for every forge-primary project whose `poll_seconds` have passed since its
   last sync, and a `Ket.GitSource.Jobs.PullRequests` for those whose `pr_poll_seconds` have, so missed or missing
-  webhooks converge (14 §4.4). Queue `git_source`.
+  webhooks converge (14 §4.4); a migration whose node died is ended (`Ket.GitSource.Migration.reap/1`). Queue
+  `git_source`.
   """
   use Oban.Worker, queue: :git_source, max_attempts: 1, unique: [period: 50]
 
   alias Ket.GitSource
   alias Ket.GitSource.Jobs.Sync
+  alias Ket.GitSource.Migration
 
   @doc "The crontab entry: every minute."
   def cron, do: {"* * * * *", __MODULE__}
@@ -50,6 +52,7 @@ defmodule Ket.GitSource.Jobs.Poll do
   @impl Oban.Worker
   def perform(_job) do
     now = DateTime.utc_now()
+    Migration.reap(now)
     for s <- GitSource.due(now), do: {:ok, _} = Sync.enqueue(s.project_id, "poll")
     for s <- GitSource.due_pulls(now), do: GitSource.refresh_pulls(s.project_id, nil)
     :ok
@@ -132,4 +135,21 @@ defmodule Ket.GitSource.Jobs.Report do
 
   @impl Oban.Worker
   def perform(%Oban.Job{args: args}), do: Checks.report(args)
+end
+
+defmodule Ket.GitSource.Jobs.Migrate do
+  @moduledoc """
+  One move of a project between Ket's repository and a forge (`Ket.GitSource.Migration.run/1`, 14 §7.6), queue
+  `git_source`. Never retried by itself: how it ended is on the migration, and starting again goes on where it stopped.
+  """
+  use Oban.Worker, queue: :git_source, max_attempts: 1
+
+  alias Ket.GitSource.Migration
+
+  # each request has a timeout of its own; this only ends a run that hangs between them
+  @impl true
+  def timeout(_job), do: :timer.hours(2)
+
+  @impl Oban.Worker
+  def perform(%Oban.Job{args: %{"migration" => id}}), do: Migration.run(id)
 end

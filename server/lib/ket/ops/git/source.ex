@@ -1,8 +1,8 @@
 defmodule Ket.Ops.GitSource.Schemas do
   @moduledoc false
   # shared views of git_source.* and forge_pull_requests.* (14 §7, §9)
+  alias Ket.{Authz, Error, GitSource, Tenancy}
   alias Ket.Git.Object
-  alias Ket.GitSource
   alias Ket.Ops.Git.Schemas, as: GitSchemas
   alias OpenApiSpex.Schema
 
@@ -344,6 +344,31 @@ defmodule Ket.Ops.GitSource.Schemas do
 
   def branch(ref), do: String.replace_prefix(ref, "refs/heads/", "")
 
+  # the credentials reach the forge, and a branch there can deploy to every environment
+  def allowed(actor, t, integrations) do
+    denied =
+      Enum.find(
+        Tenancy.list_environments(t.project_id),
+        &(not Authz.can?(actor, "scripts:deploy", Map.merge(t, %{env_id: &1.id, env: &1})))
+      )
+
+    cond do
+      denied ->
+        forbidden(
+          "a git source can deploy to every environment: scripts:deploy is missing on #{denied.slug}",
+          "scripts:deploy"
+        )
+
+      integrations != nil and not Authz.can?(actor, integrations, t) ->
+        forbidden("using a forge integration needs #{integrations}", integrations)
+
+      true ->
+        :ok
+    end
+  end
+
+  defp forbidden(msg, perm), do: {:error, Error.new(:forbidden, msg, %{permission: perm})}
+
   # -- syncs ----------------------------------------------------------------------------------------------------------
 
   def ref_result,
@@ -667,7 +692,7 @@ defmodule Ket.Ops.GitSource.Update do
   Op `git_source.update` (14 §7.1, §9). `prepare/3` asks the forge (repository, branches, credentials) outside the
   transaction.
   """
-  alias Ket.{Authz, Error, GitSource, Tenancy}
+  alias Ket.GitSource
   alias Ket.Ops.GitSource.Schemas, as: GS
   alias Ket.Ops.Scripts.Schemas
   alias OpenApiSpex.Schema
@@ -802,7 +827,7 @@ defmodule Ket.Ops.GitSource.Update do
     description: """
     Makes a repository on a forge the project's primary one (mode forge), or changes how Ket works with it. Ket
     checks the repository with the integration's credentials, takes over its branches and tags (they win over Ket's
-    own) and follows every push: a branch mapped to an environment by branch_map deploys like a push to Ket. From
+    own; git_source.migrate_to_forge moves Ket's history to an empty one instead) and follows every push: a branch mapped to an environment by branch_map deploys like a push to Ket. From
     then on pushes to Ket are refused, linked remotes are switched off, and commits, branches and deploys made in Ket
     go to the forge first. Mode ket makes Ket's repository the primary again. Needs scripts:deploy on every
     environment and integrations:read; syncs act as whoever saved this last. Omitted fields keep their value.
@@ -849,32 +874,9 @@ defmodule Ket.Ops.GitSource.Update do
   end
 
   defp fields(actor, input, t) do
-    with :ok <- allowed(actor, t), do: GitSource.prepare(t, Ket.Op.params(input))
+    with :ok <- GS.allowed(actor, t, "integrations:read"),
+         do: GitSource.prepare(t, Ket.Op.params(input))
   end
-
-  defp allowed(actor, t) do
-    denied =
-      Enum.find(
-        Tenancy.list_environments(t.project_id),
-        &(not Authz.can?(actor, "scripts:deploy", Map.merge(t, %{env_id: &1.id, env: &1})))
-      )
-
-    cond do
-      denied ->
-        forbidden(
-          "a git source can deploy to every environment: scripts:deploy is missing on #{denied.slug}",
-          "scripts:deploy"
-        )
-
-      not Authz.can?(actor, "integrations:read", t) ->
-        forbidden("using a forge integration needs integrations:read", "integrations:read")
-
-      true ->
-        :ok
-    end
-  end
-
-  defp forbidden(msg, perm), do: {:error, Error.new(:forbidden, msg, %{permission: perm})}
 end
 
 defmodule Ket.Ops.GitSource.Sync do
@@ -1018,7 +1020,11 @@ defmodule Ket.Ops.ForgePullRequests.List do
             enum: ["open", "merged", "closed"],
             description: "only those in this state"
           },
-          target_branch: %Schema{type: :string, maxLength: 200, description: "the forge's branch"}
+          target_branch: %Schema{type: :string, maxLength: 200, description: "the forge's branch"},
+          deploy_request_id: %Schema{
+            type: :string,
+            description: "the one behind this deploy request (`dpr_` id)"
+          }
         })
       )
     )
@@ -1044,7 +1050,8 @@ defmodule Ket.Ops.ForgePullRequests.List do
     description: """
     Pull and merge requests of the project's forge repository into branches Ket follows, newest first: those opened on
     the forge and those a change made in Ket became (`reason`: the target branch is protected there, or had moved),
-    with builds, test cases and which approvals count. Filter by state or target_branch. `limit` per page (default 50),
+    with builds, test cases and which approvals count. Filter by state, target_branch or
+    deploy_request_id. `limit` per page (default 50),
     pass `next` as `after`.
     """,
     permission: "scripts:read",
@@ -1066,7 +1073,8 @@ defmodule Ket.Ops.ForgePullRequests.List do
   def run(_actor, input, opts) do
     filters = [
       state: input.state && String.to_existing_atom(input.state),
-      target_branch: input.target_branch
+      target_branch: input.target_branch,
+      deploy_request_id: input.deploy_request_id
     ]
 
     with {:ok, {rows, next}} <-

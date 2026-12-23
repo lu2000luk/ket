@@ -23,7 +23,18 @@ defmodule Ket.GitSource.Forward do
   alias Ket.{Actor, Error, Forges, GitSource, Repo, Tenancy}
   alias Ket.Git.{Apply, Client, Object, UploadPack, Walk}
   alias Ket.Git.Store, as: GitStore
-  alias Ket.GitSource.{BranchMap, Changes, Checks, Follow, PullRequest, SourceRef, Write}
+
+  alias Ket.GitSource.{
+    BranchMap,
+    Changes,
+    Checks,
+    Follow,
+    Migration,
+    PullRequest,
+    SourceRef,
+    Write
+  }
+
   alias Ket.Scripts.GitDeploy
 
   @tries 3
@@ -63,7 +74,7 @@ defmodule Ket.GitSource.Forward do
   exist) and may run again when the forge moves. Opts: `message` (required: the commit's), `create` (the branch must
   not exist on the forge), `bare` (no new commit: a branch at one that exists), `options` (push options for the checks), `check: false` (skip builds and checks: the change
   is live already or was checked), `row` (a `queued` write to continue). `{:ok, nil}` when the project is not
-  forge-primary.
+  forge-primary, `migrating` while it moves.
   """
   @spec write(Actor.t(), map(), String.t(), keyword(), build()) ::
           {:ok, t() | nil} | {:error, Error.t()}
@@ -115,15 +126,16 @@ defmodule Ket.GitSource.Forward do
     }
   end
 
+  # every write of Ket's asks here first, so this is also where one waits for a move between the two (14 §7.6)
   defp with_forge(project, branch, fun) do
-    case GitSource.active(project.id) do
-      nil ->
-        {:ok, nil}
-
-      s ->
-        with {:ok, forge_branch} <- mapped(s, GitDeploy.repo(project.id), branch),
-             {:ok, c} <- Follow.connect(s),
-             do: fun.(c, forge_branch)
+    with :ok <- Migration.unfrozen(project.id),
+         %{} = s <- GitSource.active(project.id),
+         {:ok, forge_branch} <- mapped(s, GitDeploy.repo(project.id), branch),
+         {:ok, c} <- Follow.connect(s) do
+      fun.(c, forge_branch)
+    else
+      nil -> {:ok, nil}
+      {:error, _} = e -> e
     end
   end
 

@@ -364,6 +364,7 @@ defmodule Ket.AlertRules.Metrics do
     {"git_remote.failing", "git_remote.recovered", "Git remote failing"},
     {"git_source.failing", "git_source.recovered", "Forge git source failing"},
     {"git_source.write_failed", nil, "Forge write failed"},
+    {"git_source.migration_failed", nil, "Git repository move failed"},
     {"integration.failing", "integration.recovered", "Integration failing (event)"},
     {"dsr.failed", "dsr.completed", "Data request failed"},
     {"dsr.overdue", "dsr.completed", "Data request overdue"},
