@@ -202,6 +202,8 @@ export function SearchTabs({ label, tabs }: { label: string; tabs: SearchTab[] }
           key={i}
           to="."
           search={tab.search as never}
+          // exact: the tab without a param would also be current while another tab is open
+          activeOptions={{ exact: true }}
           aria-current={tab.active ? "page" : undefined}
           className="flex h-9 shrink-0 items-center font-medium text-body text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset aria-[current=page]:text-foreground"
         >
