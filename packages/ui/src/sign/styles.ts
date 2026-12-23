@@ -82,6 +82,8 @@ color:var(--ket-dsr-fg);touch-action:none;cursor:crosshair;outline:0;transition:
 .sg .pad canvas:is(:focus-visible,.on){border-color:var(--ket-dsr-accent);box-shadow:0 0 0 3px var(--ring)}
 .sg .pad .tools{display:flex;gap:16px;min-height:33px}
 .sg .pad{gap:4px}
+.sg .ways{display:grid;align-items:start}.sg .ways>*{grid-area:1/1}
+@media (scripting:enabled){.sg :is(.ways>[hidden],.switch[hidden]){display:grid!important;visibility:hidden}}
 .sg .pad .err:empty{display:none}
 
 .sg .jump{position:sticky;bottom:0;margin:18px -20px 0;padding:12px 20px max(12px,env(safe-area-inset-bottom));background:linear-gradient(transparent,var(--ket-dsr-bg) 40%)}

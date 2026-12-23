@@ -148,6 +148,19 @@ test("drawn: nothing sent without a signature, undo, and what was drawn is in th
 }) => {
   const { posts, problems } = await open(page, "sign");
   await shifts(page);
+  // both ways to sign take the same room: nothing below moves
+  const below = () =>
+    page.locator("[name=consent]").evaluate((el) => (el as HTMLElement).offsetTop);
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 860 });
+    const at = await below();
+    await page.locator("[name=kind][value=drawn]").check();
+    await expect(page.locator("canvas")).toBeVisible();
+    expect(await below()).toBe(at);
+    await page.locator("[name=kind][value=typed]").check();
+    await expect(page.locator("canvas")).toBeHidden();
+    expect(await below()).toBe(at);
+  }
   await page.locator("[name=kind][value=drawn]").check();
   await page.locator("[name=consent]").check();
   await page.getByRole("button", { name: "Sign", exact: true }).click();
