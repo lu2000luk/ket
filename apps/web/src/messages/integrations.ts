@@ -47,6 +47,7 @@ export const integrationsEn = {
   "integrations.test_failed": "Test failed",
   "integrations.latency": "{ms} ms",
   "integrations.settings": "Settings",
+  "integrations.cloudflare_pages": "Destinations, Workers, Logpush, metrics and zones",
   "integrations.enabled": "Enabled",
   "integrations.org_owned": "Managed in the organization settings",
   "integrations.org_owned_link": "Open organization integrations",

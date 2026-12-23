@@ -524,6 +524,20 @@ List Cloudflare Workers and their export. Permission `integrations:read`, risk r
 | `q` | string |  | search: case-insensitive substring of the Worker name |
 | `state` | "exporting" \| "removed" \| "off" \| "gone" |  | only Workers in this state |
 
+### `cloudflare_zones_list`
+
+List the zones of a Cloudflare connection. Permission `integrations:read`, risk read (read-only, idempotent) · REST: [`cloudflare_zones.list`](../api/integrations/cloudflare_zones.list.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `after` | string |  | `next` of the previous page |
+| `env_id` | string |  | an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install |
+| `id` | string | yes | the Cloudflare connection (`int_...` or name) |
+| `limit` | integer |  | page size (default 50) |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+| `project_id` | string |  | Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope |
+| `q` | string |  | search: case-insensitive substring of the domain |
+
 ### `cloudflare_zones_set_tracing`
 
 Change a Cloudflare zone's trace settings. Permission `integrations:admin`, risk write · REST: [`cloudflare_zones.set_tracing`](../api/integrations/cloudflare_zones.set_tracing.md).

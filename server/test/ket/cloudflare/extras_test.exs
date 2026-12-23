@@ -693,6 +693,14 @@ defmodule Ket.Cloudflare.ExtrasTest do
              List.last(patches)
   end
 
+  test "zones by domain, only those of the connection's accounts", c do
+    assert {:ok, %{zones: [%{id: "zone-1", name: "example.com", account_id: "acc-1"}], next: nil}} =
+             org_op(c, "cloudflare_zones.list", %{"q" => "EXAMPLE"})
+
+    assert {:ok, %{zones: [], truncated: false}} =
+             org_op(c, "cloudflare_zones.list", %{"q" => "elsewhere"})
+  end
+
   test "the month's usage and its estimate, which says it is one", c do
     Fake.respond(c.fake, "KetUsage", fn _ ->
       [%{sum: %{requests: 12_000_000, cpuTimeUs: 40_000_000_000}}]

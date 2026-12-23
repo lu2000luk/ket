@@ -49,6 +49,7 @@
 | [`cloudflare_workers.disable`](cloudflare_workers.disable.md) | `POST /api/v1/orgs/{org_id}/integrations/{id}/cloudflare/workers/disable` | Turn off the export of Cloudflare Workers to Ket |
 | [`cloudflare_workers.enable`](cloudflare_workers.enable.md) | `POST /api/v1/orgs/{org_id}/integrations/{id}/cloudflare/workers/enable` | Turn on the export of Cloudflare Workers to Ket |
 | [`cloudflare_workers.list`](cloudflare_workers.list.md) | `GET /api/v1/orgs/{org_id}/integrations/{id}/cloudflare/workers` | List Cloudflare Workers and their export |
+| [`cloudflare_zones.list`](cloudflare_zones.list.md) | `GET /api/v1/orgs/{org_id}/integrations/{id}/cloudflare/zones` | List the zones of a Cloudflare connection |
 | [`cloudflare_zones.set_tracing`](cloudflare_zones.set_tracing.md) | `PATCH /api/v1/orgs/{org_id}/integrations/{id}/cloudflare/zones/{zone}/tracing` | Change a Cloudflare zone's trace settings |
 | [`cloudflare_zones.tracing`](cloudflare_zones.tracing.md) | `GET /api/v1/orgs/{org_id}/integrations/{id}/cloudflare/zones/{zone}/tracing` | Get a Cloudflare zone's trace settings |
 | [`forges.branches`](forges.branches.md) | `GET /api/v1/orgs/{org_id}/integrations/{id}/branches` | List the branches of a forge repository |

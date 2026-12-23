@@ -578,6 +578,90 @@ defmodule Ket.Ops.CloudflareZones.Schemas do
       )
 end
 
+defmodule Ket.Ops.CloudflareZones.List do
+  @moduledoc "Op `cloudflare_zones.list` (28 §8.4, #588)."
+  alias Ket.Cloudflare.LogpushJobs
+  alias Ket.Ops.Cloudflare.Schemas, as: S
+  alias Ket.Ops.CloudflareWorkers.Schemas, as: W
+  alias Ket.Ops.Page
+  alias OpenApiSpex.Schema
+
+  defmodule Input do
+    @moduledoc false
+    require OpenApiSpex
+
+    schema = W.input("CloudflareZonesListInput", Page.search_input("domain"))
+    OpenApiSpex.schema(%{schema | properties: Map.delete(schema.properties, :account_id)})
+  end
+
+  defmodule Output do
+    @moduledoc false
+    require OpenApiSpex
+
+    OpenApiSpex.schema(%{
+      title: "CloudflareZonesListOutput",
+      type: :object,
+      properties: %{
+        zones: %Schema{
+          type: :array,
+          description: "the zones by domain",
+          items: %Schema{
+            type: :object,
+            properties: %{
+              id: S.str("the zone's id"),
+              name: S.str("its domain"),
+              account_id: S.str("its Cloudflare account")
+            }
+          }
+        },
+        truncated:
+          S.bool("the token reaches more zones than Ket reads (KET_CLOUDFLARE_API_MAX_PAGES)"),
+        next: Page.next()
+      }
+    })
+  end
+
+  use Ket.Op,
+    name: "cloudflare_zones.list",
+    summary: "List the zones of a Cloudflare connection",
+    description: """
+    The zones (domains) in the accounts of a Cloudflare connection, read from Cloudflare now: the names and ids that
+    cloudflare_logpush.create takes as scope_id, cloudflare_zones.set_tracing as zone and the connection's
+    traffic_zones setting lists. Needs the token permission Zone Read.
+    """,
+    permission: "integrations:read",
+    scope: :org,
+    input: Input,
+    output: Output,
+    http: {:get, "/api/v1/orgs/:org_id/integrations/:id/cloudflare/zones"},
+    risk: :read,
+    toolset: :integrations,
+    examples: [
+      %{
+        input: %{org_id: S.ids().org_id, id: "cloudflare"},
+        output: %{
+          zones: [
+            %{
+              id: "023e105f4ecef8ad9ca31a8372d0c353",
+              name: "example.com",
+              account_id: S.ids().account
+            }
+          ],
+          truncated: false,
+          next: nil
+        },
+        note: "one zone"
+      }
+    ]
+
+  @impl true
+  def run(_actor, input, opts) do
+    with {:ok, install} <- Ket.Cloudflare.install(opts[:target], input.id),
+         {:ok, {rows, next}, cut?} <- LogpushJobs.list_zones(install, Page.opts(input)),
+         do: {:ok, %{zones: rows, truncated: cut?, next: next}}
+  end
+end
+
 defmodule Ket.Ops.CloudflareZones.Tracing do
   @moduledoc "Op `cloudflare_zones.tracing` (28 §19 idea 7)."
   alias Ket.Cloudflare.ZoneTracing

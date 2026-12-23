@@ -2,11 +2,13 @@
 // (service, errors, duration bucket, user), root-span search, the time range, the duration histogram (a bar sets
 // the duration filter) and a live mode; a row opens the trace's waterfall. The Sources picker (21 §4.5) adds the peers
 // and federated integrations: rows then come from obs.query with a Source column (the histogram stays Ket's own).
+
 import { createFileRoute } from "@tanstack/react-router";
 import { Search } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useBounds } from "@/components/ai-obs/parts";
 import { Bars } from "@/components/charts/bars";
+import { ConnectButton } from "@/components/cloudflare/launcher";
 import {
   FilterBar,
   type FilterDef,
@@ -46,7 +48,7 @@ export const Route = createFileRoute("/$org/$project/$env/traces/")({
 const num = (v: unknown) => (typeof v === "string" && /^\d+$/.test(v) ? Number(v) : undefined);
 
 function TracesIndex() {
-  const { project, env } = Route.useRouteContext();
+  const { org, project, env } = Route.useRouteContext();
   const { search, set } = useUrlSearch();
   const bounds = useBounds("24h");
   const [live, setLive] = useState(false);
@@ -205,7 +207,16 @@ function TracesIndex() {
                   }}
                 />
               ) : (
-                <EmptyState title={t("otel.traces_empty")} action={<OtlpSnippet />} />
+                <EmptyState
+                  title={t("otel.traces_empty")}
+                  action={
+                    <OtlpSnippet>
+                      <ConnectButton org={org} envId={env.id} size="sm">
+                        {t("cf.from_workers")}
+                      </ConnectButton>
+                    </OtlpSnippet>
+                  }
+                />
               )
             }
           />

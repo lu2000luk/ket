@@ -5,7 +5,7 @@
 // spans and log lines too; an edge id Ket never saw opens its HTTP log (27 §11, 28 §14).
 import { Link } from "@tanstack/react-router";
 import { ClipboardCopy } from "lucide-react";
-import { useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { Ago } from "@/components/ai-obs/parts";
 import { useUrlFilter } from "@/components/filter-bar";
 import { SourceChip } from "@/components/otel/sources";
@@ -143,6 +143,7 @@ export function RequestDetailPage({
   listHref,
   userHref,
   exportScope,
+  connect,
 }: {
   op: Extract<OpName, "request_traces.get" | "request_traces.get_instance">;
   input: Record<string, unknown>;
@@ -153,6 +154,8 @@ export function RequestDetailPage({
   userHref: ((userId: string) => string) | null;
   /** the env's ids for the Export menu (env pages only: env-less requests are not exported) */
   exportScope?: { org_id: string; project_id: string; env_id: string; canSend: boolean };
+  /** "Connect Cloudflare" for the Edge section (env pages only) */
+  connect?: ReactNode;
 }) {
   const api = useApi();
   const [view, setView] = useUrlFilter("view");
@@ -425,7 +428,7 @@ export function RequestDetailPage({
           )}
         </dl>
       </Panel>
-      {tr.edge_kind && <EdgeSection trace={tr} edge={d.edge} />}
+      {tr.edge_kind && <EdgeSection trace={tr} edge={d.edge} connect={connect} />}
       <section className="flex min-w-0 flex-col gap-3" aria-label={t("reqtrace.spans")}>
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <SegmentedControl role="group" aria-label={t("reqtrace.view")}>

@@ -15,11 +15,13 @@ import {
   Plus,
   RefreshCw,
   Search,
+  Settings2,
   Trash2,
   X,
 } from "lucide-react";
 import { type ComponentProps, type ReactNode, useMemo, useState } from "react";
 import { kindIcon } from "@/components/brand-icons";
+import { ConnectCloudflare } from "@/components/cloudflare/launcher";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { useUrlFilter } from "@/components/filter-bar";
 import { KindLabel } from "@/components/kind-label";
@@ -108,6 +110,7 @@ export interface Place {
   orgId: string;
   /** the org settings link (the project page links org installs there) */
   orgBase: string;
+  /** what the Cloudflare dialog picks its environments from */
   org?: MeOrg;
   project?: { id: string; slug?: string; environments: MeEnv[]; permissions?: string[] };
   env?: MeEnv;
@@ -215,6 +218,7 @@ export function IntegrationList({
     limit: 200,
   });
   const [open, setOpen] = useState(false);
+  const [cloudflare, setCloudflare] = useState(false);
   const [secret, setSecret] = useState<string | null>(null);
   const rows = useMemo(() => {
     const all = q.data?.pages.flatMap((p) => p.integrations ?? []) ?? [];
@@ -229,6 +233,11 @@ export function IntegrationList({
   const catOf = (i: Install) => kinds.find((k) => k.kind === i.kind)?.category;
   const check = useSave<Install>("integrations.check_now", undefined, t("integrations.check_done"));
   const remove = useSave("integrations.delete");
+  // a Cloudflare connection has pages of its own in an environment
+  const hrefOf = (i: Install) =>
+    i.kind === "cloudflare" && place.env
+      ? `${base}/cloudflare?connection=${i.id}`
+      : `${base}/${i.id}`;
   const columns: Column<Install>[] = [
     {
       id: "name",
@@ -238,7 +247,9 @@ export function IntegrationList({
       cell: (i) => (
         <Link
           className="truncate rounded-sm font-medium font-mono text-mono outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
-          to={`${base}/${i.id}` as "/"}
+          {...(i.kind === "cloudflare" && place.env
+            ? { to: `${base}/cloudflare` as "/", search: { connection: i.id } as never }
+            : { to: `${base}/${i.id}` as "/" })}
         >
           {i.name}
         </Link>
@@ -336,8 +347,15 @@ export function IntegrationList({
               ? (i) => categoryLabel(catOf(i)) || t("integrations.title")
               : undefined
           }
-          onOpen={(i) => void navigate({ href: `${base}/${i.id}` })}
+          onOpen={(i) => void navigate({ href: hrefOf(i) })}
           rowActions={(i) => [
+            i.kind === "cloudflare" &&
+              !!place.env && {
+                id: "settings",
+                label: t("integrations.settings"),
+                icon: <Settings2 aria-hidden />,
+                href: `${base}/${i.id}`,
+              },
             canWrite && {
               id: "check",
               label: t("integrations.check_now"),
@@ -380,18 +398,64 @@ export function IntegrationList({
           <Databases projectId={place.project.id} href={connectors} />
         )}
       </PendingPairings>
+      {place.env && q.data && !rows.some((i) => i.kind === "cloudflare") && (
+        <PastedCloudflare envId={place.env.id} href={`${base}/cloudflare`} />
+      )}
       <AddSheet
         open={open}
         onOpenChange={setOpen}
         place={place}
         kinds={kinds}
+        onCloudflare={
+          place.org &&
+          (() => {
+            setOpen(false);
+            setCloudflare(true);
+          })
+        }
         onCreated={(i) => {
           setOpen(false);
           if (i.inbound_secret) setSecret(i.inbound_secret);
           else void navigate({ href: `${base}/${i.id}` });
         }}
       />
+      {place.org && (
+        <ConnectCloudflare
+          org={place.org}
+          envId={place.env?.id}
+          open={cloudflare}
+          onOpenChange={setCloudflare}
+        />
+      )}
     </SettingsPage>
+  );
+}
+
+/** Destinations pasted at Cloudflare have no connection, so no row above: the way to their page. */
+function PastedCloudflare({ envId, href }: { envId: string; href: string }) {
+  const q = useOpQuery<{ destinations?: unknown[] }>("cloudflare_destinations.list", {
+    env_id: envId,
+    limit: 1,
+  });
+  if (!q.data?.destinations?.length) return null;
+  return <CloudflarePanel to={href} />;
+}
+
+function CloudflarePanel({ to, connection }: { to: string; connection?: string }) {
+  return (
+    <Panel className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+      <span className="flex items-center gap-2 text-body">
+        {kindIcon("cloudflare")}
+        {t("integrations.cloudflare_pages")}
+      </span>
+      <Button
+        size="sm"
+        variant="outline"
+        render={<Link to={to as "/"} search={(connection ? { connection } : {}) as never} />}
+      >
+        {t("cf.open_page")}
+      </Button>
+    </Panel>
   );
 }
 
@@ -487,12 +551,15 @@ function AddSheet({
   onOpenChange,
   place,
   kinds,
+  onCloudflare,
   onCreated,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   place: Place;
   kinds: Kind[];
+  /** Cloudflare has a dialog of its own (destinations, Workers, Logpush) in place of the kind's form */
+  onCloudflare?: () => void;
   onCreated: (i: Install) => void;
 }) {
   const [kind, setKind] = useState<Kind | null>(null);
@@ -540,7 +607,12 @@ function AddSheet({
               )}
             </>
           ) : (
-            <Catalog kinds={kinds} onPick={setKind} />
+            <Catalog
+              kinds={kinds}
+              onPick={(k) =>
+                k.kind === "cloudflare" && onCloudflare ? onCloudflare() : setKind(k)
+              }
+            />
           )}
         </SheetBody>
       </SheetPopup>
@@ -1005,6 +1077,7 @@ export function IntegrationDetail({
         )
       }
     >
+      {i.kind === "cloudflare" && <CloudflareLink place={place} i={i} />}
       {i.kind === "github" && (i.config?.auth ?? "app") === "app" && own && canWrite && (
         <GitHubAppSteps install={i} scope={scope} target={level} page={pageOf(place)} />
       )}
@@ -1141,6 +1214,22 @@ function InstallTabs({
         </TabsPanel>
       ))}
     </Tabs>
+  );
+}
+
+/** The Cloudflare pages of this connection: here in an environment, else in the one its metrics go to, or the first. */
+function CloudflareLink({ place, i }: { place: Place; i: Install }) {
+  const org = place.org;
+  if (!org) return null;
+  const wanted = place.env?.id ?? (i.config as { env_id?: string } | undefined)?.env_id;
+  const envs = org.projects.flatMap((p) => p.environments.map((e) => ({ p, e })));
+  const at = envs.find((x) => x.e.id === wanted) ?? envs[0];
+  if (!at) return null;
+  return (
+    <CloudflarePanel
+      to={`/${org.slug}/${at.p.slug}/${at.e.slug}/settings/integrations/cloudflare`}
+      connection={i.id}
+    />
   );
 }
 

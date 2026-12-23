@@ -127,9 +127,12 @@ function Timings({ log, trace }: { log: EdgeHttpLog; trace: RequestTrace | null 
 export function EdgeSection({
   trace,
   edge,
+  connect,
 }: {
   trace: RequestTrace | null;
   edge: TraceEdge | null | undefined;
+  /** offered while Cloudflare has sent no row of this request */
+  connect?: ReactNode;
 }) {
   const log = edge?.http_log ?? null;
   const mismatch = !!log && !!trace && edgeMismatch(trace.status, log.status);
@@ -176,9 +179,12 @@ export function EdgeSection({
         {log ? (
           <Timings log={log} trace={trace} />
         ) : (
-          <p className="text-body text-muted-foreground">
-            {t(cf ? "reqtrace.cf.unavailable" : "reqtrace.edge.unavailable")}
-          </p>
+          <div className="flex min-h-7 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <p className="min-w-0 text-body text-muted-foreground">
+              {t(cf ? "reqtrace.cf.unavailable" : "reqtrace.edge.unavailable")}
+            </p>
+            {cf && connect}
+          </div>
         )}
         <dl className="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-x-6 gap-y-3">
           {cf ? (

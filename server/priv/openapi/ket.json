@@ -70372,6 +70372,58 @@
         "x-struct": "Elixir.Ket.Ops.Messaging.JourneysNodeTypes.Output",
         "x-validate": null
       },
+      "CloudflareZonesListOutput": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "truncated": {
+            "description": "the token reaches more zones than Ket reads (KET_CLOUDFLARE_API_MAX_PAGES)",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "zones": {
+            "description": "the zones by domain",
+            "items": {
+              "properties": {
+                "account_id": {
+                  "description": "its Cloudflare account",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "id": {
+                  "description": "the zone's id",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "name": {
+                  "description": "its domain",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "CloudflareZonesListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.CloudflareZones.List.Output",
+        "x-validate": null
+      },
       "AdSpendTemplate": {
         "properties": {
           "api": {
@@ -210935,6 +210987,169 @@
         "x-ket-permission": "ai:admin",
         "x-ket-risk": "write",
         "x-ket-scope": "project"
+      }
+    },
+    "/api/v1/orgs/{org_id}/integrations/{id}/cloudflare/zones": {
+      "get": {
+        "callbacks": {},
+        "description": "The zones (domains) in the accounts of a Cloudflare connection, read from Cloudflare now: the names and ids that\ncloudflare_logpush.create takes as scope_id, cloudflare_zones.set_tracing as zone and the connection's\ntraffic_zones setting lists. Needs the token permission Zone Read.\n",
+        "operationId": "cloudflare_zones.list",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the Cloudflare connection (`int_...` or name)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "the Cloudflare connection (`int_...` or name)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install",
+            "in": "query",
+            "name": "env_id",
+            "required": false,
+            "schema": {
+              "description": "an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "description": "Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "search: case-insensitive substring of the domain",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "description": "search: case-insensitive substring of the domain",
+              "maxLength": 200,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "one zone",
+                    "value": {
+                      "next": null,
+                      "truncated": false,
+                      "zones": [
+                        {
+                          "account_id": "9a7806061c88ada191ed06f989cc3dac",
+                          "id": "023e105f4ecef8ad9ca31a8372d0c353",
+                          "name": "example.com"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/CloudflareZonesListOutput"
+                }
+              }
+            },
+            "description": "List the zones of a Cloudflare connection"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List the zones of a Cloudflare connection",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "id": "cloudflare",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "one zone"
+          }
+        ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "zones"
+        },
+        "x-ket-permission": "integrations:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
       }
     },
     "/api/v1/environments/{env_id}/policies/{id}/halt": {

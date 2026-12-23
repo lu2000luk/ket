@@ -183,8 +183,8 @@ defmodule Ket.Ops.PeerGate do
     ad_spend_settings ad_spend_sources ai_aliases ai_catalog ai_direct_models ai_evaluators ai_guardrails ai_presets
     ai_prompts ai_providers ai_rate_limits ai_routing_rules ai_search_providers ai_settings ai_status alert_rules
     alert_settings approval_requests artifact_sources artifacts cap channels config_vars connector_settings connectors deploy_requests
-    cloudflare cloudflare_destinations cloudflare_logpush cloudflare_workers environments forge_pull_requests forges forward_rules git git_blobs git_branches git_commits git_refs git_remotes git_repos git_source git_trees
-    cloudflare_crons cloudflare_tail cloudflare_usage cloudflare_zones
+    cloudflare cloudflare_crons cloudflare_destinations cloudflare_logpush cloudflare_tail cloudflare_usage
+    cloudflare_workers cloudflare_zones environments forge_pull_requests forges forward_rules git git_blobs git_branches git_commits git_refs git_remotes git_repos git_source git_trees
     grafana_dashboards incoming_webhooks integration_runs integrations krm krm_config krm_profiles krm_runtimes
     krm_settings layers links mcp_settings messaging_settings metrics orgs projects railway_deployments railway_edge_settings
     railway_replicas railway_services railway_tracing railway_usage registries release_sources revenue_settings revenue_sources

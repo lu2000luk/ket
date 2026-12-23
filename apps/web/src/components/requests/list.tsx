@@ -5,7 +5,7 @@
 // (`railway_edge.*`, both edges). `?edge=<ray id>` (a `cloudflare_ray` link) opens that ray.
 import { Link, Navigate, useNavigate } from "@tanstack/react-router";
 import { Settings2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { useBounds } from "@/components/ai-obs/parts";
 import {
   FilterBar,
@@ -69,6 +69,7 @@ export function RequestsListPage({
   tabs,
   detailBase,
   userHref,
+  footer,
 }: {
   op: Extract<OpName, "request_traces.list" | "request_traces.list_instance">;
   /** the scope ids (`env_id` or `org_id`) */
@@ -77,6 +78,8 @@ export function RequestsListPage({
   /** the detail pages' parent path (`…/requests`) */
   detailBase: string;
   userHref: ((userId: string) => string) | null;
+  /** after the list, from its loaded rows */
+  footer?: (rows: RequestTrace[]) => ReactNode;
 }) {
   const navigate = useNavigate();
   const { search, set } = useUrlSearch();
@@ -281,6 +284,7 @@ export function RequestsListPage({
           }
         />
       )}
+      {rows && footer?.(rows)}
     </Page>
   );
 }

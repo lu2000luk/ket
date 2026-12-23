@@ -221,7 +221,8 @@ replica, region and deployment that served it. The headers are trusted only from
 
 Behind Cloudflare with `KET_TRUSTED_PROXIES=cloudflare` ([setup](../hosting/reverse-proxy.md#cloudflare)), a request
 records its ray id and data center. Paste a ray id, with or without its `-FRA`, into the id box on `/requests` to open
-the request. What else you see depends on what Cloudflare sends to Ket ([Cloudflare guide](cloudflare.md)):
+the request. What else you see depends on what Cloudflare sends to Ket ([Cloudflare guide](cloudflare.md)). While nothing
+does, `/requests` and the Edge section offer **Connect Cloudflare**:
 
 | Sent to Ket | On the request |
 |---|---|

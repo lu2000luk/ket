@@ -59,7 +59,8 @@ export function otelSetupPrompt(origin: string, project: string, env: string): s
 - Add the env vars to the example env file and the README, then tell me how to verify that spans arrive.`;
 }
 
-export function OtlpSnippet() {
+/** `children`: other ways in, beside the prompt. */
+export function OtlpSnippet({ children }: { children?: React.ReactNode }) {
   const params = useParams({ strict: false }) as Partial<EnvParams>;
   const origin = typeof window === "undefined" ? "" : window.location.origin;
   const copyPrompt = () =>
@@ -78,10 +79,13 @@ export function OtlpSnippet() {
         </span>
         <span>OTEL_EXPORTER_OTLP_HEADERS=Authorization=Bearer &lt;key&gt;</span>
       </code>
-      <Button size="sm" variant="outline" onClick={copyPrompt}>
-        <Sparkles aria-hidden />
-        {t("otel.copy_prompt")}
-      </Button>
+      <div className="flex flex-wrap justify-center gap-2">
+        <Button size="sm" variant="outline" onClick={copyPrompt}>
+          <Sparkles aria-hidden />
+          {t("otel.copy_prompt")}
+        </Button>
+        {children}
+      </div>
     </div>
   );
 }
