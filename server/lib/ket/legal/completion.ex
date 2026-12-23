@@ -41,6 +41,7 @@ defmodule Ket.Legal.Completion do
       finish(built)
     else
       {:error, %Error{message: m}} -> failed(id, m)
+      {:blocked, why} -> blocked(id, why)
       _ -> :ok
     end
   end
@@ -50,6 +51,21 @@ defmodule Ket.Legal.Completion do
     message = String.slice(message, 0, 500)
     Repo.update_all(from(e in Envelope, where: e.id == ^id), set: [error: message])
     {:error, message}
+  end
+
+  # a person has to act, so no retries: the hourly sweep looks again. One mail per reason, whoever runs this.
+  defp blocked(id, why) do
+    q = from(e in Envelope, where: e.id == ^id and (is_nil(e.error) or e.error != ^why))
+
+    {:ok, _} =
+      Repo.transact_write(fn ->
+        with {1, _} <- Repo.update_all(q, set: [error: why]),
+             do: Envelopes.tell_blocked(Repo.get!(Envelope, id))
+
+        {:ok, :done}
+      end)
+
+    :ok
   end
 
   defp autos(e) do
@@ -63,8 +79,8 @@ defmodule Ket.Legal.Completion do
         {:ok, _} ->
           {:cont, :ok}
 
-        :asked ->
-          {:halt, :asked}
+        stop when stop == :asked or elem(stop, 0) == :blocked ->
+          {:halt, stop}
 
         {:invalid, _} ->
           {:halt,

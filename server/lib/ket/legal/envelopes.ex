@@ -9,7 +9,8 @@ defmodule Ket.Legal.Envelopes do
   """
   import Ecto.Query, only: [from: 2, where: 3]
 
-  alias Ket.{Actor, Error, Repo, Storage, Tenancy, Webhooks}
+  alias Ket.{Actor, Audit, Error, Repo, Storage, Tenancy, Webhooks}
+  alias Ket.Compliance.Retention
   alias Ket.DataRequests.Mail
   alias Ket.Repo.Page
 
@@ -19,6 +20,7 @@ defmodule Ket.Legal.Envelopes do
     Documents,
     DocumentVersion,
     Envelope,
+    Event,
     Facts,
     Jobs,
     Render,
@@ -417,7 +419,7 @@ defmodule Ket.Legal.Envelopes do
 
       member == nil or member.disabled_at != nil or not Authorities.member?(settings, id) ->
         invalid(
-          "signers #{given}: #{id} is not a signing authority of the project: add the member with " <>
+          "signers #{given}: #{id} is not a signing authority of the project with access to it: add the member with " <>
             "legal_settings.update signing_authorities, or give name and email to sign by email"
         )
 
@@ -804,37 +806,52 @@ defmodule Ket.Legal.Envelopes do
 
   @doc """
   Mails the asked signers (or only signer `id`) their link again and forgives them wrong codes: the way out of a lock.
+  Once completed, the same for the signed copy.
   """
   @spec remind(Envelope.t(), String.t() | nil, Actor.t()) ::
           {:ok, [Signer.t()]} | {:error, Error.t()}
   def remind(e, id, actor) do
-    asked = from(s in Signer, where: s.envelope_id == ^e.id and s.status in ^Signer.asked())
-    q = if id, do: where(asked, [s], s.id == ^id), else: asked
-    who = if Envelope.open?(e), do: Repo.all(q), else: []
+    with {:ok, statuses, mail} <- remindable(e) do
+      q = from(s in Signer, where: s.envelope_id == ^e.id and s.status in ^statuses)
+      q = if id, do: where(q, [s], s.id == ^id), else: q
 
-    cond do
-      not Envelope.open?(e) ->
-        {:error, Error.new(:conflict, "the envelope is #{e.status}: nobody can be reminded")}
+      case Repo.all(q) do
+        [] ->
+          nobody(e, id)
 
-      who == [] ->
-        {:error,
-         Error.new(
-           :conflict,
-           "no signer is asked right now: they have signed, or it is not their turn yet"
-         )}
-
-      true ->
-        sha = sha256(e)
-        Repo.update_all(q, set: [access_attempts: 0, code_attempts: 0, codes_sent: 0])
-        for s <- who, do: reminded(e, s, actor.id || "system", sha)
-        {:ok, who}
+        who ->
+          Repo.update_all(q, set: [access_attempts: 0, code_attempts: 0, codes_sent: 0])
+          sha = sha256(e)
+          Enum.each(who, &reminded(e, &1, actor.id || "system", sha, mail))
+          {:ok, who}
+      end
     end
   end
 
-  defp reminded(e, s, by, sha) do
+  # whom, and with which mail
+  defp remindable(%{status: "completed"}), do: {:ok, ["signed", "copy"], "completed"}
+
+  defp remindable(e) do
+    if Envelope.open?(e),
+      do: {:ok, Signer.asked(), "reminder"},
+      else: {:error, Error.new(:conflict, "the envelope is #{e.status}: nobody can be reminded")}
+  end
+
+  defp nobody(%{status: "completed"}, id),
+    do: {:error, Error.new(:not_found, "the envelope has no signer #{id}")}
+
+  defp nobody(_e, _id) do
+    {:error,
+     Error.new(
+       :conflict,
+       "no signer is asked right now: they have signed, or it is not their turn yet"
+     )}
+  end
+
+  defp reminded(e, s, by, sha, mail \\ "reminder") do
     Trail.append(e, %{kind: "reminded", actor: by, signer_id: s.id, doc_sha256: sha, details: %{}})
 
-    Jobs.mail(s.id, "reminder")
+    Jobs.mail(s.id, mail)
   end
 
   defp sha256(e), do: Repo.get!(DocumentVersion, e.document_version_id).sha256
@@ -1025,6 +1042,70 @@ defmodule Ket.Legal.Envelopes do
     if is_binary(e.created_by) and String.starts_with?(e.created_by, "mem_"),
       do: Jobs.enqueue(Jobs.Mail.new(%{envelope_id: e.id, member_id: e.created_by, kind: kind}))
   end
+
+  @doc """
+  Tells whoever can help that a member who should sign by themselves no longer may: who made the envelope, or the org's
+  owners and admins (`legal:admin`) when that is not a member with access.
+  """
+  def tell_blocked(e) do
+    %{org_id: org} = Tenancy.get_project(e.project_id)
+
+    if String.starts_with?(e.created_by || "", "mem_") and
+         Tenancy.member_roles(e.created_by, org, e.project_id) != [] do
+      tell_sender(e, "blocked")
+    else
+      for %{member: %{disabled_at: nil} = m, role: r} <- Tenancy.list_org_members(org),
+          r in ["owner", "admin"],
+          do: Jobs.enqueue(Jobs.Mail.new(%{envelope_id: e.id, member_id: m.id, kind: "blocked"}))
+    end
+
+    :ok
+  end
+
+  @doc """
+  Compares a completed envelope with the entry its completion left in the audit log (22 §14.4): `:ok`, `:differs`,
+  `:missing`, `:expired` (older than the audit log keeps entries) or nil (not completed). Finds a trail that was
+  rewritten as a whole, with every hash made anew.
+  """
+  @spec anchor(Envelope.t()) :: :ok | :differs | :missing | :expired | nil
+  def anchor(%{status: "completed"} = e) do
+    %{org_id: org} = Tenancy.get_project(e.project_id)
+
+    filters = [
+      op: "legal_envelopes.completed",
+      resource_type: "legal_envelopes",
+      resource_id: e.id
+    ]
+
+    {:ok, {entries, _}} = Audit.list(org, filters, 2, nil)
+    days = Retention.defaults()["audit_entries"]
+
+    case entries do
+      [entry] ->
+        if anchored?(e, entry.changes), do: :ok, else: :differs
+
+      [] ->
+        if DateTime.diff(DateTime.utc_now(), e.completed_at, :day) >= days,
+          do: :expired,
+          else: :missing
+
+      _ ->
+        :differs
+    end
+  end
+
+  def anchor(_e), do: nil
+
+  defp anchored?(e, %{
+         "final_sha256" => [_, sha],
+         "trail_seq" => [_, seq],
+         "trail_hash" => [_, hash]
+       }) do
+    q = from(x in Event, where: x.envelope_id == ^e.id and x.seq == ^seq and x.hash == ^hash)
+    sha == e.final_sha256 and Repo.exists?(q)
+  end
+
+  defp anchored?(_e, _changes), do: false
 
   @doc "The signed PDF of a completed envelope."
   @spec final_pdf(Envelope.t()) :: {:ok, binary()} | {:error, Error.t()}

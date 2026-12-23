@@ -84,7 +84,8 @@ Add `access_code` to a signer for a second secret that you tell them another way
 the document shows. Agents cannot set it.
 
 Wrong codes run out (five per code, ten access codes). `legal_envelopes.get` then shows the signer as `locked`, and
-`legal_envelopes.remind` lets them try again.
+`legal_envelopes.remind` lets them try again. After everybody has signed it mails the signed copy again and unlocks whoever
+ran out of codes.
 
 The signer reads the document with its SHA-256, agrees to electronic records (the text is yours to replace with
 `signing.disclosure`), and types their name in one of three handwritings or draws it. The page needs no JavaScript,
@@ -94,8 +95,12 @@ except for drawing. It is in English, German, French or Spanish, after the `loca
 
 A signing authority can store a signature and allow Ket to use it: `legal_settings.set_signature` with
 `auto_countersign: true`, in the dashboard with the password entered again. Envelopes where that member has `"auto": true`
-are then signed in their name after everybody else. The certificate and the trail say so. When the member withdraws it, or
-is no longer an authority, they are asked as usual.
+are then signed in their name after everybody else. The certificate and the trail say so. When the member withdraws it, they
+are asked as usual.
+
+Ket never signs for a member who is disabled, has left the project or is no longer in `signing_authorities`. It then writes
+the reason to `error` of the envelope and mails the member who prepared it (or the org's owners and admins). Give the member
+access again and Ket signs within the hour, or void the envelope and send the document with another signer.
 
 Agents, MCP clients, API keys and scripts can never sign or store a signature.
 
@@ -104,7 +109,9 @@ Agents, MCP clients, API keys and scripts can never sign or store a signature.
 - **Trail.** `legal_envelopes.trail` lists every step: sent, opened, code entered, pages viewed, consent, signature, with the
   server's time, browser, country, and with `pii:read` the IP address. Each row holds the hash of the row before it.
 - **Check.** `legal_envelopes.verify` recomputes the chain and the hash of the signed file, and names the first row that was
-  changed or removed. The last hash is also in the [audit log](../admin/compliance/README.md), which has a chain of its own.
+  changed or removed. It compares both with the hashes that the completion wrote to the
+  [audit log](../admin/compliance/README.md), which has a chain of its own, so a trail that was rewritten as a whole is found
+  too (`reason: "audit"`). The audit log keeps entries for 365 days; after that `audit_log` is `expired`.
 - **Certificate of completion.** The last pages of the signed PDF: document, version, hashes, and for each signer the email
   address, the checks, times, IP address and signature.
 - **Verification page.** Anybody can drop a PDF on `https://<your install>/p/v1/legal/verify` and learn whether your install
@@ -163,7 +170,7 @@ events.event("dpa_requested").trigger.background = async (ctx) => {
 | `expiry_days` | 30 | days to sign |
 | `reminder_days`, `reminder_max` | 3, 3 | reminders to whoever was asked; 0 turns them off |
 | `verification` | `link_and_code` | of signers that name none |
-| `code_ttl_min`, `code_attempts`, `codes_max` | 15, 5, 10 | emailed codes: minutes, wrong tries, codes per signer |
+| `code_ttl_min`, `code_attempts`, `codes_max` | 15, 5, 10 | emailed codes: minutes, wrong tries, codes a signer can ask for before entering a right one |
 | `access_attempts` | 10 | wrong access codes |
 | `session_hours` | 12 | how long a browser stays verified |
 | `max_signers` | 10 | per envelope |

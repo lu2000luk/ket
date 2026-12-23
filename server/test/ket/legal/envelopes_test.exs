@@ -12,6 +12,7 @@ defmodule Ket.Legal.EnvelopesTest do
   alias Ket.Legal.{Envelope, Envelopes, Event, Render, Sealed, Settings, Signer, SignText, Trail}
   alias Ket.Ops.Legal.EnvelopeView
   alias Ket.Scripts.Bridge.Dispatch
+  alias Ket.Tenancy.{Member, Membership}
   alias Ket.Test.DataRequestsFixture, as: Mails
 
   @moduletag :tmp_dir
@@ -237,7 +238,9 @@ defmodule Ket.Legal.EnvelopesTest do
     assert kinds(e) |> Enum.uniq() ==
              ~w(created sent notified opened code_sent code_failed code_verified viewed_page consented signed completed downloaded)
 
-    assert %{ok: true, broken_at: nil} = run!(c, "legal_envelopes.verify", %{"id" => e.id})
+    assert %{ok: true, broken_at: nil, audit_log: "ok"} =
+             run!(c, "legal_envelopes.verify", %{"id" => e.id})
+
     %{events: events} = run!(c, "legal_envelopes.trail", %{"id" => e.id, "limit" => 100})
     assert %{ip: "203.0.113.7", browser: "Firefox"} = Enum.find(events, &(&1.kind == "consented"))
 
@@ -349,6 +352,84 @@ defmodule Ket.Legal.EnvelopesTest do
 
     assert %{ok: false, broken_at: 3, reason: "missing", events: 2} =
              run!(c, "legal_envelopes.verify", %{"id" => e.id})
+  end
+
+  test "a trail rewritten as a whole differs from the audit log", c do
+    link = Map.put(erika(), "verification", "link")
+    e = c |> sent!([link], %{"body" => "{% signature \"party\" %}"}) |> single(c)
+    verify = fn -> run!(c, "legal_envelopes.verify", %{"id" => e.id}) end
+    entry = from(a in Audit.Entry, where: a.op == "legal_envelopes.completed")
+    assert %{ok: true, audit_log: "ok"} = verify.()
+
+    # an entry the audit log has let go is no sign of a change
+    [saved] = Repo.all(entry)
+    Repo.delete_all(entry)
+    assert %{ok: false, reason: "audit", audit_log: "missing", broken_at: nil} = verify.()
+    done = Repo.get!(Envelope, e.id).completed_at
+    set(Envelope, e.id, completed_at: DateTime.add(done, -366, :day))
+    assert %{ok: true, audit_log: "expired"} = verify.()
+    set(Envelope, e.id, completed_at: done)
+
+    Repo.insert!(
+      saved
+      |> Map.from_struct()
+      |> Map.delete(:__meta__)
+      |> then(&struct!(Audit.Entry, &1))
+    )
+
+    assert %{ok: true, audit_log: "ok"} = verify.()
+
+    # every row and hash made anew, the head too: the chain fits, the audit log does not
+    q = from(x in Event, where: x.envelope_id == ^e.id)
+    rows = Repo.all(from(x in q, order_by: x.seq))
+    Repo.delete_all(q)
+    set(Envelope, e.id, trail_seq: 0, trail_hash: nil)
+
+    for x <- rows,
+        do:
+          Trail.append(
+            %Envelope{id: e.id},
+            Map.take(x, ~w(kind actor signer_id doc_sha256 details)a)
+          )
+
+    assert {:ok, n} = Trail.verify(%Envelope{id: e.id})
+    assert n == length(rows)
+    assert %{ok: false, reason: "audit", audit_log: "differs"} = verify.()
+  end
+
+  test "codes: a right one resets the count, and the signed copy can be unlocked", c do
+    e = sent!(c, [erika()], %{"body" => "{% signature \"party\" %}"})
+    [mail] = Mails.mails()
+    path = link(mail)
+    p = verified!(path)
+    assert signer(e, 1).codes_sent == 0
+
+    # reloads are one step of the trail, another browser is another
+    for _ <- 1..3, do: page(path)
+    assert Enum.count(kinds(e), &(&1 == "viewed_page")) == 1
+
+    p |> post("sign", name: "Erika Muster", consent: "1") |> follow()
+    Mails.drain()
+    Mails.mails()
+    assert %{status: "completed"} = get(c, e)
+
+    # out of codes after the end: the copy is mailed again and opens
+    set(Signer, signer(e, 1).id, codes_sent: 10, code_sent_at: nil)
+    new_browser()
+    assert post(page(path), "send_code").resp_body =~ "No more codes"
+
+    assert {:error, %{code: :not_found}} =
+             run(c, "legal_envelopes.remind", %{
+               "id" => e.id,
+               "signer_id" => Ket.ID.generate("lgs")
+             })
+
+    assert %{signers: [%{locked: false}]} = run!(c, "legal_envelopes.remind", %{"id" => e.id})
+    Mails.drain()
+    assert [%{to: "erika@example.com", text: text}] = Mails.mails()
+    assert text =~ "everyone has signed"
+    assert verified!(path).resp_body =~ "is signed by everyone"
+    assert %{ok: true} = run!(c, "legal_envelopes.verify", %{"id" => e.id})
   end
 
   # the only signer who is asked signs, and it completes
@@ -551,6 +632,56 @@ defmodule Ket.Legal.EnvelopesTest do
 
     run!(c, "legal_settings.delete_signature", %{"member_id" => c.boss.id})
     assert %{stored_signatures: []} = run!(c, "legal_settings.get")
+  end
+
+  test "nobody signs for a member who is disabled or left", c do
+    sig = %{"kind" => "typed", "name" => "Jo Doe", "auto_countersign" => true}
+    run!(c, "legal_settings.set_signature", sig, c.boss)
+    auto = %{"role" => "owner", "member_id" => c.boss.id, "auto" => true}
+    signers = [Map.put(erika(), "verification", "link"), auto]
+    q = from(m in Membership, where: m.member_id == ^c.boss.id)
+
+    disable = fn at -> set(Member, c.boss.id, disabled_at: at) end
+    leave = fn -> Repo.delete_all(q) end
+    join = fn -> Repo.insert!(%Membership{org_id: c.org, member_id: c.boss.id, role: "admin"}) end
+
+    for {go, back} <- [
+          {fn -> disable.(DateTime.utc_now()) end, fn -> disable.(nil) end},
+          {leave, join}
+        ] do
+      new_browser()
+      e = sent!(c, signers)
+      [mail] = Mails.mails()
+      go.()
+      mail |> link() |> page() |> post("sign", name: "Erika Muster", consent: "1") |> follow()
+      Mails.drain()
+
+      # not signed, not asked; whoever prepared it hears of it, once
+      assert %{status: "in_progress", error: why, signers: [_, %{status: "waiting", auto: true}]} =
+               get(c, e)
+
+      assert why =~ c.boss.id and why =~ "may no longer sign"
+      assert [%{to: "a@b.c", text: text}] = Mails.mails()
+      assert text =~ "did not sign for Jo Doe"
+      later = DateTime.add(DateTime.utc_now(), 2, :hour)
+      :ok = Envelopes.sweep(later)
+      Mails.drain()
+      assert Mails.mails() == []
+
+      # nor in a new envelope
+      create = %{"document_id" => document!(c).id, "signers" => signers}
+
+      assert {:error, %{code: :invalid_input, message: m}} =
+               run(c, "legal_envelopes.create", create)
+
+      assert m =~ "not a signing authority"
+
+      back.()
+      :ok = Envelopes.sweep(later)
+      Mails.drain()
+      assert %{status: "completed", error: nil} = get(c, e)
+      Mails.mails()
+    end
   end
 
   test "an uploaded PDF: boxes per signer, a text to fill in, a copy for a third person", c do

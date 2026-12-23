@@ -18,7 +18,7 @@ POST /api/v1/projects/{project_id}/legal/envelopes/{id}/remind
 | Confirmation | never |
 | MCP tool | [`legal_envelopes_remind`](../../mcp/legal.md#legal_envelopes_remind) |
 
-Mails the signers whose turn it is their link again, and lets somebody who entered too many wrong codes try again. Besides this, reminders go out by themselves every reminder_days.
+Mails the signers whose turn it is their link again, and lets somebody who entered too many wrong codes try again. Besides this, reminders go out by themselves every reminder_days. Of a completed envelope it mails the signed copy again and unlocks who ran out of codes.
 
 ## Parameters
 

@@ -21943,6 +21943,7 @@
       "LegalEnvelopesPage": {
         "properties": {
           "envelopes": {
+            "description": "one page of envelopes, newest first",
             "items": {
               "$ref": "#/components/schemas/LegalEnvelope"
             },
@@ -33310,6 +33311,7 @@
       "LegalEnvelopeTrail": {
         "properties": {
           "events": {
+            "description": "one page of steps, oldest first",
             "items": {
               "properties": {
                 "actor": {
@@ -69126,6 +69128,19 @@
       },
       "LegalEnvelopeVerification": {
         "properties": {
+          "audit_log": {
+            "description": "the hashes the completion wrote to the audit log against the trail and the signed PDF; expired: the envelope is older than the audit log keeps entries; null: not completed, or something else is broken",
+            "enum": [
+              "ok",
+              "differs",
+              "missing",
+              "expired"
+            ],
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
           "broken_at": {
             "description": "seq of the first step that does not",
             "nullable": true,
@@ -69146,13 +69161,14 @@
             "x-validate": null
           },
           "reason": {
-            "description": "missing: a step is gone; changed: its row was changed; client: its device facts were; end: steps after it are gone; file: the signed PDF is missing or not the recorded one",
+            "description": "missing: a step is gone; changed: its row was changed; client: its device facts were; end: steps after it are gone; file: the signed PDF is missing or not the recorded one; audit: see audit_log",
             "enum": [
               "missing",
               "changed",
               "client",
               "end",
-              "file"
+              "file",
+              "audit"
             ],
             "nullable": true,
             "type": "string",
@@ -143987,7 +144003,7 @@
     "/api/v1/projects/{project_id}/legal/envelopes/{id}/verify": {
       "get": {
         "callbacks": {},
-        "description": "Recomputes the hash chain of an envelope's signing trail and the SHA-256 of its signed PDF as stored. ok false names\nthe first step that was changed or removed. For a completed envelope the audit log holds the same two hashes, so a\nrewritten chain shows there (audit.verify).\n",
+        "description": "Recomputes the hash chain of an envelope's signing trail and the SHA-256 of its signed PDF as stored. ok false names\nthe first step that was changed or removed. Of a completed envelope both hashes are compared with the audit log, so a\nchain that was rewritten as a whole is found too; audit.verify checks the audit log itself.\n",
         "operationId": "legal_envelopes.verify",
         "parameters": [
           {
@@ -144023,6 +144039,7 @@
                   "example1": {
                     "summary": "nothing was changed",
                     "value": {
+                      "audit_log": "ok",
                       "broken_at": null,
                       "events": 12,
                       "ok": true,
@@ -266085,7 +266102,7 @@
     "/api/v1/projects/{project_id}/legal/envelopes/{id}/remind": {
       "post": {
         "callbacks": {},
-        "description": "Mails the signers whose turn it is their link again, and lets somebody who entered too many wrong codes try again. Besides this, reminders go out by themselves every reminder_days.",
+        "description": "Mails the signers whose turn it is their link again, and lets somebody who entered too many wrong codes try again. Besides this, reminders go out by themselves every reminder_days. Of a completed envelope it mails the signed copy again and unlocks who ran out of codes.",
         "operationId": "legal_envelopes.remind",
         "parameters": [
           {

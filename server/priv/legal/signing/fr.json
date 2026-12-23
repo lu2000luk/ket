@@ -85,6 +85,8 @@
   "mail_voided_body": "Bonjour {name},\n\n{company} a retiré {title} ({number}). Vous n'avez pas à le signer.",
   "mail_expired_subject": "Non signé à temps : {title}",
   "mail_expired_body": "Bonjour {name},\n\nle délai de signature de {title} ({number}) est dépassé avant que tous aient signé. Envoyez-le à nouveau depuis le document dans Ket.",
+  "mail_blocked_subject": "Votre aide est nécessaire : {title}",
+  "mail_blocked_body": "Bonjour {name},\n\ntous les autres ont signé {title} ({number}), mais Ket n'a pas signé pour {member} : son compte est désactivé, n'a plus accès au projet ou n'est plus autorisé à signer.\n\nRétablissez cela et Ket signera dans l'heure, ou retirez le document et envoyez-le avec un autre signataire :\n{url}",
   "cert_title": "Certificat de signature",
   "cert_document": "Document",
   "cert_version": "Version",

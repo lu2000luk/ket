@@ -19,8 +19,8 @@ GET /api/v1/projects/{project_id}/legal/envelopes/{id}/verify
 | MCP tool | [`legal_envelopes_verify`](../../mcp/legal.md#legal_envelopes_verify) |
 
 Recomputes the hash chain of an envelope's signing trail and the SHA-256 of its signed PDF as stored. ok false names
-the first step that was changed or removed. For a completed envelope the audit log holds the same two hashes, so a
-rewritten chain shows there (audit.verify).
+the first step that was changed or removed. Of a completed envelope both hashes are compared with the audit log, so a
+chain that was rewritten as a whole is found too; audit.verify checks the audit log itself.
 
 ## Parameters
 
@@ -44,6 +44,7 @@ Response `200`:
 
 ```json
 {
+  "audit_log": "ok",
   "broken_at": null,
   "events": 12,
   "ok": true,

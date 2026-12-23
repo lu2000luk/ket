@@ -448,7 +448,14 @@ defmodule Ket.Ops.Legal.EnvelopesList do
     OpenApiSpex.schema(%{
       title: "LegalEnvelopesPage",
       type: :object,
-      properties: %{envelopes: %Schema{type: :array, items: EnvelopeItem}, next: Page.next()}
+      properties: %{
+        envelopes: %Schema{
+          type: :array,
+          description: "one page of envelopes, newest first",
+          items: EnvelopeItem
+        },
+        next: Page.next()
+      }
     })
   end
 
@@ -576,6 +583,7 @@ defmodule Ket.Ops.Legal.EnvelopesTrail do
       properties: %{
         events: %Schema{
           type: :array,
+          description: "one page of steps, oldest first",
           items: %Schema{
             type: :object,
             properties: %{
@@ -720,8 +728,13 @@ defmodule Ket.Ops.Legal.EnvelopesVerify do
         },
         reason:
           Common.nullable(
-            "missing: a step is gone; changed: its row was changed; client: its device facts were; end: steps after it are gone; file: the signed PDF is missing or not the recorded one",
-            %{enum: ~w(missing changed client end file)}
+            "missing: a step is gone; changed: its row was changed; client: its device facts were; end: steps after it are gone; file: the signed PDF is missing or not the recorded one; audit: see audit_log",
+            %{enum: ~w(missing changed client end file audit)}
+          ),
+        audit_log:
+          Common.nullable(
+            "the hashes the completion wrote to the audit log against the trail and the signed PDF; expired: the envelope is older than the audit log keeps entries; null: not completed, or something else is broken",
+            %{enum: ~w(ok differs missing expired)}
           ),
         trail_hash:
           Common.nullable("hash of the last step; the audit log has it for a completed envelope"),
@@ -735,8 +748,8 @@ defmodule Ket.Ops.Legal.EnvelopesVerify do
     summary: "Check the evidence of an envelope",
     description: """
     Recomputes the hash chain of an envelope's signing trail and the SHA-256 of its signed PDF as stored. ok false names
-    the first step that was changed or removed. For a completed envelope the audit log holds the same two hashes, so a
-    rewritten chain shows there (audit.verify).
+    the first step that was changed or removed. Of a completed envelope both hashes are compared with the audit log, so a
+    chain that was rewritten as a whole is found too; audit.verify checks the audit log itself.
     """,
     permission: "legal:read",
     scope: :project,
@@ -753,6 +766,7 @@ defmodule Ket.Ops.Legal.EnvelopesVerify do
           events: 12,
           broken_at: nil,
           reason: nil,
+          audit_log: "ok",
           trail_hash: EnvelopeView.sha(),
           sha256: EnvelopeView.sha()
         },
@@ -763,12 +777,17 @@ defmodule Ket.Ops.Legal.EnvelopesVerify do
   @impl true
   def run(_actor, input, opts) do
     with {:ok, e} <- Envelopes.get(opts[:target].project_id, input.id) do
-      out = %{broken_at: nil, reason: nil, trail_hash: e.trail_hash, sha256: e.final_sha256}
+      out = %{
+        broken_at: nil,
+        reason: nil,
+        audit_log: nil,
+        trail_hash: e.trail_hash,
+        sha256: e.final_sha256
+      }
 
       case Trail.verify(e) do
         {:ok, n} ->
-          ok = file?(e)
-          {:ok, Map.merge(out, %{ok: ok, events: n, reason: if(ok, do: nil, else: "file")})}
+          {:ok, out |> Map.merge(%{ok: true, events: n}) |> Map.merge(stored(e))}
 
         {:broken, seq, why} ->
           {:ok, Map.merge(out, %{ok: false, events: seq - 1, broken_at: seq, reason: why})}
@@ -776,6 +795,17 @@ defmodule Ket.Ops.Legal.EnvelopesVerify do
         error ->
           error
       end
+    end
+  end
+
+  defp stored(e) do
+    log = if file?(e), do: Envelopes.anchor(e), else: :file
+
+    case log do
+      :file -> %{ok: false, reason: "file"}
+      nil -> %{}
+      bad when bad in [:differs, :missing] -> %{ok: false, reason: "audit", audit_log: "#{bad}"}
+      fine -> %{audit_log: "#{fine}"}
     end
   end
 
@@ -1167,7 +1197,8 @@ defmodule Ket.Ops.Legal.EnvelopesRemind do
     summary: "Remind the signers",
     description:
       "Mails the signers whose turn it is their link again, and lets somebody who entered too many wrong codes try " <>
-        "again. Besides this, reminders go out by themselves every reminder_days.",
+        "again. Besides this, reminders go out by themselves every reminder_days. Of a completed envelope it mails the " <>
+        "signed copy again and unlocks who ran out of codes.",
     permission: "legal:admin",
     scope: :project,
     input: Input,

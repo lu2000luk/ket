@@ -8,7 +8,7 @@ defmodule Ket.Legal.Signing do
   signing trail. A member signs with `countersign/4` (the Op asks for their password again); `auto/2` signs with a
   stored signature in the completion job.
   """
-  import Ecto.Query, only: [from: 2]
+  import Ecto.Query, only: [from: 2, where: 3]
 
   alias Ket.{Error, Repo}
 
@@ -17,6 +17,7 @@ defmodule Ket.Legal.Signing do
     Documents,
     Envelope,
     Envelopes,
+    Event,
     Jobs,
     Render,
     Sealed,
@@ -29,6 +30,7 @@ defmodule Ket.Legal.Signing do
   }
 
   @resend_s 30
+  @seen_s 3_600
 
   @type view :: %{
           signer: Signer.t(),
@@ -200,7 +202,11 @@ defmodule Ket.Legal.Signing do
 
         ok? =
           SignTokens.same?(hash, stored) and
-            match?({1, _}, Repo.update_all(right, set: [code_hash: nil, code_expires_at: nil]))
+            match?(
+              {1, _},
+              # codes are counted until one arrives, not over the life of the link
+              Repo.update_all(right, set: [code_hash: nil, code_expires_at: nil, codes_sent: 0])
+            )
 
         checked(v, ok?, "code", client)
 
@@ -246,22 +252,43 @@ defmodule Ket.Legal.Signing do
     })
   end
 
-  @doc "Records that the signer saw the document (`html`, `pdf`) or fetched the signed one (`signed`)."
+  @doc """
+  Records that the signer saw the document (`html`, `pdf`) or fetched the signed one (`signed`): once an hour per
+  browser and country, so a page that reloads itself does not fill the trail.
+  """
   @spec seen(view(), String.t(), client()) :: :ok
   def seen(v, what, client) do
-    with {:ok, facts} <- Trail.client(v.envelope.id, client) do
-      kind = if what == "signed", do: "downloaded", else: "viewed_page"
+    kind = if what == "signed", do: "downloaded", else: "viewed_page"
 
-      details =
-        if what == "signed",
-          do: %{},
-          else: %{"format" => what, "pages" => v.version.pages || "all"}
+    details =
+      if what == "signed",
+        do: %{},
+        else: %{"format" => what, "pages" => v.version.pages || "all"}
 
+    with false <- seen?(v, kind, details, client),
+         {:ok, facts} <- Trail.client(v.envelope.id, client) do
       Repo.transact_write(fn -> {:ok, event(v, kind, facts, details)} end)
     end
 
     :ok
   end
+
+  defp seen?(v, kind, details, client) do
+    since = DateTime.add(DateTime.utc_now(), -@seen_s)
+
+    from(x in Event,
+      where: x.envelope_id == ^v.envelope.id and x.signer_id == ^v.signer.id,
+      where: x.kind == ^kind and x.inserted_at > ^since,
+      select: x.details
+    )
+    |> same(:browser, client[:browser])
+    |> same(:country, client[:country])
+    |> Repo.all()
+    |> Enum.member?(details)
+  end
+
+  defp same(q, field, nil), do: where(q, [x], is_nil(field(x, ^field)))
+  defp same(q, field, value), do: where(q, [x], field(x, ^field) == ^value)
 
   # --- sign and decline --------------------------------------------------------------------------------------------
 
@@ -487,7 +514,7 @@ defmodule Ket.Legal.Signing do
         {:error,
          Error.new(
            :forbidden,
-           "you are not a signing authority of this project: a member with legal:admin adds you with " <>
+           "you are not a signing authority of this project with access to it: a member with legal:admin adds you with " <>
              "legal_settings.update signing_authorities"
          )}
   end
@@ -513,18 +540,32 @@ defmodule Ket.Legal.Signing do
   defp stored(params, _settings, _id), do: {:ok, params}
 
   @doc """
-  Signs for an `auto` signer with their stored signature. `:asked` when they can no longer be signed for (no longer an
-  authority, permission or signature withdrawn): they are asked like anybody else.
+  Signs for an `auto` signer with their stored signature. `:asked` when they withdrew it: they are asked like anybody
+  else. `{:blocked, why}` when they may no longer sign at all (they left, were disabled or are no longer an authority):
+  nothing is signed in their name, and there is nobody to ask.
   """
-  @spec auto(Envelope.t(), Signer.t()) :: {:ok, Envelope.t()} | :asked | {:error, Error.t()}
+  @spec auto(Envelope.t(), Signer.t()) ::
+          {:ok, Envelope.t()}
+          | :asked
+          | {:blocked, String.t()}
+          | {:invalid, map()}
+          | {:error, Error.t()}
   def auto(e, s) do
     settings = Documents.settings(e.project_id)
 
-    with {:ok, sig} <- Authorities.signature(settings, s.member_id),
+    with true <- Authorities.member?(settings, s.member_id),
+         {:ok, sig} <- Authorities.signature(settings, s.member_id),
          {:ok, v} <- view(s) do
-      if Authorities.member?(settings, s.member_id) and sig["auto"] == true,
-        do: sign_stored(v, sig),
-        else: ask(v)
+      if sig["auto"] == true, do: sign_stored(v, sig), else: ask(v)
+    else
+      false ->
+        {:blocked,
+         "#{s.member_id} may no longer sign: they are disabled, have no access to the project or are not in " <>
+           "signing_authorities. Give that back (members, legal_settings.update) and Ket signs within the hour, or void " <>
+           "the envelope (legal_envelopes.void) and send the document with another signer"}
+
+      error ->
+        error
     end
   end
 

@@ -9263,6 +9263,7 @@ export interface Schemas {
     url?: string | null;
   };
   LegalEnvelopeTrail: {
+    /** one page of steps, oldest first */
     events?: Array<{
       /** a member, a signer (`lgs_...`) or `system` */
       actor?: string;
@@ -9293,20 +9294,23 @@ export interface Schemas {
     next?: string | null;
   };
   LegalEnvelopeVerification: {
+    /** the hashes the completion wrote to the audit log against the trail and the signed PDF; expired: the envelope is older than the audit log keeps entries; null: not completed, or something else is broken */
+    audit_log?: "ok" | "differs" | "missing" | "expired" | null;
     /** seq of the first step that does not */
     broken_at?: number | null;
     /** steps of the trail that fit, from the first one */
     events?: number;
     /** the trail and the signed PDF are as recorded */
     ok?: boolean;
-    /** missing: a step is gone; changed: its row was changed; client: its device facts were; end: steps after it are gone; file: the signed PDF is missing or not the recorded one */
-    reason?: "missing" | "changed" | "client" | "end" | "file" | null;
+    /** missing: a step is gone; changed: its row was changed; client: its device facts were; end: steps after it are gone; file: the signed PDF is missing or not the recorded one; audit: see audit_log */
+    reason?: "missing" | "changed" | "client" | "end" | "file" | "audit" | null;
     /** SHA-256 of the signed PDF */
     sha256?: string | null;
     /** hash of the last step; the audit log has it for a completed envelope */
     trail_hash?: string | null;
   };
   LegalEnvelopesPage: {
+    /** one page of envelopes, newest first */
     envelopes?: Array<Schemas["LegalEnvelope"]>;
     /** pass as `after` for the next page; null on the last page */
     next?: string | null;

@@ -26,16 +26,35 @@ defmodule Ket.Legal.SignMail do
     end
   end
 
-  @doc "Tells the member who sent the envelope how it ended."
+  @doc "Tells a member how the envelope they sent ended, or (`blocked`) that it needs them."
   @spec sender(String.t(), String.t(), String.t()) :: result()
   def sender(envelope_id, member_id, kind) do
     with %Envelope{} = e <- Repo.get(Envelope, envelope_id),
-         %{disabled_at: nil} = m <- Tenancy.get_member(member_id) do
-      send_to(e, nil, m.email, m.name || m.email, kind, "#{e.id}-#{kind}")
+         %{disabled_at: nil} = m <- Tenancy.get_member(member_id),
+         {:ok, vars} <- about(e, kind) do
+      send_to(e, nil, m.email, m.name || m.email, kind, "#{e.id}-#{kind}-#{m.id}", vars)
     else
+      {:error, e} -> {:error, e.message}
       _ -> :ok
     end
   end
+
+  # the member it stopped at (`Ket.Legal.Completion` takes them in this order)
+  defp about(e, "blocked") do
+    waiting =
+      from(s in Signer,
+        where: s.envelope_id == ^e.id and s.auto and s.status == "waiting",
+        order_by: s.position,
+        limit: 1
+      )
+
+    with true <- Envelope.open?(e),
+         %Signer{} = s <- Repo.one(waiting),
+         {:ok, data} <- Sealed.open(s),
+         do: {:ok, %{"member" => data["name"]}}
+  end
+
+  defp about(_e, _kind), do: {:ok, %{}}
 
   defp fits?(kind, e, s) when kind in ~w(request reminder),
     do: Envelope.open?(e) and s.status in Signer.asked()
@@ -45,7 +64,7 @@ defmodule Ket.Legal.SignMail do
   defp fits?("completed", e, _s), do: e.status == "completed"
   defp fits?(kind, e, _s), do: e.status == kind
 
-  defp send_to(e, s, to, name, kind, delivery_id) do
+  defp send_to(e, s, to, name, kind, delivery_id, more \\ %{}) do
     {:ok, d, _v} = Envelopes.subject(e)
     settings = Documents.settings(e.project_id)
     env = Envelopes.mail_env(d)
@@ -66,6 +85,7 @@ defmodule Ket.Legal.SignMail do
         "verify_url" => Mail.base() <> "/p/v1/legal/verify"
       }
       |> Map.merge(attached)
+      |> Map.merge(more)
       |> Map.merge(if kind == "code", do: code(s, settings), else: %{})
 
     text = e.locale |> SignText.t("mail_#{kind}_body", vars) |> String.replace(~r/\n{3,}/, "\n\n")

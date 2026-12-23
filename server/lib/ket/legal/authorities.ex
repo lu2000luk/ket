@@ -6,12 +6,22 @@ defmodule Ket.Legal.Authorities do
   """
   import Ecto.Query, only: [from: 2, where: 3]
 
-  alias Ket.{Error, Repo}
+  alias Ket.{Error, Repo, Tenancy}
   alias Ket.Legal.{Documents, Sealed, Settings}
 
-  @doc "Whether member `id` may sign for the owner."
+  @doc """
+  Whether member `id` may sign for the owner now: listed, enabled, and still with a role in the project. Nothing takes
+  who left off the list.
+  """
   @spec member?(Settings.t(), String.t() | nil) :: boolean()
-  def member?(settings, id), do: id in settings.signing_authorities
+  def member?(settings, id) do
+    with true <- id in settings.signing_authorities,
+         %{org_id: org} <- Tenancy.get_project(settings.project_id) do
+      Tenancy.member_roles(id, org, settings.project_id) != []
+    else
+      _ -> false
+    end
+  end
 
   @doc "The stored signature of a member, nil without one."
   @spec signature(Settings.t(), String.t()) :: {:ok, map() | nil} | {:error, Error.t()}

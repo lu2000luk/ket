@@ -85,6 +85,8 @@
   "mail_voided_body": "Hola, {name}:\n\n{company} ha retirado {title} ({number}). No tiene que firmarlo.",
   "mail_expired_subject": "No firmado a tiempo: {title}",
   "mail_expired_body": "Hola, {name}:\n\nel plazo para firmar {title} ({number}) terminó antes de que todos firmaran. Envíelo de nuevo desde el documento en Ket.",
+  "mail_blocked_subject": "Se necesita su ayuda: {title}",
+  "mail_blocked_body": "Hola, {name}:\n\nlos demás han firmado {title} ({number}), pero Ket no ha firmado por {member}: su cuenta está desactivada, ya no tiene acceso al proyecto o ya no está autorizada a firmar.\n\nRestablézcalo y Ket firmará en menos de una hora, o retire el documento y envíelo con otro firmante:\n{url}",
   "cert_title": "Certificado de firma",
   "cert_document": "Documento",
   "cert_version": "Versión",

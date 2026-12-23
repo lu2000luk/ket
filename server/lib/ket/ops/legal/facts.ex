@@ -366,7 +366,8 @@ defmodule Ket.Ops.Legal.SettingsSetSignature do
         {:error,
          Error.new(
            :forbidden,
-           "you are not a signing authority of this project: add yourself with legal_settings.update signing_authorities"
+           "you are not a signing authority of this project with access to it: add yourself with legal_settings.update " <>
+             "signing_authorities"
          )}
   end
 end

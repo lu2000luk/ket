@@ -85,6 +85,8 @@
   "mail_voided_body": "Hello {name},\n\n{company} withdrew {title} ({number}). You do not need to sign it.",
   "mail_expired_subject": "Not signed in time: {title}",
   "mail_expired_body": "Hello {name},\n\nthe time to sign {title} ({number}) ran out before everyone signed. Send it again from the document in Ket.",
+  "mail_blocked_subject": "Needs you: {title}",
+  "mail_blocked_body": "Hello {name},\n\neveryone else has signed {title} ({number}), but Ket did not sign for {member}: they are disabled, have no access to the project any more or are no longer a signing authority.\n\nGive that back and Ket signs within the hour, or withdraw the document and send it with another signer:\n{url}",
   "cert_title": "Certificate of completion",
   "cert_document": "Document",
   "cert_version": "Version",
