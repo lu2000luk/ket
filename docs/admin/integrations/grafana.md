@@ -18,6 +18,9 @@ Ket works with Grafana five ways:
 Alerts from Ket to Grafana IRM use the [`grafana_irm` kind](README.md#kinds) (or the `irm_url` setting of the
 `grafana` kind).
 
+Grafana's built-in Prometheus, Loki, Tempo, Jaeger and Elasticsearch data sources also work, without a plugin:
+[Query APIs](../../guides/query-apis.md).
+
 ## Ket as a data source (plugin)
 
 The Ket plugin has an insight picker, a KetQL editor with completion, dashboard variables and annotation queries,

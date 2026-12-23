@@ -103,7 +103,7 @@ curl -X POST -H "authorization: Bearer $KET_TOKEN" -H 'content-type: application
 ```
 
 Formats `xlsx` (one sheet per tile plus Query) and `svg` (the whole grid as one image with a cover header);
-`png` and `pdf` answer `unavailable` for now. Without `wait` the call returns `{status: "running", export_id}`;
+`png` and `pdf` answer `unavailable`. Without `wait` the call returns `{status: "running", export_id}`;
 with `wait: true` it returns the link (and `content_base64` with `inline: true`). The export freezes the visible
 tiles, the variables, your masking and the clock at call time. A failing tile is named in the file, never fails it.
 
@@ -114,7 +114,7 @@ curl -X POST -H "authorization: Bearer $KET_TOKEN" -H 'content-type: application
   "$KET_URL/api/v1/environments/$ENV/reports/$REPORT/export" -d '{"format": "csv"}'
 ```
 
-Formats `xlsx`, `csv` (a zip with one CSV per tile), `svg`; `png`/`pdf` answer `unavailable` for now. The file is
+Formats `xlsx`, `csv` (a zip with one CSV per tile), `svg`; `png`/`pdf` answer `unavailable`. The file is
 built from the run's frozen results, never re-queried, and masked again with your set if you lack `pii:read`.
 
 ## MCP
@@ -151,7 +151,7 @@ A report (`reports.create`/`update`, report editor switches) sets `attachments`,
 `{"inline_charts": true, "xlsx": false, "csv": false, "pdf": false}`. Each run builds its files from the frozen
 results and keeps them 7 days:
 
-- **Email**: up to 20 chart images inline (SVG for now), plus the XLSX/CSV attachments; up to 15 MiB of files per
+- **Email**: up to 20 chart images inline (SVG), plus the XLSX/CSV attachments; up to 15 MiB of files per
   message, the rest as links.
 - **Slack** with a bot token: the text, then each file uploaded to the channel. An incoming-webhook Slack gets links.
 - **Webhooks**: `files: [{name, title, content_type, bytes, url, expires_at}]` in the `report.run` payload.

@@ -23,6 +23,8 @@ scripts.
 Create one under **Cohorts → New**, or with [`cohorts.create`](../reference/api/cohorts/cohorts.create.md). A cohort
 belongs to the project; its members are computed per environment.
 
+Cohorts are also the usual audience of a [broadcast](broadcasts.md).
+
 ## Dynamic and static
 
 | Kind | Members | Refreshed |

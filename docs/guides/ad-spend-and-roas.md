@@ -1,8 +1,134 @@
-# Ad spend
+# Ad spend and ROAS
 
-Ket keeps your daily ad spend next to your analytics, so spend, clicks and platform-reported conversions can be
-read with the SQL editor (`ad_spend` view), `ad_spend.query`, scripts and, with the ROAS report, joined with
-Ket's own attribution. Spend comes from *spend sources* of an environment:
+Ket imports what you spend on ads each day and joins it with its own attribution, so you see the revenue, conversions and
+new customers each campaign brought for its cost. Three steps:
+
+1. [Connect a spend source](#spend-sources).
+2. [Tag your ads](#tag-your-ads) so a visit names its campaign.
+3. [Set your goals](#goals) and open the [ROAS report](#the-roas-report) at `/attribution/spend`.
+
+The checklist on that page says which step is missing.
+
+## The ROAS report
+
+ROAS is the revenue Ket credits to a campaign divided by its spend: 3.0 means 3 back for every 1 spent.
+
+```sh
+curl -X POST "$KET_URL/api/v1/environments/$ENV_ID/ad-spend/report" \
+  -H "Authorization: Bearer $KET_KEY" -H "Content-Type: application/json" \
+  -d '{"date_range": {"from": "-30d"}, "group_by": "campaign",
+       "goals": [{"event": "purchase", "name": "Purchase", "revenue": true}]}'
+```
+
+| Column | |
+|---|---|
+| Spend, impressions, clicks | from the platform, in your reporting currency |
+| Conversions and cost per conversion | per goal, credited by the model |
+| Revenue and ROAS | of the goal marked revenue |
+| Cost per customer | of the goal marked customer |
+| Reported conversions, value and ROAS | the platform's own claim, for comparison |
+
+Rows can be channels, platforms, sources, campaigns, ad groups, ads or single UTM values. The model is
+[last non-direct](attribution-models.md) with a 30-day lookback unless you change it. `compare: "previous"` adds the period
+before.
+
+Two rows keep the totals honest. **Unattributed** is spend that no visit could be matched to; it still counts in the total
+ROAS. **Unpaid** is conversions that no ad brought.
+
+### Goals
+
+A goal is what you count as a result. Set the default ones under `/attribution/spend/settings`, or pass `goals` to a report
+(up to 10):
+
+| Kind | Counts |
+|---|---|
+| `event` | an event with optional filters. `count: "unique"` counts people instead of events |
+| `saved` | one of the default goals, by key |
+| `table` | rows of a table the SQL editor can read, for example orders from your warehouse |
+
+Mark one goal `revenue: true` and one `customer: true`: they fill ROAS and cost per customer. `value_property` names the event
+property that holds the amount and `currency_property` its currency.
+
+### Tag your ads
+
+Put the platform's campaign id in `utm_id`. Ids survive renaming a campaign, names do not. Set this once per account, where the
+platform asks for a tracking template, URL suffix or URL parameters:
+
+| Platform | Parameters |
+|---|---|
+| Google Ads | `utm_source=google&utm_medium=cpc&utm_id={campaignid}&utm_term={adgroupid}&utm_content={creative}` |
+| Meta Ads | `utm_source=facebook&utm_medium=paid_social&utm_id={{campaign.id}}&utm_term={{adset.id}}&utm_content={{ad.id}}` |
+| LinkedIn Ads | `utm_source=linkedin&utm_medium=paid_social&utm_id={{CAMPAIGN_ID}}&utm_content={{CREATIVE_ID}}` |
+| Microsoft Ads | `utm_source=bing&utm_medium=cpc&utm_id={CampaignId}&utm_term={AdGroupId}&utm_content={AdId}` |
+| TikTok Ads | `utm_source=tiktok&utm_medium=paid_social&utm_id=__CAMPAIGN_ID__&utm_term=__AID__&utm_content=__CID__` |
+| Pinterest Ads | `utm_source=pinterest&utm_medium=paid_social&utm_id={campaignid}&utm_term={adgroupid}&utm_content={adid}` |
+| Snapchat Ads | `utm_source=snapchat&utm_medium=paid_social&utm_id={{campaign.id}}&utm_term={{adSet.id}}&utm_content={{ad.id}}` |
+| Reddit Ads | `utm_source=reddit&utm_medium=paid_social&utm_id={{CAMPAIGN_ID}}&utm_content={{AD_ID}}` |
+| X Ads | write the campaign's id or name yourself: `utm_source=x&utm_medium=paid_social&utm_campaign=<name>` |
+
+Platforms change these placeholders. Preview an ad, click it, and check that the address has numbers and not the
+placeholder's name.
+
+### How spend finds its visits
+
+The first rule that fits decides:
+
+1. a manual map you made
+2. `utm_id` equal to a campaign id (`utm_term` and `utm_content` then give the ad group and the ad)
+3. `utm_campaign` equal to a campaign's name. Case, spaces, `-` and `_` do not matter
+4. the platform, by click id or `utm_source`: the visit counts for the platform's "(other)" row
+
+Make a map when old links have other names. It connects spend, by platform, source, campaign id or name pattern, with visits, by
+UTM patterns:
+
+```sh
+curl -X POST "$KET_URL/api/v1/environments/$ENV_ID/ad-spend/maps" \
+  -H "Authorization: Bearer $KET_KEY" -H "Content-Type: application/json" \
+  -d '{"name": "Brand search", "platform": "google_ads", "campaign_id": "1234567890",
+       "utm_source": "google", "utm_campaign": "brand*"}'
+```
+
+`ad_campaign_maps.suggest` proposes maps and `ad_campaign_maps.preview` shows what one would match.
+
+Source aliases say which `utm_source` values belong to a platform:
+
+| Platform | Default aliases |
+|---|---|
+| Google Ads | `google`, `adwords`, `youtube`, `display`, `gmail`, `google_maps`, `google_discover` |
+| Meta Ads | `facebook`, `fb`, `instagram`, `ig`, `messenger`, `whatsapp`, `audience_network`, `threads` |
+| LinkedIn Ads | `linkedin`, `li` |
+| Microsoft Ads | `bing`, `microsoft`, `msads` |
+| TikTok, Reddit, Pinterest Ads | `tiktok`; `reddit`; `pinterest` |
+| Snapchat, X Ads | `snapchat`, `snap`; `x`, `twitter` |
+
+Click ids name the platform without any tags. Meta adds `fbclid` to ordinary posts as well, so it counts as an ad only when
+`utm_medium` is a paid one (`cpc`, `ppc`, `paid…`, `retargeting`).
+
+### Find what is wrong
+
+`/attribution/spend/audit` lists tagging problems, each with a fix you can apply and undo:
+
+| Issue | Means |
+|---|---|
+| Not linked | a campaign costs money and no visit was matched to it |
+| Name collision | two campaigns have the same name once case and separators are ignored |
+| Missing `utm_source` | visits with a campaign but no source |
+| Unknown `utm_source` | paid visits from a source no alias knows |
+| Source mismatch | one platform's campaign name with another platform's source |
+| Untagged spend | a platform has spend and no visits at all |
+
+The checklist on `/attribution/spend` covers six points: a spend source, a goal, a revenue goal, a customer goal, enough
+spend matched to visits (80 % at first) and API versions that are not about to end.
+[`ad_spend.diagnose`](../reference/api/insights/ad_spend.diagnose.md) returns the checklist, the state of every source and the
+fixes in one answer, for agents and monitoring.
+
+The settings (`ad_spend_settings.update`) hold the aliases, the default goals, the numbers at the top of the page, the coverage
+target and which accounts are tests and left out.
+
+## Spend sources
+
+Spend comes from the spend sources of an environment. Besides the report, it can be read with the SQL editor (`ad_spend`
+view), `ad_spend.query` and scripts.
 
 | Kind | Where the rows come from |
 |---|---|
@@ -179,6 +305,26 @@ date, campaign, ad group and ad; `utils.adSpend.query` reads aggregates (`adSpen
 `utils.adSpend.state` / `setState` keep up to 16 KiB of JSON per source, encrypted, for cursors and rotated
 tokens. `ad_spend_sources.sync` on a script source runs its job now.
 
+### The template pack
+
+Ket ships a finished script for six more platforms. **From template** on `/attribution/spend/sources` commits it to your
+repository as `scripts/ad-spend-<platform>/index.ts`, asks for its secrets and creates the source. It syncs every 6 hours.
+
+| Platform | You need | Secrets |
+|---|---|---|
+| TikTok (`tiktok_ads`) | a TikTok for Business app and a long-lived advertiser token | `TIKTOK_ADS_ACCESS_TOKEN`, `TIKTOK_ADS_ADVERTISER_IDS` |
+| Microsoft (`microsoft_ads`) | an app on the Microsoft identity platform, consent with the scopes `https://ads.microsoft.com/msads.manage offline_access`, a developer token | `MICROSOFT_ADS_CLIENT_ID`, `MICROSOFT_ADS_CLIENT_SECRET`, `MICROSOFT_ADS_REFRESH_TOKEN`, `MICROSOFT_ADS_DEVELOPER_TOKEN`, `MICROSOFT_ADS_CUSTOMER_ID`, `MICROSOFT_ADS_ACCOUNT_IDS` |
+| Reddit (`reddit_ads`) | a Reddit app, consent with `duration=permanent` and the scope `adsread` | `REDDIT_ADS_CLIENT_ID`, `REDDIT_ADS_CLIENT_SECRET`, `REDDIT_ADS_REFRESH_TOKEN`, `REDDIT_ADS_ACCOUNT_IDS` |
+| Snapchat (`snapchat_ads`) | a Snap Business app, consent with the scope `snapchat-marketing-api` | `SNAPCHAT_ADS_CLIENT_ID`, `SNAPCHAT_ADS_CLIENT_SECRET`, `SNAPCHAT_ADS_REFRESH_TOKEN`, `SNAPCHAT_ADS_ACCOUNT_IDS` |
+| Pinterest (`pinterest_ads`) | a Pinterest app, consent with the scopes `ads:read,user_accounts:read` | `PINTEREST_ADS_CLIENT_ID`, `PINTEREST_ADS_CLIENT_SECRET`, `PINTEREST_ADS_REFRESH_TOKEN`, `PINTEREST_ADS_ACCOUNT_IDS` |
+| X (`x_ads`) | an X app with Ads API access and the tokens of an account user | `X_ADS_CONSUMER_KEY`, `X_ADS_CONSUMER_SECRET`, `X_ADS_ACCESS_TOKEN`, `X_ADS_ACCESS_TOKEN_SECRET`, `X_ADS_ACCOUNT_IDS` |
+
+Account ids are comma separated. Three config values tune every template: `AD_SPEND_RESTATEMENT_DAYS` (7, how many past days
+each run reads again), `AD_SPEND_FIRST_RUN_DAYS` (30) and `AD_SPEND_BACKOFF_MS` (1000).
+
+The script is yours to edit. When a new Ket version ships a newer template, an unchanged copy can be updated and an edited one
+is never overwritten: you see the difference.
+
 ## Monitoring
 
 Sources show `status` (`new`, `ok`, `degraded`, `failing` after 3 failed syncs in a row), `freshness_hours` and
@@ -188,5 +334,7 @@ metric `ad_spend.freshness_hours` (per source and platform) and the event `ad_sp
 
 ## Permissions
 
-`ad_spend:read` lists sources and queries spend; `ad_spend:write` creates, syncs, uploads and upserts;
+`ad_spend:read` lists sources and queries spend; the report, the audit and the diagnosis need `insights:read` as well; `ad_spend:write` creates, syncs, uploads and upserts;
 `ad_spend:delete` runs `ad_spend.delete_range`. Analysts and viewers read, developers read and write.
+
+An environment has at most 50 sources. `ad_spend.upsert` takes up to 10 000 rows a call.

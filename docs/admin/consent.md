@@ -1,9 +1,8 @@
 <!-- ket: aliases=guides/consent.md -->
 # Consent and cookies
 
-How Ket asks for, records and enforces end-user consent (plan: `docs/plan/06-crash-feedback-compliance.md`
-§5.3). You, the self-hoster, are the controller for your app's users: Ket gives you the controls, the legal
-decisions stay yours.
+How Ket asks for, records and enforces end-user consent. You, the self-hoster, are the controller for
+your app's users: Ket gives you the controls, the legal decisions stay yours.
 
 ## Purposes
 

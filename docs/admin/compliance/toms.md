@@ -40,7 +40,7 @@ Technical measures provided by Ket:
 - 2FA enforcement per organisation; key lifetimes capped
 - the admin listener is reachable from loopback only
 
-Controls: Logical access (CC6.1; built), Single sign-on (CC6.1; planned (roadmap #126)), Provisioning and access review (CC6.2, CC6.3; built), Boundary protection (CC6.6; built).
+Controls: Logical access (CC6.1; built), Single sign-on (CC6.1; built), Provisioning and access review (CC6.2, CC6.3; built), Boundary protection (CC6.6; built).
 
 Organisational measures (fill in): _who is responsible, how often it is reviewed, where it is recorded._
 

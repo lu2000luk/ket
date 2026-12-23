@@ -14,10 +14,10 @@ the transparency duties are yours. The model providers carry the general-purpose
 
 | Duty | What it means for your app | Ket helps with |
 |---|---|---|
-| Art 50(1): tell people they are interacting with an AI system, unless obvious | a visible notice in chat and assistant UIs | `<AIDisclosure/>` in `@ket/react` (planned, 06 §5.10) |
-| Art 50(2): machine-readable marking of synthetic audio, image, video and text (providers) | marking generated content | the `ket-ai-generated: 1` response header and an SSE comment line on streams (planned, 06 §5.10), so your client can label output |
+| Art 50(1): tell people they are interacting with an AI system, unless obvious | a visible notice in chat and assistant UIs | you build it |
+| Art 50(2): machine-readable marking of synthetic audio, image, video and text (providers) | marking generated content | you add it: Ket's AI gateway does not mark output |
 | Art 50(3): inform people exposed to emotion recognition or biometric categorisation | not applicable to Ket's satisfaction estimate (see below) | |
-| Art 50(4): disclose deep fakes and AI-generated text published to inform the public | label such content | the same header |
+| Art 50(4): disclose deep fakes and AI-generated text published to inform the public | label such content | |
 
 Art 50(1), (3) and (4) apply from 2026-08-02.
 

@@ -7,9 +7,9 @@ A tour of what Ket does. Each section links to the guide with the details.
 
 - **What it collects:** events from the web, mobile and server SDKs land in the analytics backend of your choice: ClickHouse, DuckDB or Apache Doris.
 - **Exploring the data:** insights cover trends, funnels, retention, paths and time heatmaps. Cohorts and computed properties feed every other part of Ket. A SQL editor sits beside the query builder.
-- **Dashboards:** custom views and private dashboards, with exports to CSV, XLSX and images.
+- **Dashboards:** custom views, private dashboards and live boards for a wall screen, with templates and exports to CSV, XLSX and images.
 
-Guides: [query builder](../guides/query-builder.md), [custom views](../guides/custom-views.md), [time heatmaps](../guides/time-heatmaps.md), [exporting](../guides/exporting.md), [analytics backends](../hosting/analytics-backends.md).
+Guides: [query builder](../guides/query-builder.md), [custom views](../guides/custom-views.md), [dashboards and live boards](../guides/live-dashboards.md), [time heatmaps](../guides/time-heatmaps.md), [exporting](../guides/exporting.md), [analytics backends](../hosting/analytics-backends.md).
 
 ## Crash reporting
 
@@ -44,7 +44,7 @@ Guides: [AI parameters](../reference/ai-parameters.md).
 - **Growth tools:** offers, referrals and tracked links, plus attribution with campaign and landing page reports.
 - **Ad spend:** cost from Google, Meta and LinkedIn Ads, for return on ad spend.
 
-Guides: [offers, referrals and attribution](../guides/growth.md), [ad spend](../guides/ad-spend-and-roas.md).
+Guides: [broadcasts](../guides/broadcasts.md), [offers, referrals and attribution](../guides/growth.md), [attribution models](../guides/attribution-models.md), [ad spend and ROAS](../guides/ad-spend-and-roas.md).
 
 ## Scripts and hooks
 
@@ -71,10 +71,11 @@ Guides: [consent and cookies](../admin/consent.md), [legal documents](../guides/
 ## Observability
 
 - **Request analysis:** request ids, tail-sampled traces and a flamegraph.
-- **OpenTelemetry:** Ket ingests OpenTelemetry data.
+- **OpenTelemetry:** Ket ingests traces, logs and metrics, and answers Prometheus, Loki, Tempo, Jaeger and Elasticsearch queries.
+- **Machines:** KRM, a small agent, reports CPU, memory, disk, GPU and containers of your servers.
 - **Alerts:** rules route incidents to chat apps and incident tools.
 
-Guides: [request analysis](../guides/request-analysis.md), [OpenTelemetry](../guides/opentelemetry.md), [alerts](../admin/alerts.md), [integrations](../admin/integrations/README.md).
+Guides: [request analysis](../guides/request-analysis.md), [OpenTelemetry](../guides/opentelemetry.md), [query APIs](../guides/query-apis.md), [resource monitor (KRM)](../hosting/krm/README.md), [alerts](../admin/alerts.md), [integrations](../admin/integrations/README.md).
 
 ## Everything is an API
 

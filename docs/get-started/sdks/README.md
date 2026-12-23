@@ -13,7 +13,7 @@ use the environment's **public key** (`ket_pk_…`), server SDKs its **secret ke
 - [Android (`dev.ket:ket-android`)](android.md): events, consent, offline queue, flags, crashes and ANRs
 - [Java and Kotlin servers (`dev.ket:ket-server`)](jvm.md): events, local flags, crashes, user tokens
 - [OpenFeature](openfeature.md): Ket as the provider of the OpenFeature web, server and Java SDKs
-- [Tracing and OpenTelemetry](opentelemetry.md): one-call tracing for Node, Python, Ruby, PHP and .NET, and
+- [Tracing and OpenTelemetry](opentelemetry.md): browser tracing, one-call tracing for Node, Python, Ruby, PHP and .NET, and
   standalone tracing for iOS, Flutter and React Native
 - [Any language over HTTP](http.md): the JSON endpoints every SDK uses
 

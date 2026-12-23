@@ -172,17 +172,15 @@ environment's sources and which are aggregate-only.
 A trend of the last 30 days of Plausible page views by country:
 
 ```bash
-curl -X POST "https://ket.example.com/api/v1/environments/$ENV_ID/insights/query" \
+curl -X POST "https://ket.example.com/api/v1/environments/$ENV_ID/query" \
   -H "Authorization: Bearer $KET_PAT" -H "Content-Type: application/json" \
   -d '{
-    "query": {
-      "kind": "trends",
-      "date_range": {"from": "-30d"},
-      "interval": "day",
-      "series": [{"event": "$pageview", "math": "total"}],
-      "breakdown": {"scope": "event", "prop": "$geo_country"},
-      "source": "import:plausible"
-    }
+    "kind": "trends",
+    "date_range": {"from": "-30d"},
+    "interval": "day",
+    "series": [{"event": "$pageview", "math": "total"}],
+    "breakdown": {"scope": "event", "prop": "$geo_country"},
+    "source": "import:plausible"
   }'
 ```
 

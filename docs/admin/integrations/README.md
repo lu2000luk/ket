@@ -1,8 +1,8 @@
 <!-- ket: aliases=guides/integrations/README.md -->
 # Integrations
 
-An integration connects Ket to another tool: a chat app that receives alerts, an incident tool, and later
-observability, analytics and form platforms. Each one is an *install* of a *kind* (`discord`, `slack`, `webhook`,
+An integration connects Ket to another tool: a chat app that receives alerts, an incident tool, an
+observability backend, an analytics or form platform, a git forge. Each one is an *install* of a *kind* (`discord`, `slack`, `webhook`,
 ...), with a name that scripts, alert rules and reports use.
 
 Where they live:
@@ -68,13 +68,14 @@ what it can provide. Ket ships these today:
 | `sentry` | crash import, notifications | Base URL, organization, projects, auth token and DSN (credentials); see [Crash import](crash-imports.md) |
 | `glitchtip` | crash import, notifications | Same settings as `sentry`; see [Crash import](crash-imports.md) |
 | `typeform`, `google_forms`, `tally`, `jotform`, `surveymonkey`, `formbricks`, `limesurvey`, `fillout`, `form_webhook` | survey source | Each platform's API key or token (credential); see [Form platforms](../../guides/form-platforms.md) |
+| `github`, `gitlab`, `bitbucket`, `bitbucket_dc`, `gitea`, `forgejo` | releases, debug files, script repository | API URL for a self-hosted forge, a token or a GitHub App (credential); see [Git forges](../../guides/forges.md) |
+| `railway` | resource monitors, deploys | API token (credential), project, environment, tracked services; see [Railway](../../hosting/railway.md) |
 | `docusign`, `dropbox_sign`, `documenso`, `opensign` | signs legal documents | Each service's API key, token or key pair (credential), webhook key; see [E-signature](../../guides/e-signature.md#sign-with-docusign-dropbox-sign-documenso-or-opensign) |
 
 Every notification kind answers HTTP 429 by waiting the `Retry-After` it got (Discord: `X-RateLimit-Reset-After`)
 before the next attempt. "Scripts" means an [external script](../../scripts/external-scripts.md) can send hooks there.
 Ops alert rules ([alerts guide](../alerts.md)), crash alert rules (`{"integration": "<name>"}`
-actions) and scripts (`utils.notify`) send through these installs by name. More kinds arrive with
-their own features; they use the same pages and Ops.
+actions) and scripts (`utils.notify`) send through these installs by name.
 
 ## Credentials
 

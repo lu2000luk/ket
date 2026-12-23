@@ -88,8 +88,8 @@ and session replay. Use your own BAA chain with your hosting and AI providers.
 
 ## Children
 
-Ket cannot determine age. Children's mode (06 §5.11: `audience: child_directed`, per-user `setChildMode`) is not
-built yet; until it is, do not send data about children to an install without your own controls: deny the
+Ket cannot determine age and has no mode for child users. Do not send data about children to an install without your
+own controls: deny the
 `marketing`, `personalization`, `replay` and `ai_logging` purposes for child users in the SDK, shorten retention,
 and cover the COPPA notice duties for persistent identifiers used for internal operations.
 

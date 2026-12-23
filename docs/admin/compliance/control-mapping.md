@@ -10,7 +10,7 @@ or audit advice: your auditor decides what a control covers.
 | SOC 2 TSC | ISO 27001 Annex A | Area | Control in Ket | Status | Evidence |
 |---|---|---|---|---|---|
 | CC6.1 | A.5.15, A.5.17, A.5.18, A.8.2, A.8.5 | Logical access | RBAC (org and project roles, per-key grants), Argon2id passwords, TOTP 2FA with per-org enforcement (`require_2fa`), sessions bound to the member, PAT/MCP/agent keys with a maximum lifetime of 1 year | built | `members.json`, `keys.json` |
-| CC6.1 | A.5.16, A.8.5 | Single sign-on | OIDC SSO with per-org enforcement (`require_sso`) | planned (roadmap #126) | `members.json` |
+| CC6.1 | A.5.16, A.8.5 | Single sign-on | OIDC SSO with per-org enforcement (`require_sso`) | built | `members.json` |
 | CC6.2, CC6.3 | A.5.16, A.5.18 | Provisioning and access review | invitations and role changes are audited Ops; the member, role, 2FA and key inventory of the pack is the input of a periodic access review (sign-off recorded by the self-hoster) | built | `members.json`, `keys.json`, `audit.jsonl` |
 | CC6.6 | A.8.20, A.8.22, A.8.26 | Boundary protection | separate edge, app and admin listeners (admin loopback only), SSRF guard (`Ket.Egress`) on every outbound request to a configured or user-supplied URL | built | `config.json` |
 | CC6.7 | A.5.14, A.8.24 | Transmission | TLS on public listeners (Bandit or the ingress); TLS to the app DB, ClickHouse and S3 follows the operator's URLs (`sslmode=require`, `https://`, visible in `config.json`), not enforced by Ket | built | `config.json` |

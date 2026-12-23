@@ -120,7 +120,9 @@ The same reads are Ops (REST, MCP, scripts): `otel_traces.list`, `otel_traces.ge
 Grafana: the `grafana` connect snippet provisions Prometheus, Loki and Tempo data sources with the uids
 `ket-prom-<env>`, `ket-loki-<env>` and `ket-tempo-<env>`. Snippets from before this release named the Prometheus
 source `ket-prometheus-<env>`: delete that data source (or change its uid to `ket-prom-<env>`) after provisioning
-the new snippet, and repoint saved dashboards that still use the old uid.
+the new snippet, and repoint saved dashboards that still use the old uid. Jaeger UI, a Prometheus server and
+Elasticsearch clients can read Ket too: [Query APIs](query-apis.md). For boards inside Ket start from a
+[template](live-dashboards.md#templates).
 
 ### From a script
 
@@ -253,7 +255,7 @@ An item your filters leave out is not counted.
 An `otlp` integration sends an environment's own telemetry to any OTLP/HTTP backend (Grafana Cloud, Tempo, Jaeger,
 Honeycomb, an OpenTelemetry Collector). Install it at org, project or env level like any integration (settings page
 or `integrations.create`); every env it resolves in exports. Ket's own process telemetry (`KET_TELEMETRY_OTLP_*`,
-`/metrics`) is separate: see `docs/self-hosting/observability.md`.
+`/metrics`) is separate: see [Operating Ket](../hosting/operations.md).
 
 OpenObserve, SigNoz, Uptrace, HyperDX and Elastic have kinds of their own, which also read what is stored there:
 see [Open-source observability backends](../admin/integrations/open-source-observability.md). So do Datadog, Honeycomb,
@@ -266,7 +268,7 @@ New Relic, Axiom, Grafana Cloud, Dynatrace and Better Stack: see
 | `protocol` | `http/protobuf` | or `http/json` |
 | `compression` | `gzip` | or `none` |
 | `headers` (credential) | — | Sent with every request, e.g. `Authorization` |
-| `signals` | `script_spans`, `ai_spans`, `script_logs` | add `crash_logs` for crash occurrences as log records |
+| `signals` | `script_spans`, `ai_spans`, `script_logs` | add `crash_logs` for crash occurrences as log records, `request_traces` for [request traces](request-analysis.md), `ket_product_metrics` for [product metrics](product-metrics.md) |
 | `sample_ratio` | `1` | share of traces kept, by trace id; errors are always kept |
 | `bridge_spans` | `true` | a child span per bridge call of a script |
 | `ai_content` | `false` | prompt and completion content, only for requests logged with bodies |
