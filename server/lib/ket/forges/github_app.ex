@@ -44,6 +44,8 @@ defmodule Ket.Forges.GitHubApp do
           "active" => inbound != nil
         },
         "redirect_url" => opts[:redirect_url],
+        # GitHub brings the owner back after they chose the repositories too
+        "setup_url" => opts[:redirect_url],
         "public" => opts[:public] == true,
         "default_permissions" => @permissions,
         "default_events" => @events

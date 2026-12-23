@@ -5,7 +5,7 @@
 
 import type { Schemas } from "@ket/api";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, Blocks, Cable, Plus, RefreshCw, Search, Trash2 } from "lucide-react";
+import { ArrowLeft, Blocks, Cable, Check, Plus, RefreshCw, Search, Trash2, X } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import { kindIcon } from "@/components/brand-icons";
 import { type Column, DataGrid } from "@/components/data-grid";
@@ -42,6 +42,7 @@ import { useOpPages } from "@/lib/data";
 import { formatNumber, type MessageKey, t } from "@/lib/i18n";
 import type { MeEnv } from "@/lib/session";
 import { GrafanaAnnotations } from "./grafana-annotations";
+import { GitHubAppForm, GitHubAppSteps } from "./github-app";
 import { GrafanaDashboards } from "./grafana-dashboards";
 import {
   Ago,
@@ -68,7 +69,7 @@ export interface Place {
   orgId: string;
   /** the org settings link (the project page links org installs there) */
   orgBase: string;
-  project?: { id: string; environments: MeEnv[] };
+  project?: { id: string; slug?: string; environments: MeEnv[] };
   env?: MeEnv;
 }
 
@@ -90,6 +91,12 @@ const scopeOf = (p: Place): OpInput =>
   p.project && p.env
     ? { org_id: p.orgId, project_id: p.project.id, env_id: p.env.id }
     : { org_id: p.orgId };
+
+/** The integrations page of a place: its env's settings, or the org's. */
+const pageOf = (p: Place) =>
+  p.project?.slug && p.env
+    ? `/${p.orgBase.split("/")[1]}/${p.project.slug}/${p.env.slug}/settings/integrations`
+    : p.orgBase;
 
 /** The target a write of install `i` goes to: its own level (org, project or env). */
 const ownTarget = (p: Place, i: Install): OpInput =>
@@ -688,6 +695,8 @@ function CreateForm({
 }) {
   const schema = kind.config_schema as KindSchema | undefined;
   const create = useSave<Install>("integrations.create", onCreated);
+  // GitHub: an App made in two clicks, or what one already has
+  const [wizard, setWizard] = useState(kind.kind === "github");
   // an analytics import writes into one environment: this page's, or the one an org install names
   const landing = (kind.capabilities ?? []).includes("event_source");
   const here = landing ? place.env : undefined;
@@ -736,30 +745,71 @@ function CreateForm({
         </Button>
         {kind.description && <p className="text-body text-muted-foreground">{kind.description}</p>}
       </div>
-      <SettingsForm
-        layout="plain"
-        value={{ ...switchDefaults(schema), name: kind.kind, where: here?.name ?? "project" }}
-        fields={fields}
-        saveLabel={t("integrations.create")}
-        pending={create.isPending}
-        onSave={(c) => {
-          const { where, name, ...rest } = c;
-          const target =
+      {kind.kind === "github" && (
+        <SegmentedControl role="group" aria-label={t("gha.how")} className="self-start">
+          {[true, false].map((app) => (
+            <SegmentedControlItem
+              key={String(app)}
+              aria-pressed={wizard === app}
+              data-pressed={wizard === app ? "" : undefined}
+              onClick={() => setWizard(app)}
+            >
+              {t(app ? "gha.create" : "gha.token")}
+            </SegmentedControlItem>
+          ))}
+        </SegmentedControl>
+      )}
+      {wizard ? (
+        <GitHubAppForm
+          page={pageOf(place)}
+          scopes={
             place.project && place.env
-              ? {
-                  org_id: place.orgId,
-                  project_id: place.project.id,
-                  ...(here || where === "env" ? { env_id: place.env.id } : {}),
-                }
-              : { org_id: place.orgId };
-          create.mutate({
-            ...target,
-            kind: kind.kind,
-            name: (name as string | undefined) ?? kind.kind,
-            ...splitChanges(schema, rest),
-          });
-        }}
-      />
+              ? [
+                  {
+                    value: "project",
+                    label: t("integrations.scope_project"),
+                    scope: { org_id: place.orgId, project_id: place.project.id },
+                  },
+                  {
+                    value: "env",
+                    label: t("integrations.scope_env", { env: place.env.name }),
+                    scope: scopeOf(place),
+                  },
+                ]
+              : [{ value: "org", label: "", scope: { org_id: place.orgId } }]
+          }
+        />
+      ) : (
+        <SettingsForm
+          layout="plain"
+          value={{
+            ...switchDefaults(schema),
+            ...(kind.kind === "github" ? { auth: "token" } : {}),
+            name: kind.kind,
+            where: here?.name ?? "project",
+          }}
+          fields={fields}
+          saveLabel={t("integrations.create")}
+          pending={create.isPending}
+          onSave={(c) => {
+            const { where, name, ...rest } = c;
+            const target =
+              place.project && place.env
+                ? {
+                    org_id: place.orgId,
+                    project_id: place.project.id,
+                    ...(here || where === "env" ? { env_id: place.env.id } : {}),
+                  }
+                : { org_id: place.orgId };
+            create.mutate({
+              ...target,
+              kind: kind.kind,
+              name: (name as string | undefined) ?? kind.kind,
+              ...splitChanges(schema, rest),
+            });
+          }}
+        />
+      )}
     </>
   );
 }
@@ -806,7 +856,8 @@ export function IntegrationDetail({
   const kind = kinds.find((k) => k.kind === i.kind);
   // an org install seen from a project is managed in the org settings; the project only turns it off
   const own = place.project ? i.scope !== "org" : true;
-  const target = { ...ownTarget(place, i), id };
+  const level = ownTarget(place, i);
+  const target = { ...level, id };
   const testLabel = (i.provides ?? []).includes("notification_channel")
     ? t("integrations.send_test")
     : t("integrations.test");
@@ -862,6 +913,9 @@ export function IntegrationDetail({
         )
       }
     >
+      {i.kind === "github" && (i.config?.auth ?? "app") === "app" && own && canWrite && (
+        <GitHubAppSteps install={i} scope={scope} target={level} page={pageOf(place)} />
+      )}
       {test.data && <TestResult r={test.data} />}
       <Section title={t("integrations.health")}>
         <Facts
@@ -1023,10 +1077,62 @@ function TestResult({ r }: { r: Schemas["IntegrationsTestOutput"] }) {
         )}
         {r.error && <span className="text-destructive-foreground">{r.error}</span>}
       </span>
-      {r.details && Object.keys(r.details).length > 0 && (
-        <JsonView value={r.details} label={t("integrations.stats")} />
+      {Array.isArray(r.details?.can) ? (
+        <ForgeAbilities details={r.details} />
+      ) : (
+        r.details &&
+        Object.keys(r.details).length > 0 && (
+          <JsonView value={r.details} label={t("integrations.stats")} />
+        )
       )}
     </Panel>
+  );
+}
+
+/** What a forge's credentials can and cannot do (`integrations.test` of a forge). */
+function ForgeAbilities({ details }: { details: Record<string, unknown> }) {
+  const list = (k: string) =>
+    Array.isArray(details[k]) ? (details[k] as unknown[]).map(String) : [];
+  const word = (k: string) => label(`forge.can_${k}`, k);
+  // GitHub says how it signs in; only GitLab lists its token's scopes
+  const fix = (k: string) =>
+    details.auth === "app"
+      ? t("forge.fix_app", { permission: label(`forge.fix_app_${k}`, k) })
+      : details.auth === "token"
+        ? t("forge.fix_token", { scope: "repo" })
+        : t("forge.fix_token", { scope: k === "push" ? "write_repository" : "api" });
+  const expires = typeof details.expires_at === "string" ? details.expires_at : null;
+  return (
+    <ul className="flex flex-col gap-1.5" aria-label={t("integrations.stats")}>
+      {list("can").map((k) => (
+        <li key={k} className="flex items-center gap-2">
+          <Check aria-hidden className="size-4 text-success-foreground" />
+          <span className="sr-only">{t("forge.can")}:</span>
+          {word(k)}
+        </li>
+      ))}
+      {list("cannot").map((k) => (
+        <li key={k} className="flex items-start gap-2">
+          <X aria-hidden className="mt-0.5 size-4 shrink-0 text-destructive-foreground" />
+          <span className="min-w-0">
+            <span className="sr-only">{t("forge.cannot")}:</span>
+            {word(k)}
+            <span className="block text-meta text-muted-foreground">{fix(k)}</span>
+          </span>
+        </li>
+      ))}
+      {list("sample").length > 0 && (
+        <li className="pt-1 text-meta text-muted-foreground">
+          {t("forge.reaches")}:{" "}
+          <span className="font-mono text-mono">{list("sample").join(", ")}</span>
+        </li>
+      )}
+      {expires && (
+        <li className="text-meta text-muted-foreground">
+          {t("forge.expires")}: {expires}
+        </li>
+      )}
+    </ul>
   );
 }
 

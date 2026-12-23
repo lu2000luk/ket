@@ -4,6 +4,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
+import { PullRequest, useRequestPull } from "@/components/forges/pull-request";
 import { MemberAvatar } from "@/components/member-avatar";
 import { capDiff, Page, PageHeader, StatusBadge, When } from "@/components/scripts/parts";
 import { QueryError } from "@/components/states";
@@ -35,6 +36,7 @@ function RequestPage() {
   const { org, project, me } = Route.useRouteContext();
   const { requestId } = Route.useParams();
   const qc = useQueryClient();
+  const { pull, isPending: pullPending } = useRequestPull(requestId);
   const q = useOpQuery<DeployRequest>("deploy_requests.get", {
     project_id: project.id,
     id: requestId,
@@ -49,11 +51,17 @@ function RequestPage() {
     },
     onError: (e: unknown) => toast.error(e),
   });
-  const approve = useOpMutation("deploy_requests.approve", decided(t("requests.approved")));
+  // a pull request deploys when it is merged
+  const later = pull?.state === "open";
+  const approve = useOpMutation(
+    "deploy_requests.approve",
+    decided(t(later ? "pr.approved" : "requests.approved")),
+  );
   const reject = useOpMutation("deploy_requests.reject", decided(t("requests.rejected")));
 
   if (q.isError) return <QueryError error={q.error} retry={() => q.refetch()} />;
-  if (!q.data) return <Skeleton className="m-6 h-40" />;
+  // the pull request too, so that nothing moves down when it arrives
+  if (!q.data || pullPending) return <Skeleton className="m-6 h-40" />;
   const r = q.data;
   const env = project.environments.find((e) => e.id === r.env_id);
   const mine = r.created_by === me.member.id;
@@ -79,7 +87,7 @@ function RequestPage() {
         </div>
         <div className="rounded-md border p-3">
           <dt className="text-muted-foreground text-xs">{t("requests.source")}</dt>
-          <dd>{r.source}</dd>
+          <dd>{r.source === "forge_pr" ? t("pr.title") : r.source}</dd>
         </div>
         <div className="rounded-md border p-3">
           <dt className="text-muted-foreground text-xs">{t("requests.by")}</dt>
@@ -100,6 +108,7 @@ function RequestPage() {
           <AlertDescription>{r.reason}</AlertDescription>
         </Alert>
       )}
+      {pull && <PullRequest pr={pull} />}
       {caps.length > 0 && (
         <Alert variant="warning">
           <AlertTitle>{t("requests.caps_title")}</AlertTitle>
@@ -183,7 +192,7 @@ function RequestPage() {
                   approve.mutate({ env_id: r.env_id, id: r.id, ...(reason ? { reason } : {}) })
                 }
               >
-                {t("requests.approve")}
+                {t(later ? "pr.approve" : "requests.approve")}
               </Button>
             )}
             <Button

@@ -307,8 +307,22 @@ defmodule Ket.Forges.GitLab do
   @impl Ket.Forges.Forge
   def check(inst) do
     case get(inst, "/personal_access_tokens/self") do
-      {:ok, %{body: b}} -> %{scopes: b["scopes"] || [], expires_at: b["expires_at"]}
-      _ -> %{}
+      {:ok, %{body: b}} ->
+        scopes = b["scopes"] || []
+        api? = "api" in scopes
+
+        %{
+          scopes: scopes,
+          expires_at: b["expires_at"],
+          writes: %{
+            "push" => "write_repository" in scopes,
+            "open_pull_requests" => api?,
+            "post_statuses" => api?
+          }
+        }
+
+      _ ->
+        %{}
     end
   end
 
@@ -355,6 +369,48 @@ defmodule Ket.Forges.GitLab do
       end
 
     {:ok, %{review: rules != [] and Enum.all?(rules, &no_one?/1), signed: signed}}
+  end
+
+  @impl Ket.Forges.Forge
+  def set_default_branch(inst, repo, branch),
+    do: send_json(inst, "PUT", project(repo), %{default_branch: branch})
+
+  @impl Ket.Forges.Forge
+  def ensure_webhook(inst, repo, hook) do
+    path = project(repo) <> "/hooks"
+
+    body = %{
+      url: hook.url,
+      token: hook.secret,
+      push_events: true,
+      tag_push_events: true,
+      merge_requests_events: true,
+      releases_events: true,
+      deployment_events: true,
+      pipeline_events: true,
+      job_events: true,
+      enable_ssl_verification: true
+    }
+
+    inst |> paged(path, [], 500) |> Forge.hook(hook.url, fn -> post(inst, path, body) end)
+  end
+
+  # 0: no one pushes, 40: maintainers merge
+  @impl Ket.Forges.Forge
+  def protect_branch(inst, repo, branch, review) do
+    path = project(repo) <> "/protected_branches"
+
+    with {:ok, rules, _} <- paged(inst, path, [], 500) do
+      if Enum.any?(rules, &(&1["name"] == branch)),
+        do: {:ok, :exists},
+        else:
+          post(inst, path, %{
+            name: branch,
+            push_access_level: if(review, do: 0, else: 40),
+            merge_access_level: 40,
+            allow_force_push: false
+          })
+    end
   end
 
   defp no_one?(%{"push_access_levels" => levels}),

@@ -19,10 +19,20 @@ import {
   Trash2,
   TriangleAlert,
 } from "lucide-react";
-import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type FormEvent,
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { AgentHelper, canUseHelper } from "@/components/agent/helper";
 import { UnifiedDiff } from "@/components/agent/parts";
 import type { AgentWorkspace, HelperSuggestion } from "@/components/agent/workspace";
+import { useForgeBranch, useForgeLinks } from "@/components/forges/source-banner";
 import { DeployDialog } from "@/components/scripts/deploy-dialog";
 import { CodeEditor } from "@/components/scripts/editor-loader";
 import { ExternalForm, useScriptSources } from "@/components/scripts/external-form";
@@ -84,6 +94,11 @@ import {
 import { can } from "@/lib/session";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
+
+// the repository's commit dialog: only a refused save needs it here
+const CommitDialog = lazy(() =>
+  import("@/components/git/edit").then((m) => ({ default: m.CommitDialog })),
+);
 
 export const Route = createFileRoute("/$org/$project/$env/scripts/$scriptId/")({
   // `deploy` opens the deploy dialog (the invocations page's "Deploy" empty-state action); `hook` starts an empty
@@ -311,6 +326,10 @@ function EditorPage() {
   const [creatingBranch, setCreatingBranch] = useState(false);
   /** the head the working copy is based on: Save sends it as `parent`, so a moved branch answers 409 */
   const [baseHead, setBaseHead] = useState<string | undefined>();
+  // why the last save was refused: the commit dialog opens on it
+  const [failure, setFailure] = useState<ApiError | null>(null);
+  const links = useForgeLinks();
+  const onForge = useForgeBranch(branch);
   const resetFor = useRef<string | null>(null);
 
   const files = useMemo(() => {
@@ -434,6 +453,11 @@ function EditorPage() {
     return v;
   }
 
+  const commitFiles = () => [
+    ...changed.map((p) => ({ path: `${dir}/${p}`, content: files[p] })),
+    ...removed.map((p) => ({ path: `${dir}/${p}`, delete: true })),
+  ];
+
   async function save(e?: FormEvent) {
     e?.preventDefault();
     if (!dirty) return;
@@ -444,39 +468,43 @@ function EditorPage() {
         branch,
         message: message || t("editor.default_message", { slug }),
         ...(baseHead ? { parent: baseHead } : {}),
-        files: [
-          ...changed.map((p) => ({ path: `${dir}/${p}`, content: files[p] })),
-          ...removed.map((p) => ({ path: `${dir}/${p}`, delete: true })),
-        ],
+        files: commitFiles(),
       });
       setMessage("");
       // the branch did not move: the edits and the head they started from stay
       if (toast.pullRequest(res.forge)) return;
-      // drop what was just committed; edits typed while saving stay
-      const saved = { ...files };
-      // the new head's files are what was just committed: seed them so the editor never falls back to the old head
-      if (res.commit?.sha && loaded.data)
-        qc.setQueryData(["script-files", project.id, branch, dir, res.commit.sha], {
-          ...loaded.data,
-          exists: true,
-          files: saved,
-        });
-      setEdits((x) => Object.fromEntries(Object.entries(x).filter(([p, v]) => saved[p] !== v)));
-      setDeleted((d) => d.filter((p) => !removed.includes(p)));
-      setBaseHead(res.commit?.sha ?? undefined);
-      toast.success(
-        t("editor.saved", { branch, sha: shortSha(res.commit?.sha) }),
-        (res.messages ?? []).join("\n") || undefined,
-      );
-      await refs.refetch();
-      await invalidateOp(qc, "scripts.get");
+      const url = links.commit(res.forge?.sha);
+      const said = t("editor.saved", { branch, sha: shortSha(res.commit?.sha) });
+      if (url)
+        toast.action(said, t("forge.commit_link"), () => window.open(url, "_blank", "noopener"));
+      else toast.success(said, (res.messages ?? []).join("\n") || undefined);
+      await committed(res);
       if (res.deploy_request_id)
         void navigate({ href: `${base}/deploy-requests/${res.deploy_request_id}` });
     } catch (err) {
-      toast.error(err, t("editor.save_failed"));
+      // the branch moved, or its forge refused it: the dialog has the ways out
+      if (err instanceof ApiError && err.status === 409 && err.details?.reason) setFailure(err);
+      else toast.error(err, t("editor.save_failed"));
     } finally {
       setSaving(false);
     }
+  }
+
+  /** What was just committed to this branch is no edit any more; edits typed while saving stay. */
+  async function committed(res: Out<"git_commits.create">) {
+    const now = { ...files };
+    // the new head's files are what was just committed: seed them so the editor never falls back to the old head
+    if (res.commit?.sha && loaded.data)
+      qc.setQueryData(["script-files", project.id, branch, dir, res.commit.sha], {
+        ...loaded.data,
+        exists: true,
+        files: now,
+      });
+    setEdits((x) => Object.fromEntries(Object.entries(x).filter(([p, v]) => now[p] !== v)));
+    setDeleted((d) => d.filter((p) => !removed.includes(p)));
+    setBaseHead(res.commit?.sha ?? undefined);
+    await refs.refetch();
+    await invalidateOp(qc, "scripts.get");
   }
 
   async function createBranch(e: FormEvent) {
@@ -539,6 +567,29 @@ function EditorPage() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
+      {failure && (
+        <Suspense>
+          <CommitDialog
+            refName={branch}
+            base={baseHead}
+            changes={commitFiles()}
+            defaultMessage={t("editor.default_message", { slug })}
+            message={message}
+            failure={failure}
+            onClose={() => setFailure(null)}
+            onDone={(to, res) => {
+              setFailure(null);
+              setMessage("");
+              if (to === branch) return void committed(res);
+              // the edits went to the other branch: go there with them saved
+              setEdits({});
+              setDeleted([]);
+              void refs.refetch();
+              void navigate({ to: ".", search: { branch: to }, ignoreBlocker: true });
+            }}
+          />
+        </Suspense>
+      )}
       <form className="flex min-w-0 flex-wrap items-center gap-2" onSubmit={save}>
         <Select
           items={choices.map((b) => ({ value: b, label: b }))}
@@ -638,12 +689,16 @@ function EditorPage() {
                 size="sm"
                 variant="outline"
                 disabled={!dirty}
+                // its label changes once the branch's rules on the forge are known
+                className={onForge.source ? "min-w-40" : undefined}
                 loading={saving}
                 tooltip={t("editor.save_hint")}
                 shortcut="save"
               >
                 <Save aria-hidden />
-                {t("editor.save", { count: pending })}
+                {onForge.protected && onForge.source?.protected === "pull_request"
+                  ? t("forge.open_pr")
+                  : t("editor.save", { count: pending })}
               </Button>
             </>
           )}

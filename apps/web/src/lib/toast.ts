@@ -10,6 +10,9 @@ export { errorMessage };
 export const toast = {
   success: (title: string, description?: string) =>
     toastManager.add({ type: "success", title, description }),
+  /** Done, but something is left for the user: what, 10 s. */
+  warning: (title: string, description: string) =>
+    toastManager.add({ type: "warning", title, description, timeout: 10_000 }),
   /**
    * A failed action: what happened, why and how to fix it, 10 s (a page change does not close it). When Ket cannot be
    * reached, the lasting toast of lib/reachability.ts explains it once, so only a caller's own title shows here.

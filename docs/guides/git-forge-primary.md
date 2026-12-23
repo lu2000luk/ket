@@ -24,8 +24,9 @@ A [linked remote](../scripts/git.md#linked-remotes) is the smaller step: Ket onl
    | Bitbucket Data Center | repository write |
    | Gitea, Forgejo | `write:repository` |
 
-2. Add the integration's [webhook](forges.md#webhooks) with push and pull request (merge request) events, so a push deploys and an approval counts within seconds. Without it Ket looks every `poll_seconds` and `pr_poll_seconds`.
-3. Call [`git_source.update`](../reference/api/scripts/git_source.update.md):
+2. Decide whose history counts. To take Ket's branches, tags and history to an empty repository, [move](#move-with-your-history): that does the rest of this list too. To follow a repository that already holds your scripts, go on here.
+3. Add the integration's [webhook](forges.md#webhooks) with push and pull request (merge request) events, so a push deploys and an approval counts within seconds. Without it Ket looks every `poll_seconds` and `pr_poll_seconds`.
+4. Open **Settings → Git → Connect a repository**, or call [`git_source.update`](../reference/api/scripts/git_source.update.md):
 
    ```json
    {
@@ -40,9 +41,44 @@ A [linked remote](../scripts/git.md#linked-remotes) is the smaller step: Ket onl
    }
    ```
 
-The repository needs a `scripts/` folder, or `path_prefix` naming the folder that holds it. Its branches win: Ket's branches of the same name move to where the forge's are, and an environment whose branch exists on the forge deploys what is there. Push Ket's own history to the forge first if you want to keep it (`git clone` from Ket, then push). Ket's other branches stay, and go to the forge with the next change to them. Linked remotes are switched off.
+The repository needs a `scripts/` folder, or `path_prefix` naming the folder that holds it. Its branches win: Ket's branches of the same name move to where the forge's are, and an environment whose branch exists on the forge deploys what is there. Ket's other branches stay, and go to the forge with the next change to them. Linked remotes are switched off.
 
 You need `scripts:deploy` on every environment and `integrations:read`. Syncs act as whoever saved the source last, with their permissions at that moment.
+
+## Move with your history
+
+**Settings → Git → Connect a repository**, with **This project's branches, tags and history**, pushes every branch and tag to an empty repository and then makes it the primary. No commit gets another id, so nothing deploys again. In the API it is [`git_source.migrate_to_forge`](../reference/api/scripts/git_source.migrate_to_forge.md):
+
+```json
+{ "project_id": "prj_...", "integration": "github", "repository": "acme/app", "dry_run": true }
+```
+
+`dry_run` changes nothing. It answers the `plan`: each branch and tag with its name on the forge, how many git objects go over, the branch rules worth having there, and the `blockers`:
+
+| `reason` | Fix |
+|---|---|
+| `pending_deploy_requests` | approve or reject them first |
+| `not_empty` | use an empty repository |
+| `first_commit` | its only commit is the README the forge made: set `force_into_empty_branches`, and that commit moves to the branch `before-ket` |
+| `unmapped_branch` | add an entry to `branch_map`, or delete the branch in Ket |
+
+Without `dry_run` the move starts as a job; [`git_source.migration_status`](../reference/api/scripts/git_source.migration_status.md) shows its steps:
+
+1. Commits, branches, deploys and pushes to Ket wait: they answer `423 migrating`. What runs keeps running, and a rollback still works and goes along.
+2. The branches and tags are pushed.
+3. The default branch and a webhook are set on the forge. When the token may not, the step ends as a `warning` with the reason, and you do it by hand. **Settings → Git** shows it until you dismiss it.
+4. The forge becomes the primary, and writing works again.
+5. With `apply_protection`, the branch of every environment is protected: no force pushes, no deletion, and an approved pull request where the environment requires approvals. Without it the plan only lists these rules. A branch that has a rule already keeps it, and the step says so as a `warning`: check that rule yourself.
+
+Until step 4 the project works as before. A move that fails says why and is simply started again; it sends only what is missing. If the server running it stops, writing works again when the longest request it could be waiting for is over: `fetch_timeout_s` and two minutes. A server that comes back later leaves that move alone. If it stopped after step 4, the project has moved, and the step it was at ends as a `warning`.
+
+You need `scripts:deploy` on every environment and `integrations:write`. The token needs to read and write contents; for steps 3 and 5 also administration (GitHub: Administration and Webhooks; GitLab: role Maintainer; Bitbucket: repository admin and webhooks; Gitea, Forgejo: an administrator of the repository). A [linked remote](../scripts/git.md#linked-remotes) of the same repository hands over its branch map.
+
+### Back to Ket
+
+**Move back to Ket** ([`git_source.migrate_to_ket`](../reference/api/scripts/git_source.migrate_to_ket.md)) follows the forge a last time and makes Ket's repository the primary, again with the same commit ids. The forge's repository stays as it is; its open pull requests are closed in Ket only. With `keep_as_mirror` Ket keeps reading it: what is pushed there shows on read-only branches `mirror/<branch>` and never deploys. For a private repository, name a project secret with a token that may read it in `mirror_secret`.
+
+Is the forge gone? `git_source.update` with `mode: ket` switches at once, from what Ket has.
 
 ## Which branch is what
 
@@ -179,7 +215,7 @@ A forge that does not take a report changes nothing else: `git_source.get` says 
 | `pr_poll_seconds` | 300 | 0: webhooks only; up to 86,400 |
 | `test_timeout_s` | 120 | 5 to 600; for all test cases of one commit |
 
-`mode: ket` makes Ket's repository the primary again. It goes on from what it has, and works even when the forge is gone.
+`mode: ket` makes Ket's repository the primary again without a last look at the forge ([Back to Ket](#back-to-ket) takes one).
 
 ## When something is wrong
 
@@ -192,12 +228,14 @@ A forge that does not take a report changes nothing else: `git_source.get` says 
 | timed out | raise the setting the message names: `fetch_timeout_s` for a large history on a slow link, else `write_timeout_s` |
 | lists no branches any more | the repository is empty or was replaced: Ket keeps what it has until a branch is back |
 | whoever set up this git source can no longer write scripts here | save the source again as a member who can |
+| `423 migrating` | a move is running: see its steps under **Settings → Git**, or `git_source.migration_status`, and try again when it is done |
+| `acme/app refused the push` | a rule of the forge keeps Ket out: let the App or token bypass it, then start the move again |
 | `pulls_error`: ... pull request 7: ... | Ket could not read that pull request; it tries again every `pr_poll_seconds` |
 | `checks_error`: did not take ket/build | give the token write access to commit statuses (GitHub App: checks and commit statuses), or set `checks: false` |
 | a review does not count: no Ket member | link the account ([above](#whose-account-is-it)) |
 | a branch says a build failed | fix the script on the forge or in Ket; Ket tries the same commit again every ten minutes, and at once when the branch moves |
 
-After `alert_after` failed syncs in a row Ket sends the webhook event `git_source.failing`, and `git_source.recovered` after the next clean one. Both, and `git_source.write_failed`, can be [alert rules](../admin/alerts.md). A failure never changes what is deployed.
+After `alert_after` failed syncs in a row Ket sends the webhook event `git_source.failing`, and `git_source.recovered` after the next clean one. Both, and `git_source.write_failed`, can be [alert rules](../admin/alerts.md). A move sends `git_source.migrated` when it is done. A failure never changes what is deployed.
 
 ## Limits
 

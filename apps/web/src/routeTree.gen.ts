@@ -236,6 +236,7 @@ import { Route as OrgProjectEnvReportsReportIdIndexRouteImport } from './routes/
 import { Route as OrgProjectEnvScriptsScriptIdIndexRouteImport } from './routes/$org.$project.$env.scripts.$scriptId.index'
 import { Route as OrgProjectEnvScriptsScriptIdDeploymentsRouteImport } from './routes/$org.$project.$env.scripts.$scriptId.deployments'
 import { Route as OrgProjectEnvScriptsScriptIdInvocationsRouteImport } from './routes/$org.$project.$env.scripts.$scriptId.invocations'
+import { Route as OrgProjectEnvSettingsCrashesReleasesRouteImport } from './routes/$org.$project.$env.settings.crashes_.releases'
 import { Route as OrgProjectEnvSettingsEnvironmentsIndexRouteImport } from './routes/$org.$project.$env.settings.environments.index'
 import { Route as OrgProjectEnvSettingsEnvironmentsEnvIdRouteImport } from './routes/$org.$project.$env.settings.environments.$envId'
 import { Route as OrgProjectEnvSettingsIntegrationsIndexRouteImport } from './routes/$org.$project.$env.settings.integrations.index'
@@ -1538,6 +1539,12 @@ const OrgProjectEnvScriptsScriptIdInvocationsRoute =
     path: '/invocations',
     getParentRoute: () => OrgProjectEnvScriptsScriptIdRoute,
   } as any)
+const OrgProjectEnvSettingsCrashesReleasesRoute =
+  OrgProjectEnvSettingsCrashesReleasesRouteImport.update({
+    id: '/settings/crashes_/releases',
+    path: '/settings/crashes/releases',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
 const OrgProjectEnvSettingsEnvironmentsIndexRoute =
   OrgProjectEnvSettingsEnvironmentsIndexRouteImport.update({
     id: '/settings/environments/',
@@ -1842,6 +1849,7 @@ export interface FileRoutesByFullPath {
   '/$org/$project/$env/nodes/$monitorId/token': typeof OrgProjectEnvNodesMonitorIdTokenRoute
   '/$org/$project/$env/scripts/$scriptId/deployments': typeof OrgProjectEnvScriptsScriptIdDeploymentsRoute
   '/$org/$project/$env/scripts/$scriptId/invocations': typeof OrgProjectEnvScriptsScriptIdInvocationsRoute
+  '/$org/$project/$env/settings/crashes/releases': typeof OrgProjectEnvSettingsCrashesReleasesRoute
   '/$org/$project/$env/settings/environments/$envId': typeof OrgProjectEnvSettingsEnvironmentsEnvIdRoute
   '/$org/$project/$env/settings/integrations/$integrationId': typeof OrgProjectEnvSettingsIntegrationsIntegrationIdRoute
   '/$org/$project/$env/webhooks/incoming/$webhookId': typeof OrgProjectEnvWebhooksIncomingWebhookIdRoute
@@ -2078,6 +2086,7 @@ export interface FileRoutesByTo {
   '/$org/$project/$env/nodes/$monitorId/token': typeof OrgProjectEnvNodesMonitorIdTokenRoute
   '/$org/$project/$env/scripts/$scriptId/deployments': typeof OrgProjectEnvScriptsScriptIdDeploymentsRoute
   '/$org/$project/$env/scripts/$scriptId/invocations': typeof OrgProjectEnvScriptsScriptIdInvocationsRoute
+  '/$org/$project/$env/settings/crashes/releases': typeof OrgProjectEnvSettingsCrashesReleasesRoute
   '/$org/$project/$env/settings/environments/$envId': typeof OrgProjectEnvSettingsEnvironmentsEnvIdRoute
   '/$org/$project/$env/settings/integrations/$integrationId': typeof OrgProjectEnvSettingsIntegrationsIntegrationIdRoute
   '/$org/$project/$env/webhooks/incoming/$webhookId': typeof OrgProjectEnvWebhooksIncomingWebhookIdRoute
@@ -2324,6 +2333,7 @@ export interface FileRoutesById {
   '/$org/$project/$env/nodes/$monitorId/token': typeof OrgProjectEnvNodesMonitorIdTokenRoute
   '/$org/$project/$env/scripts/$scriptId/deployments': typeof OrgProjectEnvScriptsScriptIdDeploymentsRoute
   '/$org/$project/$env/scripts/$scriptId/invocations': typeof OrgProjectEnvScriptsScriptIdInvocationsRoute
+  '/$org/$project/$env/settings/crashes_/releases': typeof OrgProjectEnvSettingsCrashesReleasesRoute
   '/$org/$project/$env/settings/environments/$envId': typeof OrgProjectEnvSettingsEnvironmentsEnvIdRoute
   '/$org/$project/$env/settings/integrations/$integrationId': typeof OrgProjectEnvSettingsIntegrationsIntegrationIdRoute
   '/$org/$project/$env/webhooks/incoming/$webhookId': typeof OrgProjectEnvWebhooksIncomingWebhookIdRoute
@@ -2571,6 +2581,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/nodes/$monitorId/token'
     | '/$org/$project/$env/scripts/$scriptId/deployments'
     | '/$org/$project/$env/scripts/$scriptId/invocations'
+    | '/$org/$project/$env/settings/crashes/releases'
     | '/$org/$project/$env/settings/environments/$envId'
     | '/$org/$project/$env/settings/integrations/$integrationId'
     | '/$org/$project/$env/webhooks/incoming/$webhookId'
@@ -2807,6 +2818,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/nodes/$monitorId/token'
     | '/$org/$project/$env/scripts/$scriptId/deployments'
     | '/$org/$project/$env/scripts/$scriptId/invocations'
+    | '/$org/$project/$env/settings/crashes/releases'
     | '/$org/$project/$env/settings/environments/$envId'
     | '/$org/$project/$env/settings/integrations/$integrationId'
     | '/$org/$project/$env/webhooks/incoming/$webhookId'
@@ -3052,6 +3064,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/nodes/$monitorId/token'
     | '/$org/$project/$env/scripts/$scriptId/deployments'
     | '/$org/$project/$env/scripts/$scriptId/invocations'
+    | '/$org/$project/$env/settings/crashes_/releases'
     | '/$org/$project/$env/settings/environments/$envId'
     | '/$org/$project/$env/settings/integrations/$integrationId'
     | '/$org/$project/$env/webhooks/incoming/$webhookId'
@@ -4697,6 +4710,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrgProjectEnvScriptsScriptIdInvocationsRouteImport
       parentRoute: typeof OrgProjectEnvScriptsScriptIdRoute
     }
+    '/$org/$project/$env/settings/crashes_/releases': {
+      id: '/$org/$project/$env/settings/crashes_/releases'
+      path: '/settings/crashes/releases'
+      fullPath: '/$org/$project/$env/settings/crashes/releases'
+      preLoaderRoute: typeof OrgProjectEnvSettingsCrashesReleasesRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
     '/$org/$project/$env/settings/environments/': {
       id: '/$org/$project/$env/settings/environments/'
       path: '/settings/environments'
@@ -5068,6 +5088,7 @@ interface OrgProjectEnvRouteChildren {
   OrgProjectEnvMessagingInAppMessageIdRoute: typeof OrgProjectEnvMessagingInAppMessageIdRoute
   OrgProjectEnvMessagingJourneysJourneyIdRoute: typeof OrgProjectEnvMessagingJourneysJourneyIdRoute
   OrgProjectEnvMessagingTemplatesTemplateIdRoute: typeof OrgProjectEnvMessagingTemplatesTemplateIdRoute
+  OrgProjectEnvSettingsCrashesReleasesRoute: typeof OrgProjectEnvSettingsCrashesReleasesRoute
   OrgProjectEnvSettingsEnvironmentsEnvIdRoute: typeof OrgProjectEnvSettingsEnvironmentsEnvIdRoute
   OrgProjectEnvSettingsIntegrationsIntegrationIdRoute: typeof OrgProjectEnvSettingsIntegrationsIntegrationIdRoute
   OrgProjectEnvWebhooksIncomingWebhookIdRoute: typeof OrgProjectEnvWebhooksIncomingWebhookIdRoute
@@ -5261,6 +5282,8 @@ const OrgProjectEnvRouteChildren: OrgProjectEnvRouteChildren = {
     OrgProjectEnvMessagingJourneysJourneyIdRoute,
   OrgProjectEnvMessagingTemplatesTemplateIdRoute:
     OrgProjectEnvMessagingTemplatesTemplateIdRoute,
+  OrgProjectEnvSettingsCrashesReleasesRoute:
+    OrgProjectEnvSettingsCrashesReleasesRoute,
   OrgProjectEnvSettingsEnvironmentsEnvIdRoute:
     OrgProjectEnvSettingsEnvironmentsEnvIdRoute,
   OrgProjectEnvSettingsIntegrationsIntegrationIdRoute:

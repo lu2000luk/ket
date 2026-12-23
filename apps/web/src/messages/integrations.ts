@@ -132,7 +132,7 @@ export const integrationsEn = {
   "integrations.category.crashes": "Crash reporting",
   "integrations.category.status": "Status pages",
   "integrations.category.backups": "Backups",
-  "integrations.category.forges": "Code hosting",
+  "integrations.category.forges": "Source control",
   "integrations.category.forms": "Forms and surveys",
   "integrations.category.ai": "AI",
   "integrations.category.testing": "Testing",

@@ -231,6 +231,8 @@ defmodule Ket.Forges.WebhooksTest do
     # the fake is the "API"; its web host is the same server
     assert url =~ "/organizations/acme/settings/apps/new?state="
     assert m["redirect_url"] == redirect
+    # after the install GitHub leads back to Ket as well
+    assert m["setup_url"] == redirect
     assert m["hook_attributes"]["url"] =~ "/hooks/"
     assert m["default_permissions"]["contents"] == "write"
     assert "workflow_run" in m["default_events"]

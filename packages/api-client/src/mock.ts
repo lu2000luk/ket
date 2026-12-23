@@ -106,6 +106,7 @@ const STATUS: Record<string, number> = {
   not_found: 404,
   conflict: 409,
   confirmation_required: 409,
+  migrating: 423,
   rate_limited: 429,
   unavailable: 503,
 };

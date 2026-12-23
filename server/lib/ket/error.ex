@@ -53,6 +53,8 @@ defmodule Ket.Error do
     batch_too_large: 400,
     request_timeout: 408,
     payload_too_large: 413,
+    # the project's repository moves to or from a forge (14 §7.6): `details.retry_after`
+    migrating: 423,
     unsupported_codec: 415,
     unsupported_dict: 415,
     misdirected_request: 421,
@@ -196,6 +198,8 @@ defmodule Ket.Error do
     batch_too_large: "The ingest batch has more events than allowed.",
     request_timeout: "The request body did not arrive in time.",
     payload_too_large: "The body exceeds the route's size limit.",
+    migrating:
+      "The project's git repository is moving to or from a forge; writes wait until that is over.",
     unsupported_codec: "The body's content encoding is not supported.",
     unsupported_dict: "The compression dictionary named by the frame is unknown.",
     misdirected_request: "The request reached a node without the role that serves it.",

@@ -20,7 +20,7 @@ PUT /api/v1/projects/{project_id}/git/source
 
 Makes a repository on a forge the project's primary one (mode forge), or changes how Ket works with it. Ket
 checks the repository with the integration's credentials, takes over its branches and tags (they win over Ket's
-own) and follows every push: a branch mapped to an environment by branch_map deploys like a push to Ket. From
+own; git_source.migrate_to_forge moves Ket's history to an empty one instead) and follows every push: a branch mapped to an environment by branch_map deploys like a push to Ket. From
 then on pushes to Ket are refused, linked remotes are switched off, and commits, branches and deploys made in Ket
 go to the forge first. Mode ket makes Ket's repository the primary again. Needs scripts:deploy on every
 environment and integrations:read; syncs act as whoever saved this last. Omitted fields keep their value.

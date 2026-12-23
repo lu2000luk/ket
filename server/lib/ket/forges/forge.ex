@@ -26,6 +26,11 @@ defmodule Ket.Forges.Forge do
   with the email the forge shows of it), `approve/3`, `merge/4`, `close_pull/3`, `post_status/4` (a commit status) and
   `check_run/3` (GitHub Apps only). `opts[:known]` of the first two lists full shas a forge may abbreviate
   (Bitbucket Cloud).
+
+  Moving a project's scripts to an empty repository (14 §7.6): `set_default_branch/3`, `ensure_webhook/3` (a repository
+  webhook for `url` signed with `secret`, unless one is there; `:app` when a GitHub App already has its own) and
+  `protect_branch/4` (no force pushes or deletion, with `review` changes only through an approved request; a branch
+  that has rules keeps them).
   """
 
   @type inst :: Ket.Integrations.Kind.install()
@@ -121,6 +126,10 @@ defmodule Ket.Forges.Forge do
               url: String.t()
             }) :: result(term())
   @callback check_run(inst(), String.t(), map()) :: :unsupported | result(term())
+  @callback set_default_branch(inst(), String.t(), String.t()) :: result(term())
+  @callback ensure_webhook(inst(), String.t(), %{url: String.t(), secret: String.t()}) ::
+              result(:created | :exists | :app)
+  @callback protect_branch(inst(), String.t(), String.t(), boolean()) :: result(term())
 
   @doc "The items of a paged rule list; one the credentials cannot read counts as empty."
   @spec rules(result([map()]) | {:ok, [map()], map()}) :: [map()]
@@ -152,6 +161,25 @@ defmodule Ket.Forges.Forge do
     do:
       String.trim_trailing(c.message) <>
         "\n\nCo-authored-by: #{c.author.name} <#{c.author.email}>\n"
+
+  @doc "`:exists` when one of `hooks` (a page of the forge's list) goes to `url`, else `:created` once `create` did it."
+  @spec hook(result([map()]) | {:ok, [map()], map()}, String.t(), (-> result(term()))) ::
+          result(:created | :exists)
+  def hook(hooks, url, create) do
+    here? = fn h -> url in [h["url"], get_in(h, ["config", "url"])] end
+
+    with list when is_list(list) <- listed(hooks),
+         false <- Enum.any?(list, here?),
+         {:ok, _} <- create.() do
+      {:ok, :created}
+    else
+      true -> {:ok, :exists}
+      {:error, _} = e -> e
+    end
+  end
+
+  defp listed({:ok, list, _meta}), do: list
+  defp listed(error), do: error
 
   @doc false
   defmacro __using__(opts) do

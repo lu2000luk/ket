@@ -278,6 +278,16 @@ The forge is the source of truth, so Ket never force-pushes and never merges on 
 - **Existing remote links** (03 §21.6) on a project that switches to `forge` are disabled; a link whose URL is the chosen repository is converted into the forge config (branch map carried over).
 - Both migrations run as a job with progress (`git_source.migration_status`), are audited, and can be dry-run (lists refs, object counts and the protection suggestions).
 
+**As built (Milestone H, #270).** `Ket.GitSource.Migration` (table `git_migrations`, `gmg_`) surveys, starts and runs a move; `Ket.GitSource.Jobs.Migrate` is its job, once at a time per project. Differences and additions:
+
+- The freeze is a lease (`git_repos.frozen_until`), renewed at every step, so a node that dies never leaves a project frozen; the minute job marks such a run failed (done, with a warning, when it had switched already). Every write of a run requires that the move is still `running`, so one that was ended never switches, pushes on or freezes again. Until the switch nothing changed for the project, and starting again pushes only what is missing. There is no cancel.
+- A rollback, an approved deploy or a canary's end does not wait for the freeze: the switch happens in one transaction only if Ket's refs are still what was pushed, else the push runs again (up to 5 rounds).
+- "Empty" means that the repository holds no commit Ket does not have, so a rerun and a repository that was a push mirror are accepted. The lone first commit moves to `before-ket`, only when a branch of Ket needs its place; a rerun recognises it there (servers without atomic pushes take it in a push of its own).
+- `apply_protection` runs after the switch, since the rules would refuse Ket's own push. Default branch, webhook and protection are warnings when the token may not set them, protection also when the branch had a rule, which Ket keeps.
+- Both directions refuse while any deploy request is pending. `git_source.update` still switches either way without moving history.
+- `keep_as_mirror` links the forge as a remote on `mirror/*` with auto deploy off; `mirror_secret` names its token.
+- Webhook event and alert source `git_source.migrated`.
+
 ### 7.7 What moves from Later #189 and what stays
 
 | Item of #189 | Now |
@@ -300,6 +310,13 @@ The forge is the source of truth, so Ket never force-pushes and never merges on 
 
 **As built (H).** No dashboard pages were built with #265–#267 (left for a UI pass); their Ops (§9) are in the app API, MCP and the dashboard client (`ops.gen.ts`).
 
+**As built (Milestone H, #270).** All of the above, for #265–#269 as well (`components/forges/`). Choices:
+
+- Integrations: the GitHub App wizard posts the manifest to GitHub, takes the `code` back on the integrations page and then waits for the installation by asking `forges.repos`, so it needs no public URL. `integrations.test` answers `can` and `cannot` for every forge kind.
+- Releases & symbols is the second tab of `/settings/crashes` (`/settings/crashes/releases`).
+- `/settings/git` starts with the source. "Connect a repository" is one dialog for both ways in: move Ket's repository there (with the dry run in place, renewed when a field changes) or follow what is there. A running move shows its steps on the page and survives a reload.
+- The script editor saves as before; the repo page's commit dialog opens only on a stale base, with rebase or a branch and pull request.
+
 ## 9. Forge Ops
 
 | Op | Permission | Effect |
@@ -317,6 +334,8 @@ The forge is the source of truth, so Ket never force-pushes and never merges on 
 **As built (H, #265–#267).** Built: `forges.repos` and `forges.branches` (org scope, `integrations:read`, paged), `forges.preview_rules` (`integrations:read`), `integrations.github_app_manifest` and `integrations.github_app_complete` (`integrations:admin`; `state` and `code` are sensitive inputs), `release_sources.get|update|sync_now` (`releases:read` / `releases:write`), `artifact_sources.get|update|sync_now` (`artifacts:read` / `artifacts:write`), plus `releases.commits` (`releases:read`, paged by position); `releases.get`/`list` show the forge fields and `issues.get` the suspect commits. Webhook event `release.imported` is built. Not built here (forge-primary git source, #268–#270): the `git_source.*`, `forge_pull_requests.*` (`fpr_`) and `members.forge_identities_update` Ops, `on_conflict` on git writes, `forge_pr.*`/`git_source.migrated` events and `git_source.write_failed`. Seams for them: the write half of `Ket.Forges.Forge` (above), `Ket.Forges.HTTP` for the calls, the forge kinds' webhooks (`events/2` returns `:sync` for tag pushes today; branch push and PR events are where the git source plugs in), `git_repos.settings.forge` as the planned home of the mode, and `Ket.Forges.Suspects`' `assign_suspect_author` hook for the member mapping.
 
 **As built (Milestone H, #268).** `git_source.get` (`scripts:read`), `git_source.update` and `git_source.sync` (`scripts:deploy`; update also wants it on every env, plus `integrations:read`, and `confirm: always`), `forge_pull_requests.list` and `.get` (`scripts:read`). `git_commits.create` has `on_conflict` (`rebase: true` stays as its older spelling); branch and deploy Ops need none, since they are always made on the forge's head. `git_commits.create`, `git_branches.*`, `scripts.deploy` and the UI Kit writes answer `forge: {repository, branch, sha, url, pull_request}` (null without a forge). Org webhook events `forge_pr.opened`, `git_source.failing`, `git_source.recovered`, `git_source.write_failed`; the last three are alert event metrics. Left to #269: `forge_pull_requests.merge|close`, `forge_pr.merged`, `members.forge_identities_update`; to #270: `git_source.migrate_*`, `git_source.migrated`.
+
+**As built (Milestone H, #270).** `git_source.migrate_to_forge`, `git_source.migrate_to_ket` (`scripts:deploy` on every env and `integrations:write`; `dry_run` answers the plan) and `git_source.migration_status` (`scripts:read`). `forge_pull_requests.list` filters by `deploy_request_id`.
 
 **As built (Milestone H, #269).** `forge_pull_requests.merge` and `.close` (`scripts:write`, and `scripts:deploy` on the env whose branch it is; `confirm: always`), `members.forge_identities_get` and `members.forge_identities_update` (own account, else `members:read` / `members:manage`). `deploy_requests.*` answer `approved_by|approved_via|approved_at`; approving one of source `forge_pr` records it, the merge applies it. Org webhook events `forge_pr.merged` and `forge_pr.closed`; `forge_pr.opened` also for those opened on the forge.
 

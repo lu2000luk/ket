@@ -17377,6 +17377,359 @@
         "x-struct": "Elixir.Ket.Ops.Insights.Query.Output",
         "x-validate": null
       },
+      "GitSourceMigrationOutput": {
+        "properties": {
+          "migration": {
+            "description": "the move, null for a dry run and when the project never moved",
+            "nullable": true,
+            "properties": {
+              "created_at": {
+                "description": "when",
+                "format": "date-time",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "created_by": {
+                "description": "who started it",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "direction": {
+                "description": "where to",
+                "enum": [
+                  "to_forge",
+                  "to_ket"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "error": {
+                "description": "why it failed",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "finished_at": {
+                "description": "when it ended",
+                "format": "date-time",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "id": {
+                "description": "`gmg_` id",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "refs_done": {
+                "description": "branches and tags that are there",
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "refs_total": {
+                "description": "of how many",
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "repository": {
+                "description": "the forge's repository",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "status": {
+                "description": "failed: the project works as before, starting again goes on where it stopped",
+                "enum": [
+                  "queued",
+                  "running",
+                  "done",
+                  "failed"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "steps": {
+                "description": "in order",
+                "items": {
+                  "properties": {
+                    "detail": {
+                      "description": "what came of it",
+                      "nullable": true,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "key": {
+                      "description": "which",
+                      "enum": [
+                        "check",
+                        "push",
+                        "default_branch",
+                        "webhook",
+                        "switch",
+                        "protection",
+                        "fetch"
+                      ],
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "status": {
+                      "description": "warning: the forge refused it and the move went on, do it by hand",
+                      "enum": [
+                        "pending",
+                        "running",
+                        "done",
+                        "skipped",
+                        "warning",
+                        "failed"
+                      ],
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    }
+                  },
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "plan": {
+            "description": "of a dry run: what the move would do",
+            "nullable": true,
+            "properties": {
+              "aside": {
+                "description": "force_into_empty_branches: the branch whose first commit makes room, and the one it moves to",
+                "nullable": true,
+                "properties": {
+                  "from": {
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "to": {
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "blockers": {
+                "description": "what keeps the move from starting, empty when nothing does",
+                "items": {
+                  "properties": {
+                    "message": {
+                      "description": "what it is and how to fix it",
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "reason": {
+                      "description": "machine-readable; `first_commit`: `force_into_empty_branches` moves it aside",
+                      "enum": [
+                        "pending_deploy_requests",
+                        "unmapped_branch",
+                        "not_empty",
+                        "first_commit",
+                        "mirror_taken"
+                      ],
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    }
+                  },
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "branch_map": {
+                "description": "forge branches to local ones, first match wins; empty: `env/<env>` to that environment, the default branch to Ket's default branch, every other branch to the same name",
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "auto_deploy": {
+                      "description": "with `env`: deploy (default), as a canary, or always a deploy request",
+                      "enum": [
+                        "off",
+                        "canary",
+                        "stable"
+                      ],
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "canary_percent": {
+                      "description": "traffic share of `auto_deploy: canary` (default 10)",
+                      "maximum": 100,
+                      "minimum": 1,
+                      "type": "integer",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "env": {
+                      "description": "environment slug (or `$1`): a push to the branch deploys there",
+                      "maxLength": 100,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "forge": {
+                      "description": "forge branch or glob (`*` captures)",
+                      "maxLength": 200,
+                      "minLength": 1,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "local": {
+                      "description": "branch in Ket (or a template with `$1`), when it is no environment",
+                      "maxLength": 100,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    }
+                  },
+                  "required": [
+                    "forge"
+                  ],
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "maxItems": 50,
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "objects": {
+                "description": "git objects to send, null when the forge sends them",
+                "nullable": true,
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "protection": {
+                "description": "rules worth setting on the forge, set only with apply_protection",
+                "items": {
+                  "properties": {
+                    "branch": {
+                      "description": "its branch on the forge",
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "env": {
+                      "description": "environment slug",
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "review": {
+                      "description": "changes only through an approved pull request (the environment requires approvals), besides no force pushes and no deletion",
+                      "type": "boolean",
+                      "x-struct": null,
+                      "x-validate": null
+                    }
+                  },
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "refs": {
+                "description": "branches and tags, at most 200",
+                "items": {
+                  "properties": {
+                    "forge": {
+                      "description": "its name on the forge",
+                      "nullable": true,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "ref": {
+                      "description": "branch in Ket, or `refs/tags/<tag>`",
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "sha": {
+                      "description": "commit, the same on both sides",
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "status": {
+                      "description": "on the side the move goes to; unmapped: branch_map has no place for it",
+                      "enum": [
+                        "create",
+                        "update",
+                        "same",
+                        "unmapped"
+                      ],
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    }
+                  },
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "refs_total": {
+                "description": "how many there are",
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "repository": {
+                "description": "the forge's repository",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "GitSourceMigrationOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.GitSource.MigrationOutput",
+        "x-validate": null
+      },
       "SurveysEvaluateOutput": {
         "properties": {
           "surveys": {
@@ -82902,7 +83255,7 @@
     "/api/v1/projects/{project_id}/forge-pull-requests": {
       "get": {
         "callbacks": {},
-        "description": "Pull and merge requests of the project's forge repository into branches Ket follows, newest first: those opened on\nthe forge and those a change made in Ket became (`reason`: the target branch is protected there, or had moved),\nwith builds, test cases and which approvals count. Filter by state or target_branch. `limit` per page (default 50),\npass `next` as `after`.\n",
+        "description": "Pull and merge requests of the project's forge repository into branches Ket follows, newest first: those opened on\nthe forge and those a change made in Ket became (`reason`: the target branch is protected there, or had moved),\nwith builds, test cases and which approvals count. Filter by state, target_branch or\ndeploy_request_id. `limit` per page (default 50),\npass `next` as `after`.\n",
         "operationId": "forge_pull_requests.list",
         "parameters": [
           {
@@ -82924,6 +83277,18 @@
             "required": false,
             "schema": {
               "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the one behind this deploy request (`dpr_` id)",
+            "in": "query",
+            "name": "deploy_request_id",
+            "required": false,
+            "schema": {
+              "description": "the one behind this deploy request (`dpr_` id)",
               "type": "string",
               "x-struct": null,
               "x-validate": null
@@ -87126,6 +87491,149 @@
         "tags": [
           "edge"
         ]
+      }
+    },
+    "/api/v1/projects/{project_id}/git/source/migrate-to-ket": {
+      "post": {
+        "callbacks": {},
+        "description": "Makes Ket's repository the primary one again after a last full look at the forge, so nothing pushed there is lost;\ncommit ids stay and nothing deploys again. The forge's repository is left as it is. Its pull requests are closed in\nKet, not there. Runs as a job (git_source.migration_status); writes from Ket wait with 423 migrating meanwhile.\nRefused while deploy requests are pending. When the forge is gone, git_source.update with mode ket goes back\nwithout the last look. Needs scripts:deploy on every environment.\n",
+        "operationId": "git_source.migrate_to_ket",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "dry_run": {
+                    "description": "only answer the plan",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "keep_as_mirror": {
+                    "description": "link the forge's repository as a remote: what is pushed there later shows on read-only branches mirror/<branch> and never deploys (default false)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "mirror_secret": {
+                    "description": "with keep_as_mirror: name of the project secret with a token that may read the repository (needs secrets:reveal; none: a public repository)",
+                    "maxLength": 64,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.GitSource.MigrateToKet.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "back to Ket",
+                    "value": {
+                      "migration": {
+                        "created_at": "2026-11-20T10:00:00.000000Z",
+                        "created_by": "mem_01h455vb4pex5vsknk084sn02q",
+                        "direction": "to_ket",
+                        "error": null,
+                        "finished_at": null,
+                        "id": "gmg_01h455vb4pex5vsknk084sn02q",
+                        "refs_done": 4,
+                        "refs_total": 6,
+                        "repository": "acme/app",
+                        "status": "running",
+                        "steps": [
+                          {
+                            "detail": null,
+                            "key": "check",
+                            "status": "done"
+                          },
+                          {
+                            "detail": null,
+                            "key": "fetch",
+                            "status": "running"
+                          },
+                          {
+                            "detail": null,
+                            "key": "switch",
+                            "status": "pending"
+                          }
+                        ]
+                      },
+                      "plan": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/GitSourceMigrationOutput"
+                }
+              }
+            },
+            "description": "Move the project's repository back to Ket"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Move the project's repository back to Ket",
+        "tags": [
+          "scripts"
+        ],
+        "x-ket-confirm": "always",
+        "x-ket-dry-run": true,
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "back to Ket"
+          }
+        ],
+        "x-ket-long-running": true,
+        "x-ket-permission": "scripts:deploy",
+        "x-ket-risk": "egress",
+        "x-ket-scope": "project"
       }
     },
     "/api/v1/environments/{env_id}/feedback/bulk-update": {
@@ -222691,7 +223199,7 @@
       },
       "put": {
         "callbacks": {},
-        "description": "Makes a repository on a forge the project's primary one (mode forge), or changes how Ket works with it. Ket\nchecks the repository with the integration's credentials, takes over its branches and tags (they win over Ket's\nown) and follows every push: a branch mapped to an environment by branch_map deploys like a push to Ket. From\nthen on pushes to Ket are refused, linked remotes are switched off, and commits, branches and deploys made in Ket\ngo to the forge first. Mode ket makes Ket's repository the primary again. Needs scripts:deploy on every\nenvironment and integrations:read; syncs act as whoever saved this last. Omitted fields keep their value.\n",
+        "description": "Makes a repository on a forge the project's primary one (mode forge), or changes how Ket works with it. Ket\nchecks the repository with the integration's credentials, takes over its branches and tags (they win over Ket's\nown; git_source.migrate_to_forge moves Ket's history to an empty one instead) and follows every push: a branch mapped to an environment by branch_map deploys like a push to Ket. From\nthen on pushes to Ket are refused, linked remotes are switched off, and commits, branches and deploys made in Ket\ngo to the forge first. Mode ket makes Ket's repository the primary again. Needs scripts:deploy on every\nenvironment and integrations:read; syncs act as whoever saved this last. Omitted fields keep their value.\n",
         "operationId": "git_source.update",
         "parameters": [
           {
@@ -248069,6 +248577,286 @@
         "x-ket-permission": "ad_spend:write",
         "x-ket-risk": "write",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/projects/{project_id}/git/source/migrate-to-forge": {
+      "post": {
+        "callbacks": {},
+        "description": "Moves the project's scripts repository from Ket to an empty repository on a forge, whole history included: every\nbranch and tag is pushed with the same commit ids, the default branch and a webhook are set, then the forge is the\nprimary (as git_source.update makes it). Nothing deploys again. Commits, branches and deploys from Ket wait with\n423 migrating meanwhile; rollbacks work and go along. Runs as a job: git_source.migration_status shows it, a failed\none leaves the project as it was and can be started again. Refused while deploy requests are pending or the\nrepository holds commits Ket does not have. Start with dry_run. Needs scripts:deploy on every environment and\nintegrations:write. A linked remote of that repository hands over its branch map.\n",
+        "operationId": "git_source.migrate_to_forge",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "apply_protection": {
+                    "description": "set the plan's protection rules on the forge afterwards (default false; needs administration rights there)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "branch_map": {
+                    "description": "forge branches to local ones, first match wins; empty: `env/<env>` to that environment, the default branch to Ket's default branch, every other branch to the same name",
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "auto_deploy": {
+                          "description": "with `env`: deploy (default), as a canary, or always a deploy request",
+                          "enum": [
+                            "off",
+                            "canary",
+                            "stable"
+                          ],
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "canary_percent": {
+                          "description": "traffic share of `auto_deploy: canary` (default 10)",
+                          "maximum": 100,
+                          "minimum": 1,
+                          "type": "integer",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "env": {
+                          "description": "environment slug (or `$1`): a push to the branch deploys there",
+                          "maxLength": 100,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "forge": {
+                          "description": "forge branch or glob (`*` captures)",
+                          "maxLength": 200,
+                          "minLength": 1,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "local": {
+                          "description": "branch in Ket (or a template with `$1`), when it is no environment",
+                          "maxLength": 100,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        }
+                      },
+                      "required": [
+                        "forge"
+                      ],
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 50,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "dry_run": {
+                    "description": "only answer the plan: refs, objects, rules and what is in the way",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "force_into_empty_branches": {
+                    "description": "also take a repository whose only commit is its first one (a README made with it): that commit moves to a branch of its own, before-ket",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "integration": {
+                    "description": "the forge install (`int_` id or name) visible from the project; default: the git source's",
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "repository": {
+                    "description": "owner/name of an empty repository there; default: the git source's",
+                    "maxLength": 300,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.GitSource.MigrateToForge.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "what would move",
+                    "value": {
+                      "migration": null,
+                      "plan": {
+                        "aside": null,
+                        "blockers": [],
+                        "branch_map": [
+                          {
+                            "env": "$1",
+                            "forge": "env/*"
+                          },
+                          {
+                            "forge": "*",
+                            "local": "$1"
+                          }
+                        ],
+                        "objects": 412,
+                        "protection": [
+                          {
+                            "branch": "env/production",
+                            "env": "production",
+                            "review": true
+                          }
+                        ],
+                        "refs": [
+                          {
+                            "forge": "main",
+                            "ref": "main",
+                            "sha": "3b18e512dba79e4c8300dd08aeb37f8e728b8dad",
+                            "status": "create"
+                          },
+                          {
+                            "forge": "env/production",
+                            "ref": "env/production",
+                            "sha": "3b18e512dba79e4c8300dd08aeb37f8e728b8dad",
+                            "status": "create"
+                          }
+                        ],
+                        "refs_total": 2,
+                        "repository": "acme/app"
+                      }
+                    }
+                  },
+                  "example2": {
+                    "summary": "move it",
+                    "value": {
+                      "migration": {
+                        "created_at": "2026-11-20T10:00:00.000000Z",
+                        "created_by": "mem_01h455vb4pex5vsknk084sn02q",
+                        "direction": "to_forge",
+                        "error": null,
+                        "finished_at": null,
+                        "id": "gmg_01h455vb4pex5vsknk084sn02q",
+                        "refs_done": 4,
+                        "refs_total": 6,
+                        "repository": "acme/app",
+                        "status": "running",
+                        "steps": [
+                          {
+                            "detail": null,
+                            "key": "check",
+                            "status": "done"
+                          },
+                          {
+                            "detail": null,
+                            "key": "push",
+                            "status": "running"
+                          },
+                          {
+                            "detail": null,
+                            "key": "default_branch",
+                            "status": "pending"
+                          },
+                          {
+                            "detail": null,
+                            "key": "webhook",
+                            "status": "pending"
+                          },
+                          {
+                            "detail": null,
+                            "key": "switch",
+                            "status": "pending"
+                          }
+                        ]
+                      },
+                      "plan": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/GitSourceMigrationOutput"
+                }
+              }
+            },
+            "description": "Move the project's repository to a forge"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Move the project's repository to a forge",
+        "tags": [
+          "scripts"
+        ],
+        "x-ket-confirm": "always",
+        "x-ket-dry-run": true,
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "dry_run": true,
+              "integration": "github",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+              "repository": "acme/app"
+            },
+            "note": "what would move"
+          },
+          {
+            "input": {
+              "integration": "github",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+              "repository": "acme/app"
+            },
+            "note": "move it"
+          }
+        ],
+        "x-ket-long-running": true,
+        "x-ket-permission": "scripts:deploy",
+        "x-ket-risk": "egress",
+        "x-ket-scope": "project"
       }
     },
     "/api/v1/projects/{project_id}/ai/eval-datasets/{dataset}/items": {
@@ -285332,6 +286120,120 @@
         "x-ket-permission": "ai:write",
         "x-ket-risk": "read",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/projects/{project_id}/git/source/migration": {
+      "get": {
+        "callbacks": {},
+        "description": "How far the project's last move between Ket's repository and a forge is (git_source.migrate_to_forge,\ngit_source.migrate_to_ket): each step with what came of it, how many branches and tags are there, and why it failed.\n`migration` is null when the project never moved.\n",
+        "operationId": "git_source.migration_status",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a finished move",
+                    "value": {
+                      "migration": {
+                        "created_at": "2026-11-20T10:00:00.000000Z",
+                        "created_by": "mem_01h455vb4pex5vsknk084sn02q",
+                        "direction": "to_forge",
+                        "error": null,
+                        "finished_at": "2026-11-20T10:00:00.000000Z",
+                        "id": "gmg_01h455vb4pex5vsknk084sn02q",
+                        "refs_done": 6,
+                        "refs_total": 6,
+                        "repository": "acme/app",
+                        "status": "done",
+                        "steps": [
+                          {
+                            "detail": null,
+                            "key": "check",
+                            "status": "done"
+                          },
+                          {
+                            "detail": null,
+                            "key": "push",
+                            "status": "done"
+                          },
+                          {
+                            "detail": null,
+                            "key": "default_branch",
+                            "status": "done"
+                          },
+                          {
+                            "detail": null,
+                            "key": "webhook",
+                            "status": "done"
+                          },
+                          {
+                            "detail": null,
+                            "key": "switch",
+                            "status": "done"
+                          }
+                        ]
+                      },
+                      "plan": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/GitSourceMigrationOutput"
+                }
+              }
+            },
+            "description": "Show the last move between Ket and a forge"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Show the last move between Ket and a forge",
+        "tags": [
+          "scripts"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "a finished move"
+          }
+        ],
+        "x-ket-permission": "scripts:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "project"
       }
     },
     "/api/v1/environments/{env_id}/flags/{key}/scheduled-changes": {

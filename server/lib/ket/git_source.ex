@@ -20,7 +20,7 @@ defmodule Ket.GitSource do
       merging, closing (14 §7.5). `Ket.GitSource.Checks` reports builds, `Ket.GitSource.Suite` test cases, approvals
       and deploys back to the forge as a check run or commit statuses.
 
-  Next to come: moving a project between modes with its history (14 §7.6, #270).
+  `Ket.GitSource.Migration` moves a project between the two modes with its whole history (14 §7.6).
   """
   use Boundary,
     deps: [
@@ -43,11 +43,13 @@ defmodule Ket.GitSource do
       Checks,
       Follow,
       Forward,
+      Jobs.Migrate,
       Jobs.Poll,
       Jobs.PullRequests,
       Jobs.Report,
       Jobs.Sync,
       Jobs.WriteBack,
+      Migration,
       PullRequest,
       PullRequests,
       Push,
@@ -138,12 +140,21 @@ defmodule Ket.GitSource do
     )
   end
 
-  @doc "One page of the project's pull requests, newest first; `opts` `state`, `target_branch`, `limit`, `after`."
+  @doc "One page of the project's pull requests, newest first; `opts` `state`, `target_branch`, `deploy_request_id`, `limit`, `after`."
   def pull_requests(project_id, opts) do
     q = from p in PullRequest, where: p.project_id == ^project_id
     q = if s = opts[:state], do: where(q, [p], p.state == ^s), else: q
     q = if b = opts[:target_branch], do: where(q, [p], p.target_branch == ^b), else: q
+    q = if d = opts[:deploy_request_id], do: of_request(q, d), else: q
     Repo.Page.query(q, [desc: :inserted_at, desc: :id], opts[:limit], opts[:after])
+  end
+
+  # what is no id finds nothing
+  defp of_request(q, d) do
+    case Ecto.Type.cast(PullRequest.__schema__(:type, :deploy_request_id), d) do
+      {:ok, d} when is_binary(d) -> where(q, [p], p.deploy_request_id == ^d)
+      _ -> where(q, [p], false)
+    end
   end
 
   @spec pull_request(String.t(), String.t()) :: {:ok, PullRequest.t()} | {:error, Error.t()}

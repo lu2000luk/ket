@@ -47,6 +47,9 @@
 | [`git_repos.get`](git_repos.get.md) | `GET /api/v1/projects/{project_id}/git` | Get the git repository |
 | [`git_settings.update`](git_settings.update.md) | `PATCH /api/v1/projects/{project_id}/git/settings` | Update git settings |
 | [`git_source.get`](git_source.get.md) | `GET /api/v1/projects/{project_id}/git/source` | Get the project's git source |
+| [`git_source.migrate_to_forge`](git_source.migrate_to_forge.md) | `POST /api/v1/projects/{project_id}/git/source/migrate-to-forge` | Move the project's repository to a forge |
+| [`git_source.migrate_to_ket`](git_source.migrate_to_ket.md) | `POST /api/v1/projects/{project_id}/git/source/migrate-to-ket` | Move the project's repository back to Ket |
+| [`git_source.migration_status`](git_source.migration_status.md) | `GET /api/v1/projects/{project_id}/git/source/migration` | Show the last move between Ket and a forge |
 | [`git_source.sync`](git_source.sync.md) | `POST /api/v1/projects/{project_id}/git/source/sync` | Follow the forge now |
 | [`git_source.update`](git_source.update.md) | `PUT /api/v1/projects/{project_id}/git/source` | Set the project's git source |
 | [`git_trees.get`](git_trees.get.md) | `GET /api/v1/projects/{project_id}/git/trees` | List a directory |

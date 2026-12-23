@@ -662,7 +662,7 @@ const artifacts = {
   next: null,
 };
 
-const crashOps: Record<string, Fixture> = {
+export const crashOps: Record<string, Fixture> = {
   "members.list": members,
   "issues.list": (input: Record<string, unknown>) => ({
     issues: ISSUES.map((_, i) => issue(i)).filter(

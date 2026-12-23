@@ -14,6 +14,7 @@ import { KpiCard, KpiStrip } from "@/components/kpi";
 import { Page, PageHeader } from "@/components/page";
 import { EmptyState, KpiStripSkeleton, NoAccess, QueryError } from "@/components/states";
 import { StatusBadge, type Tone } from "@/components/status-badge";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -190,6 +191,11 @@ function ReleaseTable({ search }: { search: ReleaseSearch }) {
           >
             {r.version}
           </Link>
+          {r.source === "forge" && (
+            <Badge variant="outline" className="shrink-0">
+              {t("rel.from_forge")}
+            </Badge>
+          )}
           {!r.semver && (
             <Tip label={t("releases.not_semver_help")}>
               <span className="shrink-0 font-normal text-meta text-muted-foreground">

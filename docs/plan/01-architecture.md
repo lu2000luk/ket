@@ -597,7 +597,7 @@ Registered prefixes (all plan files MUST use these; add new ones here):
 | `wsp` | web script preview link token (24 §12.4) | `eaf` | early access feature (24 §15) |
 | `ald` | alert delivery: one notification of an incident through one route, sent, failed, suppressed or deferred (12 §4.4, added #232) | `als` | alert settings: default routes and quiet hours of an org, project or env (12 §4.4, added #232) |
 | `fsr` | forge source: a project's release or debug artifact source on a forge repository (14 §5–§6, R-32, added #266) | `gsr` | git source: a project whose primary repository is on a forge (14 §7, R-32, added #268) |
-| `gfw` | forge write: a commit Ket sends to the primary forge repository (14 §7.3, added #268) | | |
+| `gfw` | forge write: a commit Ket sends to the primary forge repository (14 §7.3, added #268) | `gmg` | git migration: a move of a project's repository between Ket and a forge (14 §7.6, added #270) |
 
 CI lint `plan-registry` (§3.4) greps `docs/plan/*.md` for `` `[a-z]{2,4}_` `` id prefixes in code spans and `KET_[A-Z_]+` env vars and fails when one is not registered in this file.
 

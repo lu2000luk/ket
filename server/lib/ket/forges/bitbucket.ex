@@ -303,6 +303,56 @@ defmodule Ket.Forges.Bitbucket do
     {:ok, %{review: review, signed: false}}
   end
 
+  @impl Ket.Forges.Forge
+  def set_default_branch(inst, repo, branch),
+    do:
+      send_json(inst, "PUT", "/repositories/#{repo}", %{
+        mainbranch: %{type: "branch", name: branch}
+      })
+
+  @impl Ket.Forges.Forge
+  def ensure_webhook(inst, repo, hook) do
+    path = "/repositories/#{repo}/hooks"
+
+    body = %{
+      description: "Ket",
+      url: hook.url,
+      secret: hook.secret,
+      active: true,
+      events:
+        ~w(repo:push repo:commit_status_updated pullrequest:created pullrequest:updated pullrequest:approved
+           pullrequest:unapproved pullrequest:changes_request_created pullrequest:changes_request_removed
+           pullrequest:fulfilled pullrequest:rejected)
+    }
+
+    inst |> paged(path, [], 500) |> Forge.hook(hook.url, fn -> post(inst, path, body) end)
+  end
+
+  # a restriction per rule; `push` with nobody listed leaves pull requests
+  @impl Ket.Forges.Forge
+  def protect_branch(inst, repo, branch, review) do
+    path = "/repositories/#{repo}/branch-restrictions"
+    rule = &Map.merge(%{kind: &1, branch_match_kind: "glob", pattern: branch}, &2)
+
+    rules =
+      [rule.("force", %{}), rule.("delete", %{})] ++
+        if review,
+          do: [
+            rule.("push", %{users: [], groups: []}),
+            rule.("require_approvals_to_merge", %{value: 1})
+          ],
+          else: []
+
+    with {:ok, here, _} <- paged(inst, path, [], 500) do
+      if Enum.any?(here, &(&1["pattern"] == branch)),
+        do: {:ok, :exists},
+        else: HTTP.collect(rules, &added(post(inst, path, &1)))
+    end
+  end
+
+  defp added({:ok, _}), do: {:ok, []}
+  defp added(error), do: error
+
   # one form: a field per written file named by its absolute path, `files` per deleted one, `parents` the head the
   # branch must still have; the new commit is in the Location header
   @impl Ket.Forges.Forge
@@ -357,9 +407,11 @@ defmodule Ket.Forges.Bitbucket do
     with {:ok, h} <- auth(inst), do: HTTP.request("GET", base(inst), path, headers: h)
   end
 
-  defp post(inst, path, json) do
+  defp post(inst, path, json), do: send_json(inst, "POST", path, json)
+
+  defp send_json(inst, method, path, json) do
     with {:ok, h} <- auth(inst),
-         do: HTTP.request("POST", base(inst), path, headers: h, json: json, tries: 1)
+         do: HTTP.request(method, base(inst), path, headers: h, json: json, tries: 1)
   end
 
   defp pr(repo, number), do: "/repositories/#{repo}/pullrequests/#{number}"
@@ -835,6 +887,62 @@ defmodule Ket.Forges.BitbucketDC do
       end)
 
     {:ok, %{review: review, signed: false}}
+  end
+
+  @impl Ket.Forges.Forge
+  def set_default_branch(inst, repo, branch),
+    do:
+      send_json(inst, "PUT", base(inst), repo_path(repo) <> "/default-branch", %{
+        id: "refs/heads/" <> branch
+      })
+
+  @impl Ket.Forges.Forge
+  def ensure_webhook(inst, repo, hook) do
+    path = repo_path(repo) <> "/webhooks"
+
+    body = %{
+      name: "Ket",
+      url: hook.url,
+      active: true,
+      configuration: %{secret: hook.secret},
+      events:
+        ~w(repo:refs_changed pr:opened pr:modified pr:from_ref_updated pr:reviewer:approved pr:reviewer:unapproved
+           pr:reviewer:needs_work pr:merged pr:declined pr:deleted)
+    }
+
+    inst |> paged(path, [], 500) |> Forge.hook(hook.url, fn -> post(inst, path, body) end)
+  end
+
+  @impl Ket.Forges.Forge
+  def protect_branch(inst, repo, branch, review) do
+    perms = String.replace(base(inst), "/rest/api/", "/rest/branch-permissions/")
+    path = repo_path(repo) <> "/restrictions"
+
+    matcher = %{
+      id: "refs/heads/" <> branch,
+      displayId: branch,
+      type: %{id: "BRANCH", name: "Branch"},
+      active: true
+    }
+
+    types = ["fast-forward-only", "no-deletes"] ++ if(review, do: ["pull-request-only"], else: [])
+
+    with {:ok, h} <- auth(inst),
+         {:ok, here, _} <- HTTP.paged(perms, path, [headers: h, query: %{"limit" => 100}], 500) do
+      if Enum.any?(here, &(get_in(&1, ["matcher", "displayId"]) == branch)),
+        do: {:ok, :exists},
+        else: HTTP.collect(types, &restrict(inst, perms, path, &1, matcher))
+    end
+  end
+
+  defp restrict(inst, perms, path, type, matcher) do
+    rule = %{type: type, matcher: matcher, users: [], groups: []}
+    with {:ok, _} <- send_json(inst, "POST", perms, path, rule), do: {:ok, []}
+  end
+
+  defp send_json(inst, method, base, path, json) do
+    with {:ok, h} <- auth(inst),
+         do: HTTP.request(method, base, path, headers: h, json: json, tries: 1)
   end
 
   # the browse endpoint commits one file per call, so a change of several files would not be one commit

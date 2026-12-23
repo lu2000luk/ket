@@ -40,7 +40,9 @@ defmodule Ket.Ops.Scripts.DeployOps do
 
   # the commit of the deploy on the forge's env branch; Ket's checks run first (`Deployments.preview/3`)
   def forward(actor, input, t) do
-    if GitSource.active(t.project_id), do: send_commit(actor, input, t), else: {:ok, nil}
+    with :ok <- GitSource.Migration.unfrozen(t.project_id) do
+      if GitSource.active(t.project_id), do: send_commit(actor, input, t), else: {:ok, nil}
+    end
   end
 
   defp send_commit(actor, input, t) do

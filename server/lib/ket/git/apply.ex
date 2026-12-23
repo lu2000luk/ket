@@ -15,7 +15,8 @@ defmodule Ket.Git.Apply do
   In a repository whose primary is on a forge (`forge_url`, 14 §7.1) every update answers `ng primary is <url>` unless
   it carries `forge:`: `:follow` (the forge's own state: any mapped branch moves where the forge has it, forced moves
   and broken free branches included) or `:forwarded` (a Ket write the forge already accepted). `check/4` runs the
-  checks alone, before such a write is sent.
+  checks alone, before such a write is sent. While a repository moves to or from a forge (`frozen_until`, 14 §7.6)
+  updates without `forge:` answer `ng migrating: ...`.
 
   Deploy effects (03 §21.4 steps 2–6: build gate, deploys, deploy requests, `ket.canary`) belong to scripts, which
   depends on git: the caller passes `effects:` (a `Ket.Git.Effects` module, `Ket.Scripts.GitDeploy` from the Ops),
@@ -134,6 +135,13 @@ defmodule Ket.Git.Apply do
   end
 
   defp name_ok(name), do: if(Git.valid_ref_name?(name), do: :ok, else: {:ng, "invalid ref name"})
+
+  # 14 §7.6: a write now would be missing on the other side
+  defp primary(%{repo: %{frozen_until: %DateTime{} = until} = repo, forge: nil} = ctx) do
+    if DateTime.after?(until, DateTime.utc_now()),
+      do: {:ng, "migrating: the repository moves to or from a forge, try again in a minute"},
+      else: primary(%{ctx | repo: %{repo | frozen_until: nil}})
+  end
 
   # 14 §7.1: the forge has the primary repository, so a ref moves only with it
   defp primary(%{repo: %{forge_url: url}, forge: nil}) when is_binary(url),

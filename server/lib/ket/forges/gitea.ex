@@ -306,6 +306,42 @@ defmodule Ket.Forges.Gitea do
      }}
   end
 
+  @impl Ket.Forges.Forge
+  def set_default_branch(inst, repo, branch),
+    do: send_json(inst, "PATCH", "/repos/#{repo}", %{default_branch: branch})
+
+  @impl Ket.Forges.Forge
+  def ensure_webhook(inst, repo, hook) do
+    path = "/repos/#{repo}/hooks"
+
+    body = %{
+      type: inst.kind,
+      active: true,
+      events: ~w(push create release pull_request pull_request_sync pull_request_review_approved
+           pull_request_review_rejected workflow_run),
+      config: %{url: hook.url, secret: hook.secret, content_type: "json"}
+    }
+
+    inst |> paged(path, [], 500) |> Forge.hook(hook.url, fn -> post(inst, path, body) end)
+  end
+
+  @impl Ket.Forges.Forge
+  def protect_branch(inst, repo, branch, review) do
+    path = "/repos/#{repo}/branch_protections"
+
+    with {:ok, rules, _} <- paged(inst, path, [], 500) do
+      if Enum.any?(rules, &((&1["rule_name"] || &1["branch_name"]) == branch)),
+        do: {:ok, :exists},
+        else:
+          post(inst, path, %{
+            rule_name: branch,
+            branch_name: branch,
+            enable_push: not review,
+            required_approvals: if(review, do: 1, else: 0)
+          })
+    end
+  end
+
   # several files in one commit; the server refuses a file whose blob is not `sha` any more
   @impl Ket.Forges.Forge
   def commit_files(inst, repo, c) do
@@ -588,6 +624,12 @@ defmodule Ket.Forges.Forgejo do
   defdelegate close_pull(inst, repo, pull), to: Gitea
   @impl Ket.Forges.Forge
   defdelegate post_status(inst, repo, sha, status), to: Gitea
+  @impl Ket.Forges.Forge
+  defdelegate set_default_branch(inst, repo, branch), to: Gitea
+  @impl Ket.Forges.Forge
+  defdelegate ensure_webhook(inst, repo, hook), to: Gitea
+  @impl Ket.Forges.Forge
+  defdelegate protect_branch(inst, repo, branch, review), to: Gitea
   @impl Ket.Forges.Forge
   defdelegate repo_of(body), to: Gitea
   @impl Ket.Forges.Forge

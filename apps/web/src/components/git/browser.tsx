@@ -7,6 +7,7 @@ import {
   ChevronDown,
   Copy,
   Download,
+  ExternalLink,
   File as FileIcon,
   FilePlus,
   FileText,
@@ -24,6 +25,7 @@ import {
   Upload,
 } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { useForgeLinks } from "@/components/forges/source-banner";
 import { Panel } from "@/components/page";
 import { useBase, useScope } from "@/components/scripts/parts";
 import { QueryError } from "@/components/states";
@@ -270,6 +272,8 @@ function CodeToolbar({
   const info = refInfo(repo, refs, refName);
   const write = can(project, "scripts:write") && info.branch;
   const dir = view === "tree" ? path : dirName(path);
+  const links = useForgeLinks();
+  const onForge = links.file(refName, path, view === "tree");
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-2">
       <RefSwitcher
@@ -313,6 +317,17 @@ function CodeToolbar({
             <Copy aria-hidden />
           </Button>
         </nav>
+      )}
+      {onForge && (
+        <Button
+          size="icon-xs"
+          variant="ghost"
+          aria-label={t("forge.view_on", { forge: links.forge })}
+          title={t("forge.view_on", { forge: links.forge })}
+          render={<a href={onForge} target="_blank" rel="noreferrer" />}
+        >
+          <ExternalLink aria-hidden />
+        </Button>
       )}
       <div className="ms-auto flex items-center gap-2">
         {view === "tree" && (
@@ -976,6 +991,8 @@ export const textLines = (s: string) => {
 function BlobView({ refName, path, blame }: { refName: string; path: string; blame: boolean }) {
   const { project } = useScope();
   const go = useGo();
+  const links = useForgeLinks();
+  const onForge = links.file(refName, path);
   const { repo, refs } = useRepo();
   const info = refInfo(repo.data, refs.data?.refs, refName);
   const write = can(project, "scripts:write") && info.branch;
@@ -1128,6 +1145,19 @@ function BlobView({ refName, path, blame }: { refName: string; path: string; bla
                         { ref: info.head ?? refName, path, view: "blob" },
                       )}`,
                     ),
+                },
+                !!onForge && {
+                  id: "forge",
+                  label: t("forge.view_on", { forge: links.forge }),
+                  icon: <ExternalLink aria-hidden />,
+                  href: onForge,
+                  newTab: true,
+                },
+                !!onForge && {
+                  id: "forge-link",
+                  label: t("forge.copy_link", { forge: links.forge }),
+                  icon: <Link2 aria-hidden />,
+                  onSelect: () => copy(onForge),
                 },
                 text !== null && {
                   id: "raw",

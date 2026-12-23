@@ -14,11 +14,13 @@ Create an integration of kind `github`, `gitlab`, `bitbucket`, `bitbucket_dc`, `
 | `bitbucket_dc` | HTTP access token |
 | `gitea`, `forgejo` | access token with `read:repository` |
 
-`integrations.test` checks the credentials. `forges.repos` and `forges.branches` list what the integration can see.
+In the dashboard, **Settings → Integrations → Source control → GitHub** walks through the App: name it, approve it on GitHub, install it on repositories. Ket notices the installation by itself.
+
+`integrations.test` checks the credentials and lists what they can and cannot do: read releases and CI artifacts, push, open pull requests, post statuses. `forges.repos` and `forges.branches` list what the integration can see.
 
 ## Webhooks
 
-Each forge integration has an inbound endpoint (its URL and secret are on the integration). Add it as a repository webhook with the secret:
+Each forge integration has an inbound endpoint (its URL and secret are on the integration). [Moving a project to a forge](git-forge-primary.md#move-with-your-history) adds it by itself; otherwise add it as a repository webhook with the secret:
 
 - GitHub: the App's webhook is set by the manifest; with a token, add a webhook (JSON, secret) for `release`, `create`, `push`, `deployment_status`, `workflow_run`, and `pull_request` and `pull_request_review` if the project's [scripts are there](git-forge-primary.md#pull-requests).
 - GitLab: a webhook with the secret as **signing token** (preferred) or secret token, for Push and Merge request (if the project's [scripts are there](git-forge-primary.md)), Tag push, Release, Deployment, Pipeline and Job events.
@@ -29,7 +31,7 @@ Webhooks are optional: every source is also polled (5 minutes, Bitbucket Cloud 1
 
 ## Release source
 
-`release_sources.update` on a project: `integration` (`int_` id or name), `repository` (`owner/name`; GitLab group/project path; Bitbucket `workspace/repo`; Data Center `PROJECT/slug`), `enabled` and `config` (merged; a null value removes a key):
+**Settings → Crashes → Releases & symbols**, or `release_sources.update` on a project: `integration` (`int_` id or name), `repository` (`owner/name`; GitLab group/project path; Bitbucket `workspace/repo`; Data Center `PROJECT/slug`), `enabled` and `config` (merged; a null value removes a key):
 
 - `from`: `releases` (default) or `tags` (Bitbucket has tags only)
 - `tag_filter` (glob, default `*`), `include_prereleases` (true), `drafts` (false)
@@ -41,7 +43,7 @@ Webhooks are optional: every source is also polled (5 minutes, Bitbucket Cloud 1
 
 ## Debug artifact source
 
-`artifact_sources.update`: `integration`, `repository` and `config.rules` (≤ 20, first match wins):
+**Settings → Crashes → Releases & symbols**, or `artifact_sources.update`: `integration`, `repository` and `config.rules` (≤ 20, first match wins):
 
 ```json
 {"rules": [

@@ -215,6 +215,7 @@ List the project's forge pull requests. Permission `scripts:read`, risk read (re
 | Argument | Type | Required | Description |
 |---|---|---|---|
 | `after` | string |  | `next` of the previous page |
+| `deploy_request_id` | string |  | the one behind this deploy request (`dpr_` id) |
 | `limit` | integer |  | page size (default 50) |
 | `project_id` | string | yes | Project id (`prj_...`) |
 | `state` | "open" \| "merged" \| "closed" |  | only those in this state |
@@ -459,6 +460,41 @@ Update git settings. Permission `scripts:admin`, risk write · REST: [`git_setti
 ### `git_source_get`
 
 Get the project's git source. Permission `scripts:read`, risk read (read-only, idempotent) · REST: [`git_source.get`](../api/scripts/git_source.get.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `project_id` | string | yes | Project id (`prj_...`) |
+
+### `git_source_migrate_to_forge`
+
+Move the project's repository to a forge. Permission `scripts:deploy`, risk egress (open world) · REST: [`git_source.migrate_to_forge`](../api/scripts/git_source.migrate_to_forge.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `apply_protection` | boolean |  | set the plan's protection rules on the forge afterwards (default false; needs administration rights there) |
+| `branch_map` | object[] |  | forge branches to local ones, first match wins; empty: `env/<env>` to that environment, the default branch to Ket's default branch, every other branch to the same name |
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `dry_run` | boolean |  | only answer the plan: refs, objects, rules and what is in the way |
+| `force_into_empty_branches` | boolean |  | also take a repository whose only commit is its first one (a README made with it): that commit moves to a branch of its own, before-ket |
+| `integration` | string |  | the forge install (`int_` id or name) visible from the project; default: the git source's |
+| `project_id` | string | yes | Project id (`prj_...`) |
+| `repository` | string |  | owner/name of an empty repository there; default: the git source's |
+
+### `git_source_migrate_to_ket`
+
+Move the project's repository back to Ket. Permission `scripts:deploy`, risk egress (open world) · REST: [`git_source.migrate_to_ket`](../api/scripts/git_source.migrate_to_ket.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `dry_run` | boolean |  | only answer the plan |
+| `keep_as_mirror` | boolean |  | link the forge's repository as a remote: what is pushed there later shows on read-only branches mirror/<branch> and never deploys (default false) |
+| `mirror_secret` | string |  | with keep_as_mirror: name of the project secret with a token that may read the repository (needs secrets:reveal; none: a public repository) |
+| `project_id` | string | yes | Project id (`prj_...`) |
+
+### `git_source_migration_status`
+
+Show the last move between Ket and a forge. Permission `scripts:read`, risk read (read-only, idempotent) · REST: [`git_source.migration_status`](../api/scripts/git_source.migration_status.md).
 
 | Argument | Type | Required | Description |
 |---|---|---|---|
