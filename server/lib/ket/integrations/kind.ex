@@ -3,10 +3,12 @@ defmodule Ket.Integrations.Kind do
   One integration kind (12 §2.3): a module compiled into Ket and listed in `Ket.Integrations.Kinds`.
 
   - `meta/0`: `%{title, category, description}` plus optional `inbound` (`[scheme: atom, signature_header: s,
-    timestamp_header: s, oversize: :trigger]`: the kind receives requests, so an install gets a `Ket.Webhooks.Incoming` endpoint verified
-    under that scheme), `docs` (a path under `docs/`) and `vendor` (the company an install sends data to, for the
-    sub-processor list; shipped kinds have theirs in `Ket.Integrations.Vendors`). `category` groups the dashboard list: `notifications`,
-    `automation`, `observability`, `analytics`, `crashes`, `status`, `backups`, `forges`, `forms`, `ai`, `testing`.
+    timestamp_header: s, secret_key: s, oversize: :trigger]`: the kind receives requests, so an install gets a
+    `Ket.Webhooks.Incoming` endpoint verified under that scheme; `secret_key` names the credential the vendor signs with,
+    instead of a secret Ket makes), `docs` (a path under `docs/`) and `vendor` (the company an install sends data to, for
+    the sub-processor list; shipped kinds have theirs in `Ket.Integrations.Vendors`). `category` groups the dashboard list:
+    `notifications`, `automation`, `observability`, `analytics`, `crashes`, `status`, `backups`, `forges`, `forms`,
+    `esign`, `ai`, `testing`.
   - `config_schema/0`: a JSON Schema object (string keys) of the install's settings; properties with
     `"writeOnly": true` are credentials (stored in the vault, never returned), the rest is `config`. Supported
     keywords are those of `Ket.Integrations.Schema`. A string credential may be a secret ref

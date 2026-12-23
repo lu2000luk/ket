@@ -87,6 +87,8 @@
   "mail_expired_body": "Guten Tag {name},\n\ndie Frist für {title} ({number}) ist abgelaufen, bevor alle unterschrieben haben. Senden Sie es in Ket erneut.",
   "mail_blocked_subject": "Sie werden gebraucht: {title}",
   "mail_blocked_body": "Guten Tag {name},\n\nalle anderen haben {title} ({number}) unterschrieben, aber Ket hat nicht für {member} unterschrieben: Das Konto ist deaktiviert, hat keinen Zugriff mehr auf das Projekt oder ist nicht mehr zeichnungsberechtigt.\n\nStellen Sie das wieder her, dann unterschreibt Ket innerhalb einer Stunde, oder ziehen Sie das Dokument zurück und senden Sie es mit einer anderen Person:\n{url}",
+  "mail_failed_subject": "Nicht zur Unterschrift gesendet: {title}",
+  "mail_failed_body": "Guten Tag {name},\n\n{title} ({number}) konnte nicht zur Unterschrift gesendet werden, niemand kann es unterschreiben.\n\n{error}\n\nDas Dokument kann in Ket erneut gesendet werden.",
   "cert_title": "Abschlusszertifikat",
   "cert_document": "Dokument",
   "cert_version": "Version",

@@ -16,7 +16,8 @@ defmodule Ket.Legal.Settings do
       (3 until it is confirmed or deleted), `confirmation_resend_minutes` (10 between two of them) and
       `confirmation_days` (7, then an unconfirmed address is deleted).
 
-  The built-in e-signature (22 §14) uses `signing` (`signing/1` with its defaults), `signing_authorities` (the members
+  `esign_provider` is who signs when an envelope names no provider: `ket` or an `int_` id (#427). The built-in
+  e-signature (22 §14) uses `signing` (`signing/1` with its defaults), `signing_authorities` (the members
   who may countersign) and `seal`, the public facts of the seal certificate. `sealed` (`Ket.Legal.Sealed`) holds
   `%{"seal" => %{"key", "chain"}, "signatures" => %{member id => stored signature}}` (`Ket.Legal.Authorities`).
   """
@@ -86,6 +87,7 @@ defmodule Ket.Legal.Settings do
     field :legal_bases, Ket.Types.JSON, default: %{}
     field :notice_days, :integer, default: 30
     field :page, Ket.Types.JSON, default: %{}
+    field :esign_provider, :string, default: "ket"
     field :signing, Ket.Types.JSON, default: %{}
     field :signing_authorities, Ket.Types.JSON, default: []
     field :seal, Ket.Types.JSON
@@ -127,6 +129,7 @@ defmodule Ket.Legal.Settings do
       :legal_bases,
       :notice_days,
       :page,
+      :esign_provider,
       :signing,
       :signing_authorities
     ])

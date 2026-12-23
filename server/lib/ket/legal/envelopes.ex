@@ -2,7 +2,8 @@ defmodule Ket.Legal.Envelopes do
   @moduledoc """
   Envelopes of the built-in e-signature (22 §14), the sender's side: `build/4` (checks, seals the signers' data; slow, so
   outside the write transaction) and `insert/1`, `update/3`, `send/3`, `remind/3`, `void/3`, the reads and
-  `verify_hash/1`. `Ket.Legal.Signing` is the signers' side, `Ket.Legal.Completion` makes the signed PDF.
+  `verify_hash/1`. `Ket.Legal.Signing` is the signers' side, `Ket.Legal.Completion` makes the signed PDF. With an e-sign
+  integration as `provider` the same functions hand the vendor's part to `Ket.Legal.Provider`.
 
   A document is `out_for_signature` while its envelope is open and has one open envelope at most. Declined, it can be
   changed and sent again; voided or expired, it is `ready` again.
@@ -23,6 +24,7 @@ defmodule Ket.Legal.Envelopes do
     Event,
     Facts,
     Jobs,
+    Provider,
     Render,
     Sealed,
     Settings,
@@ -178,7 +180,8 @@ defmodule Ket.Legal.Envelopes do
   @doc """
   An envelope with its signers, checked and sealed but not stored: `attrs` has `signers` (`role`, `name`, `email`, `title`,
   `verification`, `access_code`, or `member_id` with `auto`), `order`, `message`, `locale`, `expiry_days`,
-  `reminder_days`, `reminder_max`, and for an uploaded PDF `fields` (`signer`: their `position`, the given order with `auto` signers after the others and
+  `reminder_days`, `reminder_max`, `provider` (default: the project's setting) with `embedded` and `return_url`, and for an
+  uploaded PDF `fields` (`signer`: their `position`, the given order with `auto` signers after the others and
   `cc` last).
   """
   @spec build(Document.t(), map(), Actor.t()) :: {:ok, map()} | {:error, Error.t()}
@@ -196,11 +199,34 @@ defmodule Ket.Legal.Envelopes do
     with :ok <- sendable(d),
          {:ok, v} <- Documents.version(d, nil),
          e = %{e | document_version_id: v.id},
+         {:ok, e, p} <- provider(e, attrs[:provider] || settings.esign_provider, d),
          {:ok, e} <- options(e, attrs, o, d),
-         {:ok, signers} <- build_signers(e, attrs[:signers] || [], settings, o),
+         {:ok, signers} <- build_signers(e, attrs[:signers] || [], settings, o, p),
+         :ok <- fits(p, e, signers),
          {:ok, e} <- fields(e, v, attrs[:fields], signers),
          do: {:ok, %{envelope: e, signers: signers}}
   end
+
+  defp provider(e, ref, d) do
+    with {:ok, p} <- Provider.choose(d.project_id, mail_env(d), ref),
+         do: {:ok, %{e | provider: if(p, do: p.id, else: "ket")}, p}
+  end
+
+  defp fits(nil, %{embedded: true}, _signers),
+    do:
+      invalid(
+        "embedded is for an e-signature integration as provider: Ket mails its signing links itself"
+      )
+
+  defp fits(nil, _e, _signers), do: :ok
+  defp fits(p, e, signers), do: Provider.fits(p, e, signers)
+
+  # who was checked for one provider (codes, members) is not for another
+  defp same_provider(%{provider: p}, %{provider: p}, _attrs), do: :ok
+  defp same_provider(_old, _new, %{signers: [_ | _]}), do: :ok
+
+  defp same_provider(_old, _new, _attrs),
+    do: invalid("provider: send the signers again with it, they are checked for the new one")
 
   @doc "Stores a `build/3`; call it in a write transaction."
   @spec insert(map()) :: {:ok, Envelope.t()} | {:error, Error.t()}
@@ -239,17 +265,22 @@ defmodule Ket.Legal.Envelopes do
       locale: e.locale,
       expiry_days: e.expiry_days,
       reminder_days: e.reminder_days,
-      reminder_max: e.reminder_max
+      reminder_max: e.reminder_max,
+      embedded: e.embedded,
+      return_url: e.return_url
     }
 
     with :ok <- draft(e),
          {:ok, v} <- Documents.version(d, nil),
-         {:ok, new} <- options(%{e | document_version_id: v.id}, Map.merge(old, attrs), o, d),
+         {:ok, new, p} <- provider(e, attrs[:provider] || e.provider, d),
+         :ok <- same_provider(e, new, attrs),
+         {:ok, new} <- options(%{new | document_version_id: v.id}, Map.merge(old, attrs), o, d),
          {:ok, signers} <-
            if(attrs[:signers],
-             do: build_signers(e, attrs.signers, settings, o),
+             do: build_signers(e, attrs.signers, settings, o, p),
              else: signers_of(e)
            ),
+         :ok <- fits(p, new, signers),
          kept = if(attrs[:signers], do: [], else: e.fields),
          {:ok, new} <- fields(%{new | fields: kept}, v, attrs[:fields], signers),
          do: {:ok, %{old: e, envelope: new, signers: signers, replace?: attrs[:signers] != nil}}
@@ -261,7 +292,8 @@ defmodule Ket.Legal.Envelopes do
     set =
       e
       |> Map.take(
-        ~w(document_version_id order message locale expiry_days reminder_days reminder_max fields)a
+        ~w(document_version_id provider embedded return_url order message locale expiry_days reminder_days reminder_max
+           fields)a
       )
       |> Map.to_list()
 
@@ -324,7 +356,9 @@ defmodule Ket.Legal.Envelopes do
           ]),
         expiry_days: pick.(:expiry_days),
         reminder_days: pick.(:reminder_days),
-        reminder_max: pick.(:reminder_max)
+        reminder_max: pick.(:reminder_max),
+        embedded: attrs[:embedded] == true,
+        return_url: blank(attrs[:return_url])
     }
 
     bad =
@@ -335,7 +369,17 @@ defmodule Ket.Legal.Envelopes do
     cond do
       bad -> invalid("#{bad} must be #{inspect(Settings.signing_range(to_string(bad)))}")
       e.order not in ~w(sequential parallel) -> invalid("order must be sequential or parallel")
+      not web?(e.return_url) -> invalid("return_url must be an http or https URL")
       true -> {:ok, e}
+    end
+  end
+
+  defp web?(nil), do: true
+
+  defp web?(url) do
+    case URI.new(url) do
+      {:ok, %URI{scheme: s, host: h}} -> s in ~w(http https) and h not in [nil, ""]
+      _ -> false
     end
   end
 
@@ -345,7 +389,7 @@ defmodule Ket.Legal.Envelopes do
   defp invalid(message, details \\ %{}),
     do: {:error, Error.new(:invalid_input, message, details)}
 
-  defp build_signers(e, inputs, settings, o) do
+  defp build_signers(e, inputs, settings, o, p) do
     max = o["max_signers"]
     people = Enum.reject(inputs, &(&1[:role] == "cc"))
 
@@ -362,7 +406,9 @@ defmodule Ket.Legal.Envelopes do
         |> Enum.with_index(1)
         |> Enum.sort_by(fn {s, i} -> {s[:role] == "cc", s[:auto] == true, i} end)
         |> Enum.with_index(1)
-        |> all(fn {{s, given}, position} -> build_signer(e, s, given, position, settings, o) end)
+        |> all(fn {{s, given}, position} ->
+          build_signer(e, s, {given, position}, settings, {o, p})
+        end)
     end
   end
 
@@ -376,7 +422,7 @@ defmodule Ket.Legal.Envelopes do
     end)
   end
 
-  defp build_signer(e, s, given, position, settings, o) do
+  defp build_signer(e, s, {given, position}, settings, {o, p}) do
     id = Ket.ID.generate("lgs")
     role = s[:role] || "party"
 
@@ -386,10 +432,11 @@ defmodule Ket.Legal.Envelopes do
              else: invalid("signers #{given}: role must be one of #{Enum.join(@roles, ", ")}")
            ),
          {:ok, who} <- who(s, role, given, settings),
+         {:ok, who} <- at_provider(p, s, who, given),
          :ok <- auto(s, who, given, settings),
          {:ok, verification} <- verification(s, who, role, given, o),
          {:ok, access} <- access(id, s[:access_code], verification, role, given),
-         data = %{"name" => who.name, "email" => who.email, "title" => blank(s[:title])},
+         {:ok, data} <- data(p, s, who, access, given),
          {:ok, sealed} <- Sealed.seal(data, id) do
       {:ok,
        struct!(
@@ -446,6 +493,32 @@ defmodule Ket.Legal.Envelopes do
     end
   end
 
+  # a member signs there by email like everybody else
+  defp at_provider(nil, _s, who, _given), do: {:ok, who}
+
+  defp at_provider(_p, %{auto: true}, _who, given),
+    do:
+      invalid(
+        "signers #{given}: auto signs only with Ket's own signature: leave it out, or use provider: ket"
+      )
+
+  defp at_provider(_p, _s, who, _given),
+    do: {:ok, who |> Map.delete(:member_id) |> Map.put(:provider, true)}
+
+  # only a hash of an access code is kept, except for a vendor, which needs the code itself
+  defp data(p, s, who, access, given) do
+    data = %{"name" => who.name, "email" => who.email, "title" => blank(s[:title])}
+
+    if p && access do
+      code = String.trim(s.access_code)
+
+      with :ok <- Provider.access_code(p, code, given),
+           do: {:ok, Map.put(data, "access_code", code)}
+    else
+      {:ok, data}
+    end
+  end
+
   defp auto(%{auto: true}, %{member_id: id}, given, settings) do
     case Authorities.signature(settings, id) do
       {:ok, %{"auto" => true}} ->
@@ -468,6 +541,8 @@ defmodule Ket.Legal.Envelopes do
   defp auto(_s, _who, _given, _settings), do: :ok
 
   defp verification(_s, %{member_id: _}, _role, _given, _o), do: {:ok, "member"}
+  # its own ways replace Ket's codes
+  defp verification(_s, %{provider: true}, _role, _given, _o), do: {:ok, "provider"}
 
   defp verification(s, _who, _role, given, o) do
     v = s[:verification] || o["verification"]
@@ -498,20 +573,25 @@ defmodule Ket.Legal.Envelopes do
   defp fields(_e, %{source: "rendered"}, [_ | _], _signers),
     do: invalid("fields are for an uploaded PDF: a rendered document has its signature tags")
 
+  # a vendor draws the names itself
+  defp fields(%{provider: p} = e, %{source: "rendered"}, _none, _signers) when p != "ket",
+    do: {:ok, e}
+
   defp fields(e, %{source: "rendered"}, _none, signers) do
-    text = names(signers)
+    text = names(e, signers)
     if Signature.letters?(text), do: {:ok, e}, else: drawable(e, text)
   end
 
   defp fields(e, v, given, signers) do
     with {:ok, pdf} <- Documents.pdf(v),
-         {:ok, %{pages: pages, missing: missing}} <- Render.info(pdf, names(signers)),
+         {:ok, %{pages: pages, missing: missing}} <- Render.info(pdf, names(e, signers)),
          :ok <- if(missing == [], do: :ok, else: undrawable(missing)) do
       if given, do: place(e, given, pages, signers), else: {:ok, e}
     end
   end
 
-  defp names(signers), do: Enum.map_join(signers, " ", & &1.data["name"])
+  defp names(%{provider: "ket"}, signers), do: Enum.map_join(signers, " ", & &1.data["name"])
+  defp names(_e, _signers), do: ""
 
   defp drawable(e, text) do
     with {:ok, %{missing: missing}} <- Render.info(nil, text),
@@ -666,7 +746,7 @@ defmodule Ket.Legal.Envelopes do
          {:ok, v} <- Documents.version(d, nil),
          {:ok, signers} <- signers_of(e),
          {:ok, fields} <- placed(v, e, signers),
-         :ok <- mail_ready(d, signers),
+         :ok <- ready(e, d, signers),
          {:ok, d} <- Documents.move(d, ~w(ready declined), "out_for_signature", v.version) do
       now = DateTime.utc_now()
 
@@ -699,8 +779,9 @@ defmodule Ket.Legal.Envelopes do
             details: %{}
           })
 
-          signers |> Enum.filter(&(&1.role == "cc")) |> Enum.each(&copy/1)
-          advance(e, v.sha256)
+          signers |> Enum.filter(&(&1.role == "cc")) |> Enum.each(&copy(e, &1))
+
+          hand_over(e, v.sha256)
           {:ok, Repo.get!(Envelope, e.id)}
 
         _ ->
@@ -709,15 +790,24 @@ defmodule Ket.Legal.Envelopes do
     end
   end
 
+  defp hand_over(%{provider: "ket"} = e, sha), do: advance(e, sha)
+  defp hand_over(e, _sha), do: Jobs.provider(e.id, "create")
+
   # their link works once there is something to send them
-  defp copy(s) do
-    {_, hash} = SignTokens.link(s.id)
+  defp copy(e, s) do
+    hash = if e.provider == "ket", do: s.id |> SignTokens.link() |> elem(1)
     q = from(x in Signer, where: x.id == ^s.id)
     Repo.update_all(q, set: [status: "copy", token_hash: hash])
   end
 
   defp details(e, d, v),
     do: %{"document" => d.id, "number" => d.number, "version" => v.version, "order" => e.order}
+
+  # a vendor mails its own links
+  defp ready(%{provider: "ket"}, d, signers), do: mail_ready(d, signers)
+
+  defp ready(e, d, _signers),
+    do: with({:ok, _} <- Provider.choose(d.project_id, mail_env(d), e.provider), do: :ok)
 
   defp mail_ready(d, signers) do
     cond do
@@ -778,9 +868,6 @@ defmodule Ket.Legal.Envelopes do
     now = DateTime.utc_now()
     {_, hash} = if s.verification == "member", do: {nil, nil}, else: SignTokens.link(s.id)
 
-    remind =
-      if e.reminder_days > 0 and e.reminder_max > 0, do: DateTime.add(now, e.reminder_days, :day)
-
     {1, _} =
       Repo.update_all(from(x in Signer, where: x.id == ^s.id),
         set: [
@@ -788,7 +875,7 @@ defmodule Ket.Legal.Envelopes do
           auto: false,
           token_hash: hash,
           notified_at: now,
-          next_reminder_at: remind,
+          next_reminder_at: first_reminder(e, now),
           updated_at: now
         ]
       )
@@ -804,12 +891,26 @@ defmodule Ket.Legal.Envelopes do
     Jobs.mail(s.id, "request")
   end
 
+  @doc "When somebody asked at `now` is reminded first, nil for never (nobody is mailed for an `embedded` envelope)."
+  def first_reminder(e, now) do
+    if e.reminder_days > 0 and e.reminder_max > 0 and not e.embedded,
+      do: DateTime.add(now, e.reminder_days, :day)
+  end
+
   @doc """
   Mails the asked signers (or only signer `id`) their link again and forgives them wrong codes: the way out of a lock.
   Once completed, the same for the signed copy.
   """
   @spec remind(Envelope.t(), String.t() | nil, Actor.t()) ::
           {:ok, [Signer.t()]} | {:error, Error.t()}
+  def remind(%{embedded: true}, _id, _actor),
+    do:
+      {:error,
+       Error.new(
+         :conflict,
+         "your app shows this envelope to its signers (embedded): take them there with legal_envelopes.signing_url"
+       )}
+
   def remind(e, id, actor) do
     with {:ok, statuses, mail} <- remindable(e) do
       q = from(s in Signer, where: s.envelope_id == ^e.id and s.status in ^statuses)
@@ -829,6 +930,14 @@ defmodule Ket.Legal.Envelopes do
   end
 
   # whom, and with which mail
+  defp remindable(%{status: "completed", provider: p}) when p != "ket" do
+    {:error,
+     Error.new(
+       :conflict,
+       "the e-signature service mailed the signed copy to its signers, Ket cannot send it again: resend it there, or pass on the file of legal_envelopes.download"
+     )}
+  end
+
   defp remindable(%{status: "completed"}), do: {:ok, ["signed", "copy"], "completed"}
 
   defp remindable(e) do
@@ -851,10 +960,13 @@ defmodule Ket.Legal.Envelopes do
   defp reminded(e, s, by, sha, mail \\ "reminder") do
     Trail.append(e, %{kind: "reminded", actor: by, signer_id: s.id, doc_sha256: sha, details: %{}})
 
-    Jobs.mail(s.id, mail)
+    if e.provider == "ket",
+      do: Jobs.mail(s.id, mail),
+      else: Jobs.provider(e.id, "remind", %{signer_id: s.id})
   end
 
-  defp sha256(e), do: Repo.get!(DocumentVersion, e.document_version_id).sha256
+  @doc false
+  def sha256(e), do: Repo.get!(DocumentVersion, e.document_version_id).sha256
 
   @doc "Ends an envelope before it is completed; call it in a write transaction."
   @spec void(Envelope.t(), String.t() | nil, Actor.t()) ::
@@ -873,12 +985,15 @@ defmodule Ket.Legal.Envelopes do
           details: %{}
         })
 
-        mail_asked(e, "voided")
+        withdraw(e)
       end
 
       {:ok, closed}
     end
   end
+
+  defp withdraw(%{provider: "ket"} = e), do: mail_asked(e, "voided")
+  defp withdraw(e), do: Jobs.provider(e.id, "void")
 
   @doc false
   # to `status` when it still is in one of `from`: whoever comes second loses
@@ -904,8 +1019,9 @@ defmodule Ket.Legal.Envelopes do
     end
   end
 
+  @doc false
   # the document is as it was before it was sent
-  defp reopen(e) do
+  def reopen(e) do
     d = Repo.get!(Document, e.document_id)
 
     if d.status == "out_for_signature",
@@ -930,9 +1046,15 @@ defmodule Ket.Legal.Envelopes do
   @spec sweep(DateTime.t()) :: :ok
   def sweep(now \\ DateTime.utc_now()) do
     each(
-      from(e in Envelope, where: e.status in ["sent", "in_progress"] and e.expires_at <= ^now),
+      from(e in Envelope,
+        where:
+          e.provider == "ket" and e.status in ["sent", "in_progress"] and e.expires_at <= ^now
+      ),
       &expire/1
     )
+
+    # a vendor may have the last signature: it is asked before anything expires
+    Provider.sweep(now)
 
     due(now)
 
@@ -940,7 +1062,10 @@ defmodule Ket.Legal.Envelopes do
     stale = DateTime.add(now, -1, :hour)
 
     each(
-      from(e in Envelope, where: e.status in ["sent", "in_progress"] and e.updated_at <= ^stale),
+      from(e in Envelope,
+        where:
+          e.provider == "ket" and e.status in ["sent", "in_progress"] and e.updated_at <= ^stale
+      ),
       fn e ->
         left =
           from(s in Signer,
@@ -977,11 +1102,15 @@ defmodule Ket.Legal.Envelopes do
 
           announce("legal_document.signature_expired", closed)
           tell_sender(e, "expired")
+          end_there(e)
         end
 
         {:ok, :done}
       end)
   end
+
+  defp end_there(%{provider: "ket"}), do: :ok
+  defp end_there(e), do: Jobs.provider(e.id, "void")
 
   defp due(now) do
     from(s in Signer,
@@ -1005,9 +1134,9 @@ defmodule Ket.Legal.Envelopes do
          do: reminded(e, s, "system", sha256(e))
   end
 
-  # voided, declined and expired envelopes with everything their signers gave (22 §25)
+  # voided, declined, expired and failed envelopes with everything their signers gave (22 §25)
   defp purge(now) do
-    closed = from(e in Envelope, where: e.status in ["voided", "declined", "expired"])
+    closed = from(e in Envelope, where: e.status in ["voided", "declined", "expired", "failed"])
 
     for project_id <- Repo.all(from(e in closed, distinct: true, select: e.project_id)) do
       days = (project_id |> Documents.settings() |> Settings.signing())["retention_days"]
@@ -1112,18 +1241,31 @@ defmodule Ket.Legal.Envelopes do
   def final_pdf(%{final_key: nil} = e),
     do: {:error, Error.new(:conflict, "the envelope is #{e.status}: there is no signed PDF yet")}
 
-  def final_pdf(e) do
-    case Documents.file(e.final_key) do
+  def final_pdf(e), do: file(e.final_key, "signed PDF")
+
+  @doc "The certificate file of the e-sign vendor that completed the envelope."
+  @spec certificate_pdf(Envelope.t()) :: {:ok, binary()} | {:error, Error.t()}
+  def certificate_pdf(%{certificate_key: nil}),
+    do:
+      {:error,
+       Error.new(
+         :not_found,
+         "the envelope has no certificate file of its own: the signed PDF ends with it"
+       )}
+
+  def certificate_pdf(e), do: file(e.certificate_key, "certificate")
+
+  defp file(key, what) do
+    case Documents.file(key) do
       {:ok, pdf} ->
         {:ok, pdf}
 
       _ ->
         {:error,
-         Error.new(:not_found, "the signed PDF is missing from the object storage or damaged")}
+         Error.new(:not_found, "the #{what} is missing from the object storage or damaged")}
     end
   end
 
-  @doc "A link to the signed PDF for `ttl_s` seconds."
-  def final_url(%{final_key: key}, ttl_s, name),
-    do: Storage.presign_get(key, ttl_s, filename: name)
+  @doc "A link to the file at `key` of an envelope for `ttl_s` seconds."
+  def file_url(key, ttl_s, name), do: Storage.presign_get(key, ttl_s, filename: name)
 end

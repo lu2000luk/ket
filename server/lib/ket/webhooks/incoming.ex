@@ -37,7 +37,11 @@ defmodule Ket.Webhooks.Incoming do
     :typeform,
     :tally,
     :surveymonkey,
-    :url_secret
+    :url_secret,
+    :docusign,
+    :dropbox_sign,
+    :documenso,
+    :opensign
   ]
 
   @doc "The verification schemes."

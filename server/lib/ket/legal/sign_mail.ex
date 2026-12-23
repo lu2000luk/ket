@@ -82,6 +82,7 @@ defmodule Ket.Legal.SignMail do
         "url" => url(e, s),
         "expires" => SignText.at(e.expires_at),
         "sha256" => e.final_sha256,
+        "error" => e.error || "",
         "verify_url" => Mail.base() <> "/p/v1/legal/verify"
       }
       |> Map.merge(attached)

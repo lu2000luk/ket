@@ -2,7 +2,7 @@
 
 Ket sends a [legal document](legal-documents.md) to its signers by email, takes their signatures on a page of your own
 install, and returns one PDF with every signature, a certificate of completion and a trail that shows later changes.
-No other service is involved.
+No other service is involved, unless you [pick one](#sign-with-docusign-dropbox-sign-documenso-or-opensign).
 
 **This is not legal advice.** A signature made this way is an electronic signature with evidence, in the sense of the US
 ESIGN Act and UETA, and a *simple* electronic signature under the EU eIDAS regulation. It is not an advanced or
@@ -135,6 +135,67 @@ without a seal; set a new one in time.
 
 The seal has no trusted timestamp (PAdES B-T), so its time is your server's.
 
+## Sign with DocuSign, Dropbox Sign, Documenso or OpenSign
+
+Documents can be signed at one of these services instead. Ket sends them there with the same boxes, follows every step in
+the envelope and its trail, and stores the signed PDF with its hash, as with its own signatures.
+
+1. Add the integration in the project settings under **Integrations**, or with `integrations.create`, and test it.
+2. Name it in an envelope (`"provider": "<name or id>"`), or make it the project's default:
+
+   ```sh
+   curl -X PATCH "$KET_URL/api/v1/projects/$PROJECT/legal/settings" \
+     -H "Authorization: Bearer $KET_TOKEN" -H "Content-Type: application/json" \
+     -d '{"esign_provider": "docusign"}'
+   ```
+
+   `"provider": "ket"` in an envelope goes back to Ket's own signature.
+3. Set up its webhook as below. Without one Ket asks for the state of open envelopes every hour.
+
+| | Needs | Webhook |
+|---|---|---|
+| **DocuSign** (`docusign`) | An app under *Apps and Keys*: integration key, the user ID (a GUID) that sends, an RSA key pair. `environment` is `demo` for a developer account. The user allows the app once in a browser; until then the test shows the link to open. | Make a key under *Connect → Connect Keys* and enter it as `hmac_key`. Nothing else to set up: each envelope brings the address. |
+| **Dropbox Sign** (`dropbox_sign`) | The account's primary API key. For embedded signing also the client ID of an API app. `test_mode` makes free requests that do not bind anybody. | Enter the integration's inbound URL as the account callback under *API → Settings*, or in the API app when you set `client_id`. |
+| **Documenso** (`documenso`) | An API token of the team. `api_url` for your own instance; one without the v2 API gets v1. | Add a webhook with the inbound URL and, as its secret, the one Ket shows when you add the integration. Events: opened, signed, completed, rejected, cancelled. |
+| **OpenSign** (`opensign`) | An API token. `api_url` for the EU, the sandbox or your own instance, with its version, such as `https://eu-app.opensignlabs.com/api/v1.2`. | Enter the inbound URL under *Settings → Webhook*, and the security key shown there as `webhook_key`. |
+
+Your own instance may be on a private network, such as `http://documenso:3000` in the same compose file, but not on
+`localhost`: inside a container that is Ket itself. The addresses it gives out for its files must be public or on the host of
+`api_url`.
+
+Webhooks need `KET_PUBLIC_URL` with https. A wrong key or secret shows as a degraded integration that names the setting.
+
+What is different from Ket's own signature:
+
+- The service writes the emails and checks the signers. `verification`, `auto` and the settings of the signing page do not
+  apply, and members sign by email like everybody else.
+- An `access_code` goes to the service: any text up to 50 characters at DocuSign, 4 to 12 letters and digits at Dropbox
+  Sign, 4 to 12 digits at OpenSign. Documenso has none.
+- OpenSign needs a different email address for every signer. It does not tell who declined, or why.
+- Expiry and reminders are still those of the envelope: Ket asks the service to mail again, and withdraws what is overdue.
+- `legal_envelopes.download` with `file: certificate` returns the service's certificate. Dropbox Sign, and Documenso's v1,
+  put it on the last pages of the signed PDF.
+- The [seal](#seal-the-pdf) is not added: the service has sealed the file, and a change would break that.
+
+An envelope that the service refuses becomes `failed`, with the reason in `error` and a mail to the member who prepared it.
+The document is then `ready` again. If the service has the request already, Ket withdraws it there; when that does not work,
+`error` says so. When the answer got lost, Ket does not send a second time: `error` asks you to look for
+the document at the service first.
+
+### Sign inside your app
+
+With `"embedded": true` nobody is mailed. Your app checks who the signer is, asks for their link and opens it:
+
+```sh
+curl -X POST "$KET_URL/api/v1/projects/$PROJECT/legal/envelopes/$ENVELOPE/signing-url" \
+  -H "Authorization: Bearer $KET_TOKEN" -H "Content-Type: application/json" \
+  -d '{"signer_id": "lgs_01h455vb4pex5vsknk084sn02q"}'
+```
+
+Whoever has the link can sign, so make it on your server when that signer asks. DocuSign's works once within five minutes,
+and its envelopes need a `return_url`, the page where the signer goes afterwards. Dropbox Sign's only opens in its
+[`hellosign-embedded`](https://github.com/hellosign/hellosign-embedded) library with the returned `client_id`.
+
 ## Send from a script
 
 A member approves the template once, and scripts can send its documents:
@@ -159,11 +220,12 @@ events.event("dpa_requested").trigger.background = async (ctx) => {
 };
 ```
 
-`utils.legal.status(number)` has the state in `envelope`. Over REST the same call is `legal_envelopes.request`.
+`provider`, `embedded` and `returnUrl` work here too. `utils.legal.status(number)` has the state in `envelope`. Over REST the same call is `legal_envelopes.request`.
 
 ## Settings
 
-`legal_settings.update` takes them in `signing`; `null` goes back to the default.
+`legal_settings.update` takes them in `signing`; `null` goes back to the default. `esign_provider`, beside `signing`, is who
+signs unless an envelope names somebody else (`ket`).
 
 | Option | Default | |
 |---|---|---|
@@ -175,7 +237,7 @@ events.event("dpa_requested").trigger.background = async (ctx) => {
 | `session_hours` | 12 | how long a browser stays verified |
 | `max_signers` | 10 | per envelope |
 | `attach_max_mb` | 10 | a larger signed PDF is a link in the email |
-| `retention_days` | 365 | voided, declined and expired envelopes are deleted after this |
+| `retention_days` | 365 | voided, declined, expired and failed envelopes are deleted after this |
 | `contact` | privacy contact | who gives out paper copies |
 | `accent`, `background`, `contrast`, `scheme` | | look of the signing page |
 | `disclosure` | built in | consent text per locale, Markdown |

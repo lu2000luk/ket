@@ -21,6 +21,8 @@ POST /api/v1/projects/{project_id}/legal/envelopes/{id}/send
 Sends a draft envelope: the signers get their links by email, in order or all at once, and the document is
 out_for_signature with this exact version. When the last one has signed, the signed PDF with its certificate is made
 and mailed to everybody (webhook legal_document.signed). Needs an email connection or KET_SMTP_URL, and KET_PUBLIC_URL.
+With an e-signature integration as provider it goes there within seconds and the integration mails the signers; when
+it refuses, the envelope is failed with the reason in error.
 
 ## Parameters
 
@@ -45,6 +47,7 @@ Response `200`:
 ```json
 {
   "bytes": null,
+  "certificate": false,
   "closed_at": null,
   "completed_at": null,
   "created_at": "2026-12-10T09:00:00.000000Z",
@@ -52,9 +55,11 @@ Response `200`:
   "document_id": "lgd_01h455vb4pex5vsknk084sn02q",
   "document_number": "DPA-2026-0001",
   "document_title": "Data Processing Agreement",
+  "embedded": false,
   "error": null,
   "expires_at": "2027-01-09T09:00:00.000000Z",
   "expiry_days": 30,
+  "external_id": null,
   "fields": [],
   "id": "lge_01h455vb4pex5vsknk084sn02q",
   "locale": "en",
@@ -65,6 +70,7 @@ Response `200`:
   "provider": "ket",
   "reminder_days": 3,
   "reminder_max": 3,
+  "return_url": null,
   "sent_at": "2026-12-10T09:00:00.000000Z",
   "sha256": null,
   "signers": [

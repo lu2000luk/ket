@@ -238,7 +238,7 @@ defmodule Ket.Ops.Legal.SettingsUpdate do
     summary: "Change the project's legal settings",
     description:
       "Changes the owner's company facts (merged; null or an empty text removes one), default locale, paper, cookies (the " <>
-        "whole list), legal bases, notice days, the public pages (theme, texts, origins; merged), e-signature options " <>
+        "whole list), legal bases, notice days, the public pages (theme, texts, origins; merged), esign_provider (ket or an e-signature integration), e-signature options " <>
         "(signing, merged; null: the default) or signing_authorities (all of them). Documents already rendered keep " <>
         "their text and sent envelopes their dates; the next render uses the new facts, the pages change at once. The " <>
         "seal has legal_settings.set_seal.",
@@ -264,7 +264,7 @@ defmodule Ket.Ops.Legal.SettingsUpdate do
   @impl true
   def run(_actor, input, opts) do
     keys =
-      ~w(company default_locale paper cookies legal_bases notice_days page signing signing_authorities)a
+      ~w(company default_locale paper cookies legal_bases notice_days page esign_provider signing signing_authorities)a
 
     attrs =
       for {k, v} <- input |> Op.params() |> Map.take(keys), into: %{} do

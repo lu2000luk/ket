@@ -2,7 +2,7 @@ defmodule Ket.Ops.Legal.EnvelopeView do
   @moduledoc false
   # schemas and views of the e-signature Ops (22 §18, #426)
   alias Ket.{Actor, Error}
-  alias Ket.Legal.{Envelope, Envelopes, Settings, Signature, SignText}
+  alias Ket.Legal.{Envelope, Envelopes, Provider, Settings, Signature, SignText}
   alias Ket.Ops.Legal.Common
   alias OpenApiSpex.Schema
 
@@ -69,6 +69,21 @@ defmodule Ket.Ops.Legal.EnvelopeView do
       message:
         Common.string("a note to the signers in the email", %{maxLength: 2000, nullable: true}),
       locale: Common.locale(),
+      provider:
+        Common.string(
+          "who collects the signatures: ket (the built-in e-signature) or the id or name of an integration that provides esign (DocuSign, Dropbox Sign, Documenso, OpenSign); default: legal_settings esign_provider",
+          %{maxLength: 100}
+        ),
+      embedded: %Schema{
+        type: :boolean,
+        description:
+          "integrations only: nobody is mailed, your app sends each signer to legal_envelopes.signing_url (default false)"
+      },
+      return_url:
+        Common.string("integrations only: where a signer goes after signing", %{
+          maxLength: 2000,
+          nullable: true
+        }),
       expiry_days: ranged("expiry_days", "days the signers have (default: the setting)"),
       reminder_days: ranged("reminder_days", "days between reminders; 0: none"),
       reminder_max: ranged("reminder_max", "most reminders per signer"),
@@ -124,7 +139,7 @@ defmodule Ket.Ops.Legal.EnvelopeView do
     }
   end
 
-  @keys ~w(signers order message locale expiry_days reminder_days reminder_max fields)a
+  @keys ~w(signers order message locale provider embedded return_url expiry_days reminder_days reminder_max fields)a
 
   @doc false
   # the options the caller sent, for `Envelopes.build/3` and `rebuild/3`
@@ -133,7 +148,7 @@ defmodule Ket.Ops.Legal.EnvelopeView do
       input
       |> Ket.Op.params()
       |> Map.take(@keys)
-      |> Map.merge(Ket.Op.nulls(opts, [:message]))
+      |> Map.merge(Ket.Op.nulls(opts, [:message, :return_url]))
 
   @doc false
   # an access code is a secret between the sender and the signer: a model never passes one (07 §2.1)
@@ -181,6 +196,18 @@ defmodule Ket.Ops.Legal.EnvelopeView do
       version:
         Common.number("the version that is signed; of a draft, the one it was checked with"),
       provider: Common.string("ket: the built-in e-signature; else the integration (`int_...`)"),
+      external_id:
+        Common.nullable("the integration's id of it; null: Ket's own, or not handed over yet"),
+      embedded: %Schema{
+        type: :boolean,
+        description: "the integration mails nobody: signers come from your app (signing_url)"
+      },
+      return_url: Common.nullable("where a signer goes after signing at the integration"),
+      certificate: %Schema{
+        type: :boolean,
+        description:
+          "the integration gave a certificate file (download with file: certificate); Ket's own is part of the PDF"
+      },
       status: Common.string("in_progress: somebody signed", %{enum: Envelope.statuses()}),
       order:
         Common.string("sequential: one after another; parallel: all at once", %{
@@ -194,9 +221,12 @@ defmodule Ket.Ops.Legal.EnvelopeView do
       sent_at: Common.at_or_null("when it was sent; null: a draft"),
       expires_at: Common.at_or_null("when signing ends"),
       completed_at: Common.at_or_null("when everybody had signed and the PDF was made"),
-      closed_at: Common.at_or_null("when it was declined, voided or expired"),
+      closed_at: Common.at_or_null("when it was declined, voided or expired, or failed"),
       void_reason: Common.nullable("why it was voided"),
-      error: Common.nullable("why the signed PDF is not made yet; it is tried again every hour"),
+      error:
+        Common.nullable(
+          "why it failed, or what does not work right now (the signed PDF, the integration); tried again every hour"
+        ),
       sha256: Common.nullable("SHA-256 of the signed PDF"),
       bytes: %Schema{type: :integer, nullable: true, description: "size of the signed PDF"},
       signers: %Schema{
@@ -216,7 +246,9 @@ defmodule Ket.Ops.Legal.EnvelopeView do
                 enum: ~w(waiting notified opened verified signed declined copy)
               }),
             verification:
-              Common.string("how they prove who they are", %{enum: ~w(link_and_code link member)}),
+              Common.string("how they prove who they are; provider: as the integration asks", %{
+                enum: ~w(link_and_code link member provider)
+              }),
             access_code: %Schema{type: :boolean, description: "an access code is asked"},
             member_id:
               Common.nullable("the member who signs for the owner; null: signs by email"),
@@ -277,13 +309,15 @@ defmodule Ket.Ops.Legal.EnvelopeView do
   defp view(e, subject, signers, limits, mask?) do
     e
     |> Map.take(
-      ~w(id project_id document_id provider status order locale message expiry_days reminder_days reminder_max sent_at
+      ~w(id project_id document_id provider embedded return_url status order locale message expiry_days reminder_days reminder_max sent_at
          expires_at completed_at closed_at void_reason error fields created_by updated_at)a
     )
     |> Map.merge(%{
       document_number: subject.number,
       document_title: subject.title,
       version: subject.version,
+      external_id: Provider.external_id(e),
+      certificate: e.certificate_key != nil,
       sha256: e.final_sha256,
       bytes: e.final_bytes,
       signers: Enum.map(signers, &signer(&1, limits, mask?)),
@@ -323,6 +357,10 @@ defmodule Ket.Ops.Legal.EnvelopeView do
         document_title: "Data Processing Agreement",
         version: 1,
         provider: "ket",
+        external_id: nil,
+        embedded: false,
+        return_url: nil,
+        certificate: false,
         status: "sent",
         order: "sequential",
         locale: "en",
@@ -823,7 +861,7 @@ defmodule Ket.Ops.Legal.EnvelopesDownload do
   @moduledoc "Op `legal_envelopes.download` (22 §18)."
 
   alias Ket.{Error, Repo}
-  alias Ket.Legal.{Envelopes, Trail}
+  alias Ket.Legal.{Envelopes, Render, Trail}
   alias Ket.Ops.Legal.{Common, EnvelopeView}
 
   @ttl_s 300
@@ -840,6 +878,11 @@ defmodule Ket.Ops.Legal.EnvelopesDownload do
       properties: %{
         project_id: Common.project(),
         id: EnvelopeView.envelope_id(),
+        file:
+          Common.string(
+            "signed (default): the signed PDF; certificate: the certificate file of an e-signature integration",
+            %{enum: ~w(signed certificate)}
+          ),
         inline: %Schema{
           type: :boolean,
           description: "return the PDF as base64 in `data` instead of a link"
@@ -875,7 +918,8 @@ defmodule Ket.Ops.Legal.EnvelopesDownload do
     description: """
     Returns a link to the signed PDF of a completed envelope with its certificate of completion, valid for five minutes, or
     the PDF as base64 with inline: true. It names the signers, so it needs pii:read. Every call is audited and is a step of
-    the signing trail. The unsigned original comes from legal_documents.download.
+    the signing trail. An e-signature integration may give its certificate as a file of its own (file: certificate). The
+    unsigned original comes from legal_documents.download.
     """,
     permission: "legal:read",
     scope: :project,
@@ -905,22 +949,23 @@ defmodule Ket.Ops.Legal.EnvelopesDownload do
   def run(actor, input, opts) do
     with {:ok, e} <- Envelopes.get(opts[:target].project_id, input.id),
          :ok <- allowed(opts[:mask_pii]),
-         {:ok, pdf} <- Envelopes.final_pdf(e),
-         name = "#{Envelopes.subjects([e])[e.id].number}-signed.pdf",
-         {:ok, file} <- file(e, pdf, name, input.inline) do
+         what = input.file || "signed",
+         {:ok, pdf} <- pdf(e, what),
+         name = "#{Envelopes.subjects([e])[e.id].number}-#{what}.pdf",
+         {:ok, file} <- file(e, what, pdf, name, input.inline) do
       {:ok, _} =
         Repo.transact_write(fn ->
           row = %{
             kind: "downloaded",
             actor: actor.id || "system",
             doc_sha256: e.final_sha256,
-            details: %{}
+            details: if(what == "signed", do: %{}, else: %{"file" => what})
           }
 
           {:ok, Trail.append(e, row)}
         end)
 
-      {:ok, Map.merge(file, %{filename: name, sha256: e.final_sha256, bytes: e.final_bytes})}
+      {:ok, Map.merge(file, %{filename: name, sha256: Render.sha256(pdf), bytes: byte_size(pdf)})}
     end
   end
 
@@ -929,11 +974,17 @@ defmodule Ket.Ops.Legal.EnvelopesDownload do
   defp allowed(_mask),
     do: {:error, Error.new(:forbidden, "the signed PDF names its signers: it needs pii:read")}
 
-  defp file(_e, pdf, _name, true),
+  defp pdf(e, "certificate"), do: Envelopes.certificate_pdf(e)
+  defp pdf(e, _signed), do: Envelopes.final_pdf(e)
+
+  defp key(e, "certificate"), do: e.certificate_key
+  defp key(e, _signed), do: e.final_key
+
+  defp file(_e, _what, pdf, _name, true),
     do: {:ok, %{url: nil, expires_at: nil, data: Base.encode64(pdf)}}
 
-  defp file(e, _pdf, name, _inline) do
-    with {:ok, url} <- Envelopes.final_url(e, @ttl_s, name) do
+  defp file(e, what, _pdf, name, _inline) do
+    with {:ok, url} <- Envelopes.file_url(key(e, what), @ttl_s, name) do
       expires = DateTime.utc_now() |> DateTime.add(@ttl_s) |> DateTime.truncate(:second)
       {:ok, %{url: url, expires_at: expires, data: nil}}
     end
@@ -971,7 +1022,8 @@ defmodule Ket.Ops.Legal.EnvelopesCreate do
     Prepares the current version of a ready (or declined) document for electronic signature, as a draft nobody hears of
     until legal_envelopes.send. signers: party people by name and email, the owner's by member_id (a signing authority of
     legal_settings; auto: true signs with their stored signature). Every signer needs a signature box: the signature tags
-    of a rendered document, or fields on an uploaded PDF. A document has one open envelope at a time. The result is a
+    of a rendered document, or fields on an uploaded PDF. A document has one open envelope at a time. provider: an
+    e-signature integration signs instead of Ket. The result is a
     simple electronic signature with evidence (ESIGN, eIDAS); whether that is enough is not legal advice.
     """,
     permission: "legal:admin",
@@ -1089,7 +1141,8 @@ defmodule Ket.Ops.Legal.EnvelopesUpdate do
          {:ok, e} <- Envelopes.store(built),
          {:ok, view} <- EnvelopeView.one(e, opts) do
       changes =
-        for k <- ~w(order message locale expiry_days reminder_days reminder_max)a,
+        for k <-
+              ~w(provider embedded return_url order message locale expiry_days reminder_days reminder_max)a,
             Map.get(built.old, k) != Map.get(e, k),
             into: %{},
             do: {k, [Map.get(built.old, k), Map.get(e, k)]}
@@ -1142,6 +1195,8 @@ defmodule Ket.Ops.Legal.EnvelopesSend do
     Sends a draft envelope: the signers get their links by email, in order or all at once, and the document is
     out_for_signature with this exact version. When the last one has signed, the signed PDF with its certificate is made
     and mailed to everybody (webhook legal_document.signed). Needs an email connection or KET_SMTP_URL, and KET_PUBLIC_URL.
+    With an e-signature integration as provider it goes there within seconds and the integration mails the signers; when
+    it refuses, the envelope is failed with the reason in error.
     """,
     permission: "legal:admin",
     scope: :project,
@@ -1165,6 +1220,91 @@ defmodule Ket.Ops.Legal.EnvelopesSend do
     with {:ok, old} <- Envelopes.get(opts[:target].project_id, input.id),
          {:ok, e} <- Envelopes.send(old, actor),
          do: EnvelopeView.result(e, opts, old.status)
+  end
+end
+
+defmodule Ket.Ops.Legal.EnvelopesSigningUrl do
+  @moduledoc "Op `legal_envelopes.signing_url` (22 §15, §18): embedded signing at an e-signature integration."
+
+  alias Ket.Legal.{Envelopes, Provider}
+  alias Ket.Ops.Legal.{Common, EnvelopeView}
+
+  defmodule Input do
+    @moduledoc false
+    require OpenApiSpex
+    alias Ket.Ops.Legal.{Common, EnvelopeView}
+
+    OpenApiSpex.schema(%{
+      title: "LegalEnvelopesSigningUrlInput",
+      type: :object,
+      properties: %{
+        project_id: Common.project(),
+        id: EnvelopeView.envelope_id(),
+        signer_id: Common.string("the signer who signs now (`lgs_...`)")
+      },
+      required: [:project_id, :id, :signer_id],
+      additionalProperties: false
+    })
+  end
+
+  defmodule Output do
+    @moduledoc false
+    require OpenApiSpex
+    alias Ket.Ops.Legal.Common
+
+    OpenApiSpex.schema(%{
+      title: "LegalEnvelopeSigningUrl",
+      type: :object,
+      properties: %{
+        url: Common.string("the signing page of this signer: whoever has it can sign"),
+        expires_at: Common.at_or_null("when it stops working; DocuSign's also works only once"),
+        kind: Common.string("the integration's kind, e.g. `docusign`"),
+        client_id:
+          Common.nullable(
+            "Dropbox Sign: the app's client id, its page only opens in their hellosign-embedded library"
+          )
+      }
+    })
+  end
+
+  use Ket.Op,
+    name: "legal_envelopes.signing_url",
+    summary: "Get a signer's embedded signing link",
+    description: """
+    Returns the link where one signer of an envelope with embedded: true signs at the e-signature integration, for your
+    app to open for that signer after it checked who they are. Only while the envelope is open and it is their turn. Make
+    it when the signer is there: it expires. Never for agents and MCP clients.
+    """,
+    permission: "legal:write",
+    scope: :project,
+    input: Input,
+    output: Output,
+    http: {:post, "/api/v1/projects/:project_id/legal/envelopes/:id/signing-url"},
+    risk: :read,
+    toolset: :legal,
+    exposure: [:rest],
+    audit_read: true,
+    examples: [
+      %{
+        input: %{
+          project_id: Common.ids().project,
+          id: EnvelopeView.id(),
+          signer_id: EnvelopeView.signer()
+        },
+        output: %{
+          url: "https://demo.docusign.net/Signing/MTRedeem/v1/3b1f0c6e",
+          expires_at: "2026-12-10T09:05:00Z",
+          kind: "docusign",
+          client_id: nil
+        },
+        note: "the first signer is on your page"
+      }
+    ]
+
+  @impl true
+  def run(_actor, input, opts) do
+    with {:ok, e} <- Envelopes.get(opts[:target].project_id, input.id),
+         do: Provider.signing_url(e, input.signer_id)
   end
 end
 

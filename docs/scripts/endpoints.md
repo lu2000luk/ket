@@ -186,7 +186,7 @@ webhooks.incoming("stripe").receive = async (ctx) => {
 2. **Name** it like the handler: `stripe` above.
 3. Pick the **scheme** that verifies the sender: `standard_webhooks`, `stripe`, `github`, `gitlab`, `gitea`,
    `slack`, `shopify`, `twilio`, `jwt`, `basic`, `hmac`, `bearer`, `grafana`, `cap`, `typeform`, `tally`,
-   `surveymonkey`, `url_secret` or `none`. Stripe, Slack, Shopify and Twilio need the provider's signing secret;
+   `surveymonkey`, `url_secret`, `docusign`, `dropbox_sign`, `documenso`, `opensign` or `none`. Stripe, Slack, Shopify and Twilio need the provider's signing secret;
    for the others Ket generates one and shows it once.
 4. Optional: `allowed_cidrs` (the provider's published address ranges) and `handlers` (only these script slugs
    run for this endpoint).

@@ -11,7 +11,8 @@ defmodule KetWeb.Edge.Hooks do
      (`Ket.Ingest.Inflight`, 503) around the body read (1 MiB, the ingest body deadline) and the insert;
   5. `Ket.Webhooks.receive_incoming/4` verifies the raw body (401 `unauthenticated` on any failure, nothing kept but
      the log row); the signed URL for Twilio is `KET_PUBLIC_URL` + path + query, else the request URL;
-  6. the `webhooks.receive` job is inserted (`Ket.Scripts.Jobs.WebhookReceive`), then `202 {"status":"accepted"}`.
+  6. the `webhooks.receive` job is inserted (`Ket.Scripts.Jobs.WebhookReceive`), then `202 {"status":"accepted"}`
+     (Dropbox Sign only counts a 200 whose body has `Hello API Event Received` as delivered).
      A replayed or redelivered request within the scheme's window gets the same 202 and no second job.
 
   An integration's inbound endpoint (12 §2.1, `Ket.Integrations.for_webhook/1`) is verified the same way and queues a
@@ -170,7 +171,7 @@ defmodule KetWeb.Edge.Hooks do
         # 13 §15.2: the signature check and the job that carries the request (13 §15.5 `job`)
         case enqueue(e, conn, body, ip) do
           {:ok, :ignored} ->
-            accepted_resp(conn)
+            accepted_resp(conn, e)
 
           {:ok, %Oban.Job{} = job} ->
             accepted(conn, e, job, ip: ip, bytes: byte_size(body))
@@ -195,15 +196,18 @@ defmodule KetWeb.Edge.Hooks do
   defp trace_job(other), do: other
 
   # a duplicate (inside the scheme's replay window) shares the first request's job
-  defp accepted(conn, %Revenue.Source{}, _job, _log), do: accepted_resp(conn)
+  defp accepted(conn, %Revenue.Source{} = e, _job, _log), do: accepted_resp(conn, e)
 
   defp accepted(conn, e, job, log) do
     status = if job.conflict?, do: :duplicate, else: :received
     Webhooks.log_incoming(e, status, Keyword.put(log, :job_id, job.id))
-    accepted_resp(conn)
+    accepted_resp(conn, e)
   end
 
-  defp accepted_resp(conn),
+  defp accepted_resp(conn, %{scheme: :dropbox_sign}),
+    do: conn |> put_resp_content_type("text/plain") |> send_resp(200, "Hello API Event Received")
+
+  defp accepted_resp(conn, _e),
     do:
       conn
       |> put_resp_content_type("application/json")

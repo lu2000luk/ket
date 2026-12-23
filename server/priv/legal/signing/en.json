@@ -87,6 +87,8 @@
   "mail_expired_body": "Hello {name},\n\nthe time to sign {title} ({number}) ran out before everyone signed. Send it again from the document in Ket.",
   "mail_blocked_subject": "Needs you: {title}",
   "mail_blocked_body": "Hello {name},\n\neveryone else has signed {title} ({number}), but Ket did not sign for {member}: they are disabled, have no access to the project any more or are no longer a signing authority.\n\nGive that back and Ket signs within the hour, or withdraw the document and send it with another signer:\n{url}",
+  "mail_failed_subject": "Not sent for signature: {title}",
+  "mail_failed_body": "Hello {name},\n\n{title} ({number}) could not be sent for signature, so nobody can sign it.\n\n{error}\n\nThe document is ready to be sent again from Ket.",
   "cert_title": "Certificate of completion",
   "cert_document": "Document",
   "cert_version": "Version",

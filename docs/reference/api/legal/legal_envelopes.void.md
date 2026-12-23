@@ -45,6 +45,7 @@ Response `200`:
 ```json
 {
   "bytes": null,
+  "certificate": false,
   "closed_at": "2026-12-10T09:00:00.000000Z",
   "completed_at": null,
   "created_at": "2026-12-10T09:00:00.000000Z",
@@ -52,9 +53,11 @@ Response `200`:
   "document_id": "lgd_01h455vb4pex5vsknk084sn02q",
   "document_number": "DPA-2026-0001",
   "document_title": "Data Processing Agreement",
+  "embedded": false,
   "error": null,
   "expires_at": "2027-01-09T09:00:00.000000Z",
   "expiry_days": 30,
+  "external_id": null,
   "fields": [],
   "id": "lge_01h455vb4pex5vsknk084sn02q",
   "locale": "en",
@@ -65,6 +68,7 @@ Response `200`:
   "provider": "ket",
   "reminder_days": 3,
   "reminder_max": 3,
+  "return_url": null,
   "sent_at": "2026-12-10T09:00:00.000000Z",
   "sha256": null,
   "signers": [

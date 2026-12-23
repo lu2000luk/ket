@@ -718,6 +718,11 @@ defmodule Ket.Ops.Legal.Common do
           %{minimum: 1, maximum: 365}
         ),
       page: page(),
+      esign_provider:
+        string(
+          "who collects signatures when an envelope names no provider: ket, or an integration that provides esign (id or name)",
+          %{maxLength: 100}
+        ),
       signing: %Schema{
         type: :object,
         description: "the built-in e-signature; null puts an option back to its default",
@@ -908,6 +913,7 @@ defmodule Ket.Ops.Legal.Common do
        s
        |> settings()
        |> Map.merge(%{
+         esign_provider: s.esign_provider,
          signing: Settings.signing(s),
          signing_authorities: s.signing_authorities,
          seal: s.seal,
@@ -962,6 +968,7 @@ defmodule Ket.Ops.Legal.Common do
       legal_bases: %{analytics: "legitimate_interests"},
       notice_days: 30,
       page: %{theme: %{accent: "#1d4ed8"}},
+      esign_provider: "ket",
       signing: %Settings{} |> Settings.signing() |> Map.put("expiry_days", 14),
       signing_authorities: [@ids.member],
       seal: %{

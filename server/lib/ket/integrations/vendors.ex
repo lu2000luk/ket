@@ -20,6 +20,7 @@ defmodule Ket.Integrations.Vendors do
   @forms "form answers of respondents"
   @code "source code, releases and commit authors"
   @campaigns "campaign names and totals"
+  @documents "agreements with the names and email addresses of their signers"
   @backups "backup files (encrypted when the plan says so)"
 
   @vendors %{
@@ -375,6 +376,20 @@ defmodule Ket.Integrations.Vendors do
       country: "US",
       mechanism: "sccs",
       hosts: ~w(windmill.dev)
+    },
+    "docusign" => %{
+      name: "Docusign, Inc.",
+      purpose: "electronic signatures",
+      data: @documents,
+      country: "US",
+      mechanism: "sccs"
+    },
+    "dropbox_sign" => %{
+      name: "Dropbox, Inc.",
+      purpose: "electronic signatures",
+      data: @documents,
+      country: "US",
+      mechanism: "sccs"
     }
   }
 
@@ -386,6 +401,7 @@ defmodule Ket.Integrations.Vendors do
     "forms" => {"forms and surveys", @forms, true},
     "backups" => {"backup storage", @backups, true},
     "crashes" => {"crash reports", "crash reports with user ids and IP addresses", true},
+    "esign" => {"electronic signatures", @documents, true},
     "forges" => {"source code hosting", @code, false},
     "status" => {"uptime monitoring", "none", false}
   }

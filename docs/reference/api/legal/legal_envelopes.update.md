@@ -27,13 +27,16 @@ Changes an envelope that was not sent yet: options one by one, signers as a whol
 |---|---|---|---|---|
 | `project_id` | path | string | yes | Project id (`prj_...`) |
 | `id` | path | string | yes | envelope id (`lge_...`) |
+| `embedded` | body | boolean |  | integrations only: nobody is mailed, your app sends each signer to legal_envelopes.signing_url (default false) |
 | `expiry_days` | body | integer |  | days the signers have (default: the setting) |
 | `fields` | body | object[] |  | boxes on an uploaded PDF, in points from the bottom left corner of the page (a rendered document has its signature tags) |
 | `locale` | body | string |  | locale, e.g. en or pt-BR |
 | `message` | body | string \| null |  | a note to the signers in the email |
 | `order` | body | "sequential" \| "parallel" |  | ask one after the other (default) or all at once |
+| `provider` | body | string |  | who collects the signatures: ket (the built-in e-signature) or the id or name of an integration that provides esign (DocuSign, Dropbox Sign, Documenso, OpenSign); default: legal_settings esign_provider |
 | `reminder_days` | body | integer |  | days between reminders; 0: none |
 | `reminder_max` | body | integer |  | most reminders per signer |
+| `return_url` | body | string \| null |  | integrations only: where a signer goes after signing |
 | `signers` | body | object[] |  | who signs, in signing order; members who sign automatically come after the others and copies (cc) last |
 
 ## Example
@@ -54,6 +57,7 @@ Response `200`:
 ```json
 {
   "bytes": null,
+  "certificate": false,
   "closed_at": null,
   "completed_at": null,
   "created_at": "2026-12-10T09:00:00.000000Z",
@@ -61,9 +65,11 @@ Response `200`:
   "document_id": "lgd_01h455vb4pex5vsknk084sn02q",
   "document_number": "DPA-2026-0001",
   "document_title": "Data Processing Agreement",
+  "embedded": false,
   "error": null,
   "expires_at": null,
   "expiry_days": 14,
+  "external_id": null,
   "fields": [],
   "id": "lge_01h455vb4pex5vsknk084sn02q",
   "locale": "en",
@@ -74,6 +80,7 @@ Response `200`:
   "provider": "ket",
   "reminder_days": 3,
   "reminder_max": 3,
+  "return_url": null,
   "sent_at": null,
   "sha256": null,
   "signers": [

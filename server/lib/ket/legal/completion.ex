@@ -5,6 +5,9 @@ defmodule Ket.Legal.Completion do
   file, it is stored encrypted beside the original, and one transaction completes the envelope: the document is
   `signed`, the trail gets its last row, the audit log the file's hash and the trail's, and everybody their mail.
 
+  An envelope signed at an e-sign vendor (#427) comes with its final PDF: `provider/3` stores it and ends the envelope the
+  same way.
+
   Runs in a job that may run again at any point: nothing is visible before that transaction, and a second run of a
   completed envelope does nothing.
   """
@@ -32,7 +35,7 @@ defmodule Ket.Legal.Completion do
   @doc "Completes envelope `id` when everybody has signed. `:ok`, or `{:error, message}` to try again."
   @spec run(String.t()) :: :ok | {:error, String.t()}
   def run(id) do
-    with %Envelope{} = e <- Repo.get(Envelope, id),
+    with %Envelope{provider: "ket"} = e <- Repo.get(Envelope, id),
          true <- Envelope.open?(e),
          :ok <- autos(e),
          {:ok, signers} <- Envelopes.signers_of(e),
@@ -130,40 +133,80 @@ defmodule Ket.Legal.Completion do
            if(seal, do: Map.put(input, :seal, placeholder(seal, settings, now)), else: input),
          {:ok, out} <- Render.stamp(pdf, input) do
       final = seal(pdf <> out.update, out.contents, seal)
-      project = Tenancy.get_project(e.project_id)
-
-      # a name of its own: of two runs at once the slower one must not replace the file the other one recorded
-      name = "signed-#{e.id}-#{Base.encode16(:crypto.strong_rand_bytes(4), case: :lower)}.pdf"
-      key = Enum.join([project.org_id, e.project_id, "legal", d.id, v.id, name], "/")
-
-      case Storage.put(key, Sealed.seal_file(final, v.body["file_key"], key)) do
-        {:ok, _} ->
-          {:ok,
-           %{
-             envelope: e,
-             document: d,
-             version: v,
-             signers: signers,
-             org_id: project.org_id,
-             key: key,
-             sha256: Render.sha256(final),
-             bytes: byte_size(final),
-             sealed?: seal != nil,
-             at: now
-           }}
-
-        {:error, why} ->
-          {:error,
-           Error.new(
-             :unavailable,
-             "the signed PDF could not be stored (#{inspect(why)}): check the object storage"
-           )}
-      end
+      details = %{"seal" => seal != nil}
+      stored(%{envelope: e, document: d, version: v, signers: signers, at: now}, final, details)
     end
   end
 
+  defp stored(%{envelope: e} = b, final, details) do
+    org_id = Tenancy.get_project(e.project_id).org_id
+
+    with {:ok, key} <- put(b, org_id, "signed", final) do
+      {:ok,
+       Map.merge(b, %{
+         org_id: org_id,
+         key: key,
+         certificate_key: nil,
+         sha256: Render.sha256(final),
+         bytes: byte_size(final),
+         details: details
+       })}
+    end
+  end
+
+  # a name of its own: of two runs at once the slower one must not replace the file the other one recorded
+  defp put(%{envelope: e, document: d, version: v}, org_id, what, file) do
+    name = "#{what}-#{e.id}-#{Base.encode16(:crypto.strong_rand_bytes(4), case: :lower)}.pdf"
+    key = Enum.join([org_id, e.project_id, "legal", d.id, v.id, name], "/")
+
+    case Storage.put(key, Sealed.seal_file(file, v.body["file_key"], key)) do
+      {:ok, _} ->
+        {:ok, key}
+
+      {:error, why} ->
+        {:error,
+         Error.new(
+           :unavailable,
+           "the signed PDF could not be stored (#{inspect(why)}): check the object storage"
+         )}
+    end
+  end
+
+  @doc """
+  Completes an envelope with the files its e-sign vendor returned (`Ket.Integrations.ESign.download/3`): the PDF is hashed
+  and stored as it came, the vendor's certificate beside it. The vendor has mailed the signers, so only the sender hears
+  of it from Ket.
+  """
+  @spec provider(Envelope.t(), %{pdf: binary(), certificate: binary() | nil}, String.t()) ::
+          :ok | {:error, String.t()}
+  def provider(e, files, kind) do
+    with {:ok, d, v} <- Envelopes.subject(e),
+         b = %{envelope: e, document: d, version: v, signers: [], at: DateTime.utc_now()},
+         {:ok, b} <- stored(b, files.pdf, %{"provider" => kind}),
+         {:ok, b} <- certificate_file(b, files.certificate) do
+      finish(b)
+    else
+      {:error, %Error{message: m}} -> {:error, m}
+    end
+  end
+
+  defp certificate_file(b, nil), do: {:ok, b}
+
+  defp certificate_file(b, pdf) do
+    case put(b, b.org_id, "certificate", pdf) do
+      {:ok, key} ->
+        details = Map.put(b.details, "certificate_sha256", Render.sha256(pdf))
+        {:ok, %{b | certificate_key: key, details: details}}
+
+      error ->
+        Storage.delete(b.key)
+        error
+    end
+  end
+
+  @doc false
   # what people signed is what gets stamped, whatever happened to the storage since
-  defp same_file(pdf, v) do
+  def same_file(pdf, v) do
     if Render.sha256(pdf) == v.sha256,
       do: :ok,
       else:
@@ -299,6 +342,7 @@ defmodule Ket.Legal.Completion do
       final_key: b.key,
       final_sha256: b.sha256,
       final_bytes: b.bytes,
+      certificate_key: b.certificate_key,
       error: nil
     ]
 
@@ -311,7 +355,7 @@ defmodule Ket.Legal.Completion do
             kind: "completed",
             actor: "system",
             doc_sha256: b.version.sha256,
-            details: %{"final_sha256" => b.sha256, "seal" => b.sealed?}
+            details: Map.put(b.details, "final_sha256", b.sha256)
           })
 
         audit(b, last)
@@ -327,7 +371,7 @@ defmodule Ket.Legal.Completion do
 
       {:error, %Error{} = why} ->
         # voided meanwhile, or another run was faster: no row names this file
-        Storage.delete(b.key)
+        for key <- [b.key, b.certificate_key], key, do: Storage.delete(key)
         if why.code == :conflict, do: :ok, else: {:error, why.message}
     end
   end
