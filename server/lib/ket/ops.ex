@@ -493,6 +493,7 @@ defmodule Ket.Ops do
     Ket.Ops.CloudflareWorkers.List,
     Ket.Ops.CloudflareWorkers.Track,
     Ket.Ops.CloudflareWorkers.Untrack,
+    Ket.Ops.CloudflareZones.List,
     Ket.Ops.CloudflareZones.SetTracing,
     Ket.Ops.CloudflareZones.Tracing,
     Ket.Ops.Cohorts.Create,

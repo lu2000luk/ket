@@ -696,6 +696,33 @@ defmodule Ket.Cloudflare.LogpushJobs do
           {:ok, map()} | {:error, Error.t()}
   def zone(install, api, ref), do: place(install, api, :zone, ref)
 
+  @doc """
+  The zones of the install's accounts by domain, read from Cloudflare now: `{:ok, {rows, next}, truncated?}`; `opts`:
+  `limit`, `after`, `q` (domain).
+  """
+  @spec list_zones(Integrations.Integration.t(), keyword()) ::
+          {:ok, {[map()], String.t() | nil}, boolean()} | {:error, Error.t()}
+  def list_zones(install, opts) do
+    accounts = install.config["account_ids"] || []
+    q = String.downcase(opts[:q] || "")
+
+    with {:ok, api} <- api(install),
+         {:ok, zones, more?} <-
+           Client.list(api.token, ["zones"], per_page: @max_zones, permission: "Zone · Zone · Read"),
+         rows =
+           for(
+             %{"id" => id} = z <- zones,
+             account = get_in(z, ["account", "id"]),
+             account in accounts,
+             name = z["name"] || id,
+             String.contains?(String.downcase(name), q),
+             do: %{id: id, name: name, account_id: account}
+           ),
+         {:ok, page} <-
+           Repo.Page.list(rows, &"#{&1.name}/#{&1.id}", opts[:limit], opts[:after]),
+         do: {:ok, page, more?}
+  end
+
   # the account or zone a job reads, which must be one of the install's
   defp place(install, _api, :account, id) do
     accounts = install.config["account_ids"] || []
