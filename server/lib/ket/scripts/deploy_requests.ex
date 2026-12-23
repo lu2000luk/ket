@@ -10,6 +10,10 @@ defmodule Ket.Scripts.DeployRequests do
   version is neither the request's base nor its target) fails the request with the conflicting scripts. Applied
   changes move `refs/ket/deployed/<env>` (`Ket.Scripts.GitDeploy.record/4`). `reject/4` (also the requester, who
   withdraws it) changes nothing live; the env branch keeps the commit.
+
+  A request of source `forge_pr` (14 §7.5) is the change of a pull request that is not merged yet. Approving it only
+  records who did (`record_approval/3`); once the pull request is merged and the env branch's own request holds nothing
+  else, `land/5` applies that one with this approval.
   """
   import Ecto.Query
 
@@ -65,7 +69,7 @@ defmodule Ket.Scripts.DeployRequests do
         )
       )
 
-  @doc "The dashboard link of a request (`KET_PUBLIC_URL` + `/<org>/<project>/environments/<env>/deploy-requests/<id>`)."
+  @doc "The dashboard link of a request (`KET_PUBLIC_URL` + `/<org>/<project>/<env>/deploy-requests/<id>`)."
   def url(%DeployRequest{} = d) do
     env = Tenancy.get_environment(d.env_id)
     prj = env && Tenancy.get_project(env.project_id)
@@ -73,7 +77,7 @@ defmodule Ket.Scripts.DeployRequests do
     base = Keyword.get(Application.get_env(:ket, :boot, []), :public_url) || ""
 
     if org,
-      do: "#{base}/#{org.slug}/#{prj.slug}/environments/#{env.slug}/deploy-requests/#{d.id}",
+      do: "#{base}/#{org.slug}/#{prj.slug}/#{env.slug}/deploy-requests/#{d.id}",
       else: d.id
   end
 
@@ -99,25 +103,108 @@ defmodule Ket.Scripts.DeployRequests do
     |> Page.query([desc: :inserted_at, desc: :id], opts[:limit], opts[:after])
   end
 
-  @doc "Approves pending request `id` in target env `t` (see the moduledoc): `{:ok, request}` (applied or failed)."
+  @doc """
+  Approves pending request `id` in target env `t` (see the moduledoc): `{:ok, request}` (applied or failed; one of
+  source `forge_pr` stays pending until its pull request is merged).
+  """
   def approve(%Actor{} = actor, t, id, reason) do
     with {:ok, d} <- pending(t, id),
          :ok <- interactive(actor),
          :ok <- second_member(actor, d),
          :ok <- grant(actor, t, d) do
-      case conflicts(t, d) do
-        [] ->
-          apply_request(actor, t, d, reason)
-
-        slugs ->
-          decide(
-            d,
-            :failed,
-            actor,
-            "conflicting scripts (deployed since the request): " <> Enum.join(slugs, ", ")
-          )
-      end
+      if d.source == :forge_pr,
+        do: record_approval(d, actor.id, :ket),
+        else: apply_unless_moved(actor, t, d, reason)
     end
+  end
+
+  defp apply_unless_moved(actor, t, d, reason) do
+    case conflicts(t, d) do
+      [] ->
+        apply_request(actor, t, d, reason)
+
+      slugs ->
+        decide(
+          d,
+          :failed,
+          actor,
+          "conflicting scripts (deployed since the request): " <> Enum.join(slugs, ", ")
+        )
+    end
+  end
+
+  @doc "Records who approved pending request `d` and where (`:ket`, `:forge`), or that nobody does any more (nil)."
+  @spec record_approval(DeployRequest.t(), String.t() | nil, atom() | nil) ::
+          {:ok, DeployRequest.t()} | {:error, Error.t()}
+  def record_approval(d, by, via) do
+    now = DateTime.utc_now()
+
+    from(x in DeployRequest, where: x.id == ^d.id and x.status == :pending)
+    |> Repo.update_all(
+      set: [approved_by: by, approved_via: via, approved_at: by && now, updated_at: now]
+    )
+
+    pending_or_error(d)
+  end
+
+  defp pending_or_error(d) do
+    case Repo.get!(DeployRequest, d.id) do
+      %{status: :pending} = d -> {:ok, d}
+      %{status: now} -> {:error, Error.new(:conflict, "the deploy request is #{now}")}
+    end
+  end
+
+  @doc """
+  Applies pending request `b` of an env branch with the approval `approver` gave to the pull requests' requests `as`
+  (14 §7.5; the caller checked `Ket.Scripts.GitDeploy.covered?/2` and the approver's permissions): those become
+  `applied`, `b` is superseded by the first. `{:error, _}` when a script was deployed meanwhile: `b` stays pending.
+  """
+  @spec land(map(), DeployRequest.t(), [DeployRequest.t()], Actor.t(), String.t()) ::
+          :ok | {:error, Error.t()}
+  def land(t, b, [a | _] = as, approver, reason) do
+    opts = [message: a.message, created_by: a.created_by, approved_by: approver.id]
+
+    with [] <- conflicts(t, b),
+         :ok <- decide_all(as, :applied, approver, reason),
+         {:ok, _} <- GitDeploy.apply_changes(approver, t, b.changes, opts) do
+      supersede(t.env_id, b.branch, a.id, approver.id)
+
+      GitDeploy.record(
+        approver.id,
+        t.env_id,
+        "approve #{a.id}: " <> GitDeploy.describe(b.changes),
+        via: :remote,
+        deploy_request_id: b.id
+      )
+    else
+      [_ | _] = slugs ->
+        {:error,
+         Error.new(:conflict, "scripts deployed since the request: " <> Enum.join(slugs, ", "))}
+
+      error ->
+        error
+    end
+  end
+
+  @doc "Decides every pending request of `ds` (`decide/4`); the first that is decided already stops it."
+  @spec decide_all([DeployRequest.t()], atom(), Actor.t(), String.t()) ::
+          :ok | {:error, Error.t()}
+  def decide_all(ds, status, actor, reason) do
+    Enum.reduce_while(ds, :ok, fn d, :ok ->
+      case decide(d, status, actor, reason) do
+        {:ok, _} -> {:cont, :ok}
+        error -> {:halt, error}
+      end
+    end)
+  end
+
+  @doc "Whether every change of `d` is what runs in `env_id` now."
+  @spec live?(String.t(), DeployRequest.t()) :: boolean()
+  def live?(env_id, d) do
+    Enum.all?(d.changes, fn c ->
+      live = live_version(env_id, c["script"], c["track"], c["branch"] || "")
+      if c["op"] == "end", do: live == nil, else: live == c["version"]
+    end)
   end
 
   @doc "Rejects pending request `id` in target env `t`: nothing live changes."

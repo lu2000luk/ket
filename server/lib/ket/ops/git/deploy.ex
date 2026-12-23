@@ -46,7 +46,11 @@ defmodule Ket.Ops.Git.DeployRequest do
         description:
           "per script slug, the capabilities the deploy adds: approving needs scripts:grant"
       },
-      source: %Schema{type: :string, enum: ["push", "dashboard", "api", "remote", "flag"]},
+      source: %Schema{
+        type: :string,
+        enum: ["push", "dashboard", "api", "remote", "flag", "forge_pr"],
+        description: "forge_pr: a pull request that is not merged yet"
+      },
       status: %Schema{
         type: :string,
         enum: ["pending", "applied", "rejected", "superseded", "failed"]
@@ -63,6 +67,24 @@ defmodule Ket.Ops.Git.DeployRequest do
       },
       created_by: %Schema{type: :string},
       decided_by: %Schema{type: :string, nullable: true},
+      approved_by: %Schema{
+        type: :string,
+        nullable: true,
+        description:
+          "forge_pr: the member whose approval counts; it applies once the pull request is merged"
+      },
+      approved_via: %Schema{
+        type: :string,
+        nullable: true,
+        enum: ["ket", "forge"],
+        description: "where they approved"
+      },
+      approved_at: %Schema{
+        type: :string,
+        format: :"date-time",
+        nullable: true,
+        description: "when"
+      },
       url: %Schema{type: :string, description: "dashboard link"},
       created_at: %Schema{type: :string, format: :"date-time"},
       updated_at: %Schema{type: :string, format: :"date-time"}
@@ -98,8 +120,11 @@ defmodule Ket.Ops.Git.DeployRequest do
           message: nil,
           created_by: "mem_01h455vb4pex5vsknk084sn02q",
           decided_by: nil,
+          approved_by: nil,
+          approved_via: nil,
+          approved_at: nil,
           url:
-            "https://ket.example.com/acme/app/environments/production/deploy-requests/dpr_01h455vb4pex5vsknk084sn02q",
+            "https://ket.example.com/acme/app/production/deploy-requests/dpr_01h455vb4pex5vsknk084sn02q",
           created_at: @t,
           updated_at: @t
         },
@@ -120,6 +145,9 @@ defmodule Ket.Ops.Git.DeployRequest do
       message: d.message,
       created_by: d.created_by,
       decided_by: d.decided_by,
+      approved_by: d.approved_by,
+      approved_via: d.approved_via,
+      approved_at: d.approved_at,
       url: DeployRequests.url(d),
       created_at: d.inserted_at,
       updated_at: d.updated_at
@@ -173,7 +201,8 @@ defmodule Ket.Ops.DeployRequests.List do
     summary: "List deploy requests",
     description: """
     Deploys waiting for (or decided by) an environment's approval gate, newest first: pushes to `env/<env>`,
-    dashboard deploys to protected envs, and deploys whose capabilities need scripts:grant the author lacks. Filter by
+    dashboard deploys to protected envs, deploys whose capabilities need scripts:grant the author lacks, and open pull
+    requests on the forge into an environment's branch (source forge_pr, branch `pull/<number>`). Filter by
     env, status (pending, applied, rejected, superseded, failed) or branch; only envs the caller can read. `limit`
     per page (default 50), pass `next` as `after`.
     """,
@@ -273,6 +302,8 @@ end
 defmodule Ket.Ops.DeployRequests.Decide do
   @moduledoc false
   # the shared input of deploy_requests.approve / reject
+  alias Ket.GitSource
+  alias Ket.GitSource.PullRequests
   alias Ket.Ops.Git.DeployRequest
   alias Ket.Ops.Scripts.Schemas
   alias Ket.Scripts.DeployRequests
@@ -290,10 +321,28 @@ defmodule Ket.Ops.DeployRequests.Decide do
       )
 
   def run(fun, actor, input, opts) do
-    with {:ok, d} <- apply(DeployRequests, fun, [actor, opts[:target], input.id, input.reason]) do
+    t = opts[:target]
+
+    with :ok <- allowed(fun, actor, t, input.id),
+         {:ok, d} <- apply(DeployRequests, fun, [actor, t, input.id, input.reason]) do
+      # the forge hears of it (14 §7.5)
+      GitSource.decided(t.project_id, d)
+
       {:ok, DeployRequest.render(d),
-       %{status: ["pending", d.status], deploy_request_id: [nil, d.id], reason: [nil, d.reason]}}
+       %{
+         status: ["pending", d.status],
+         deploy_request_id: [nil, d.id],
+         reason: [nil, d.reason],
+         approved_by: [nil, d.approved_by]
+       }}
     end
+  end
+
+  defp allowed(:reject, _actor, _t, _id), do: :ok
+
+  defp allowed(:approve, actor, t, id) do
+    with {:ok, d} <- DeployRequests.get(t.project_id, id),
+         do: PullRequests.approvable(actor, t.project_id, d)
   end
 end
 
@@ -317,7 +366,9 @@ defmodule Ket.Ops.DeployRequests.Approve do
     Applies a pending deploy request of this environment: its changes go live in one transaction and
     `refs/ket/deployed/<env>` moves. Needs a second member (not the requester) in a dashboard session, scripts:deploy
     on the env and scripts:grant when the request adds capabilities. A script deployed differently since the
-    request was written fails it (status failed, the conflicting scripts in reason); push again to retry.
+    request was written fails it (status failed, the conflicting scripts in reason); push again to retry. One of source
+    forge_pr stays pending with approved_by set: Ket also approves the pull request on the forge, and merging it there
+    or with forge_pull_requests.merge deploys. Not possible when the git source's deploy_approval is forge.
     """,
     permission: "scripts:deploy",
     scope: :environment,

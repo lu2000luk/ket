@@ -43,6 +43,9 @@ Response `200`:
 
 ```json
 {
+  "approved_at": null,
+  "approved_by": null,
+  "approved_via": null,
   "branch": "env/production",
   "cap_diff": {
     "welcome-mail": [
@@ -72,7 +75,7 @@ Response `200`:
   "source": "push",
   "status": "pending",
   "updated_at": "2026-11-20T10:00:00.000000Z",
-  "url": "https://ket.example.com/acme/app/environments/production/deploy-requests/dpr_01h455vb4pex5vsknk084sn02q"
+  "url": "https://ket.example.com/acme/app/production/deploy-requests/dpr_01h455vb4pex5vsknk084sn02q"
 }
 ```
 

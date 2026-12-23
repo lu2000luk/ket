@@ -303,9 +303,11 @@ defmodule Ket.Forges.GitLab do
 
   # --- writes (14 §7.3) --------------------------------------------------------------------------------------------
 
-  defp post(inst, path, json) do
+  defp post(inst, path, json), do: send_json(inst, "POST", path, json)
+
+  defp send_json(inst, method, path, json) do
     with {:ok, h} <- auth(inst),
-         do: HTTP.request("POST", base(inst), path, headers: h, json: json, tries: 1)
+         do: HTTP.request(method, base(inst), path, headers: h, json: json, tries: 1)
   end
 
   @impl Ket.Forges.Forge
@@ -419,6 +421,163 @@ defmodule Ket.Forges.GitLab do
          do: {:ok, %{number: b["iid"], url: b["web_url"]}}
   end
 
+  # --- merge requests (14 §7.5) --------------------------------------------------------------------------------------
+
+  defp mr(repo, number), do: "#{project(repo)}/merge_requests/#{number}"
+
+  @impl Ket.Forges.Forge
+  def pulls(inst, repo, opts) do
+    with {:ok, list, _} <-
+           paged(
+             inst,
+             project(repo) <> "/merge_requests",
+             [query: %{"state" => "opened"}],
+             Keyword.get(opts, :limit, 1000)
+           ),
+         do: {:ok, Enum.map(list, &pull_of/1)}
+  end
+
+  @impl Ket.Forges.Forge
+  def pull(inst, repo, number, _opts) do
+    with {:ok, %{body: b}} <- get(inst, mr(repo, number)), do: {:ok, pull_of(b)}
+  end
+
+  defp pull_of(m) do
+    state = Map.get(%{"merged" => :merged, "closed" => :closed}, m["state"], :open)
+
+    %{
+      number: m["iid"],
+      url: m["web_url"],
+      title: m["title"],
+      state: state,
+      draft: m["draft"] == true,
+      fork: m["source_project_id"] != m["target_project_id"],
+      source: m["source_branch"],
+      target: m["target_branch"],
+      sha: m["sha"],
+      author: account(m["author"]),
+      # a fast-forward merge makes no commit: the head itself is on the target branch
+      merge_sha:
+        if(state == :merged, do: m["merge_commit_sha"] || m["squash_commit_sha"] || m["sha"]),
+      merged_by: account(m["merge_user"] || m["merged_by"]),
+      merge_base: get_in(m, ["diff_refs", "base_sha"]),
+      version: nil
+    }
+  end
+
+  defp account(%{"id" => id, "username" => login} = u) do
+    email = u["public_email"]
+    %{id: to_string(id), login: login, email: if(email in [nil, ""], do: nil, else: email)}
+  end
+
+  defp account(_), do: nil
+
+  # GitLab does not say which commit was approved: an approval is the head's when it came after the head did
+  @impl Ket.Forges.Forge
+  def reviews(inst, repo, pull) do
+    with {:ok, %{body: approvals}} <- get(inst, mr(repo, pull.number) <> "/approvals"),
+         {:ok, versions, _} <- paged(inst, mr(repo, pull.number) <> "/versions", [], 1000) do
+      since =
+        for %{"head_commit_sha" => sha, "created_at" => at} <- versions,
+            sha == pull.sha,
+            time = GitHub.parse_time(at),
+            do: time
+
+      since = Enum.min(since, DateTime, fn -> nil end)
+
+      approved =
+        for a <- approvals["approved_by"] || [], user = account(a["user"]) do
+          at = GitHub.parse_time(a["approved_at"])
+          current? = since != nil and at != nil and DateTime.compare(at, since) != :lt
+          %{user: user, state: :approved, sha: if(current?, do: pull.sha), at: at}
+        end
+
+      {:ok, approved ++ change_requests(inst, repo, pull)}
+    end
+  end
+
+  # reviewer states exist on newer versions only
+  defp change_requests(inst, repo, pull) do
+    case get(inst, mr(repo, pull.number) <> "/reviewers", tries: 1) do
+      {:ok, %{body: list}} when is_list(list) ->
+        for %{"state" => "requested_changes"} = r <- list, user = account(r["user"]) do
+          %{user: user, state: :changes_requested, sha: nil, at: nil}
+        end
+
+      _ ->
+        []
+    end
+  end
+
+  # lists come without diff_refs
+  @impl Ket.Forges.Forge
+  def merge_base(_inst, _repo, %{merge_base: sha}) when is_binary(sha), do: {:ok, sha}
+
+  def merge_base(inst, repo, pull) do
+    case pull(inst, repo, pull.number, []) do
+      {:ok, %{merge_base: sha}} when is_binary(sha) -> {:ok, sha}
+      {:ok, _} -> {:error, "GitLab is still preparing the merge request's diff"}
+      error -> error
+    end
+  end
+
+  # `public_email` is one the user confirmed; only the account's own page has it
+  @impl Ket.Forges.Forge
+  def user(inst, %{id: nil, login: login}) do
+    case get(inst, "/users", query: %{"username" => login || ""}) do
+      {:ok, %{body: [%{"id" => id} | _]}} -> user(inst, %{id: to_string(id), login: login})
+      {:ok, _} -> {:error, "GitLab has no user #{login}"}
+      error -> error
+    end
+  end
+
+  def user(inst, %{id: id}) do
+    with {:ok, %{body: b}} <- get(inst, "/users/#{URI.encode(id)}") do
+      case account(b) do
+        nil -> {:error, "GitLab has no user #{id}"}
+        u -> {:ok, u}
+      end
+    end
+  end
+
+  @impl Ket.Forges.Forge
+  def approve(inst, repo, pull),
+    do: post(inst, mr(repo, pull.number) <> "/approve", %{sha: pull.sha})
+
+  @impl Ket.Forges.Forge
+  def merge(_inst, _repo, _pull, "rebase"),
+    do:
+      {:error,
+       "GitLab merges the way the project is set up (Settings > Merge requests): leave method out, or use merge or squash"}
+
+  def merge(inst, repo, pull, method) do
+    body = %{sha: pull.sha}
+    body = if method, do: Map.put(body, :squash, method == "squash"), else: body
+
+    with {:ok, %{body: b}} <- send_json(inst, "PUT", mr(repo, pull.number) <> "/merge", body),
+         do: {:ok, pull_of(b).merge_sha}
+  end
+
+  @impl Ket.Forges.Forge
+  def close_pull(inst, repo, pull),
+    do: send_json(inst, "PUT", mr(repo, pull.number), %{state_event: "close"})
+
+  @impl Ket.Forges.Forge
+  def post_status(inst, repo, sha, s) do
+    body = %{
+      name: s.context,
+      state: if(s.state in [:failure, :error], do: "failed", else: s.state),
+      description: Forge.cut(s.description, 255),
+      target_url: s.url
+    }
+
+    # the same state twice is refused as a transition
+    case post(inst, "#{project(repo)}/statuses/#{sha}", body) do
+      {:error, msg} = e -> if msg =~ "Cannot transition status", do: {:ok, nil}, else: e
+      ok -> ok
+    end
+  end
+
   # --- webhooks ---------------------------------------------------------------------------------------------------
 
   @impl Ket.Forges.Forge
@@ -431,7 +590,8 @@ defmodule Ket.Forges.GitLab do
          "Release Hook",
          "Tag Push Hook",
          "Deployment Hook",
-         "Job Hook"
+         "Job Hook",
+         "Merge Request Hook"
        ],
        do: [:sync],
        else: []
@@ -445,7 +605,20 @@ defmodule Ket.Forges.GitLab do
     do: [{:release, release(Map.put(b, "tag_name", b["tag"]), b["url"] || "")}]
 
   defp event("Tag Push Hook", _b), do: [:sync]
-  defp event("Push Hook", _b), do: [:push]
+
+  defp event("Push Hook", %{"ref" => "refs/heads/" <> branch} = b) do
+    user = account(%{"id" => b["user_id"], "username" => b["user_username"]})
+
+    [
+      {:push,
+       %{branch: branch, sha: b["after"], user: if(b["user_id"] && b["user_username"], do: user)}}
+    ]
+  end
+
+  defp event("Push Hook", _b), do: [:sync]
+
+  defp event("Merge Request Hook", %{"object_attributes" => %{"iid" => n}}),
+    do: [{:pull_request, n}]
 
   defp event("Deployment Hook", %{"status" => "success"} = b),
     do: [

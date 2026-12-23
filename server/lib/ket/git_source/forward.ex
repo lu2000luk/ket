@@ -23,7 +23,7 @@ defmodule Ket.GitSource.Forward do
   alias Ket.{Actor, Error, Forges, GitSource, Repo, Tenancy}
   alias Ket.Git.{Apply, Client, Object, UploadPack, Walk}
   alias Ket.Git.Store, as: GitStore
-  alias Ket.GitSource.{BranchMap, Changes, Follow, PullRequest, SourceRef, Write}
+  alias Ket.GitSource.{BranchMap, Changes, Checks, Follow, PullRequest, SourceRef, Write}
   alias Ket.Scripts.GitDeploy
 
   @tries 3
@@ -666,12 +666,42 @@ defmodule Ket.GitSource.Forward do
   end
 
   defp opened(c, w, row, pr, lines) do
-    record =
-      Repo.insert!(%PullRequest{
-        project_id: c.project.id,
-        integration_id: c.source.integration_id,
-        repository: c.source.repository,
-        number: pr.number,
+    record = record(c, w, pr)
+    update(row, status: :pull_request, forge_sha: pr.sha)
+
+    GitSource.notify(c.source, "forge_pr.opened", w.actor, %{
+      pull_request_id: record.id,
+      number: pr.number,
+      url: pr.url,
+      source_branch: pr.source,
+      target_branch: pr.target,
+      title: pr.title,
+      author: nil,
+      merged_by: nil,
+      deploy_request_id: nil
+    })
+
+    # its deploy request, builds and checks
+    GitSource.refresh_pulls(c.project.id, pr.number)
+
+    line =
+      "#{pr.target} was not changed: #{pr.url || "pull request #{pr.number}"} holds the change"
+
+    %{result(c, w, nil, pr.local, pr.sha) | pull_request: record, messages: lines ++ [line]}
+  end
+
+  # the forge's webhook may have been faster
+  defp record(c, w, pr) do
+    key = %{
+      project_id: c.project.id,
+      integration_id: c.source.integration_id,
+      repository: c.source.repository,
+      number: pr.number
+    }
+
+    {:ok, row} =
+      (Repo.get_by(PullRequest, key) || struct(PullRequest, key))
+      |> Ecto.Changeset.change(%{
         url: pr.url,
         title: pr.title,
         source_branch: pr.source,
@@ -681,21 +711,16 @@ defmodule Ket.GitSource.Forward do
         created_by: w.actor.id,
         reason: String.slice(pr.why, 0, 500)
       })
+      |> Repo.insert_or_update()
 
-    update(row, status: :pull_request, forge_sha: pr.sha)
+    row
+  end
 
-    GitSource.notify(c.source, "forge_pr.opened", w.actor, %{
-      pull_request_id: record.id,
-      number: pr.number,
-      url: pr.url,
-      source_branch: pr.source,
-      target_branch: pr.target
-    })
-
-    line =
-      "#{pr.target} was not changed: #{pr.url || "pull request #{pr.number}"} holds the change"
-
-    %{result(c, w, nil, pr.local, pr.sha) | pull_request: record, messages: lines ++ [line]}
+  @doc "Deletes forge branch `branch` while it is still at `sha`; what the forge says does not matter."
+  @spec drop(map(), String.t(), Object.sha()) :: :ok
+  def drop(c, branch, sha) do
+    _ = push(c, %{name: "refs/heads/" <> branch, old: sha, new: nil}, [])
+    :ok
   end
 
   # -- after the forge took it ---------------------------------------------------------------------------------------
@@ -776,6 +801,8 @@ defmodule Ket.GitSource.Forward do
       m = %{name: name, local: f.local, sha: theirs, commit: f.sha, status: "ok", reason: nil}
       # otherwise the follower looks at the forge's commit itself
       if f.exact, do: Follow.remember(%{source: f.source}, m)
+      parent = Changes.commit(f.source.project_id, f.sha).parents |> List.first()
+      Checks.enqueue_ref(f.source, m, parent)
     else
       Repo.delete_all(from r in SourceRef, where: r.source_id == ^f.source.id and r.name == ^name)
     end

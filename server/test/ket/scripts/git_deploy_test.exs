@@ -412,7 +412,7 @@ defmodule Ket.Scripts.GitDeployTest do
     assert why == "production requires approval for deploys"
 
     assert waits =~
-             ~r{^deploy to production waits for approval: .*/acme/app/environments/production/deploy-requests/dpr_}
+             ~r{^deploy to production waits for approval: .*/acme/app/production/deploy-requests/dpr_}
 
     # nothing went live; the branch is ahead of the deployed ref
     assert live(c.prod) == live_before

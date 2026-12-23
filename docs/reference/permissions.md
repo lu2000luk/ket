@@ -161,7 +161,7 @@ Each Op page names its permission. The Roles column names the built-in roles gra
 | <a id="experiments-deploy"></a>`experiments:deploy` |  | `owner`, `admin`, `project_admin`, `developer` | 0 |
 | <a id="experiments-admin"></a>`experiments:admin` |  | `owner`, `admin`, `project_admin` | 0 |
 | <a id="scripts-read"></a>`scripts:read` |  | `owner`, `admin`, `viewer`, `project_admin`, `developer`, `analyst` | 37 |
-| <a id="scripts-write"></a>`scripts:write` |  | `owner`, `admin`, `project_admin`, `developer` | 16 |
+| <a id="scripts-write"></a>`scripts:write` |  | `owner`, `admin`, `project_admin`, `developer` | 18 |
 | <a id="scripts-delete"></a>`scripts:delete` |  | `owner`, `admin`, `project_admin` | 0 |
 | <a id="scripts-deploy"></a>`scripts:deploy` |  | `owner`, `admin`, `project_admin`, `developer` | 23 |
 | <a id="scripts-admin"></a>`scripts:admin` |  | `owner`, `admin`, `project_admin` | 2 |
@@ -245,7 +245,7 @@ Each Op page names its permission. The Roles column names the built-in roles gra
 | <a id="mcp-delete"></a>`mcp:delete` |  | `owner`, `admin`, `project_admin` | 0 |
 | <a id="mcp-deploy"></a>`mcp:deploy` |  | `owner`, `admin`, `project_admin`, `developer` | 0 |
 | <a id="mcp-admin"></a>`mcp:admin` |  | `owner`, `admin`, `project_admin` | 1 |
-| <a id="projects-read"></a>`projects:read` |  | `owner`, `admin`, `viewer`, `project_admin`, `developer`, `analyst` | 11 |
+| <a id="projects-read"></a>`projects:read` |  | `owner`, `admin`, `viewer`, `project_admin`, `developer`, `analyst` | 13 |
 | <a id="projects-write"></a>`projects:write` |  | `owner`, `admin`, `project_admin` | 2 |
 | <a id="projects-delete"></a>`projects:delete` |  | `owner`, `admin`, `project_admin` | 0 |
 | <a id="projects-deploy"></a>`projects:deploy` |  | `owner`, `admin`, `project_admin` | 0 |

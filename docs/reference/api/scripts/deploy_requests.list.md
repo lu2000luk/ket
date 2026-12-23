@@ -20,7 +20,8 @@ GET /api/v1/projects/{project_id}/deploy-requests
 | MCP tool | [`deploy_requests_list`](../../mcp/scripts.md#deploy_requests_list) |
 
 Deploys waiting for (or decided by) an environment's approval gate, newest first: pushes to `env/<env>`,
-dashboard deploys to protected envs, and deploys whose capabilities need scripts:grant the author lacks. Filter by
+dashboard deploys to protected envs, deploys whose capabilities need scripts:grant the author lacks, and open pull
+requests on the forge into an environment's branch (source forge_pr, branch `pull/<number>`). Filter by
 env, status (pending, applied, rejected, superseded, failed) or branch; only envs the caller can read. `limit`
 per page (default 50), pass `next` as `after`.
 
@@ -52,6 +53,9 @@ Response `200`:
 {
   "deploy_requests": [
     {
+      "approved_at": null,
+      "approved_by": null,
+      "approved_via": null,
       "branch": "env/production",
       "cap_diff": {
         "welcome-mail": [
@@ -81,7 +85,7 @@ Response `200`:
       "source": "push",
       "status": "pending",
       "updated_at": "2026-11-20T10:00:00.000000Z",
-      "url": "https://ket.example.com/acme/app/environments/production/deploy-requests/dpr_01h455vb4pex5vsknk084sn02q"
+      "url": "https://ket.example.com/acme/app/production/deploy-requests/dpr_01h455vb4pex5vsknk084sn02q"
     }
   ],
   "next": null

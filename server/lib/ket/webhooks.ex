@@ -124,13 +124,25 @@ defmodule Ket.Webhooks do
                       integration.recovered backup.succeeded backup.failed backup.verify_failed
                       restore.started restore.finished restore.failed ad_spend.token_refresh_failed
                       release.created annotation.created annotation.updated annotation.deleted
-                      release.imported legal_document.expiring forge_pr.opened git_source.failing
-                      git_source.recovered git_source.write_failed)
+                      release.imported legal_document.expiring forge_pr.opened forge_pr.merged
+                      forge_pr.closed git_source.failing git_source.recovered git_source.write_failed)
 
   @git_source_example %{
     project_id: "prj_01h455vb4pex5vsknk084sn02q",
     integration_id: "int_01h455vb4pex5vsknk084sn02q",
     repository: "acme/app"
+  }
+
+  @forge_pr_example %{
+    pull_request_id: "fpr_01h455vb4pex5vsknk084sn02q",
+    number: 42,
+    url: "https://github.com/acme/app/pull/42",
+    title: "add welcome-mail",
+    source_branch: "ket/ada/3b18e512db",
+    target_branch: "main",
+    author: nil,
+    merged_by: nil,
+    deploy_request_id: nil
   }
 
   @member_example %{
@@ -351,16 +363,27 @@ defmodule Ket.Webhooks do
     },
     "forge_pr.opened" => %{
       description:
-        "A change made in Ket to a project whose primary repository is on a forge (14 §7.4) became a pull or merge " <>
-          "request there, because `target_branch` is protected or moved: `url`, `number`, both branches.",
+        "A pull or merge request into a branch Ket follows on the project's forge repository (14 §7.5): somebody opened " <>
+          "it there, or a change made in Ket became one because `target_branch` is protected or moved. `url`, " <>
+          "`number`, `title`, both branches, `author` (null when Ket opened it) and, once it was read, the " <>
+          "`deploy_request_id` it has when `target_branch` is an environment's.",
+      example: Map.merge(@git_source_example, @forge_pr_example)
+    },
+    "forge_pr.merged" => %{
+      description:
+        "A pull or merge request Ket knew as open was merged, on the forge or from Ket: `merged_by`, else as " <>
+          "`forge_pr.opened`. Into an environment's branch it deploys, or its deploy waits for an approval.",
       example:
-        Map.merge(@git_source_example, %{
-          pull_request_id: "fpr_01h455vb4pex5vsknk084sn02q",
-          number: 42,
-          url: "https://github.com/acme/app/pull/42",
-          source_branch: "ket/ada/3b18e512db",
-          target_branch: "main"
-        })
+        Map.merge(
+          @git_source_example,
+          Map.merge(@forge_pr_example, %{author: "ada", merged_by: "grace"})
+        )
+    },
+    "forge_pr.closed" => %{
+      description:
+        "A pull or merge request Ket knew as open was closed without merging; its deploy request, if any, is " <>
+          "rejected. Data as `forge_pr.opened`.",
+      example: Map.merge(@git_source_example, Map.merge(@forge_pr_example, %{author: "ada"}))
     },
     "git_source.failing" => %{
       description:

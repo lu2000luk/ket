@@ -36,7 +36,7 @@ Ops are MCP tools: see the [MCP reference](../mcp/README.md). The machine-readab
 | [peering](peering/README.md) | 31 |  |
 | [projects](projects/README.md) | 102 |  |
 | [revenue](revenue/README.md) | 11 |  |
-| [scripts](scripts/README.md) | 107 |  |
+| [scripts](scripts/README.md) | 109 |  |
 | [ui_kit](ui_kit/README.md) | 23 |  |
 | [users](users/README.md) | 22 |  |
 | [webhooks](webhooks/README.md) | 18 |  |

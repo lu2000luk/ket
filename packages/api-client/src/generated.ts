@@ -5473,6 +5473,12 @@ export interface Schemas {
     next?: string | null;
   };
   DeployRequest: {
+    /** when */
+    approved_at?: string | null;
+    /** forge_pr: the member whose approval counts; it applies once the pull request is merged */
+    approved_by?: string | null;
+    /** where they approved */
+    approved_via?: "ket" | "forge" | null;
     /** `env/<env>` (or a free branch for branch deployments) */
     branch?: string;
     /** per script slug, the capabilities the deploy adds: approving needs scripts:grant */
@@ -5501,7 +5507,8 @@ export interface Schemas {
     message?: string | null;
     /** why it waits, or the decision's reason */
     reason?: string | null;
-    source?: "push" | "dashboard" | "api" | "remote" | "flag";
+    /** forge_pr: a pull request that is not merged yet */
+    source?: "push" | "dashboard" | "api" | "remote" | "flag" | "forge_pr";
     status?: "pending" | "applied" | "rejected" | "superseded" | "failed";
     updated_at?: string;
     /** dashboard link */
@@ -7024,16 +7031,56 @@ export interface Schemas {
     valid: boolean;
   };
   ForgePullRequest: {
+    /** the newest review of each reviewer, and whether it counts for the deploy */
+    approvals?: Array<{
+      /** when */
+      at?: string | null;
+      /** whether it counts in Ket */
+      counts?: boolean;
+      /** the member they are, null when Ket knows none */
+      member_id?: string | null;
+      /** their verdict */
+      state?: "approved" | "changes_requested";
+      /** their name on the forge */
+      user?: string;
+      /** why it does not */
+      why?: string | null;
+    }>;
+    /** who opened it, their name on the forge */
+    author?: string | null;
+    /** Ket's build and test cases of head_sha, empty until they ran */
+    checks?: Array<{
+      /** problems found, at most 50 */
+      lines?: Array<string>;
+      /** which */
+      name?: "build" | "test";
+      /** how it went */
+      state?: "success" | "failure";
+      /** in one line */
+      text?: string;
+    }>;
     /** when Ket opened or first saw it */
     created_at?: string;
     /** who made the change in Ket */
     created_by?: string | null;
+    /** `dpr_` id of the deploy it asks for, when target_branch is an environment's */
+    deploy_request_id?: string | null;
+    /** marked as not ready */
+    draft?: boolean;
+    /** why it cannot be built or deployed */
+    error?: string | null;
+    /** it comes from another repository: Ket neither builds nor deploys it */
+    fork?: boolean;
     /** the source branch's commit */
     head_sha?: string | null;
     /** `fpr_` id */
     id?: string;
     /** the forge integration it was opened with */
     integration_id?: string;
+    /** the commit it was merged as */
+    merge_sha?: string | null;
+    /** who merged it */
+    merged_by?: string | null;
     /** as the forge counts (GitLab: iid) */
     number?: number;
     /** false: someone opened it on the forge */
@@ -7048,6 +7095,8 @@ export interface Schemas {
     source_branch?: string;
     /** as Ket last saw it */
     state?: "open" | "merged" | "closed";
+    /** when Ket last read it from the forge */
+    synced_at?: string | null;
     /** the branch it is for */
     target_branch?: string;
     /** its title, the commit message's first line */
@@ -7565,6 +7614,10 @@ export interface Schemas {
         /** when Ket last looked at this head */
         synced_at?: string;
       }>;
+      /** build, test, approval and deploy are reported */
+      checks?: boolean;
+      /** why the forge did not take the last report */
+      checks_error?: string | null;
       /** its git URL over HTTPS */
       clone_url?: string;
       /** when it was first set */
@@ -7573,6 +7626,10 @@ export interface Schemas {
       created_by?: string;
       /** on the forge */
       default_branch?: string | null;
+      /** branches Ket opened a pull request from are deleted when it is over */
+      delete_branches?: boolean;
+      /** where a pull request's deploy can be approved */
+      deploy_approval?: "forge_or_ket" | "ket" | "forge";
       /** failed syncs in a row */
       failures?: number;
       /** how long the download of one sync may take */
@@ -7585,10 +7642,14 @@ export interface Schemas {
       kind?: string | null;
       /** why the last sync failed */
       last_error?: string | null;
+      /** when Ket last read all open pull requests */
+      last_pulls_at?: string | null;
       /** when the last sync ended */
       last_sync_at?: string | null;
       /** what started the last sync: webhook, poll, manual, updated */
       last_trigger?: string | null;
+      /** whether a forge account without a link is the member with its email */
+      match_email?: "verified" | "any" | "off";
       /** largest download of one sync */
       max_fetch_mib?: number;
       /** forge: the forge's repository is the primary one; ket: Ket's own is again */
@@ -7597,14 +7658,20 @@ export interface Schemas {
       path_prefix?: string;
       /** how often Ket looks without a webhook; 0: never */
       poll_seconds?: number;
+      /** how often Ket reads the open pull requests without a webhook; 0: never */
+      pr_poll_seconds?: number;
       /** the project */
       project_id?: string;
       /** what a write to a protected branch becomes */
       protected?: "pull_request" | "refuse";
+      /** why the last look at pull requests failed */
+      pulls_error?: string | null;
       /** the repository's path on the forge */
       repository?: string;
       /** of the last sync; new: none yet */
       status?: "new" | "ok" | "error";
+      /** how long the test cases of one commit may take */
+      test_timeout_s?: number;
       /** last change of settings or state */
       updated_at?: string;
       /** its page */
@@ -10052,6 +10119,36 @@ export interface Schemas {
     } | null;
     /** seconds clients are told to wait */
     retry_after: number;
+  };
+  MembersForgeIdentitiesGetOutput: {
+    /** the linked accounts */
+    accounts?: Array<{
+      /** when */
+      created_at?: string;
+      /** who linked it */
+      created_by?: string;
+      /** the forge's host, e.g. `github.com` */
+      host?: string;
+      /** its name when it was linked */
+      login?: string;
+      /** the account's id there; it outlives a rename */
+      user_id?: string;
+    }>;
+  };
+  MembersForgeIdentitiesUpdateOutput: {
+    /** the linked accounts */
+    accounts?: Array<{
+      /** when */
+      created_at?: string;
+      /** who linked it */
+      created_by?: string;
+      /** the forge's host, e.g. `github.com` */
+      host?: string;
+      /** its name when it was linked */
+      login?: string;
+      /** the account's id there; it outlives a rename */
+      user_id?: string;
+    }>;
   };
   MembersListOutput: {
     members?: Array<Schemas["OrgMember"]>;
@@ -25692,6 +25789,16 @@ export interface Ops {
     };
     output: Schemas["FlagsValidateExpressionOutput"];
   };
+  /** Close a forge pull request */
+  "forge_pull_requests.close": {
+    input: {
+      /** `fpr_` id */
+      id: string;
+      /** Project id (`prj_...`) */
+      project_id: string;
+    };
+    output: Schemas["ForgePullRequest"];
+  };
   /** Get a forge pull request */
   "forge_pull_requests.get": {
     input: {
@@ -25717,6 +25824,18 @@ export interface Ops {
       target_branch?: string;
     };
     output: Schemas["ForgePullRequestsListOutput"]; page: "pull_requests";
+  };
+  /** Merge a forge pull request */
+  "forge_pull_requests.merge": {
+    input: {
+      /** `fpr_` id */
+      id: string;
+      /** how; left out: as the repository is set up. GitLab takes merge and squash only */
+      method?: "merge" | "squash" | "rebase";
+      /** Project id (`prj_...`) */
+      project_id: string;
+    };
+    output: Schemas["ForgePullRequest"];
   };
   /** List the branches of a forge repository */
   "forges.branches": {
@@ -26469,10 +26588,18 @@ export interface Ops {
       }>;
       /** start of the branches Ket opens pull requests from (default `ket/`) */
       branch_prefix?: string;
+      /** report builds, test cases, approvals and deploys on commits and pull requests (default true) */
+      checks?: boolean;
+      /** delete a branch Ket opened a pull request from once that is merged or closed (default true) */
+      delete_branches?: boolean;
+      /** where a pull request into an environment's branch can be approved for the deploy: on either side (default), only in Ket, or only on the forge */
+      deploy_approval?: "forge_or_ket" | "ket" | "forge";
       /** how long that download may take (default 600) */
       fetch_timeout_s?: number;
       /** the forge install (`int_` id or name; kinds github, gitlab, bitbucket, bitbucket_dc, gitea, forgejo) visible from the project; required on first set */
       integration?: string;
+      /** take a forge account without a link (members.forge_identities_update) for the member with its email: only where the forge verifies emails (GitHub, GitLab; default), on any forge, or never */
+      match_email?: "verified" | "any" | "off";
       /** largest history one sync may download (default 200) */
       max_fetch_mib?: number;
       /** forge (default on first set): the forge's repository is the primary one; ket: back to Ket's own, which keeps what it has */
@@ -26481,12 +26608,16 @@ export interface Ops {
       path_prefix?: string;
       /** how often to look at the forge besides its webhooks, checked once a minute (default 60; 0: webhooks only) */
       poll_seconds?: number;
+      /** how often to read the open pull requests besides webhooks (default 300; 0: webhooks only) */
+      pr_poll_seconds?: number;
       /** Project id (`prj_...`) */
       project_id: string;
       /** a write to a protected branch becomes a branch and a pull request (default) or fails with forge_protected */
       protected?: "pull_request" | "refuse";
       /** owner/name (GitLab group/subgroup/project, Data Center PROJECT/slug), see forges.repos; required on first set */
       repository?: string;
+      /** how long the ket.tests.json cases of one commit may take (default 120) */
+      test_timeout_s?: number;
       /** days to keep the record of finished writes (default 90) */
       write_log_days?: number;
       /** how long a call of a write may take (default 60) */
@@ -30621,6 +30752,42 @@ export interface Ops {
       org_id: string;
     };
     output: Schemas["MCPSettings"];
+  };
+  /** Get a member's forge accounts */
+  "members.forge_identities_get": {
+    input: {
+      /** Member id (`mem_...`) */
+      member_id: string;
+      /** Org id (`org_...`) */
+      org_id: string;
+    };
+    output: Schemas["MembersForgeIdentitiesGetOutput"];
+  };
+  /** Link or unlink a member's forge accounts */
+  "members.forge_identities_update": {
+    input: {
+      /** accounts to link; the forge is asked for their ids */
+      link?: Array<{
+        /** a forge install (`int_` id or name) on that forge */
+        integration: string;
+        /** the account's name; Bitbucket Cloud: its account id (`557058:...`) or uuid (`{...}`) */
+        login: string;
+      }>;
+      /** Member id (`mem_...`) */
+      member_id: string;
+      /** Org id (`org_...`) */
+      org_id: string;
+      /** look for the integration in this project too, not only in the organization */
+      project_id?: string;
+      /** accounts to unlink */
+      unlink?: Array<{
+        /** the forge's host */
+        host: string;
+        /** the account's id there */
+        user_id: string;
+      }>;
+    };
+    output: Schemas["MembersForgeIdentitiesUpdateOutput"];
   };
   /** List the members of an organization */
   "members.list": {
@@ -37598,8 +37765,10 @@ export const routes: { readonly [N in keyof Ops]: Route } = {
   "flags.upload_code_refs": {"method":"POST","path":"/api/v1/projects/{project_id}/flag_code_refs","pathParams":["project_id"],"query":{},"body":true,"stream":false,"page":null,"permission":"flags:write","scope":"project","risk":"write","confirm":"never","dryRun":false,"idempotent":true,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
   "flags.upload_targets": {"method":"POST","path":"/api/v1/environments/{env_id}/flags/{key}/targets/upload","pathParams":["env_id","key"],"query":{},"body":true,"stream":false,"page":null,"permission":"flags:write","scope":"environment","risk":"write","confirm":"production","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":true,"deprecated":false,"sunset":null,"errors":["approval_required","confirmation_required","conflict","forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
   "flags.validate_expression": {"method":"POST","path":"/api/v1/projects/{project_id}/flags/validate_expression","pathParams":["project_id"],"query":{},"body":true,"stream":false,"page":null,"permission":"flags:read","scope":"project","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
+  "forge_pull_requests.close": {"method":"POST","path":"/api/v1/projects/{project_id}/forge-pull-requests/{id}/close","pathParams":["project_id","id"],"query":{},"body":false,"stream":false,"page":null,"permission":"scripts:write","scope":"project","risk":"egress","confirm":"always","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
   "forge_pull_requests.get": {"method":"GET","path":"/api/v1/projects/{project_id}/forge-pull-requests/{id}","pathParams":["project_id","id"],"query":{},"body":false,"stream":false,"page":null,"permission":"scripts:read","scope":"project","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
   "forge_pull_requests.list": {"method":"GET","path":"/api/v1/projects/{project_id}/forge-pull-requests","pathParams":["project_id"],"query":{"after":"string","limit":"number","state":"string","target_branch":"string"},"body":false,"stream":false,"page":"pull_requests","permission":"scripts:read","scope":"project","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
+  "forge_pull_requests.merge": {"method":"POST","path":"/api/v1/projects/{project_id}/forge-pull-requests/{id}/merge","pathParams":["project_id","id"],"query":{},"body":true,"stream":false,"page":null,"permission":"scripts:write","scope":"project","risk":"egress","confirm":"always","dryRun":false,"idempotent":false,"longRunning":true,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
   "forges.branches": {"method":"GET","path":"/api/v1/orgs/{org_id}/integrations/{id}/branches","pathParams":["org_id","id"],"query":{"after":"string","env_id":"string","limit":"number","project_id":"string","repository":"string"},"body":false,"stream":false,"page":"branches","permission":"integrations:read","scope":"org","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
   "forges.preview_rules": {"method":"POST","path":"/api/v1/projects/{project_id}/artifact-source/preview","pathParams":["project_id"],"query":{},"body":true,"stream":false,"page":null,"permission":"integrations:read","scope":"project","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
   "forges.repos": {"method":"GET","path":"/api/v1/orgs/{org_id}/integrations/{id}/repos","pathParams":["org_id","id"],"query":{"after":"string","env_id":"string","limit":"number","project_id":"string","q":"string"},"body":false,"stream":false,"page":"repos","permission":"integrations:read","scope":"org","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
@@ -37870,6 +38039,8 @@ export const routes: { readonly [N in keyof Ops]: Route } = {
   "maintenance.set": {"method":"POST","path":"/api/v1/orgs/{org_id}/maintenance","pathParams":["org_id"],"query":{},"body":true,"stream":false,"page":null,"permission":"backups:admin","scope":"org","risk":"irreversible","confirm":"always","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":true,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","reauth_required","unauthenticated"]},
   "mcp_settings.get": {"method":"GET","path":"/api/v1/orgs/{org_id}/mcp-settings","pathParams":["org_id"],"query":{},"body":false,"stream":false,"page":null,"permission":"mcp:read","scope":"org","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
   "mcp_settings.update": {"method":"PATCH","path":"/api/v1/orgs/{org_id}/mcp-settings","pathParams":["org_id"],"query":{},"body":true,"stream":false,"page":null,"permission":"mcp:admin","scope":"org","risk":"write","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["conflict","forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
+  "members.forge_identities_get": {"method":"GET","path":"/api/v1/orgs/{org_id}/members/{member_id}/forge-identities","pathParams":["org_id","member_id"],"query":{},"body":false,"stream":false,"page":null,"permission":"projects:read","scope":"org","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
+  "members.forge_identities_update": {"method":"PATCH","path":"/api/v1/orgs/{org_id}/members/{member_id}/forge-identities","pathParams":["org_id","member_id"],"query":{},"body":true,"stream":false,"page":null,"permission":"projects:read","scope":"org","risk":"egress","confirm":"always","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
   "members.list": {"method":"GET","path":"/api/v1/orgs/{org_id}/members","pathParams":["org_id"],"query":{"after":"string","limit":"number","q":"string","role":"string"},"body":false,"stream":false,"page":"members","permission":"members:read","scope":"org","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
   "members.remove": {"method":"DELETE","path":"/api/v1/orgs/{org_id}/members/{member_id}","pathParams":["org_id","member_id"],"query":{},"body":false,"stream":false,"page":null,"permission":"members:delete","scope":"org","risk":"destructive","confirm":"always","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
   "members.update": {"method":"PATCH","path":"/api/v1/orgs/{org_id}/members/{member_id}","pathParams":["org_id","member_id"],"query":{},"body":true,"stream":false,"page":null,"permission":"members:write","scope":"org","risk":"write","confirm":"always","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},

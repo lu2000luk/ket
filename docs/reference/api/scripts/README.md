@@ -24,8 +24,10 @@
 | [`elixir_hooks.load`](elixir_hooks.load.md) | `POST /api/v1/projects/{project_id}/elixir_hooks/{id}/load` | Load an Elixir hook version |
 | [`elixir_hooks.test`](elixir_hooks.test.md) | `POST /api/v1/environments/{env_id}/elixir_hooks/{id}/test` | Dry-run an Elixir hook |
 | [`elixir_hooks.unload`](elixir_hooks.unload.md) | `POST /api/v1/projects/{project_id}/elixir_hooks/{id}/unload` | Unload an Elixir hook version |
+| [`forge_pull_requests.close`](forge_pull_requests.close.md) | `POST /api/v1/projects/{project_id}/forge-pull-requests/{id}/close` | Close a forge pull request |
 | [`forge_pull_requests.get`](forge_pull_requests.get.md) | `GET /api/v1/projects/{project_id}/forge-pull-requests/{id}` | Get a forge pull request |
 | [`forge_pull_requests.list`](forge_pull_requests.list.md) | `GET /api/v1/projects/{project_id}/forge-pull-requests` | List the project's forge pull requests |
+| [`forge_pull_requests.merge`](forge_pull_requests.merge.md) | `POST /api/v1/projects/{project_id}/forge-pull-requests/{id}/merge` | Merge a forge pull request |
 | [`git.blame`](git.blame.md) | `GET /api/v1/projects/{project_id}/git/blame` | Blame a file |
 | [`git.log`](git.log.md) | `GET /api/v1/projects/{project_id}/git/log` | Commit history |
 | [`git_blobs.get`](git_blobs.get.md) | `GET /api/v1/projects/{project_id}/git/blobs` | Read a file |

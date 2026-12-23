@@ -3469,20 +3469,94 @@
       "type": "flags.rules_changed"
     },
     {
-      "description": "A change made in Ket to a project whose primary repository is on a forge became a pull or merge request there, because `target_branch` is protected or moved: `url`, `number`, both branches.",
+      "description": "A pull or merge request Ket knew as open was closed without merging; its deploy request, if any, is rejected. Data as `forge_pr.opened`.",
       "example": {
+        "author": "ada",
+        "deploy_request_id": null,
         "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+        "merged_by": null,
         "number": 42,
         "project_id": "prj_01h455vb4pex5vsknk084sn02q",
         "pull_request_id": "fpr_01h455vb4pex5vsknk084sn02q",
         "repository": "acme/app",
         "source_branch": "ket/ada/3b18e512db",
         "target_branch": "main",
+        "title": "add welcome-mail",
         "url": "https://github.com/acme/app/pull/42"
       },
       "schema": {
         "properties": {
+          "author": {
+            "type": "string"
+          },
+          "deploy_request_id": {
+            "type": "null"
+          },
           "integration_id": {
+            "type": "string"
+          },
+          "merged_by": {
+            "type": "null"
+          },
+          "number": {
+            "type": "integer"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "pull_request_id": {
+            "type": "string"
+          },
+          "repository": {
+            "type": "string"
+          },
+          "source_branch": {
+            "type": "string"
+          },
+          "target_branch": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "org",
+      "subscribable": true,
+      "type": "forge_pr.closed"
+    },
+    {
+      "description": "A pull or merge request Ket knew as open was merged, on the forge or from Ket: `merged_by`, else as `forge_pr.opened`. Into an environment's branch it deploys, or its deploy waits for an approval.",
+      "example": {
+        "author": "ada",
+        "deploy_request_id": null,
+        "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+        "merged_by": "grace",
+        "number": 42,
+        "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+        "pull_request_id": "fpr_01h455vb4pex5vsknk084sn02q",
+        "repository": "acme/app",
+        "source_branch": "ket/ada/3b18e512db",
+        "target_branch": "main",
+        "title": "add welcome-mail",
+        "url": "https://github.com/acme/app/pull/42"
+      },
+      "schema": {
+        "properties": {
+          "author": {
+            "type": "string"
+          },
+          "deploy_request_id": {
+            "type": "null"
+          },
+          "integration_id": {
+            "type": "string"
+          },
+          "merged_by": {
             "type": "string"
           },
           "number": {
@@ -3501,6 +3575,70 @@
             "type": "string"
           },
           "target_branch": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "org",
+      "subscribable": true,
+      "type": "forge_pr.merged"
+    },
+    {
+      "description": "A pull or merge request into a branch Ket follows on the project's forge repository: somebody opened it there, or a change made in Ket became one because `target_branch` is protected or moved. `url`, `number`, `title`, both branches, `author` (null when Ket opened it) and, once it was read, the `deploy_request_id` it has when `target_branch` is an environment's.",
+      "example": {
+        "author": null,
+        "deploy_request_id": null,
+        "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+        "merged_by": null,
+        "number": 42,
+        "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+        "pull_request_id": "fpr_01h455vb4pex5vsknk084sn02q",
+        "repository": "acme/app",
+        "source_branch": "ket/ada/3b18e512db",
+        "target_branch": "main",
+        "title": "add welcome-mail",
+        "url": "https://github.com/acme/app/pull/42"
+      },
+      "schema": {
+        "properties": {
+          "author": {
+            "type": "null"
+          },
+          "deploy_request_id": {
+            "type": "null"
+          },
+          "integration_id": {
+            "type": "string"
+          },
+          "merged_by": {
+            "type": "null"
+          },
+          "number": {
+            "type": "integer"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "pull_request_id": {
+            "type": "string"
+          },
+          "repository": {
+            "type": "string"
+          },
+          "source_branch": {
+            "type": "string"
+          },
+          "target_branch": {
+            "type": "string"
+          },
+          "title": {
             "type": "string"
           },
           "url": {

@@ -440,6 +440,28 @@ Turn maintenance mode on or off. Permission `backups:admin`, risk irreversible (
 | `reason` | string |  | shown in the dashboard banner |
 | `scope` | "instance" \| "env" | yes | instance needs instance admin; env needs env_id |
 
+### `members_forge_identities_get`
+
+Get a member's forge accounts. Permission `projects:read`, risk read (read-only, idempotent) · REST: [`members.forge_identities_get`](../api/projects/members.forge_identities_get.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `member_id` | string | yes | Member id (`mem_...`) |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+
+### `members_forge_identities_update`
+
+Link or unlink a member's forge accounts. Permission `projects:read`, risk egress (open world) · REST: [`members.forge_identities_update`](../api/projects/members.forge_identities_update.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `link` | object[] |  | accounts to link; the forge is asked for their ids |
+| `member_id` | string | yes | Member id (`mem_...`) |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+| `project_id` | string |  | look for the integration in this project too, not only in the organization |
+| `unlink` | object[] |  | accounts to unlink |
+
 ### `members_list`
 
 List the members of an organization. Permission `members:read`, risk read (read-only, idempotent) · REST: [`members.list`](../api/projects/members.list.md).

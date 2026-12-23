@@ -27,11 +27,24 @@ defmodule Ket.GitSource.Source do
     field :fetch_timeout_s, :integer, default: 600
     field :alert_after, :integer, default: 3
     field :write_log_days, :integer, default: 90
+
+    field :deploy_approval, Ecto.Enum,
+      values: [:forge_or_ket, :ket, :forge],
+      default: :forge_or_ket
+
+    field :match_email, Ecto.Enum, values: [:verified, :any, :off], default: :verified
+    field :checks, :boolean, default: true
+    field :delete_branches, :boolean, default: true
+    field :pr_poll_seconds, :integer, default: 300
+    field :test_timeout_s, :integer, default: 120
     field :status, Ecto.Enum, values: [:new, :ok, :error], default: :new
     field :last_error, :string
     field :failures, :integer, default: 0
     field :last_trigger, :string
     field :last_sync_at, :utc_datetime_usec
+    field :last_pulls_at, :utc_datetime_usec
+    field :pulls_error, :string
+    field :checks_error, :string
     field :created_by, :string
     timestamps()
   end
@@ -86,11 +99,34 @@ defmodule Ket.GitSource.Write do
   end
 end
 
+defmodule Ket.GitSource.Push do
+  @moduledoc """
+  Who pushed commit `sha` to forge branch `branch` (`git_source_pushes`), as the forge's push webhook says: `pusher`
+  `%{"id", "login"}`. The follower acts as the member that account belongs to. Kept for `write_log_days`.
+  """
+  use Ecto.Schema
+
+  @primary_key false
+  schema "git_source_pushes" do
+    field :source_id, Ket.ID.Type, prefix: "gsr", primary_key: true
+    field :branch, :string, primary_key: true
+    field :sha, :string, primary_key: true
+    field :pusher, Ket.Types.JSON
+    field :at, :utc_datetime_usec
+  end
+end
+
 defmodule Ket.GitSource.PullRequest do
   @moduledoc """
-  A pull or merge request of a project's forge repository (`forge_pull_requests`, `fpr_`, 14 §7.5), here the ones a
-  Ket write became: `number` as the forge counts, `reason` why the write could not go to `target_branch` itself.
-  shortcut: `state` stays `open` until #269 follows the forge's reviews, checks and merges.
+  A pull or merge request of a project's forge repository (`forge_pull_requests`, `fpr_`, 14 §7.5): the ones a Ket
+  write became (`opened_by_ket`, `reason` why the write could not go to `target_branch` itself) and those opened on the
+  forge against a mapped branch. `number` is as the forge counts.
+
+  `Ket.GitSource.PullRequests` keeps it current: `author` and `merged_by` (`%{"id", "login"}`, `merged_by` with
+  `"member"` when merged from Ket), `commit` and `base_commit` (Ket's commits of the head and of where it left the
+  target branch), `authors` (the members whose change it is: they cannot approve it), `deploy_request_id` (the target
+  environment's), `approvals` (`%{"user", "member_id", "state", "sha", "at", "counts", "why"}`), `checks` (what Ket
+  last reported to the forge, `Ket.GitSource.Checks`) and `error` (why Ket does not build or deploy it).
   """
   use Ket.ID.Schema, prefix: "fpr"
 
@@ -110,6 +146,19 @@ defmodule Ket.GitSource.PullRequest do
     field :opened_by_ket, :boolean, default: false
     field :created_by, :string
     field :reason, :string
+    field :author, Ket.Types.JSON
+    field :draft, :boolean, default: false
+    field :fork, :boolean, default: false
+    field :commit, :string
+    field :base_commit, :string
+    field :authors, Ket.Types.JSON, default: []
+    field :approvals, Ket.Types.JSON, default: []
+    field :checks, Ket.Types.JSON, default: %{}
+    field :merge_sha, :string
+    field :merged_by, Ket.Types.JSON
+    field :deploy_request_id, Ket.ID.Type, prefix: "dpr"
+    field :error, :string
+    field :synced_at, :utc_datetime_usec
     timestamps()
   end
 end

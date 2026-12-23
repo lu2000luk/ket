@@ -12,9 +12,11 @@ defmodule Ket.GitSource.Follow do
   3. The script directories of the new commits are built, then each branch moves (only from where it was before the
      listing: a Ket write that landed since stays) in its own transaction through
      `Ket.Git.Apply` (`forge: :follow`, effects `Ket.Scripts.GitDeploy`): a mapped env branch deploys exactly like a
-     push to it, with the `auto_deploy` of its map entry. The actor is the member whose Ket write made the commit,
-     else the one who set the source up; both need `scripts:write` at that moment. Audit: `git_source.sync` as
-     `system` on their behalf.
+     push to it, with the `auto_deploy` of its map entry. The actor is the member whose Ket write made the commit, else
+     the one whose forge account merged or pushed it (`Ket.Forges.Identities`; a deploy waits when they may not write
+     scripts here), else the one who set the source up; each needs `scripts:write` at that moment. Audit:
+     `git_source.sync` as `system` on their behalf. Afterwards merged pull requests are settled
+     (`Ket.GitSource.PullRequests.followed/2`) and the new commits checked (`Ket.GitSource.Checks`).
   4. A free branch or tag gone from the forge is deleted while it is still where the forge last had it; env branches,
      the default branch and refs that only stopped mapping are forgotten.
 
@@ -27,9 +29,10 @@ defmodule Ket.GitSource.Follow do
   require Logger
 
   alias Ket.{Actor, Error, Forges, Git, GitSource, Repo, Tenancy}
+  alias Ket.Forges.Identities
   alias Ket.Git.{Apply, Client, Mirror, Object, ReceivePack}
   alias Ket.Git.Store, as: GitStore
-  alias Ket.GitSource.{BranchMap, Source, SourceRef, Write}
+  alias Ket.GitSource.{BranchMap, Checks, PullRequests, Push, Source, SourceRef, Write}
   alias Ket.Scripts.{GitDeploy, GitRemotes}
 
   @retry_failed_s 600
@@ -126,7 +129,9 @@ defmodule Ket.GitSource.Follow do
          {:ok, remote} <- refs(c),
          c = %{c | source: %{s | default_branch: remote.default || s.default_branch}},
          {:ok, results} <- follow(c, remote, nil) do
-      finish(c.source, results, first_error(results), trigger)
+      res = finish(c.source, results, first_error(results), trigger)
+      PullRequests.followed(s, results)
+      res
     else
       {:error, %Error{message: msg}} -> finish(s, [], msg, trigger)
     end
@@ -163,11 +168,29 @@ defmodule Ket.GitSource.Follow do
       {changed, settled} = c |> items(remote, only) |> Enum.map(&state(c, &1)) |> split()
       gone = if only, do: [], else: gone(c, remote)
 
-      {:ok, settled ++ bring(c, changed) ++ Enum.map(gone, &drop(c, &1))}
+      brought = bring(c, changed)
+      check(c, brought)
+
+      {:ok, settled ++ brought ++ Enum.map(gone, &drop(c, &1))}
     end
   end
 
-  defp creator(c) do
+  # the first import brings what was there before Ket; a commit that failed before was reported then
+  defp check(c, brought) do
+    default = "refs/heads/" <> c.repo.default_branch
+
+    for %{status: status} = m when status in ["ok", "ng"] <- brought,
+        c.known != %{} and head?(m.name) and m.commit != nil,
+        not match?(%{error: e, sha: sha} when is_binary(e) and is_binary(sha), c.known[m.name]) or
+          c.known[m.name].sha != Object.hex(m.sha),
+        do: Checks.enqueue_ref(c.source, m, here(c, m.local) || here(c, default))
+
+    :ok
+  end
+
+  @doc "The actor syncs of `c.source` fall back to: who saved it last, their permissions counted now."
+  @spec creator(ctx()) :: {:ok, Actor.t()} | {:error, Error.t()}
+  def creator(c) do
     case GitRemotes.creator(c.source.created_by, c.project) do
       {:ok, actor} ->
         {:ok, actor}
@@ -437,7 +460,7 @@ defmodule Ket.GitSource.Follow do
 
   defp moved(c, ready) do
     updates = for m <- ready, do: %{name: m.local, old: here(c, m.local), new: m.commit}
-    actor = writer(c, hd(ready))
+    {actor, held} = writer(c, hd(ready))
 
     tx =
       Repo.transact_write(fn ->
@@ -446,7 +469,7 @@ defmodule Ket.GitSource.Follow do
                  via: :remote,
                  effects: GitDeploy,
                  forge: :follow,
-                 options: options(c, hd(ready))
+                 options: Map.merge(options(c, hd(ready)), held)
                ) do
           {:ok,
            for {m, res} <- Enum.zip(ready, results) do
@@ -484,8 +507,9 @@ defmodule Ket.GitSource.Follow do
 
   defp raced(r), do: r
 
-  # the member whose write made this commit, when Ket pushed it but could not record it (14 §7.3)
-  # shortcut: other pushers act as whoever set the source up, until forge users map to members (#269)
+  # `{actor, options}`: the member whose write made this commit, when Ket pushed it but could not record it (14 §7.3);
+  # else the member the forge account is that merged or pushed it, whose deploy waits when they may not write scripts
+  # shortcut: an account that is no member acts as whoever set the source up, as before they pushed to Ket itself
   defp writer(c, m) do
     q =
       from w in Write,
@@ -496,13 +520,48 @@ defmodule Ket.GitSource.Follow do
     with %Write{actor_id: id} = w <- Repo.one(q),
          {:ok, actor} <- GitRemotes.creator(id, c.project) do
       if w.status == :pending, do: Repo.update!(Ecto.Changeset.change(w, status: :done))
-      actor
+      {actor, %{}}
     else
-      _ -> c.actor
+      _ -> pushed_by(c, m)
     end
   end
 
-  defp options(c, m) do
+  defp pushed_by(c, m) do
+    hex = Object.hex(m.sha)
+
+    member =
+      case head?(m.name) && (PullRequests.merger(c.source, hex) || pusher(c, m, hex)) do
+        {:member, id} -> id
+        {:user, user} -> member(c, user)
+        _ -> nil
+      end
+
+    with id when is_binary(id) <- member,
+         {:ok, actor} <- GitRemotes.creator(id, c.project) do
+      {actor, %{}}
+    else
+      nil -> {c.actor, %{}}
+      {:error, _} -> {c.actor, %{hold: "whoever pushed it lacks scripts:write"}}
+    end
+  end
+
+  defp pusher(c, m, hex) do
+    branch = String.replace_prefix(m.name, "refs/heads/", "")
+
+    case Repo.get_by(Push, source_id: c.source.id, branch: branch, sha: hex) do
+      %Push{pusher: %{"id" => id, "login" => login}} -> {:user, %{id: id, login: login}}
+      nil -> nil
+    end
+  end
+
+  defp member(c, user) do
+    org = c.project.org_id
+    Identities.resolve(org, c.inst, c.mod, [user], c.source.match_email)[user.id]
+  end
+
+  @doc false
+  # the push options of an update of `m` (`entry`: its branch map entry, `sha`)
+  def options(c, m) do
     mode = m.entry["auto_deploy"] || "stable"
 
     %{
