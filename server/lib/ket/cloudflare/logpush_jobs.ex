@@ -708,7 +708,10 @@ defmodule Ket.Cloudflare.LogpushJobs do
 
     with {:ok, api} <- api(install),
          {:ok, zones, more?} <-
-           Client.list(api.token, ["zones"], per_page: @max_zones, permission: "Zone · Zone · Read"),
+           Client.list(api.token, ["zones"],
+             per_page: @max_zones,
+             permission: "Zone · Zone · Read"
+           ),
          rows =
            for(
              %{"id" => id} = z <- zones,
