@@ -1182,6 +1182,45 @@ const railwayUtils = {
   },
 };
 
+// ───────── utils.cloudflare (28 §18.1) ─────────
+/** Bridge ops cloudflare.destinations / .workers / .logpush_jobs / .set_worker_export and cloudflare_edge.http_log
+ *  (capability cloudflare: "read"; setWorkerExport needs cloudflare: "admin"). */
+const cloudflareUtils = {
+  destinations: () => cur().call("cloudflare.destinations", {}),
+  workers: () => cur().call("cloudflare.workers", {}),
+  logpushJobs: () => cur().call("cloudflare.logpush_jobs", {}),
+  edgeLog: async (id: string) => {
+    try {
+      const { http_log: l } = await cur().call<{ http_log: Obj | null }>(
+        "cloudflare_edge.http_log",
+        { id },
+      );
+      const cf = (l?.cloudflare ?? {}) as Obj;
+      return (
+        l && {
+          rayId: l.edge_request_id,
+          ts: Date.parse(l.ts as string),
+          method: l.method,
+          host: l.host,
+          path: l.path,
+          status: l.status,
+          originStatus: cf.origin_status ?? null,
+          colo: l.edge_region,
+          cacheStatus: cf.cache_status ?? null,
+          securityAction: cf.security_action ?? null,
+          workerScript: cf.worker_script ?? null,
+          totalMs: l.total_ms ?? null,
+        }
+      );
+    } catch (e) {
+      if ((e as { code?: string }).code === "not_found") return null;
+      throw e;
+    }
+  },
+  setWorkerExport: (worker: string, q: { traces?: boolean; logs?: boolean } = {}) =>
+    cur().call("cloudflare.set_worker_export", { worker, traces: q.traces, logs: q.logs }),
+};
+
 // ───────── utils.legal (22 §18) ─────────
 const legalDocument = (d: Obj) => ({
   id: d.id,
@@ -1389,6 +1428,7 @@ export const utils = {
   obs,
   ket: { connect },
   railway: railwayUtils,
+  cloudflare: cloudflareUtils,
   legal,
   surveys,
   cap,
@@ -1511,6 +1551,15 @@ export const railway = defs(
     deployChanged: "railway.deployChanged",
     replicasChanged: "railway.replicasChanged",
     scaleApplied: "railway.scaleApplied",
+  },
+);
+
+export const cloudflare = defs(
+  {},
+  {
+    workerException: "cloudflare.workerException",
+    deployChanged: "cloudflare.deployChanged",
+    deliveryChanged: "cloudflare.deliveryChanged",
   },
 );
 

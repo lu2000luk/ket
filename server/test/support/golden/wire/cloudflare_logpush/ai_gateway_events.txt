@@ -1,0 +1,99 @@
+{
+  "change": null,
+  "edge": null,
+  "logs": [
+    {
+      "attrs": {
+        "gen_ai.provider.name": "openai",
+        "gen_ai.request.model": "gpt-4o-mini",
+        "gen_ai.response.model": "gpt-4o-mini-2024-07-18",
+        "gen_ai.usage.input_tokens": 812,
+        "gen_ai.usage.output_tokens": 96,
+        "http.response.status_code": 200,
+        "ket.ai.cost_micros": 4200,
+        "cloudflare.dataset": "ai_gateway_events",
+        "cloudflare.Cached": false,
+        "cloudflare.Endpoint": "chat/completions",
+        "cloudflare.Gateway": "shop",
+        "cloudflare.Metadata": {
+          "team": "search"
+        },
+        "cloudflare.Metrics": {
+          "cost": 0.0042,
+          "durationMs": 1234,
+          "tokensIn": 812,
+          "tokensOut": 96
+        },
+        "cloudflare.Model": "gpt-4o-mini-2024-07-18",
+        "cloudflare.Provider": "openai",
+        "cloudflare.RateLimited": false,
+        "cloudflare.RequestedModel": "gpt-4o-mini",
+        "cloudflare.StatusCode": 200,
+        "cloudflare.Timestamp": "2026-11-01T00:00:00Z",
+        "cloudflare.UserAgent": "shop/1.4"
+      },
+      "body": "openai gpt-4o-mini-2024-07-18 200",
+      "event": "cloudflare.ai_gateway_events",
+      "ns": 1793491200000000000,
+      "service": "cloudflare-ai-gateway",
+      "severity": 9
+    }
+  ]
+}
+{
+  "change": null,
+  "edge": null,
+  "logs": [
+    {
+      "attrs": {
+        "gen_ai.provider.name": "anthropic",
+        "gen_ai.request.model": "claude-haiku-4-5",
+        "http.response.status_code": 529,
+        "cloudflare.dataset": "ai_gateway_events",
+        "cloudflare.Cached": false,
+        "cloudflare.Endpoint": "messages",
+        "cloudflare.Gateway": "shop",
+        "cloudflare.Metrics": {
+          "durationMs": 310
+        },
+        "cloudflare.Provider": "anthropic",
+        "cloudflare.RateLimited": false,
+        "cloudflare.RequestedModel": "claude-haiku-4-5",
+        "cloudflare.StatusCode": 529,
+        "cloudflare.Timestamp": 1793491201000000000
+      },
+      "body": "anthropic 529",
+      "event": "cloudflare.ai_gateway_events",
+      "ns": 1793491201000000000,
+      "service": "cloudflare-ai-gateway",
+      "severity": 17
+    }
+  ]
+}
+{
+  "change": null,
+  "edge": null,
+  "logs": [
+    {
+      "attrs": {
+        "gen_ai.provider.name": "openai",
+        "gen_ai.request.model": "gpt-4o-mini",
+        "http.response.status_code": 429,
+        "cloudflare.dataset": "ai_gateway_events",
+        "cloudflare.Cached": false,
+        "cloudflare.Endpoint": "chat/completions",
+        "cloudflare.Gateway": "shop",
+        "cloudflare.Provider": "openai",
+        "cloudflare.RateLimited": true,
+        "cloudflare.RequestedModel": "gpt-4o-mini",
+        "cloudflare.StatusCode": 429,
+        "cloudflare.Timestamp": 1793491202000000000
+      },
+      "body": "openai 429",
+      "event": "cloudflare.ai_gateway_events",
+      "ns": 1793491202000000000,
+      "service": "cloudflare-ai-gateway",
+      "severity": 13
+    }
+  ]
+}

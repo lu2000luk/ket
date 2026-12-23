@@ -69,6 +69,10 @@ defmodule Ket.Integrations.Imports.Dedupe do
         Logger.warning("import prefer_sdk dedupe read failed: #{inspect(reason)}")
         :error
     end
+  catch
+    :exit, _ ->
+      Logger.warning("import prefer_sdk dedupe read failed: the analytics store is not running")
+      :error
   end
 
   @doc """

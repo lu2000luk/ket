@@ -1276,6 +1276,80 @@ describe("globals", () => {
     });
   });
 
+  test("cloudflare hooks register under their family ids; utils.cloudflare calls its bridge ops", async () => {
+    g.cloudflare.workerException = () => {};
+    g.cloudflare.deployChanged.background = () => {};
+    g.cloudflare.deliveryChanged = () => {};
+    const m = (await entry(fake().env).e.manifest()) as G;
+    expect(m.hooks.map((h: G) => h.id).sort()).toEqual([
+      "cloudflare.deliveryChanged",
+      "cloudflare.deployChanged.background",
+      "cloudflare.workerException",
+    ]);
+
+    const row = {
+      edge_request_id: "230b030023ae2822",
+      ts: "2026-12-10T10:00:00.000Z",
+      method: "GET",
+      host: "example.com",
+      path: "/a",
+      status: 403,
+      edge_region: "SJC",
+      total_ms: 3,
+      cloudflare: { origin_status: null, security_action: "block", worker_script: "api" },
+    };
+    const { env, seen } = fake((op, args) => {
+      if (op === "cloudflare_edge.http_log")
+        return args.id === "gone"
+          ? { ok: false, error: { code: "not_found", message: "no row" } }
+          : { ok: true, data: { http_log: args.id === "worker-only" ? null : row } };
+      if (op === "cloudflare.set_worker_export")
+        return { ok: false, error: { code: "forbidden_capability", message: "cloudflare:admin" } };
+      return { ok: true, data: [{ id: op }] };
+    });
+    g.feedback.submitted = async () => {
+      const cf = g.utils.cloudflare;
+      const log = await cf.edgeLog("230b030023ae2822-SJC");
+      return [
+        (await cf.destinations())[0].id,
+        (await cf.workers())[0].id,
+        (await cf.logpushJobs())[0].id,
+        log,
+        await cf.edgeLog("gone"),
+        await cf.edgeLog("worker-only"),
+        await cf.setWorkerExport("api", { traces: true }).catch((e: G) => e.code),
+      ];
+    };
+    const out = (await entry(env).e.invoke(call("feedback.submitted"))) as G;
+    expect(out.result).toEqual([
+      "cloudflare.destinations",
+      "cloudflare.workers",
+      "cloudflare.logpush_jobs",
+      {
+        rayId: "230b030023ae2822",
+        ts: Date.parse(row.ts),
+        method: "GET",
+        host: "example.com",
+        path: "/a",
+        status: 403,
+        originStatus: null,
+        colo: "SJC",
+        cacheStatus: null,
+        securityAction: "block",
+        workerScript: "api",
+        totalMs: 3,
+      },
+      null,
+      null,
+      "forbidden_capability",
+    ]);
+    const ops = seen.flatMap((s) => s.ops ?? [{ op: s.op, args: s.args }]);
+    expect(ops.find((o) => o.op === "cloudflare.set_worker_export")?.args).toMatchObject({
+      worker: "api",
+      traces: true,
+    });
+  });
+
   test("utils.app.db: sql, mongo collections, http replies gain json()/text()", async () => {
     const { env, seen } = fake((_op, args) => {
       if (args.kind_op === "get")

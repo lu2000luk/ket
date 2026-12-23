@@ -1,7 +1,7 @@
 defmodule Ket.Ops.CloudflareMetrics.Schemas do
   @moduledoc false
   # shared schemas and examples of `cloudflare_workers.track | untrack` and `cloudflare_metrics.*` (28 §15, §17)
-  import Ket.Ops.Cloudflare.Schemas, except: [ids: 0]
+  import Ket.Ops.Cloudflare.Schemas, except: [account_id: 0, ids: 0]
 
   alias Ket.Ops.Cloudflare.Schemas
   alias OpenApiSpex.Schema
@@ -69,6 +69,13 @@ defmodule Ket.Ops.CloudflareMetrics.Schemas do
           },
           last_seen_at: nts("last in the script list or with requests"),
           modified_on: nstr("when the Worker was last deployed, as Cloudflare says"),
+          version: nstr("the deployed version's id; null before the first look"),
+          crons: %Schema{
+            type: :array,
+            description:
+              "its Cron Triggers, with the runs of the last 24 hours that did not arrive",
+            items: %Schema{type: :object, properties: cron()}
+          },
           error_ratio: %Schema{
             type: :number,
             nullable: true,
@@ -93,6 +100,34 @@ defmodule Ket.Ops.CloudflareMetrics.Schemas do
         })
     }
 
+  def cron,
+    do: %{
+      cron: str("the expression at Cloudflare (UTC)"),
+      status: %Schema{
+        type: :string,
+        enum: ["ok", "missed", "waiting", "sampled", "unsupported"],
+        description:
+          "missed: the last expected run did not arrive within `KET_CLOUDFLARE_CRON_GRACE_S`; waiting: no run of it " <>
+            "has reached Ket yet, so none is missed; sampled: a missing run may just not be sampled; unsupported: an " <>
+            "expression Ket does not check"
+      },
+      last_run_at: nts("the last run Ket received"),
+      missed: %Schema{
+        type: :array,
+        items: str("an expected run that did not arrive"),
+        description:
+          "the missed runs of the last 24 hours, and an older one while no run came after it"
+      }
+    }
+
+  def cron_example,
+    do: %{
+      cron: "*/30 * * * *",
+      status: "ok",
+      last_run_at: "2026-12-20T10:00:00Z",
+      missed: []
+    }
+
   def zone,
     do: %Schema{
       type: :object,
@@ -114,6 +149,8 @@ defmodule Ket.Ops.CloudflareMetrics.Schemas do
           present: true,
           last_seen_at: "2026-12-20T10:03:00Z",
           modified_on: "2026-12-18T09:12:44.120Z",
+          version: "3f2a1b9c-6b0e-4a4d-9d0a-1f5b7f0c2d11",
+          crons: [cron_example()],
           error_ratio: 0.004,
           error_ratio_limit: 0.05,
           backfill: nil
@@ -201,6 +238,8 @@ defmodule Ket.Ops.CloudflareWorkers.Track do
             present: nil,
             last_seen_at: nil,
             modified_on: nil,
+            version: nil,
+            crons: [],
             error_ratio: nil,
             backfill: %{
               days: 7,
@@ -346,10 +385,11 @@ defmodule Ket.Ops.CloudflareMetrics.Streams do
             properties: %{
               name: %Schema{
                 type: :string,
-                enum: ["workers", "scripts", "zones", "security"],
+                enum: ["workers", "scripts", "zones", "security", "crons", "queues", "usage"],
                 description:
-                  "workers: metrics; scripts: which Workers exist; zones: traffic; security: firewall events " <>
-                    "stored from Logpush"
+                  "workers: metrics; scripts: which Workers exist and their deploys; zones: traffic; security: " <>
+                    "firewall events stored from Logpush; crons: missed runs, from stored data; queues: backlog of " <>
+                    "the queues they consume; usage: the month's usage and cost per account"
               },
               every_s: int("seconds between runs"),
               stretch: int("x1 to x16: how much the budget slows it down"),
@@ -360,6 +400,8 @@ defmodule Ket.Ops.CloudflareMetrics.Streams do
           }
         },
         backfill_error: nstr("why the last backfill step failed; it is tried again each minute"),
+        queues_error:
+          nstr("why the accounts' queues could not be listed, e.g. the token lacks Queues Read"),
         workers: %Schema{type: :array, items: S.worker()},
         zones: %Schema{type: :array, items: S.zone()}
       }
@@ -409,6 +451,7 @@ defmodule Ket.Ops.CloudflareMetrics.Streams do
             }
           ],
           backfill_error: nil,
+          queues_error: nil,
           workers: [
             S.worker_example(%{
               backfill: %{

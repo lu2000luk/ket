@@ -42,6 +42,7 @@ keys:write too.
 | `sample_rate` | body | number |  | the share of records Cloudflare sends (default 1) |
 | `scope` | body | "account" \| "zone" |  | read an account or a zone, for a dataset Cloudflare has for both (default: zone) |
 | `scope_id` | body | string |  | the account id, or the zone's id (with integration also its domain); an account may be left out when the connection has one |
+| `silence_after_s` | body | integer \| null |  | seconds without a delivery after which the job counts as silent; 0 or null = never (default: many datasets are empty for days) |
 
 ## Example
 
@@ -86,6 +87,10 @@ Response `200`:
     "created_at": "2027-02-01T10:00:00Z",
     "created_by": "mem_01h455vb4pex5vsknk084sn02q",
     "dataset": "workers_trace_events",
+    "delivery": {
+      "reason": "No data has arrived yet.",
+      "state": "waiting"
+    },
     "edge_mode": "errors",
     "enabled": true,
     "endpoint": "https://ket.example.com/logpush/v1/workers_trace_events",
@@ -112,6 +117,7 @@ Response `200`:
     "scope": "account",
     "scope_id": null,
     "scope_name": null,
+    "silence_after_s": null,
     "updated_at": "2027-02-01T10:00:00Z",
     "verified_at": null
   },

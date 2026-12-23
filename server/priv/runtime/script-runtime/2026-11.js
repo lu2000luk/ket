@@ -11,6 +11,7 @@ __export(api_exports, {
   ai: () => ai,
   behavior: () => behavior,
   buildCtx: () => buildCtx,
+  cloudflare: () => cloudflare,
   cohorts: () => cohorts,
   computed: () => computed,
   crash: () => crash,
@@ -1226,6 +1227,38 @@ var railwayUtils = {
     apply: (layout, q = {}) => cur().call("railway_scale.apply", { layout, service: q.service, reason: q.reason })
   }
 };
+var cloudflareUtils = {
+  destinations: () => cur().call("cloudflare.destinations", {}),
+  workers: () => cur().call("cloudflare.workers", {}),
+  logpushJobs: () => cur().call("cloudflare.logpush_jobs", {}),
+  edgeLog: async (id) => {
+    try {
+      const { http_log: l } = await cur().call(
+        "cloudflare_edge.http_log",
+        { id }
+      );
+      const cf = l?.cloudflare ?? {};
+      return l && {
+        rayId: l.edge_request_id,
+        ts: Date.parse(l.ts),
+        method: l.method,
+        host: l.host,
+        path: l.path,
+        status: l.status,
+        originStatus: cf.origin_status ?? null,
+        colo: l.edge_region,
+        cacheStatus: cf.cache_status ?? null,
+        securityAction: cf.security_action ?? null,
+        workerScript: cf.worker_script ?? null,
+        totalMs: l.total_ms ?? null
+      };
+    } catch (e) {
+      if (e.code === "not_found") return null;
+      throw e;
+    }
+  },
+  setWorkerExport: (worker, q = {}) => cur().call("cloudflare.set_worker_export", { worker, traces: q.traces, logs: q.logs })
+};
 var legalDocument = (d) => ({
   id: d.id,
   number: d.number,
@@ -1365,6 +1398,7 @@ var utils = {
   obs,
   ket: { connect },
   railway: railwayUtils,
+  cloudflare: cloudflareUtils,
   legal,
   surveys,
   cap,
@@ -1468,6 +1502,14 @@ var railway = defs(
     deployChanged: "railway.deployChanged",
     replicasChanged: "railway.replicasChanged",
     scaleApplied: "railway.scaleApplied"
+  }
+);
+var cloudflare = defs(
+  {},
+  {
+    workerException: "cloudflare.workerException",
+    deployChanged: "cloudflare.deployChanged",
+    deliveryChanged: "cloudflare.deliveryChanged"
   }
 );
 var ai = defs(
@@ -1931,6 +1973,7 @@ Object.assign(globalThis, {
       "feedback",
       "krm",
       "railway",
+      "cloudflare",
       "ai",
       "flags",
       "journeys",

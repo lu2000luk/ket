@@ -83,14 +83,15 @@ op: ">", threshold: 0.9, for_s: 600, group_by: ["monitor"]}`. The Railway-only m
 ## Cloudflare Workers
 
 Every Worker tracked with `cloudflare_workers.track` is a monitor named `cf.<script>`, every zone in the connection's
-`traffic_zones` one named `cf.zone.<zone>`. They carry `platform` `cloudflare`, `platform_ref` (`kind`, `account_id`,
+`traffic_zones` one named `cf.zone.<zone>`, and every account with a tracked Worker one named `cf.account.<id>` for its
+usage. They carry `platform` `cloudflare`, `platform_ref` (`kind`, `account_id`,
 and `script_name` or `zone_id` and `zone`) and `group_key` `cloudflare:<account id>`. Setup, history and limits:
 [Cloudflare Workers](../../guides/cloudflare.md#worker-metrics).
 
 | State | When |
 |---|---|
 | `online` | the Worker exists or has requests |
-| `degraded` | more than its `error_ratio` (5 % by default) of the requests in the last 15 minutes failed |
+| `degraded` | more than its `error_ratio` (5 % by default) of the requests in the last 15 minutes failed, or the last run of a Cron Trigger is missing |
 | `retired` | gone from the account's list of Workers for 24 hours, untracked, or its connection is off or deleted |
 
 A Worker is never `offline`: one without traffic is not down. Retired monitors are deleted after 30 days
@@ -105,6 +106,12 @@ A Worker is never `offline`: one without traffic is not down. Retired monitors a
 | `cloudflare.worker.wall_time` | `us` | `quantile`: `0.5`, `0.99` |
 | `cloudflare.zone.requests` (counter) | `{request}` | `http.response.status_class`: `2xx` to `5xx` |
 | `cloudflare.security.events` (counter) | `{event}` | `cloudflare.action`, `cloudflare.source` |
+| `cloudflare.queue.backlog` | `{message}` | `cloudflare.queue`: messages waiting, on the Worker that consumes the queue |
+| `cloudflare.queue.retries` | `{retry}` | `cloudflare.queue`: retries per message handled |
+| `cloudflare.usage.requests` | `{request}` | the account's total of the month |
+| `cloudflare.usage.cpu_time` | `ms` | the same for CPU time |
+| `cloudflare.usage.observability_bytes` | `By` | traces and logs its destinations sent this month |
+| `cloudflare.usage.cost_estimate` | `USD` | an estimate from list prices |
 
 Worker series carry `cloudflare.account` and `cloudflare.script`, zone series `cloudflare.account` and
 `cloudflare.zone`. There is one point per minute, an hour per point in history that was backfilled. The metric catalog

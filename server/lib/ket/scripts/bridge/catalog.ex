@@ -176,6 +176,18 @@ defmodule Ket.Scripts.Bridge.Catalog do
       {"railway:read", {Module.concat(["Ket", "Railway", "Script"]), :scale_preview}},
     "railway_scale.apply" =>
       {"railway:admin", {Module.concat(["Ket", "Railway", "Script"]), :scale_apply}},
+    # utils.cloudflare (28 §18.1, #586): the destinations, workers and Logpush jobs of the invocation's env (their Ops
+    # are org or instance level); the edge log runs its Op; set_worker_export only with `cloudflare: "admin"`
+    "cloudflare.destinations" =>
+      {"cloudflare:read", {Module.concat(["Ket", "Cloudflare", "Script"]), :destinations}},
+    "cloudflare.workers" =>
+      {"cloudflare:read", {Module.concat(["Ket", "Cloudflare", "Script"]), :workers}},
+    "cloudflare.logpush_jobs" =>
+      {"cloudflare:read", {Module.concat(["Ket", "Cloudflare", "Script"]), :logpush_jobs}},
+    "cloudflare_edge.http_log" =>
+      {"cloudflare:read", {:op, "cloudflare_edge.http_log", "analytics:read"}},
+    "cloudflare.set_worker_export" =>
+      {"cloudflare:admin", {Module.concat(["Ket", "Cloudflare", "Script"]), :set_worker_export}},
     # utils.surveys.link (14 §10.4): a user's form link, allowed in every hook class without a capability
     "surveys.link" => {nil, {:op, "surveys.link", "surveys:read"}},
     # utils.cap.verify (12 §8): a visitor's Cap token, allowed in every hook class without a capability

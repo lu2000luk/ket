@@ -1,0 +1,57 @@
+{
+  "name": "Cloudflare AI Gateway",
+  "description": "Requests, tokens, cost and errors of a Cloudflare AI Gateway by model and provider",
+  "category": "ai",
+  "params": [],
+  "variables": { "range": "24h" },
+  "tiles": [
+    {
+      "type": "log_volume",
+      "title": "Requests by model",
+      "config": {
+        "logql": "sum by (gen_ai_request_model) (count_over_time({service_name=\"cloudflare-ai-gateway\"}[$__auto]))"
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "log_volume",
+      "title": "Cost by model (USD)",
+      "config": {
+        "logql": "sum by (gen_ai_request_model) (sum_over_time({service_name=\"cloudflare-ai-gateway\"} | unwrap ket_ai_cost_micros [$__auto])) / 1000000"
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "log_volume",
+      "title": "Output tokens by model",
+      "config": {
+        "logql": "sum by (gen_ai_request_model) (sum_over_time({service_name=\"cloudflare-ai-gateway\"} | unwrap gen_ai_usage_output_tokens [$__auto]))"
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "log_volume",
+      "title": "Status by provider",
+      "config": {
+        "logql": "sum by (gen_ai_provider_name, http_response_status_code) (count_over_time({service_name=\"cloudflare-ai-gateway\"}[$__auto]))"
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "log_stream",
+      "title": "Errors and rate limits",
+      "config": {
+        "source": "local",
+        "service": "cloudflare-ai-gateway",
+        "min_severity": 13,
+        "limit": 100
+      },
+      "w": 12,
+      "h": 4
+    }
+  ]
+}

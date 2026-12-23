@@ -1,0 +1,37 @@
+{
+  "change": null,
+  "edge": null,
+  "events": [
+    {
+      "anonymous_id": "anon-7",
+      "event": "Purchase",
+      "id": "1793491200000000000:0:Purchase:anon-7",
+      "properties": {
+        "$current_url": "https://shop.example.com/thanks",
+        "$referrer": "https://shop.example.com/cart",
+        "$title": "Thank you",
+        "currency": "EUR",
+        "value": 42
+      },
+      "ts": 1793491200000
+    },
+    {
+      "anonymous_id": "anon-7",
+      "app_user_id": "user-42",
+      "event": "$pageview",
+      "id": "1793491200000000000:1:Pageview:anon-7:user-42",
+      "properties": {
+        "$current_url": "https://shop.example.com/",
+        "$title": "Shop"
+      },
+      "ts": 1793491200000
+    }
+  ],
+  "logs": []
+}
+{
+  "change": null,
+  "edge": null,
+  "events": [],
+  "logs": []
+}

@@ -14,7 +14,8 @@ defmodule Ket.Cloudflare.LogpushTest do
   alias Ket.Ingest.{RateLimit, Rows}
   alias Ket.Test.Golden
 
-  @fixtures ~w(workers_trace_events http_requests firewall_events audit_logs_v2 audit_logs nel_reports dns_logs)
+  @fixtures ~w(workers_trace_events http_requests firewall_events audit_logs_v2 audit_logs nel_reports dns_logs
+               ai_gateway_events zaraz_events)
   # request traces are looked up in a database these tests do not have
   @moduletag :capture_log
 
@@ -85,7 +86,7 @@ defmodule Ket.Cloudflare.LogpushTest do
 
     for name <- Datasets.names(), d = Datasets.get(name) do
       assert d.name == name
-      assert d.map in ~w(workers edge firewall audit generic)
+      assert d.map in ~w(workers edge firewall audit generic ai_gateway zaraz)
       assert d.scopes != [] and Enum.all?(d.scopes, &(&1 in ~w(account zone)))
       assert d.severity in ~w(info warn)
       assert d.time in d.fields, name
@@ -101,7 +102,9 @@ defmodule Ket.Cloudflare.LogpushTest do
                  privacy()
                )
 
-      if d.map != "edge", do: assert([%{ns: 1_793_491_200_000_000_000}] = logs)
+      if d.map not in ["edge", "zaraz"],
+        do: assert([%{ns: 1_793_491_200_000_000_000}] = logs)
+
       assert {:error, :no_time} = Mapper.record(d, %{}, privacy())
     end
 

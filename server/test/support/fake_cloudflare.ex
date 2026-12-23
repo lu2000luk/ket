@@ -17,6 +17,10 @@ defmodule Ket.Test.FakeCloudflare do
       token (`rows/3` reads them): a name is unique, the token's `preflight` function (`fn url, headers -> status end`)
       is Cloudflare's test request before it saves a destination, `job/4` sets a job's status and
       `deploy/4` is a `wrangler deploy`, which writes the config file's observability block over the settings;
+    * a script is uploaded (`PUT`, multipart: its row then has `bindings` and `source`) and deleted; the `deployments` and
+      `schedules` of its row are its deployments and Cron Triggers, `queues` of the token the account's queues;
+    * Workers Logs: `telemetry/2` answers `telemetry/query`, `keys` and `values`; `zones/{id}/observability/tracing/settings`
+      is read and patched in the token's `tracing`;
     * GraphQL Analytics: `respond/3` answers a query by its operation name, `graphql_limit/2` refuses the next ones
       as Cloudflare does over 300 queries in 5 minutes (HTTP 200 with an error).
 
@@ -26,7 +30,7 @@ defmodule Ket.Test.FakeCloudflare do
   use Boundary, check: [in: false, out: false]
   import Plug.Conn
 
-  @permissions ~w(accounts zones destinations scripts logpush zone_logpush analytics)a
+  @permissions ~w(accounts zones destinations scripts logpush zone_logpush analytics queues zone_tracing)a
 
   def start do
     {:ok, agent} =
@@ -41,12 +45,14 @@ defmodule Ket.Test.FakeCloudflare do
           hang: nil,
           lose: nil,
           then_break: nil,
+          answer: false,
           used: 0,
           jobs: [],
           next_job: 146,
           ownership: nil,
           graphql: %{},
-          graphql_limit: 0
+          graphql_limit: 0,
+          telemetry: fn _what, _body -> [] end
         }
       end)
 
@@ -76,8 +82,8 @@ defmodule Ket.Test.FakeCloudflare do
 
   @doc """
   Registers `token`: `kind` (`:user` default, `:account`), `status` (`"active"`), `expires_on`, `accounts` and
-  `zones` (`[{id, name}]`, zones `[{id, name, account_id}]`), `can` (its permissions, default all), `scripts` and
-  `destinations` (rows).
+  `zones` (`[{id, name}]`, zones `[{id, name, account_id}]`), `can` (its permissions, default all), `scripts`,
+  `destinations` and `queues` (rows), `tracing` (settings by zone id).
   """
   def put_token(%{agent: a}, token, spec \\ %{}) do
     default = %{
@@ -88,7 +94,9 @@ defmodule Ket.Test.FakeCloudflare do
       zones: [{"zone-1", "example.com", "acc-1"}],
       can: @permissions,
       scripts: [%{id: "shop-api"}],
-      destinations: []
+      destinations: [],
+      queues: [],
+      tracing: %{}
     }
 
     Agent.update(a, &put_in(&1, [:tokens, token], Map.merge(default, Map.new(spec))))
@@ -160,11 +168,21 @@ defmodule Ket.Test.FakeCloudflare do
   @doc "From now on a new destination needs `token` as its ownership challenge."
   def ownership(%{agent: a}, token), do: Agent.update(a, &%{&1 | ownership: token})
 
-  @doc "The next call whose `METHOD path` matches is carried out and answered with 502; from then on `break` as in `break/2`."
+  @doc "The next call whose `METHOD path` matches is carried out and answered with 502; from then on `break` as in `break/2`. With `answer: true` that call is answered normally."
   def lose(%{agent: a}, regex, opts \\ []),
-    do: Agent.update(a, &%{&1 | lose: regex, then_break: opts[:break]})
+    do:
+      Agent.update(
+        a,
+        &%{&1 | lose: regex, then_break: opts[:break], answer: opts[:answer] == true}
+      )
 
-  @doc "Answers GraphQL operation `name` with `fun.(variables)`: the dataset's rows."
+  @doc """
+  Answers Workers Logs with `fun.(what, body)`: the events of `"query"` (newest first), the rows of `"keys"` and
+  `"values"`.
+  """
+  def telemetry(%{agent: a}, fun), do: Agent.update(a, &%{&1 | telemetry: fun})
+
+  @doc "Answers GraphQL operation `name` with `fun.(variables)`: the dataset's rows, or a map of several datasets."
   def respond(%{agent: a}, name, fun), do: Agent.update(a, &put_in(&1, [:graphql, name], fun))
 
   @doc "The next `n` GraphQL queries are over the limit."
@@ -230,7 +248,7 @@ defmodule Ket.Test.FakeCloudflare do
 
     conn =
       conn
-      |> lost(hit?(st.lose, call))
+      |> lost(hit?(st.lose, call) and not st.answer)
       |> put_resp_header("ratelimit", ~s("default";r=#{left};t=300))
       |> put_resp_header("cf-ray", "8f3a1c2d4e5f#{st.used}-AMS")
 
@@ -396,10 +414,13 @@ defmodule Ket.Test.FakeCloudflare do
 
   defp route(conn, "PATCH", ["accounts", id, "workers", "scripts", name, "script-settings"], t, b) do
     in_account(conn, t, id, :scripts_write, fn ->
-      %{"observability" => %{"enabled" => _} = block} = Jason.decode!(b)
+      change = Jason.decode!(b)
+      [_ | _] = Map.keys(change)
+      [] = Map.keys(change) -- ~w(observability tail_consumers)
+      with %{"observability" => block} <- change, do: %{"enabled" => _} = block
 
       with_row(conn, t.scripts, name, fn row ->
-        row = Map.put(row, "observability", block)
+        row = Map.merge(row, change)
         store(conn, t, :scripts, name, row, settings(row))
       end)
     end)
@@ -407,6 +428,68 @@ defmodule Ket.Test.FakeCloudflare do
 
   defp route(conn, "GET", ["accounts", id, "workers", "scripts"], t, _body),
     do: in_account(conn, t, id, :scripts, fn -> ok(conn, t.scripts, nil) end)
+
+  defp route(conn, "GET", ["accounts", id, "workers", "scripts", name, what], t, _body)
+       when what in ["deployments", "schedules"] do
+    in_account(conn, t, id, :scripts, fn ->
+      with_row(conn, t.scripts, name, &ok(conn, %{what => &1[what] || []}, nil))
+    end)
+  end
+
+  defp route(conn, "PUT", ["accounts", id, "workers", "scripts", name], t, body) do
+    in_account(conn, t, id, :scripts_write, fn ->
+      %{"metadata" => metadata, "index.js" => source} = parts(conn, body)
+
+      %{"main_module" => "index.js", "compatibility_date" => _, "bindings" => bindings} =
+        Jason.decode!(metadata)
+
+      row = %{"id" => name, "bindings" => bindings, "source" => source}
+
+      upload = fn rows ->
+        rows |> plain() |> Enum.reject(&named?(&1, name)) |> Enum.concat([row])
+      end
+
+      Agent.update(t.agent, &update_in(&1, [:tokens, t.token, :scripts], upload))
+      ok(conn, %{id: name}, nil)
+    end)
+  end
+
+  defp route(conn, "DELETE", ["accounts", id, "workers", "scripts", name], t, _body) do
+    in_account(conn, t, id, :scripts_write, fn ->
+      with_row(conn, t.scripts, name, fn _ -> store(conn, t, :scripts, name, nil, nil) end)
+    end)
+  end
+
+  defp route(conn, "POST", ["accounts", id, "workers", "observability", "telemetry", what], t, b)
+       when what in ["query", "keys", "values"] do
+    in_account(conn, t, id, :destinations, fn ->
+      found = t.fake.telemetry.(what, Jason.decode!(b))
+      ok(conn, if(what == "query", do: %{events: %{events: found}}, else: found), nil)
+    end)
+  end
+
+  defp route(conn, "GET", ["accounts", id, "queues"], t, _body),
+    do: in_account(conn, t, id, :queues, fn -> paged(conn, t.queues) end)
+
+  defp route(conn, method, ["zones", id, "observability", "tracing", "settings"], t, body)
+       when method in ["GET", "PATCH"] do
+    permission = if method == "GET", do: :zone_tracing, else: :zone_tracing_write
+
+    allowed(conn, t, permission, fn ->
+      default = %{
+        "enabled" => false,
+        "forward_context" => false,
+        "propagation_policy" => "accept",
+        "sampling_ratio" => 1,
+        "persist" => true
+      }
+
+      change = if method == "PATCH", do: Jason.decode!(body), else: %{}
+      now = default |> Map.merge(t.tracing[id] || %{}) |> Map.merge(change)
+      Agent.update(t.agent, &put_in(&1, [:tokens, t.token, :tracing, id], now))
+      ok(conn, now, nil)
+    end)
+  end
 
   defp route(conn, method, [scope, id, "logpush" | rest], t, body)
        when scope in ["accounts", "zones"] do
@@ -436,7 +519,9 @@ defmodule Ket.Test.FakeCloudflare do
         data(conn, :zones, %{httpRequestsAdaptiveGroups: rows.(vars)})
 
       account?(t, vars["account"]) ->
-        data(conn, :accounts, %{workersInvocationsAdaptive: rows.(vars)})
+        found = rows.(vars)
+        found = if is_map(found), do: found, else: %{workersInvocationsAdaptive: found}
+        data(conn, :accounts, found)
 
       true ->
         refuse(conn, "not authorized for that account", "authz")
@@ -550,7 +635,25 @@ defmodule Ket.Test.FakeCloudflare do
     if ok?, do: fun.(), else: denied(conn)
   end
 
-  defp settings(row), do: %{observability: row["observability"], logpush: false, tags: []}
+  defp settings(row),
+    do: %{
+      observability: row["observability"],
+      tail_consumers: row["tail_consumers"],
+      logpush: false,
+      tags: []
+    }
+
+  # the parts of a multipart body by name
+  defp parts(conn, body) do
+    [type] = get_req_header(conn, "content-type")
+    "multipart/form-data; boundary=" <> boundary = type
+
+    for part <- String.split(body, "--" <> boundary),
+        [head, content] <- [String.split(part, "\r\n\r\n", parts: 2)],
+        [_, name] <- [Regex.run(~r/ name="([^"]+)"/, head)],
+        into: %{},
+        do: {name, String.replace_suffix(content, "\r\n", "")}
+  end
 
   defp with_row(conn, rows, ref, fun) do
     case Enum.find(plain(rows), &named?(&1, ref)) do

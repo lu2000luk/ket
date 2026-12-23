@@ -43,7 +43,12 @@ defmodule Ket.Ops.ParityTest do
     "railway.replicas" => "railway_replicas.list",
     "railway_scale.get" => "railway_scale.get",
     "railway_scale.preview" => "railway_scale.preview",
-    "railway_scale.apply" => "railway_scale.apply"
+    "railway_scale.apply" => "railway_scale.apply",
+    # utils.cloudflare (28 §18.1): the script reads its own env
+    "cloudflare.destinations" => "cloudflare_destinations.list",
+    "cloudflare.workers" => "cloudflare_workers.list",
+    "cloudflare.logpush_jobs" => "cloudflare_logpush.list",
+    "cloudflare.set_worker_export" => "cloudflare_workers.enable"
   }
 
   # plumbing, not features (01 §9.3): an app has its own HTTP client, secrets are write-only from outside, the log

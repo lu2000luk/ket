@@ -17,6 +17,7 @@
 | [`feedback`](globals.md#feedback) | [`Ket.FeedbackApi`](feedback.md#feedbackapi) |
 | [`krm`](globals.md#krm) | [`Ket.KrmApi`](krm.md#krmapi) |
 | [`railway`](globals.md#railway) | [`Ket.RailwayHooksApi`](railway.md#railwayhooksapi) |
+| [`cloudflare`](globals.md#cloudflare) | [`Ket.CloudflareHooksApi`](cloudflare.md#cloudflarehooksapi) |
 | [`ai`](globals.md#ai) | [`Ket.AiApi`](custom-apitype-conversion.md#aiapi) |
 | [`flags`](globals.md#flags) | [`Ket.FlagsApi`](flags.md#flagsapi) |
 | [`journeys`](globals.md#journeys) | [`Ket.JourneysApi`](journeys-messaging.md#journeysapi) |
@@ -51,6 +52,7 @@
 | [Feedback](feedback.md) | `FeedbackContext`, `SurveyContext`, `FeedbackApi` |
 | [KRM: triggers fired after the change commits, never on ingest](krm.md) | `KrmMonitorView`, `KrmStatusContext`, `KrmCheckContext`, `KrmConfigContext`, `KrmApi` |
 | [Railway: utils.railway and the railway.* hook families](railway.md) | `RailwayServiceView`, `RailwayReplicaContext`, `RailwayScaleContext`, `RailwayHooksApi`, `RailwayDeployContext` |
+| [Cloudflare: utils.cloudflare and the cloudflare.* hook families](cloudflare.md) | `CloudflareExceptionContext`, `CloudflareDeployContext`, `CloudflareDeliveryContext`, `CloudflareHooksApi` |
 | [AI](ai.md) | `AiContentPart`, `AiMessage`, `ReasoningEffort`, `Usage`, `UsageWindows`, `AiLogMode`, `Conversation`, `AiRequest`, `AiRequestContext`, `BeforeSendContext`, `AiErrorContext`, `AiResponseContext`, `ConversationContext`, `ResolveAliasContext`, `SatisfactionContext`, `BudgetContext`, `ModelPick`, `FetchCacheOptions`, `AliasResolution`, `EvalScoreContext`, `EvalScore`, `DatasetEntry`, `DatasetPreprocessContext`, `AiModelKind`, `AiClientFormat` |
 | [custom apiType conversion: the provider's attached script converts both directions](custom-apitype-conversion.md) | `AiProviderOperation`, `AiPayload`, `AiUsageReport`, `AiUpstreamRequest`, `AiClientResponse`, `AiStreamEvent`, `AiStreamResult`, `AiErrorVerdict`, `AiProviderContext`, `AiUpstreamResponse`, `AiProviderResponseContext`, `AiProviderStreamContext`, `AiProviderHooks`, `AiPromptResult`, `AiApi` |
 | [Flags](flags.md) | `FlagVal`, `FlagKey`, `FlagResult`, `FlagContext`, `UserFlags`, `UserOffers`, `FlagHandle`, `FlagStatePatch`, `ScheduledChange`, `ScheduledChangeHandle`, `GuardResult`, `RolloutBp`, `RolloutStep`, `BusinessHours`, `RolloutPlanSpec`, `RolloutGuard`, `RolloutPlan`, `RolloutHandle`, `FlagsApi` |
@@ -66,6 +68,7 @@
 | [utils.trace](utils-trace.md) | `TraceAttrs`, `TraceUtils` |
 | [utils](utils.md) | `Utils`, `CapUtils`, `CapResult`, `SurveysUtils` |
 | [Railway; metrics are read through utils.metrics with the railway.* names](railway-metrics-are-read-through-utils-metrics-with-the-railway-names.md) | `RailwayReplicaStatus`, `RailwayReplica`, `RailwayLayout`, `RailwayScaleChange`, `RailwayEdgeLog`, `RailwayApi` |
+| [Cloudflare; metrics are read through utils.metrics with the cloudflare.* names](cloudflare-metrics-are-read-through-utils-metrics-with-the-cloudflare-names.md) | `CloudflareDestination`, `CloudflareWorker`, `CloudflareEdgeLog`, `CloudflareLogpushJob`, `CloudflareApi` |
 | [metrics](metrics.md) | `MetricPoint`, `MetricSeries`, `MetricsQuery`, `Monitor`, `MetricsApi` |
 | [Ket peers](ket-peers.md) | `PeerMap`, `PeerOps`, `PeerOpInput`, `PeerOpOutput`, `PeerCallOptions`, `PeerInfo`, `PeerUser`, `KetPeerClient` |
 | [Observability queries](observability-queries.md) | `ObsSourceStatus`, `ObsUtils` |

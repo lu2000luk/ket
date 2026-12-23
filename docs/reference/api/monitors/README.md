@@ -5,6 +5,7 @@
 
 | Operation | Route | Summary |
 |---|---|---|
+| [`cloudflare_crons.list`](cloudflare_crons.list.md) | `GET /api/v1/environments/{env_id}/cloudflare/crons` | List the Cron Triggers of tracked Workers |
 | [`cloudflare_metrics.backfill`](cloudflare_metrics.backfill.md) | `POST /api/v1/orgs/{org_id}/integrations/{id}/cloudflare/backfill` | Read a Worker's metric history from Cloudflare |
 | [`cloudflare_metrics.streams`](cloudflare_metrics.streams.md) | `GET /api/v1/orgs/{org_id}/integrations/{id}/cloudflare/streams` | Cloudflare metrics polling: streams, budget, tracked Workers |
 | [`cloudflare_workers.track`](cloudflare_workers.track.md) | `POST /api/v1/orgs/{org_id}/integrations/{id}/cloudflare/workers` | Track a Cloudflare Worker's metrics |

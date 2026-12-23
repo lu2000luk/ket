@@ -6,7 +6,34 @@ defmodule Ket.Cloudflare.BoundKey do
   """
   import Ecto.Query, only: [from: 2]
 
-  alias Ket.{Error, Keys, Repo}
+  alias Ket.{Cloudflare, Error, Keys, Repo}
+  alias Ket.Proxy.{CIDR, Parse, Ranges}
+
+  @doc """
+  With `KET_CLOUDFLARE_RESTRICT_IPS` a bound key works only from Cloudflare's published addresses (28 §19 idea 11).
+  Off by default: Cloudflare does not say from which addresses it exports.
+  """
+  @spec from_cloudflare(String.t() | nil) :: :ok | {:error, Error.t()}
+  def from_cloudflare(ip) do
+    if Cloudflare.setting(:cloudflare_restrict_ips) and not cloudflare?(ip),
+      do:
+        {:error,
+         Error.new(
+           :forbidden,
+           "This key works only from Cloudflare's addresses (KET_CLOUDFLARE_RESTRICT_IPS), and the request came from " <>
+             "#{ip || "an unknown address"}. If Cloudflare sent it, turn that setting off. Behind a proxy of your " <>
+             "own, set KET_TRUSTED_PROXIES so that Ket sees the sender.",
+           %{reason: "not_cloudflare"}
+         )},
+      else: :ok
+  end
+
+  defp cloudflare?(ip) do
+    case Parse.addr(ip) do
+      {:ok, ip} -> "cloudflare" |> Ranges.list() |> CIDR.compile() |> CIDR.member?(ip)
+      :error -> false
+    end
+  end
 
   @doc "Issues a key for row `id`; `family_id` continues the rotation family of an older one. `{:ok, token, key}`."
   @spec issue(String.t(), String.t(), String.t(), map(), String.t() | nil, String.t() | nil) ::

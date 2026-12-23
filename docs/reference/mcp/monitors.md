@@ -3,6 +3,17 @@
 
 [All toolsets](README.md)
 
+### `cloudflare_crons_list`
+
+List the Cron Triggers of tracked Workers. Permission `monitors:read`, risk read (read-only, idempotent) · REST: [`cloudflare_crons.list`](../api/monitors/cloudflare_crons.list.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `after` | string |  | `next` of the previous page |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `limit` | integer |  | page size (default 50) |
+| `status` | "ok" \| "missed" \| "waiting" \| "sampled" \| "unsupported" |  | only these |
+
 ### `cloudflare_metrics_backfill`
 
 Read a Worker's metric history from Cloudflare. Permission `monitors:write`, risk write · REST: [`cloudflare_metrics.backfill`](../api/monitors/cloudflare_metrics.backfill.md).

@@ -268,9 +268,10 @@ defmodule Ket.AlertRules.KrmStateTest do
            ) == 7
 
     assert Repo.aggregate(from(r in Rule, where: like(r.name, "Railway %")), :count) == 5
-    # and the Cloudflare rules (28 §15.4): delivery, errors and exceptions
+
+    # and the Cloudflare rules (28 §15.4, §19 idea 9): delivery, errors, exceptions and missed cron runs
     cloudflare = Repo.all(from(r in Rule, where: like(r.name, "Cloudflare %")))
-    assert length(cloudflare) == 3
+    assert length(cloudflare) == 4
     refute Enum.any?(cloudflare, & &1.enabled)
   end
 

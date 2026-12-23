@@ -6,12 +6,13 @@ defmodule Ket.Cloudflare.MetricsStorageTest do
 
   alias Ket.{AlertRules, Integrations, Tenancy}
   alias Ket.AlertRules.{Incident, Rule}
-  alias Ket.Cloudflare.{Events, Poller, Workers}
+  alias Ket.Cloudflare.{Destinations, Events, Poller, Workers, WorkersLogs}
   alias Ket.Compliance.PII.Policy
   alias Ket.Ingest.Rows
   alias Ket.Integrations.Integration
   alias Ket.Integrations.Obs.Otlp
   alias Ket.Krm.{IngestState, Monitor, Read, Rollup}
+  alias Ket.Obs.{Federation, Query}
   alias Ket.Otel.{Decode, Normalize, Settings}
   alias Ket.QueryFixture, as: F
   alias Ket.Test.FakeCloudflare
@@ -304,6 +305,154 @@ defmodule Ket.Cloudflare.MetricsStorageTest do
     assert open(rule) == []
   end
 
+  test "a cron run that does not come is missed: the monitor, cloudflare_crons.list and the alert",
+       c do
+    boot = Application.get_env(:ket, :boot, [])
+    on_exit(fn -> Application.put_env(:ket, :boot, boot) end)
+    Application.put_env(:ket, :boot, Keyword.put(boot, :cloudflare_cron_grace_s, 120))
+    respond(c, 1)
+    schedules = [%{cron: "* * * * *"}]
+    row = &Map.put(&1, "schedules", schedules)
+    [token] = for {"authorization", "Bearer " <> t} <- [auth(c)], do: t
+    FakeCloudflare.update_row(c.fake, token, :scripts, "shop-api", row)
+    track!(c, 0)
+    run = %{"cloudflare.script_name" => "shop-api", "faas.cron" => "* * * * *"}
+    ran = &log!(c, "shop-api", run, &1, %{source: "cloudflare:tail"})
+
+    # the schedule is read first, then the runs of each minute
+    poll!(c, c.now)
+    ran.(c.now)
+    poll!(c, c.now + @m)
+    crons = fn -> Poller.crons(c.env) end
+    assert [%{script: "shop-api", cron: "* * * * *", status: "ok", missed: []}] = crons.()
+
+    rule = rule!(c, "Cloudflare cron run missed", %{resolve_after: 1})
+    :ok = eval(c, rule, c.now + @m)
+    assert open(rule) == []
+
+    # no run for six minutes; the grace is two
+    late = c.now + 6 * @m
+    poll!(c, late)
+    assert [%{status: "missed", missed: [_ | _]}] = crons.()
+    assert %{state: "degraded"} = Repo.get_by!(Monitor, env_id: c.env, name: "cf.shop-api")
+    :ok = eval(c, rule, late)
+
+    assert [%{state: :firing, labels: %{"script" => "shop-api", "cron" => "* * * * *"}}] =
+             open(rule)
+
+    ran.(late)
+    poll!(c, late + @m)
+    assert [%{status: "ok"}] = crons.()
+    :ok = eval(c, rule, late + @m)
+    assert open(rule) == []
+
+    # the Tail Worker's destination samples: from now on a run that is not there proves nothing
+    {:ok, _} =
+      Destinations.create_named(
+        %{org_id: c.org, project_id: c.prj, env_id: c.env},
+        :logs,
+        "ket-tail",
+        %{mode: :tail, sample_ratio: 0.2}
+      )
+
+    poll!(c, late + 8 * @m)
+    assert [%{status: "sampled"}] = crons.()
+  end
+
+  defp auth(c) do
+    {:ok, i} = Integrations.resolved(Repo.get!(Integration, c.i.id), c.env)
+    {"authorization", "Bearer " <> i.credentials["token"]}
+  end
+
+  test "Workers Logs at Cloudflare merge into a log search, by text and by ray id", c do
+    at = c.now - 5 * @m
+    log!(c, "shop-api", %{"cloudflare.ray_id" => "8f3a1c2d4e5f6071"}, at, %{source: "cloudflare"})
+
+    event = fn id, message, ray, ms ->
+      %{
+        "$metadata" => %{
+          "id" => id,
+          "service" => "shop-api",
+          "level" => "error",
+          "message" => message,
+          "rayId" => ray
+        },
+        "$workers" => %{"scriptName" => "shop-api", "outcome" => "ok"},
+        "source" => %{"message" => message, "cart" => 7},
+        "timestamp" => ms,
+        "dataset" => "cloudflare-workers"
+      }
+    end
+
+    rows = [
+      event.("e2", "at cloudflare", "8f3a1c2d4e5f6071", at + 1000),
+      event.("e1", "event of another", "aaaaaaaaaaaaaaaa", at - 1000)
+    ]
+
+    me = self()
+
+    FakeCloudflare.telemetry(c.fake, fn "query", body ->
+      send(me, {:asked, body})
+
+      rays =
+        for %{"key" => "$metadata.rayId", "value" => v} <- body["parameters"]["filters"], do: v
+
+      Enum.filter(rows, &(rays == [] or &1["$metadata"]["rayId"] in rays))
+    end)
+
+    target = %{org_id: c.org, project_id: c.prj, env_id: c.env}
+    window = %{"from_ms" => c.now - 3 * 60 * @m, "to_ms" => c.now}
+
+    search = fn q ->
+      {:ok, q} = Query.new("log_search", Map.merge(window, q))
+      {:ok, r} = Federation.query(target, q, read_opts: c.opts, cache: false)
+      assert r["partial"] == false, inspect(r["sources"])
+      r["result"]["logs"]
+    end
+
+    assert [
+             %{"source" => "cloudflare", "body" => "at cloudflare"} = first,
+             %{"source" => "local"},
+             _
+           ] =
+             search.(%{})
+
+    assert %{"cloudflare.script_name" => "shop-api", "cart" => 7} = first["attributes"]
+    assert_received {:asked, %{"view" => "events", "dry" => true}}
+
+    # one ray, with its data center or without, finds Ket's line and Cloudflare's
+    for ray <- ["8f3a1c2d4e5f6071", "8f3a1c2d4e5f6071-AMS"] do
+      logs = search.(%{"attributes" => %{"cloudflare.ray_id" => ray}})
+      assert Enum.any?(logs, &(&1["source"] == "cloudflare")), ray
+      refute Enum.any?(logs, &(&1["body"] == "event of another")), ray
+    end
+
+    # a month of retention there does not exist: the page is what the import stores
+    {:ok, inst} = Integrations.resolved(Repo.get!(Integration, c.i.id), c.env)
+    page = %{signal: "logs", from_ms: at - 2000, to_ms: at + 2000, limit: 100, cursor: nil}
+    assert {:ok, %{full: false, count: 2, request: request}} = WorkersLogs.page(inst, page)
+    assert [_, _] = Otlp.logs(request)
+  end
+
+  test "items per destination of the last hour", c do
+    for {id, n} <- [{"cfd_a", 3}, {"cfd_b", 1}], _ <- 1..n do
+      item = %{
+        "time_ns" => (c.now - @m) * 1_000_000,
+        "service" => "shop-api",
+        "severity_number" => 9,
+        "severity_text" => "",
+        "body" => "line #{System.unique_integer([:positive])}",
+        "attributes" => %{},
+        "resource" => %{"ket.cf.destination" => id}
+      }
+
+      write!(c, :logs, item, %{source: "cloudflare"})
+    end
+
+    assert Events.delivered(c.env, {c.now - @hour, c.now}, c.opts) ==
+             {:ok, %{"cfd_a" => 3, "cfd_b" => 1}}
+  end
+
   test "security events per action: the poller's series and the alert metric", c do
     at = c.now - 5 * @m
     for _ <- 1..4, do: firewall!(c, "block", at)
@@ -407,9 +556,11 @@ defmodule Ket.Cloudflare.MetricsGoldenTest do
         do: assert(Compat.unsupported(IO.iodata_to_binary(sql)) == [], inspect(key))
   end
 
-  test "exceptions, security events and the backfill's re-roll" do
+  test "exceptions, security events, deliveries, cron runs and the backfill's re-roll" do
     check(:exceptions, fn -> Events.exception_statements(@env, @range, database: "ket") end)
     check(:security, fn -> Events.security_statement(@env, @range, database: "ket") end)
+    check(:delivered, fn -> Events.delivered_statements(@env, @range, database: "ket") end)
+    check(:cron_runs, fn -> Events.cron_statements(@env, @range, database: "ket") end)
 
     for src <- [60, 3600] do
       check({:reroll, src}, fn ->

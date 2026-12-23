@@ -159,6 +159,43 @@ describe("command palette", () => {
     );
   });
 
+  it("opens the request of a pasted ray id, and its Worker's logs by the ray", async () => {
+    const app = project("app", [env("staging", "staging")], ["insights:read", "analytics:read"]);
+    const api = signedInApi(me({ orgs: [org("acme", [app])] }), {
+      "otel_logs.search": () => ({ logs: [], next: null }),
+    });
+    const { findByRole, queryByRole, user, router } = renderRoute("/acme/app/staging", { api });
+    await findByRole("heading", { name: "Staging overview" });
+    await user.keyboard("{Control>}k{/Control}");
+    let input = await findByRole("combobox", { name: /Search pages/ });
+    // sixteen digits, not fifteen
+    await user.click(input);
+    await user.paste("230b030023ae282");
+    expect(queryByRole("option", { name: /Open request/ })).toBeNull();
+    await user.paste("2-SJC");
+    await user.click(await findByRole("option", { name: "Open request 230b030023ae2822-SJC" }));
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe(
+        "/acme/app/staging/requests/230b030023ae2822-SJC",
+      ),
+    );
+
+    await user.keyboard("{Control>}k{/Control}");
+    input = await findByRole("combobox", { name: /Search pages/ });
+    // it opens with the last search
+    await user.clear(input);
+    await user.paste("230b030023ae2822-SJC");
+    await user.click(await findByRole("option", { name: /Worker logs of ray/ }));
+    await waitFor(() => {
+      const read = api.calls.filter((c) => c.name === "otel_logs.search").at(-1)?.input as {
+        q?: string;
+        attributes?: unknown;
+      };
+      expect(read?.attributes).toEqual([{ key: "cloudflare.ray_id", value: "230b030023ae2822" }]);
+      expect(read?.q).toBeUndefined();
+    });
+  });
+
   it("toggles a flag outside production right away", async () => {
     let toggled: unknown;
     const api = signedInApi(me(), {

@@ -1,6 +1,6 @@
 defmodule Ket.Cloudflare.Delivery do
   @moduledoc """
-  Delivery health of Cloudflare destinations (28 §9), from Ket's side (the last delivery) and Cloudflare's (the job
+  Delivery health of Cloudflare destinations and Logpush jobs (28 §9), from Ket's side (the last delivery) and Cloudflare's (the job
   status and problems `refresh/1` reads with an API-mode install's health check). The state of one is the first that
   holds:
 
@@ -10,13 +10,16 @@ defmodule Ket.Cloudflare.Delivery do
     * `waiting`: nothing arrived yet; after `KET_CLOUDFLARE_FIRST_DELIVERY_H` with a checklist;
     * `ok`.
 
-  `rows/1` is what the alert metric `cloudflare.delivery` counts; every row has a `kind`, so that other deliveries
-  (Logpush jobs, #582) can join it.
+  A Logpush job (`job/2`) has the same states without `export_removed`, and is silent only when its own
+  `silence_after_s` says so: many datasets are empty for days.
+
+  `rows/1` is what the alert metric `cloudflare.delivery` counts, `states/1` what `Ket.Cloudflare.DeliveryWatch` reports.
   """
   import Ecto.Query, only: [from: 2]
 
   alias Ket.Cloudflare
-  alias Ket.Cloudflare.{Api, Destination, Destinations, Remote, WorkerExports}
+  alias Ket.Cloudflare.{Api, Destination, Destinations, LogpushJob, Remote}
+  alias Ket.Cloudflare.{TailWorker, WorkerExports}
   alias Ket.Repo
 
   # Cloudflare's side is read every 5 minutes; older than this it says nothing about now
@@ -62,28 +65,68 @@ defmodule Ket.Cloudflare.Delivery do
     end)
   end
 
-  @doc "Every destination of `env_ids` with its state, for alert rules."
-  @spec rows([String.t()], DateTime.t()) :: [map()]
-  def rows(env_ids, now \\ DateTime.utc_now()) do
-    destinations = Repo.all(from(d in Destination, where: d.env_id in ^env_ids))
-    health = of(destinations, now)
+  @doc "The health of a Logpush job: `%{state, reason}`."
+  @spec job(LogpushJob.t(), DateTime.t()) :: map()
+  def job(j, now \\ DateTime.utc_now()) do
+    cond do
+      # nobody waits for a job that is turned off
+      not j.enabled ->
+        %{state: "ok", reason: nil}
 
-    for d <- destinations do
-      %{
-        env_id: d.env_id,
-        kind: "destination",
-        name: d.name,
-        signal: to_string(d.signal),
-        state: health[d.id].state
-      }
+      refused?(j, now) ->
+        %{state: "failing", reason: "Cloudflare says: #{j.cloudflare_error}"}
+
+      j.last_delivery_at == nil ->
+        %{state: "waiting", reason: "No data has arrived yet."}
+
+      (j.silence_after_s || 0) > 0 and quiet?(j, j.silence_after_s, now) ->
+        %{
+          state: "silent",
+          reason: "Nothing arrived since #{DateTime.truncate(j.last_delivery_at, :second)}."
+        }
+
+      true ->
+        %{state: "ok", reason: nil}
     end
   end
+
+  defp refused?(j, now),
+    do:
+      j.cloudflare_error != nil and fresh?(j, now) and
+        (j.cloudflare_last_error == nil or failed?(j))
+
+  @doc "Every destination and Logpush job of `env_ids` with its state, for alert rules."
+  @spec rows([String.t()], DateTime.t()) :: [map()]
+  def rows(env_ids, now \\ DateTime.utc_now()),
+    do:
+      states(
+        Repo.all(from(d in Destination, where: d.env_id in ^env_ids)),
+        Repo.all(from(j in LogpushJob, where: j.env_id in ^env_ids)),
+        now
+      )
+
+  @doc "The same of every environment, for `Ket.Cloudflare.DeliveryWatch`."
+  @spec states(DateTime.t()) :: [map()]
+  def states(now), do: states(Repo.all(Destination), Repo.all(LogpushJob), now)
+
+  defp states(destinations, jobs, now) do
+    health = of(destinations, now)
+
+    for(d <- destinations, do: state_row(d, "destination", to_string(d.signal), health[d.id])) ++
+      for j <- jobs, do: state_row(j, "logpush_job", j.dataset, job(j, now))
+  end
+
+  defp state_row(row, kind, signal, health),
+    do:
+      row
+      |> Map.take([:id, :env_id, :name, :watch_state])
+      |> Map.merge(%{kind: kind, signal: signal, state: health.state, reason: health.reason})
 
   @doc "Reads Cloudflare's side of an install (its health check): what needs somebody, in words."
   @spec refresh(map()) :: [String.t()]
   def refresh(install) do
     api = Api.resolved(install)
-    Remote.refresh(api) ++ WorkerExports.recheck(api)
+    Remote.refresh(api) ++ TailWorker.refresh(api) ++ WorkerExports.recheck(api)
   end
 
   defp state(d, removed, now) do
@@ -112,7 +155,7 @@ defmodule Ket.Cloudflare.Delivery do
 
   defp failing(d, now) do
     cond do
-      DateTime.diff(now, d.cloudflare_checked_at) >= @fresh_s ->
+      not fresh?(d, now) ->
         nil
 
       d.cloudflare_problem ->
@@ -126,6 +169,9 @@ defmodule Ket.Cloudflare.Delivery do
     end
   end
 
+  defp fresh?(%{cloudflare_checked_at: nil}, _now), do: false
+  defp fresh?(d, now), do: DateTime.diff(now, d.cloudflare_checked_at) < @fresh_s
+
   defp failed?(%{cloudflare_last_error: nil}), do: false
   defp failed?(%{cloudflare_last_complete: nil}), do: true
 
@@ -136,10 +182,13 @@ defmodule Ket.Cloudflare.Delivery do
   defp silent?(d, now) do
     after_s = silence_after(d)
 
-    after_s > 0 and
+    after_s > 0 and quiet?(d, after_s, now)
+  end
+
+  defp quiet?(d, after_s, now),
+    do:
       DateTime.diff(now, d.last_delivery_at) >
         max(after_s, Cloudflare.setting(:cloudflare_flush_s) + 60)
-  end
 
   defp silence(d) do
     why =
@@ -157,15 +206,21 @@ defmodule Ket.Cloudflare.Delivery do
     else
       [
         Destinations.public_note(),
-        d.verified_at == nil &&
+        (d.verified_at == nil and d.mode != :tail) &&
           "Cloudflare has not reached Ket yet: check that the destination at Cloudflare is named #{d.name}, sends to " <>
             "#{Destinations.endpoint(d.signal)} and is turned on.",
         not Destinations.live?(Destinations.keys([d])[d.key_id]) &&
           "Its key is revoked or expired: issue a new one with cloudflare_destinations.rotate_key.",
         Destinations.otel_off?(d.env_id) &&
           "The OTLP receiver is off for this environment: turn it on with otel_settings.update.",
-        "The Worker's config must name #{d.name} under observability.#{d.signal}.destinations, and the Worker must " <>
-          "have been deployed after that.",
+        if(d.mode == :tail,
+          do:
+            "Each Worker to listen to must name the Tail Worker under tail_consumers, and must have been deployed " <>
+              "after that. cloudflare_tail.attach does it through Cloudflare's API.",
+          else:
+            "The Worker's config must name #{d.name} under observability.#{d.signal}.destinations, and the Worker " <>
+              "must have been deployed after that."
+        ),
         "The Worker must have had requests, with a head_sampling_rate above 0 (at 0.01 only one in a hundred is sent)."
       ]
       |> Enum.filter(&is_binary/1)

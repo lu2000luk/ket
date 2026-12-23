@@ -39,6 +39,7 @@ capabilities({
 | `obs` | `"read"` | [`utils.obs`](../guides/opentelemetry.md#from-a-script): traces, logs and metrics of Ket and its federated sources; includes `metrics` |
 | `ketPeers` | `{ name: "read" \| "write" }` | [`utils.ket.connect(name)`](../guides/ket-to-ket.md#use-it-from-a-script): another Ket instance; `"write"` adds Ops that change something there |
 | `railway` | `"read"`, `"admin"` | `utils.railway` |
+| `cloudflare` | `"read"`, `"admin"` | `utils.cloudflare`; `setWorkerExport` needs `"admin"` |
 
 Hosts and secrets are not capabilities: a script may call any host and read any secret of its project. The
 project's [egress settings](limits.md#network) can narrow the hosts.
@@ -51,7 +52,7 @@ A script that declares nothing can still log, read `ctx`, read config vars and s
 capabilities("all");
 ```
 
-`"all"` grants every capability at its widest level, except `railway`, which gets `read` (`admin` must be named), including capabilities later Ket versions add. The deploy diff
+`"all"` grants every capability at its widest level, except `railway` and `cloudflare`, which get `read` (`admin` must be named), including capabilities later Ket versions add. The deploy diff
 shows it as "all capabilities (current and future)", and the script list tags such scripts. Use it for admin
 utilities, not for scripts an agent writes.
 

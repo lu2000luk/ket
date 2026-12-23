@@ -99,9 +99,9 @@ Railway API budget throttled (15 minutes).
 
 ### Cloudflare delivery
 
-`cloudflare.delivery` counts the [Cloudflare destinations](../guides/cloudflare.md#delivery-health) that are silent,
+`cloudflare.delivery` counts the [Cloudflare destinations and Logpush jobs](../guides/cloudflare.md#delivery-health) that are silent,
 that Cloudflare reports an error or a change for, or that a deploy took out of a Worker. Filter or group by `name`,
-`signal` (`traces`, `logs`), `kind` (`destination`) and `state` (`silent`, `failing`, `export_removed`; `waiting` and
+`signal` (`traces`, `logs`, or a job's dataset), `kind` (`destination`, `logpush_job`) and `state` (`silent`, `failing`, `export_removed`; `waiting` and
 `ok` count only when you filter for them). Example, one incident per destination:
 
 ```json
@@ -116,13 +116,14 @@ each destination (`silence_after_s`), not of the rule.
 Tracked [Cloudflare Workers](../guides/cloudflare.md#worker-metrics) are KRM monitors, so `krm.metric` watches any of
 their series, for example CPU time p99 above 40 ms: `{metric: "krm.metric", filters: {metric:
 "cloudflare.worker.cpu_time", quantile: "0.99"}, aggregation: "max", op: ">", threshold: 40000, group_by:
-["cloudflare.script"]}`. Three more metrics:
+["cloudflare.script"]}`. Four more metrics:
 
 | Metric | Value | Filters and `group_by` |
 |---|---|---|
 | `cloudflare.error_ratio` | failed requests over all requests (0 to 1) of tracked Workers | `script`, `monitor` |
 | `cloudflare.exceptions` | uncaught exceptions per minute, from the traces, logs, Logpush batches or Tail Worker events Ket received | `script` |
 | `cloudflare.security` | firewall events per minute, from a `firewall_events` Logpush job | `action`, `source`, `zone` |
+| `cloudflare.cron` | [Cron Triggers](../guides/cloudflare.md#cron-triggers-and-queues) of tracked Workers whose last run did not come, whatever the window | `script`, `cron` |
 
 `cloudflare.exceptions` and `cloudflare.security` take the aggregation `count` for the total of the window, need no
 tracked Worker, and read a group without rows as 0. A Worker that reports the same exception on several ways counts it
@@ -130,8 +131,8 @@ once. `cloudflare.error_ratio` is a few minutes behind: use a `window_s` of 600 
 batches also arrive minutes after their events: for `cloudflare.security`, and for the exceptions of Workers that only
 send Logpush, use a `window_s` of 900 or more.
 
-Two Cloudflare rules ship disabled and without routes: Cloudflare Worker errors (above 2 % for 10 minutes) and
-Cloudflare Worker exceptions (more than 10 per minute over 15 minutes).
+Three Cloudflare rules ship disabled and without routes: Cloudflare Worker errors (above 2 % for 10 minutes),
+Cloudflare Worker exceptions (more than 10 per minute over 15 minutes) and Cloudflare cron run missed.
 
 ### Event rules, defaults and preview
 

@@ -34,7 +34,10 @@ admin; audited.
 | `client_ip_headers` | body | string[] |  | KET_CLIENT_IP_HEADERS; null clears back to the default |
 | `cloudflare_api_max_pages` | body | integer \| null |  | KET_CLOUDFLARE_API_MAX_PAGES; null clears back to the default |
 | `cloudflare_api_timeout_ms` | body | integer \| null |  | KET_CLOUDFLARE_API_TIMEOUT_MS; null clears back to the default |
+| `cloudflare_crashes` | body | boolean \| null |  | KET_CLOUDFLARE_CRASHES; null clears back to the default |
+| `cloudflare_cron_grace_s` | body | integer \| null |  | KET_CLOUDFLARE_CRON_GRACE_S; null clears back to the default |
 | `cloudflare_dedupe_s` | body | integer \| null |  | KET_CLOUDFLARE_DEDUPE_S; null clears back to the default |
+| `cloudflare_exception_wait_s` | body | integer \| null |  | KET_CLOUDFLARE_EXCEPTION_WAIT_S; null clears back to the default |
 | `cloudflare_first_delivery_h` | body | integer \| null |  | KET_CLOUDFLARE_FIRST_DELIVERY_H; null clears back to the default |
 | `cloudflare_flush_s` | body | integer \| null |  | KET_CLOUDFLARE_FLUSH_S; null clears back to the default |
 | `cloudflare_items_per_min` | body | integer \| null |  | KET_CLOUDFLARE_ITEMS_PER_MIN; null clears back to the default |
@@ -46,11 +49,13 @@ admin; audited.
 | `cloudflare_max_traffic_zones` | body | integer \| null |  | KET_CLOUDFLARE_MAX_TRAFFIC_ZONES; null clears back to the default |
 | `cloudflare_max_workers` | body | integer \| null |  | KET_CLOUDFLARE_MAX_WORKERS; null clears back to the default |
 | `cloudflare_metrics_catchup_h` | body | integer \| null |  | KET_CLOUDFLARE_METRICS_CATCHUP_H; null clears back to the default |
+| `cloudflare_restrict_ips` | body | boolean \| null |  | KET_CLOUDFLARE_RESTRICT_IPS; null clears back to the default |
 | `cloudflare_retired_keep_days` | body | integer \| null |  | KET_CLOUDFLARE_RETIRED_KEEP_DAYS; null clears back to the default |
 | `cloudflare_scripts_every_s` | body | integer \| null |  | KET_CLOUDFLARE_SCRIPTS_EVERY_S; null clears back to the default |
 | `cloudflare_silence_after_s` | body | integer \| null |  | KET_CLOUDFLARE_SILENCE_AFTER_S; null clears back to the default |
 | `cloudflare_token_check_timeout_ms` | body | integer \| null |  | KET_CLOUDFLARE_TOKEN_CHECK_TIMEOUT_MS; null clears back to the default |
 | `cloudflare_token_warn_days` | body | integer \| null |  | KET_CLOUDFLARE_TOKEN_WARN_DAYS; null clears back to the default |
+| `cloudflare_usage_every_s` | body | integer \| null |  | KET_CLOUDFLARE_USAGE_EVERY_S; null clears back to the default |
 | `connectors_allow_local_files` | body | boolean \| null |  | KET_CONNECTORS_ALLOW_LOCAL_FILES; null clears back to the default |
 | `crash_attachment_retention_days` | body | integer \| null |  | KET_CRASH_ATTACHMENT_RETENTION_DAYS; null clears back to the default |
 | `crash_spool_max_bytes` | body | integer \| null |  | KET_CRASH_SPOOL_MAX_BYTES; null clears back to the default |

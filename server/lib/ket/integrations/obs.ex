@@ -540,7 +540,11 @@ defmodule Ket.Integrations.Obs do
   end
 
   defp save(inst, cursor),
-    do: if(inst.id, do: Integrations.save_cursor(inst.id, cursor), else: :ok)
+    do: if(inst.id, do: Integrations.merge_cursor(inst.id, own_cursor(cursor)), else: :ok)
+
+  @doc "The keys of an install's cursor that import runs write."
+  @spec own_cursor(map()) :: map()
+  def own_cursor(cursor), do: Map.take(cursor, ~w(pull pulled_at backfill))
 
   defp add(a, b), do: Map.merge(a, b, fn _k, x, y -> x + y end)
 

@@ -15,6 +15,7 @@ export const PLATFORMS = [
   "java",
   "native",
   "elixir",
+  "cloudflare-worker",
   "other",
 ] as const;
 
