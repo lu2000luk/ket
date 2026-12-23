@@ -107,10 +107,12 @@ defmodule Ket.Obs.LogQL.Streams do
   def label_sql(:requests, l) when l in @requests_labels, do: l
   def label_sql(_source, _l), do: "''"
 
-  # the label of `http.method` is `http_method`: the key as written or with every `_` as `.`, log attributes first
+  # the label of `http.method` is `http_method`: the key as written or with every `_` as `.` (`gen_ai.` is one name),
+  # log attributes first
   defp attr_sql(l) do
     d = Ket.Analytics.dialect()
-    keys = Enum.uniq([l, String.replace(l, "_", ".")])
+    dotted = l |> String.replace("_", ".") |> String.replace_prefix("gen.ai.", "gen_ai.")
+    keys = Enum.uniq([l, dotted])
     exprs = for col <- ["attrs", "resource_attrs"], k <- keys, do: d.json_scalar(col, k)
 
     exprs

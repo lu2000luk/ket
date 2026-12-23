@@ -11,7 +11,8 @@ defmodule Ket.Crashes.Pipeline do
     3. grouping (`Ket.Crashes.Grouping` with the env's `Ket.Crashes.Grouping.Rules`): fingerprint → the merge map,
        else the derived `iss_` id; the new-issue storm guard (below);
     4. the default priority (06 §2.9.2): 4 for a fatal or unhandled crash of a server platform (node, python, go,
-       elixir), 3 for other fatal or unhandled ones, 2 for a handled `error`, 1 below; 5 is left to hooks and triage;
+       elixir, cloudflare-worker), 3 for other fatal or unhandled ones, 2 for a handled `error`, 1 below; 5 is left to
+       hooks and triage;
     5. the issue upsert, regression check and `$crash` event (`Ket.Crashes.IssueWriter`, coalesced, async);
     6. the row: `issue_id`, `fingerprint`, `priority` set, and the payload gains `issue_id` and `grouping`
        (`version`, `fingerprint` hex, `components`) with the stack rules' `in_app` marks;
@@ -40,7 +41,7 @@ defmodule Ket.Crashes.Pipeline do
   @storm :ket_crash_storm
   @storm_max 100
   @known_ttl_ms 3_600_000
-  @server ~w(node python go elixir)
+  @server ~w(node python go elixir cloudflare-worker)
 
   @doc "The batcher `prepare` step: processes the `crash_raw` entries of one WAL record, passes the rest through."
   @spec prepare(String.t(), list()) :: list()

@@ -11,13 +11,15 @@ defmodule Ket.AlertRules.Cloudflare do
     * `cloudflare.error_ratio` (env): failed requests over requests of tracked workers in the window, two
       `krm.metric` increases (`cloudflare.worker.errors` / `cloudflare.worker.requests`); 0 without requests, no data
       without series. Cloudflare publishes minutes late and Ket reads them every 5 minutes: use windows of 10 minutes
-      and more.
+      and more;
+    * `cloudflare.cron` (env): cron triggers of tracked workers whose last expected run did not come within
+      `KET_CLOUDFLARE_CRON_GRACE_S` (`Ket.Cloudflare.Crons`), read from the platform monitors, whatever the window.
 
   `cloudflare.exceptions` and `cloudflare.security` also aggregate as `count` (the window's total). Filters and
   group-by keys are fixed per metric; values take `*` globs.
   """
   alias Ket.AlertRules.{Krm, Metrics, Rule}
-  alias Ket.Cloudflare.Events
+  alias Ket.Cloudflare.{Events, Monitors}
 
   @catalog [
     %{
@@ -55,6 +57,18 @@ defmodule Ket.AlertRules.Cloudflare do
       filters: ["script", "monitor"],
       group_by: ["script", "monitor"],
       description: "Failed requests over all requests (0..1) of tracked Cloudflare Workers"
+    },
+    %{
+      key: "cloudflare.cron",
+      title: "Worker cron runs missed",
+      unit: "count",
+      aggregations: ["count"],
+      default: "count",
+      filters: ["script", "cron"],
+      group_by: ["script", "cron"],
+      zero: true,
+      description:
+        "Cron triggers of tracked Cloudflare Workers whose last expected run did not come in time"
     }
   ]
 
@@ -82,6 +96,21 @@ defmodule Ket.AlertRules.Cloudflare do
 
       {:ok, Enum.map(requests, fn {labels, n} -> {labels, ratio(errors[labels], n)} end)}
     end
+  end
+
+  def values(%Rule{metric: "cloudflare.cron"} = rule, envs, _now, _opts) do
+    rows =
+      for env <- envs,
+          {{"worker", _, script}, %{state: state} = m} when state != "retired" <-
+            Monitors.index(env.id),
+          cron <- m.platform_ref["crons"] || [],
+          labels = %{"script" => script, "cron" => cron["cron"]},
+          do: {labels, if(cron["status"] == "missed", do: 1, else: 0), env.id}
+
+    {:ok,
+     rows
+     |> Enum.flat_map(fn {labels, n, env_id} -> rows(rule, env_id, [{labels, n}]) end)
+     |> fold(1)}
   end
 
   def values(%Rule{} = rule, envs, now, opts) do

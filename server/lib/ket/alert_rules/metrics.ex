@@ -22,8 +22,8 @@ defmodule Ket.AlertRules.Metrics do
       and `railway.cost`;
     * imported numbers (`Ket.AlertRules.Imported`, 12 §8, #242): `import.cap.failed_ratio` and `import.value`;
     * `cloudflare.delivery` (`Ket.AlertRules.CloudflareDelivery`, 28 §9, #581);
-    * Cloudflare (`Ket.AlertRules.Cloudflare`, 28 §15.4, #585): `cloudflare.exceptions`, `cloudflare.security` and
-      `cloudflare.error_ratio`;
+    * Cloudflare (`Ket.AlertRules.Cloudflare`, 28 §15.4, #585): `cloudflare.exceptions`, `cloudflare.security`,
+      `cloudflare.error_ratio` and `cloudflare.cron`;
     * event metrics (`kind: event`): types of the internal event bus (`Ket.Webhooks` events), handled by
       `Ket.AlertRules.on_event/3`, never evaluated here.
 
@@ -61,6 +61,7 @@ defmodule Ket.AlertRules.Metrics do
     Railway,
     Rule
   }
+
   alias Ket.Backups.Lifecycle
   alias Ket.Error
   alias Ket.Integrations.Imports
@@ -69,8 +70,6 @@ defmodule Ket.AlertRules.Metrics do
   alias Ket.Repo
 
   @error_statuses "('error', 'timeout', 'killed', 'effect_rejected')"
-  # the sources that have their own module
-  @modules %{"krm" => Krm, "railway" => Railway, "cloudflare" => Cloudflare}
   @quantiles %{"p50" => "0.5", "p95" => "0.95", "p99" => "0.99"}
   @dist ~w(p50 p95 p99 avg max min)
   @gauge ~w(avg max min last)
@@ -597,7 +596,12 @@ defmodule Ket.AlertRules.Metrics do
   # -- values ---------------------------------------------------------------------------------------------------------
 
   # the sources with their own catalog module
-  @modules %{"krm" => Krm, "railway" => Railway, "imported" => Imported}
+  @modules %{
+    "cloudflare" => Cloudflare,
+    "krm" => Krm,
+    "railway" => Railway,
+    "imported" => Imported
+  }
 
   @doc """
   The rule's value per group at `now` over its window. `envs` are the environments a rule of env scope covers

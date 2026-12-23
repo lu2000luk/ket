@@ -40,7 +40,7 @@ defmodule Ket.Crashes.Normalize do
   @max_future_ms 3_600_000
   @day_ms 86_400_000
   @max_age_days 365
-  @platforms ~w(javascript node python go cocoa java native elixir other)
+  @platforms ~w(javascript node python go cocoa java native elixir cloudflare-worker other)
   @platform_alias %{
     "objc" => "cocoa",
     "swift" => "cocoa",
