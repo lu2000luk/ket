@@ -303,7 +303,7 @@ defmodule Ket.Peering.Script do
         {:ok, min(Instance.setting(:peering_call_timeout_ms), left)}
 
       ms when is_integer(ms) and ms > 0 ->
-        {:ok, min(ms, left)}
+        {:ok, ms |> min(Instance.setting(:peering_call_timeout_ms)) |> min(left)}
 
       _ ->
         invalid("timeoutMs: a positive number of milliseconds")
@@ -344,7 +344,7 @@ defmodule Ket.Peering.Script do
     do:
       Error.new(
         :deadline_exceeded,
-        "#{i.name} did not answer #{what} in time. A hook waits at most until its own deadline: move slow calls to a .background hook, or raise the hook's timeout",
+        "#{i.name} did not answer #{what} in time. A call waits for the least of the hook's own deadline, timeoutMs and KET_PEERING_CALL_TIMEOUT_MS: move slow calls to a .background hook, or raise the one that is too short",
         %{reason: "peer_timeout", peer: i.name}
       )
 

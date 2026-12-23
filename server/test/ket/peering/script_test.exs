@@ -108,6 +108,10 @@ defmodule Ket.Peering.ScriptTest do
 
       assert {:error, :invalid_input, _, _} =
                op(read, "users.get", %{}, %{"user" => %{"id" => 1}})
+
+      # what the runtime's users.get reads as null: the user is missing, not the peer or its environment
+      assert {:error, :not_found, _, %{remote_details: %{"field" => "user"}}} =
+               op(read, "users.get", %{}, %{"user" => %{"app_id" => "nobody"}})
     end
 
     test "no grant, another peer, an unknown peer; an Op of the org needs no id" do
@@ -179,6 +183,17 @@ defmodule Ket.Peering.ScriptTest do
 
       assert {:error, :deadline_exceeded, _, _} =
                op(late, "flags.list", %{}, %{"timeout_ms" => 60_000})
+
+      # and so does the instance's setting
+      boot = Application.get_env(:ket, :boot, [])
+      on_exit(fn -> Application.put_env(:ket, :boot, boot) end)
+      Application.put_env(:ket, :boot, Keyword.put(boot, :peering_call_timeout_ms, 1))
+
+      assert {:error, :deadline_exceeded, msg, %{reason: "peer_timeout"}} =
+               op(script(c, @read), "flags.list", %{}, %{"timeout_ms" => 60_000})
+
+      assert msg =~ "KET_PEERING_CALL_TIMEOUT_MS"
+      Application.put_env(:ket, :boot, boot)
 
       n = length(PeerInstance.calls(c.peer))
       over = script(c, @read, %{deadline_mono_ms: System.monotonic_time(:millisecond) - 1})

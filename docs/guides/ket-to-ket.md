@@ -219,9 +219,12 @@ The script declares the peer; `"write"` is for Ops that change something there.
 capabilities({ ketPeers: { partner: "write" } });
 
 events.event("signup").trigger.background = async (ctx) => {
+  const appId = ctx.user?.appId;
+  if (!appId) return; // an anonymous user has no id on the other instance
+
   const partner = utils.ket.connect("partner");
-  const user = await partner.users.get({ appId: ctx.user?.appId ?? "" });
-  if (user?.props.plan === "pro") await partner.computed.set("referred", true, { user: { appId: user.appId ?? "" } });
+  const user = await partner.users.get({ appId });
+  if (user?.props.plan === "pro") await partner.computed.set("referred", true, { user: { appId } });
 
   const { flags } = await partner.op("flags.list", { limit: 20 });
   const top = await partner.sql("SELECT event, count() AS n FROM events GROUP BY event ORDER BY n DESC LIMIT 5");
@@ -239,10 +242,12 @@ events.event("signup").trigger.background = async (ctx) => {
 - **Environment.** `env_id`, `project_id` and `org_id` of an input are filled in: the only environment the share reaches, else the
   one with the slug of the script's own. Name another with `env`, or once in `connect("partner", { env: "shop/staging" })`.
 - **Users** are named by `appId`. A `usr_` id differs on every instance, so an `id` must come from the other one.
+  `users.get` answers `null` only when the other instance does not have that user; a name that is not connected here throws
+  `not_found`.
 - **Refusals.** What the share does not allow throws `forbidden_capability` with `details.peer_scope`, the share as this
   side knows it.
-- **Time.** A call waits at most until the hook's deadline, or `timeoutMs`, then throws `deadline_exceeded`. A call crosses the
-  network, so prefer `.background` hooks. It counts as a [connector query](../scripts/limits.md) of the run.
+- **Time.** A call waits at most for the least of the hook's deadline, `timeoutMs` and `KET_PEERING_CALL_TIMEOUT_MS`, then throws
+  `deadline_exceeded`. A call crosses the network, so prefer `.background` hooks. It counts as a [connector query](../scripts/limits.md) of the run.
 - **Types.** `ket types` writes the Ops of each peer with their input and output, so `op("…")` completes and checks. Run it
   again after the share changed and the next handshake.
 - **Tests.** `ket_peers.op:partner:flags.list` in `mocks.ops` answers one Op. A write never runs in a test.

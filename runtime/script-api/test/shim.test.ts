@@ -931,7 +931,14 @@ describe("globals", () => {
       switch (args.op) {
         case "users.get":
           return args.user.app_id === "gone"
-            ? { ok: false, error: { code: "not_found", message: "no user" } }
+            ? {
+                ok: false,
+                error: {
+                  code: "not_found",
+                  message: "user not found",
+                  details: { remote_code: "not_found", remote_details: { field: "user" } },
+                },
+              }
             : {
                 ok: true,
                 data: {
@@ -1037,6 +1044,24 @@ describe("globals", () => {
     const [buy, anon] = ops.filter((a) => a.op === "events.capture").map((a) => a.input.events[0]);
     expect(buy).toMatchObject({ event: "buy", app_user_id: "a1", properties: { n: 1 }, ts: 7 });
     expect(anon.anonymous_id).toBe(`ket:${anon.uuid}`);
+  });
+
+  test("utils.ket: users.get throws when the peer or its environment is missing, never null", async () => {
+    for (const details of [
+      { reason: "peer", peer: "partnr" },
+      { remote_code: "not_found", remote_details: {} },
+      undefined,
+    ]) {
+      const { env } = fake(() => ({
+        ok: false,
+        error: { code: "not_found", message: "not found", details },
+      }));
+      await runIn(new Inv(env, "inv_9", Date.now() + 5000), async () => {
+        await expect(
+          g.utils.ket.connect("partnr").users.get({ appId: "a1" }),
+        ).rejects.toMatchObject({ code: "not_found" });
+      });
+    }
   });
 
   test("utils.obs: instant or range, TraceQL metrics by step, sources within the hook's deadline", async () => {

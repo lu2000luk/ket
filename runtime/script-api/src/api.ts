@@ -1104,7 +1104,9 @@ function connect(peer: string, base: { env?: string } = {}) {
             props: u.properties ?? {},
           };
         } catch (e) {
-          if (e instanceof KetError && e.code === "not_found") return null;
+          // only the peer's "user not found": a missing peer or environment is not_found too, and no answer about the user
+          const there = e instanceof KetError ? (e.details?.remote_details as Obj) : undefined;
+          if (there?.field === "user" && (e as KetError).code === "not_found") return null;
           throw e;
         }
       },
