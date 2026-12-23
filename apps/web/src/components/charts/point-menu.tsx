@@ -42,15 +42,29 @@ export function pointActions(p: ChartPoint): ActionList {
 /** Wraps a chart's plot; `point` finds what was clicked, or null between points (the tile's menu alone). */
 export function PointMenu({
   point,
+  extra,
   ...props
-}: Omit<ComponentProps<typeof ContextMenu>, "actions"> & { point: (at: At) => ChartPoint | null }) {
+}: Omit<ComponentProps<typeof ContextMenu>, "actions"> & {
+  point: (at: At) => ChartPoint | null;
+  /** the chart's own actions at the pointer; the tile's with the same id give way */
+  extra?: (at: At) => ActionList;
+}) {
   const tile = useContext(CardActions);
   return (
     <ContextMenu
       {...props}
       actions={(at) => {
         const p = point(at);
-        return p ? [...pointActions(p), "separator", ...tile] : tile;
+        const own = extra?.(at) ?? [];
+        const ids = new Set(
+          own.flatMap((a) => (a && typeof a === "object" && "id" in a ? a.id : [])),
+        );
+        const rest = tile.filter(
+          (a) => !(a && typeof a === "object" && "id" in a && ids.has(a.id)),
+        );
+        return p
+          ? [...pointActions(p), "separator", ...own, "separator", ...rest]
+          : [...own, "separator", ...rest];
       }}
     />
   );

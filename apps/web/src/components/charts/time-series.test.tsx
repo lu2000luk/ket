@@ -128,7 +128,8 @@ describe("chart axes (DESIGN.md Charts)", () => {
     const [lo, hi] = o.scales.y.range(null, 1, 3);
     expect(lo).toBeLessThan(1);
     expect(hi).toBeGreaterThan(10);
-    expect(o.hooks.draw).toHaveLength(1);
+    // the plot geometry of the annotation layer, then the line
+    expect(o.hooks.draw).toHaveLength(2);
   });
 
   it("starts area charts at zero and lets line charts fit", () => {

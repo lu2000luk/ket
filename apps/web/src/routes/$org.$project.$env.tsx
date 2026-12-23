@@ -1,5 +1,6 @@
 import { createFileRoute, notFound, Outlet, useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
+import { AnnotationsProvider } from "@/components/annotations/context";
 import { AppShell } from "@/components/shell/app-shell";
 import { rememberEnv } from "@/lib/paths";
 import { onTabMessage } from "@/lib/session";
@@ -41,7 +42,9 @@ function EnvLayout() {
 
   return (
     <AppShell scope={{ me, org, project, env }}>
-      <Outlet />
+      <AnnotationsProvider org={org} project={project} env={env}>
+        <Outlet />
+      </AnnotationsProvider>
     </AppShell>
   );
 }
