@@ -68,6 +68,7 @@ what it can provide. Ket ships these today:
 | `sentry` | crash import, notifications | Base URL, organization, projects, auth token and DSN (credentials); see [Crash import](crash-imports.md) |
 | `glitchtip` | crash import, notifications | Same settings as `sentry`; see [Crash import](crash-imports.md) |
 | `typeform`, `google_forms`, `tally`, `jotform`, `surveymonkey`, `formbricks`, `limesurvey`, `fillout`, `form_webhook` | survey source | Each platform's API key or token (credential); see [Form platforms](../../guides/form-platforms.md) |
+| `docusign`, `dropbox_sign`, `documenso`, `opensign` | signs legal documents | Each service's API key, token or key pair (credential), webhook key; see [E-signature](../../guides/e-signature.md#sign-with-docusign-dropbox-sign-documenso-or-opensign) |
 
 Every notification kind answers HTTP 429 by waiting the `Retry-After` it got (Discord: `X-RateLimit-Reset-After`)
 before the next attempt. "Scripts" means an [external script](../../scripts/external-scripts.md) can send hooks there.
