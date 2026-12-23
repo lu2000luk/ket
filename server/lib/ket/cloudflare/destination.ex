@@ -9,7 +9,9 @@ defmodule Ket.Cloudflare.Destination do
 
   Health (28 §9, `Ket.Cloudflare.Delivery`): `silence_after_s` (nil the instance default, 0 never) and what Cloudflare
   last said of it: `cloudflare_last_complete`, `cloudflare_last_error`, `cloudflare_error`, `cloudflare_problem` (what
-  Ket found wrong there), `cloudflare_workers` (the workers that name it), as of `cloudflare_checked_at`.
+  Ket found wrong there), `cloudflare_workers` (the workers that name it), as of `cloudflare_checked_at`; `watch_state`
+  is the health `Ket.Cloudflare.DeliveryWatch` last saw. A `tail` row with an `integration_id` is a Tail Worker Ket
+  uploaded (`Ket.Cloudflare.TailWorker`): `cloudflare_ref` is its script name, `cloudflare_workers` who it listens to.
   """
   use Ket.ID.Schema, prefix: "cfd"
 
@@ -42,6 +44,7 @@ defmodule Ket.Cloudflare.Destination do
     field :account_id, :string
     field :previous_key_id, Ket.ID.Type, prefix: "key"
     field :silence_after_s, :integer
+    field :watch_state, :string
     field :cloudflare_last_complete, :utc_datetime_usec
     field :cloudflare_last_error, :utc_datetime_usec
     field :cloudflare_error, :string

@@ -16,7 +16,8 @@ defmodule Ket.Scripts.HookCatalogTest do
               messaging.beforeSend journeys.node insights.transform policies.target policies.decide
               dataset.preprocess ai.onRequest.resolveAlias messaging.provider.send messaging.provider.callback
               ui.props krm.statusChanged krm.checkChanged krm.configApplied
-              railway.deployChanged railway.replicasChanged railway.scaleApplied)
+              railway.deployChanged railway.replicasChanged railway.scaleApplied
+              cloudflare.workerException cloudflare.deployChanged cloudflare.deliveryChanged)
 
   @keyed ~w(events.trigger cohorts.entered cohorts.left ai.provider.convertRequest ai.provider.convertResponse
             ai.provider.convertStream ai.provider.convertError flags.evaluate schedules.cron jobs.run
