@@ -216,6 +216,18 @@ defmodule Ket.Integrations.GrafanaAnnotationsTest do
     sync(target, id, :sync, %{"pull" => true})
   end
 
+  # a member's "Sync now"
+  defp sync_now(c, id), do: sync(prj(c, %{}), id, :sync, %{})
+
+  # one job as its last attempt
+  defp last_try(job),
+    do: Oban.Testing.perform_job(Annotate, job.args, repo: Repo.impl(), attempt: 8)
+
+  defp waiting, do: Oban.Testing.all_enqueued(repo: Repo.impl(), worker: Annotate)
+
+  defp set_jobs(changes),
+    do: Repo.update_all(from(j in Oban.Job, where: j.state != "completed"), set: changes)
+
   defp sync(target, id, kind, params) do
     {:ok, run} = Integrations.start_run(target, id, kind, params, "test")
     :ok = Oban.Testing.perform_job(Run, %{run_id: run.id}, repo: Repo.impl())
@@ -342,6 +354,68 @@ defmodule Ket.Integrations.GrafanaAnnotationsTest do
     end
   end
 
+  describe "an outage longer than the retries" do
+    setup c do
+      int = install(c, %{})
+      [edited, hidden, deleted] = for t <- ~w(edited hidden deleted), do: note(c, t)
+      push()
+      assert length(FakeGrafana.rows()) == 3
+      %{int: int, edited: edited, hidden: hidden, deleted: deleted}
+    end
+
+    defp change_all(c) do
+      {:ok, _} = write(c, "update", %{id: c.edited.id, text: "edited later", ends_at: ago(0)})
+      {:ok, _} = write(c, "hide", %{id: c.hidden.id})
+      {:ok, _} = write(c, "delete", %{id: c.deleted.id})
+    end
+
+    test "the jobs wait instead of giving up; Sync now runs them", c do
+      FakeGrafana.down(true)
+      change_all(c)
+      jobs = waiting()
+      assert length(jobs) == 3
+      for j <- jobs, do: assert({:snooze, 3_600} = last_try(j))
+
+      # as Oban leaves a snoozed job
+      later = DateTime.add(DateTime.utc_now(), 3_600)
+      set_jobs(state: "scheduled", scheduled_at: later)
+      # a poll or a new change adds no second one; the change runs its own now
+      {:ok, _} = write(c, "update", %{id: c.edited.id, text: "edited again"})
+      assert ["available", "scheduled", "scheduled"] = Enum.sort(for j <- waiting(), do: j.state)
+
+      FakeGrafana.down(false)
+      assert %{status: :ok} = sync_now(c, c.int)
+      assert Enum.all?(waiting(), &(&1.state == "available"))
+      assert push() == [:ok, :ok, :ok]
+      assert [%{"text" => "edited again"} = g] = FakeGrafana.rows()
+      assert g["timeEnd"] > g["time"]
+    end
+
+    test "edits and hidden rows whose jobs are lost are queued by the next run, the live poll too",
+         c do
+      {:ok, _} =
+        run(c, "integrations.update", prj(c, %{id: c.int, config: %{"annotations" => "both"}}))
+
+      change_all(c)
+      Repo.delete_all(from j in Oban.Job, where: j.worker == ^inspect(Annotate))
+      # a deletion is only in its job: not repaired here, and never dropped by the job
+      assert %{status: :ok, stats: %{"queued" => 2}} = poll(c.int)
+      push()
+
+      assert Enum.sort(for r <- FakeGrafana.rows(), do: r["text"]) == ["deleted", "edited later"]
+      assert %{stats: %{"queued" => 0}} = poll(c.int)
+    end
+
+    test "a disabled integration keeps the jobs of what Grafana has", c do
+      {:ok, _} = run(c, "integrations.update", prj(c, %{id: c.int, enabled: false}))
+      change_all(c)
+      assert push() == List.duplicate({:snooze, 3_600}, 3)
+      # nothing in Grafana to change
+      Integrations.Annotations.queue(c.int, note(c, "new"), %{})
+      assert push() == [:ok]
+    end
+  end
+
   describe "both ways" do
     test "Grafana's annotations come in, edits go both ways, and nothing echoes", c do
       int = install(c, %{"annotations" => "both", "dashboard_uid" => "ops"})
@@ -443,8 +517,9 @@ defmodule Ket.Integrations.GrafanaAnnotationsTest do
       ours = note(c, "ours")
       push()
       gid = FakeGrafana.add(%{"time" => ms(ago(2)), "text" => "theirs"})
+      other = FakeGrafana.add(%{"time" => ms(ago(2)), "text" => "stays"})
       poll(int)
-      [theirs] = Repo.all(from a in Annotation, where: a.source == "grafana")
+      [theirs] = Repo.all(from a in Annotation, where: a.text == "theirs")
 
       # Grafana's: refused in Ket while the integration exists, hidden here leaves Grafana's alone
       assert {:error, %{code: :conflict, message: m}} = write(c, "delete", %{id: theirs.id})
@@ -456,7 +531,7 @@ defmodule Ket.Integrations.GrafanaAnnotationsTest do
       assert row(theirs.id).hidden_at
 
       # deleted in Grafana: its own is deleted, Ket's is hidden and says so
-      for r <- FakeGrafana.rows(), do: FakeGrafana.remove(r["id"])
+      for r <- FakeGrafana.rows(), r["id"] != other, do: FakeGrafana.remove(r["id"])
       assert %{stats: %{"deleted" => 1, "hidden" => 1}} = poll(int)
       assert row(theirs.id) == nil
       assert %{hidden_by: "grafana"} = row(ours.id)
@@ -467,8 +542,58 @@ defmodule Ket.Integrations.GrafanaAnnotationsTest do
       # shown again: created again
       {:ok, _} = write(c, "unhide", %{id: ours.id})
       push()
-      assert [%{"text" => "ours"}] = FakeGrafana.rows()
+      assert [%{"text" => "stays"}, %{"text" => "ours"}] = FakeGrafana.rows()
       assert {:ok, %{grafana: [%{deleted: false}]}} = write(c, "get", %{id: ours.id})
+    end
+
+    test "several gone and nothing left to read: held back with the permission to check, until a member syncs",
+         c do
+      int = install(c, %{"annotations" => "both"})
+      ours = note(c, "ours")
+      push()
+      FakeGrafana.add(%{"time" => ms(ago(2)), "text" => "theirs"})
+      poll(int)
+      theirs = Repo.one(from a in Annotation, where: a.source == "grafana")
+
+      for r <- FakeGrafana.rows(), do: FakeGrafana.remove(r["id"])
+      # another dashboard's annotation proves nothing about these
+      FakeGrafana.add(%{
+        "time" => ms(ago(2)),
+        "text" => "z",
+        "tags" => ["ket:id:ann_x"],
+        "dashboardUID" => "other"
+      })
+
+      assert %{status: :error, error: e} = poll(int)
+      assert e =~ "annotations:read"
+      assert e =~ "Sync now"
+      assert row(theirs.id)
+      refute row(ours.id).hidden_at
+
+      assert %{status: :ok, stats: %{"deleted" => 1, "hidden" => 1}} = sync_now(c, int)
+      assert row(theirs.id) == nil
+      assert %{hidden_by: "grafana"} = row(ours.id)
+    end
+
+    test "a claim left by a job that died does not stop the pull", c do
+      int = install(c, %{"annotations" => "both"})
+      a = note(c, "one")
+      push()
+      [%{"id" => gid}] = FakeGrafana.rows()
+      now = System.system_time(:millisecond)
+
+      claim = fn at ->
+        {:ok, _} =
+          Ket.Annotations.sync(a.id, int, fn _a, st -> {:ok, Map.put(st, "claim", at), %{}} end)
+      end
+
+      FakeGrafana.edit(gid, %{"text" => "two", "updated" => FakeGrafana.now()})
+      claim.(now)
+      poll(int)
+      assert row(a.id).text == "one"
+      claim.(now - 120_000)
+      assert %{stats: %{"updated" => 1}} = poll(int)
+      assert row(a.id).text == "two"
     end
 
     test "a proxy's 404 or a changed filter is not a deletion; the tag filter selects", c do
@@ -582,7 +707,7 @@ defmodule Ket.Integrations.GrafanaAnnotationsTest do
     }
 
     for i <- 1..12, do: FakeGrafana.add(%{"time" => ms(ago(i)), "text" => "n#{i}"})
-    assert {:ok, %{created: 12}} = AnnotationPull.pull(install, ago(24), ago(0), 5)
+    assert {:ok, %{created: 12}} = AnnotationPull.pull(install, ago(24), ago(0), page: 5)
   end
 
   defp iso(t), do: DateTime.to_iso8601(t)

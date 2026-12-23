@@ -14,7 +14,9 @@ defmodule Ket.Integrations.AnnotationPull do
     * else new: a row of kind and source `grafana` in the install's project, for its env when it is an env install.
 
   A synced row missing from the answer is asked for by id before anything is dropped: a changed tag filter, dashboard
-  or window is not a deletion. Grafana answers 404 → `Ket.Integrations.Annotations.gone/2`.
+  or window is not a deletion. Grafana answers 404 → `Ket.Integrations.Annotations.gone/2`. But a token that lost its
+  read access may get the same 404: when several are gone and nothing else of their dashboard (or of the organization)
+  can be read, the run fails and says so, unless a member started it (`confirmed`).
   """
   alias Ket.Annotations
   alias Ket.Annotations.Annotation
@@ -29,10 +31,13 @@ defmodule Ket.Integrations.AnnotationPull do
 
   @zero %{read: 0, created: 0, updated: 0, deleted: 0, hidden: 0, skipped: 0}
 
-  @doc "Pulls `from`..`to` into `inst`'s project, `page` items a request. `{:ok, stats}`; a push-only install reads nothing."
-  @spec pull(map(), DateTime.t(), DateTime.t(), pos_integer()) ::
+  @doc """
+  Pulls `from`..`to` into `inst`'s project. `{:ok, stats}`; a push-only install reads nothing. Options: `page` (items a
+  request), `confirmed` (take every 404 for a deletion).
+  """
+  @spec pull(map(), DateTime.t(), DateTime.t(), keyword()) ::
           {:ok, map()} | {:error, String.t()}
-  def pull(inst, from, to, page \\ @page) do
+  def pull(inst, from, to, opts \\ []) do
     cond do
       not Sync.pulls?(inst.config) or "annotation_source" not in (inst.provides || []) ->
         {:ok, @zero}
@@ -48,8 +53,8 @@ defmodule Ket.Integrations.AnnotationPull do
         # Ket's own come back too, for their edits
         ask = if tags == [], do: [], else: ["ket" | tags]
 
-        with {:ok, items} <- read(inst, ms(from), ms(to), ask, page),
-             do: {:ok, merge_all(inst, rows, items, tags)}
+        with {:ok, items} <- read(inst, ms(from), ms(to), ask, opts[:page] || @page),
+             do: merge_all(inst, rows, items, tags, opts[:confirmed] == true)
     end
   end
 
@@ -67,7 +72,7 @@ defmodule Ket.Integrations.AnnotationPull do
     end
   end
 
-  defp merge_all(inst, rows, items, tags) do
+  defp merge_all(inst, rows, items, tags, confirmed?) do
     known = for a <- rows, id = a.grafana[inst.id]["grafana_id"], into: %{}, do: {id, a}
     stats = %{@zero | read: length(items)}
 
@@ -78,10 +83,38 @@ defmodule Ket.Integrations.AnnotationPull do
 
     ids = MapSet.new(items, & &1["id"])
 
-    known
-    |> Enum.reject(fn {id, a} -> id in ids or not tracked?(a, inst) end)
-    |> Enum.take_random(@max_checks)
-    |> Enum.reduce(stats, fn {id, a}, acc -> count(acc, missing(inst, id, a, tags)) end)
+    checked =
+      known
+      |> Enum.reject(fn {id, a} -> id in ids or not tracked?(a, inst) end)
+      |> Enum.take_random(@max_checks)
+      |> Enum.map(fn {id, a} -> {a, Grafana.get_annotation(inst, id)} end)
+
+    {gone, left} = Enum.split_with(checked, &match?({_, :gone}, &1))
+
+    if confirmed? or length(gone) < 2 or readable?(inst, items, left) do
+      {:ok, missing_all(inst, checked, stats, tags)}
+    else
+      missing_all(inst, left, stats, tags)
+      {:error, lost(length(gone))}
+    end
+  end
+
+  defp missing_all(inst, checked, stats, tags),
+    do:
+      Enum.reduce(checked, stats, fn {a, answer}, acc ->
+        count(acc, missing(inst, a, answer, tags))
+      end)
+
+  # the token still reads something where the missing ones were
+  defp readable?(inst, items, left) do
+    Enum.any?(left, &match?({_, {:ok, _}}, &1)) or
+      Enum.any?(items, &(dash(inst.config) != nil or dash_of(&1) in [nil, ""]))
+  end
+
+  defp lost(n) do
+    "#{n} synced annotations are missing in Grafana and no other can be read there, so Ket did not delete or hide " <>
+      "them: the token may have lost its read access. Give its service account annotations:read on the dashboard " <>
+      "(or on the organization's annotations). If they were deleted in Grafana, run Sync now to apply it in Ket"
   end
 
   defp count(stats, what) when is_map_key(stats, what), do: Map.update!(stats, what, &(&1 + 1))
@@ -90,7 +123,7 @@ defmodule Ket.Integrations.AnnotationPull do
   # rows pushed to (or read from) the dashboard the install is set to now, and not already found deleted
   defp tracked?(a, inst) do
     st = a.grafana[inst.id]
-    st["deleted"] != true and st["claim"] == nil and st["dash"] == dash(inst.config)
+    st["deleted"] != true and not Sync.claimed?(st) and st["dash"] == dash(inst.config)
   end
 
   defp dash(config),
@@ -163,7 +196,7 @@ defmodule Ket.Integrations.AnnotationPull do
     base = st["seen"] || %{}
     theirs = for {k, v} <- remote, base[k] != v, do: k
 
-    if theirs == [] or st["claim"] != nil do
+    if theirs == [] or Sync.claimed?(st) do
       :same
     else
       take = theirs -- kept(inst, a, item, base)
@@ -192,8 +225,8 @@ defmodule Ket.Integrations.AnnotationPull do
     if match?({:ok, _}, done), do: :updated, else: :skipped
   end
 
-  defp missing(inst, gid, a, tags) do
-    case Grafana.get_annotation(inst, gid) do
+  defp missing(inst, a, answer, tags) do
+    case answer do
       :gone ->
         Sync.gone(a, inst.id)
 

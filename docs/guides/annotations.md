@@ -20,7 +20,8 @@ become a number. Point at one for its text, time and links; click it to keep the
 | a moment | right-click the chart → **Add annotation here**, click the strip under the axis, or press `A` on a focused chart |
 | a range | hold Shift and drag over the chart, or drag along the strip |
 
-Enter saves. The text takes inline Markdown: bold, italics, code and links.
+Times snap to the chart's intervals (whole days on a daily chart); hold Alt while you click or drag for the exact
+time. Enter saves. The text takes inline Markdown: bold, italics, code and links.
 
 An annotation made on an insight belongs to that insight, one made on a dashboard to that dashboard. Change **Every
 chart**, **This dashboard** or **This insight** in the form.
@@ -35,6 +36,9 @@ An annotation can also be limited to one environment.
 
 The annotations button in the toolbar of a dashboard or an insight hides them, or picks the kinds to show. The choice
 is in the page's address (`?annotations=deploy,incident` or `?annotations=off`), so a shared link shows the same.
+
+A chart shows the newest 1,000 annotations of its range. When there are more, an icon left of the strip says so: pick
+fewer kinds or a shorter range to see the older ones.
 
 ## Automatic annotations
 

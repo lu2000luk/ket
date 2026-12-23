@@ -18,6 +18,10 @@ defmodule Ket.Integrations.Annotations do
     * A row Grafana no longer has: Ket's own is hidden (`hidden_by` `grafana`, state `deleted`), Grafana's is
       deleted. Unhiding creates it in Grafana again.
 
+  A push that keeps failing waits for the next hour instead of being dropped, and so does one for a disabled install
+  that has the row: the waiting job is what knows the Grafana id of a deleted row. Every run also queues the rows
+  that no longer match Grafana (`sync/3`).
+
   State per install (`annotations.grafana`): `grafana_id`, `seen` (the content both sides agreed on last: `text`,
   `at` `[ms, ms | nil]`, `tags`; the base of the three-way merge), `dash` (the dashboard uid), `url` (where it shows
   in Grafana), `deleted`, `claim` (one job at a time per row and install).
@@ -105,11 +109,11 @@ defmodule Ket.Integrations.Annotations do
   @doc "Queues the push of row `a` to install `int`."
   @spec queue(String.t(), Annotation.t(), map()) :: :ok
   def queue(int, a, extra) do
-    {:ok, _} =
-      %{"int" => int, "ann" => a.id, "env" => a.env_id} |> Map.merge(extra) |> Annotate.row()
-
+    {:ok, _} = int |> args(a) |> Map.merge(extra) |> Annotate.row()
     :ok
   end
+
+  defp args(int, a), do: %{"int" => int, "ann" => a.id, "env" => a.env_id}
 
   # the installs `a` shows in. A row for every env reaches the env installs too, whatever their name shadows
   defp sinks(%{source: "grafana"}), do: []
@@ -134,18 +138,31 @@ defmodule Ket.Integrations.Annotations do
   # --- the job -----------------------------------------------------------------------------------------------------
 
   @doc """
-  One queued job: a row's push (`ann`, or the deletion of its Grafana id `delete`) or a one-off `annotation`. Gone or
-  disabled installs drop it. `{:snooze, s}` while another job of the same row and install runs.
+  One queued job: a row's push (`ann`, or the deletion of its Grafana id `delete`) or a one-off `annotation`. A deleted
+  install drops it, a disabled one too unless Grafana has the row. `{:snooze, s}` while another job of the same row
+  and install runs, and for a disabled install.
   """
   @spec push(map()) :: :ok | {:snooze, pos_integer()} | {:error, String.t()}
   def push(%{"int" => id} = args) do
-    with %Integration{deleted_at: nil, enabled: true} = i <- Repo.get(Integration, id),
+    with %Integration{deleted_at: nil} = i <- Repo.get(Integration, id),
          {:ok, inst} <- Integrations.resolved(i, args["env"]) do
       run(args, inst)
     else
+      {:error, _disabled} -> if in_grafana?(args), do: {:snooze, Annotate.wait_s()}, else: :ok
       _ -> :ok
     end
   end
+
+  defp in_grafana?(%{"delete" => _}), do: true
+
+  defp in_grafana?(%{"ann" => id, "int" => int}) do
+    a = Annotations.fetch(id)
+    a != nil and there?((a.grafana || %{})[int])
+  end
+
+  defp in_grafana?(_one_off), do: false
+
+  defp there?(st), do: st["grafana_id"] != nil and st["deleted"] != true
 
   defp run(%{"annotation" => ann, "kind" => kind}, inst) do
     if wants?(inst.config, kind) and sink?(inst.provides),
@@ -177,12 +194,15 @@ defmodule Ket.Integrations.Annotations do
   end
 
   defp claim(_a, st) do
-    now = System.system_time(:millisecond)
-
-    if is_integer(st["claim"]) and now - st["claim"] < @claim_ms,
+    if claimed?(st),
       do: {:error, :busy},
-      else: {:ok, Map.put(st || %{}, "claim", now), %{}}
+      else: {:ok, Map.put(st || %{}, "claim", System.system_time(:millisecond)), %{}}
   end
+
+  @doc "Whether a push of the row with sync state `st` runs now; an older claim is of a job that died."
+  @spec claimed?(map() | nil) :: boolean()
+  def claimed?(st),
+    do: is_integer(st["claim"]) and System.system_time(:millisecond) - st["claim"] < @claim_ms
 
   # the HTTP calls run outside the row's lock, between the claim and the store of what they did
   defp pushed(a, inst) do
@@ -229,9 +249,7 @@ defmodule Ket.Integrations.Annotations do
   end
 
   defp act(a, st, inst) do
-    there? = st["grafana_id"] != nil and st["deleted"] != true
-
-    case {wanted?(a, inst), there?} do
+    case {wanted?(a, inst), there?(st)} do
       {true, true} -> patch(a, st, inst)
       {true, false} -> create(a, inst)
       {false, true} -> remove(st, inst)
@@ -338,7 +356,8 @@ defmodule Ket.Integrations.Annotations do
   defp tags(%{source: "grafana"} = a, _inst), do: a.tags
 
   defp tags(a, inst) do
-    env = a.env_id && Tenancy.get_environment(a.env_id)
+    # `env`: put there by `catch_up/3`, one read for all its rows
+    env = a.env_id && Map.get_lazy(inst, :env, fn -> Tenancy.get_environment(a.env_id) end)
 
     own =
       ["ket"] ++
@@ -450,18 +469,22 @@ defmodule Ket.Integrations.Annotations do
 
   @doc """
   One `sync` or `backfill` run of a `grafana` install (`Ket.Integrations.Kind.sync/3`): pulls the window when the
-  direction says so, and queues the pushes Grafana is missing (rows from before the install, or changed while it was
-  off or failing). `{:ok, stats, cursor}`.
+  direction says so, and queues the pushes Grafana is missing (rows from before the install, or changed, hidden or
+  shown while it was off or failing), also when the pull failed. A run a member starts (not the live poll, `params`
+  `pull`) also retries every waiting push now and confirms deletions the poll held back
+  (`Ket.Integrations.AnnotationPull`). `{:ok, stats, cursor}`.
   """
   @spec sync(map(), map(), keyword()) :: {:ok, map(), map()} | {:error, String.t()}
   def sync(inst, %{kind: kind, params: params, cursor: cursor}, _opts) do
     now = DateTime.utc_now()
     {from, to} = window(kind, params, inst.config, now)
 
-    with {:ok, stats} <- AnnotationPull.pull(inst, from, to) do
-      # the live poll only pulls: its pushes were queued by the changes themselves
-      queued = if params["pull"], do: 0, else: catch_up(inst, from, to)
+    asked? = params["pull"] != true
+    pulled = AnnotationPull.pull(inst, from, to, confirmed: asked?)
+    if asked?, do: Annotate.hurry(inst.id)
+    queued = catch_up(inst, from, to)
 
+    with {:ok, stats} <- pulled do
       {:ok, Map.put(stats, :queued, queued),
        Map.put(cursor || %{}, "pulled_at", DateTime.to_unix(now, :millisecond))}
     end
@@ -479,23 +502,50 @@ defmodule Ket.Integrations.Annotations do
       {DateTime.add(now, -(config["annotation_window_days"] || 7), :day),
        DateTime.add(now, 1, :day)}
 
-  # shortcut: at most 1000 rows a run, the newest; run it again for more
+  # shortcut: at most 1000 rows Grafana never had a run, the newest; run it again for more
   defp catch_up(inst, from, to) do
     if pushes?(inst.config) and sink?(inst.provides) do
       row = Repo.get!(Integration, inst.id)
 
       row
       |> projects()
-      |> Enum.flat_map(&Annotations.unsynced(&1, inst.id, from, to, 1000))
-      |> Enum.take(1000)
-      |> Enum.filter(
-        &(wants?(inst.config, &1.kind) and (row.env_id == nil or &1.env_id in [nil, row.env_id]))
+      |> Enum.flat_map(
+        &(Annotations.synced(&1, inst.id, from, to) ++
+            Annotations.unsynced(&1, inst.id, from, to, 1000))
       )
-      |> Enum.map(&queue(inst.id, &1, %{}))
+      |> Enum.filter(&(row.env_id == nil or &1.env_id in [nil, row.env_id]))
+      |> Enum.group_by(& &1.env_id)
+      |> Enum.flat_map(fn {env, list} -> stale(list, row, env) end)
+      |> Enum.map(&Annotate.catch_up(args(inst.id, &1)))
       |> length()
     else
       0
     end
+  end
+
+  # the rows of `env` that Grafana does not have as they are, with the env's own settings (as `push/1` has them)
+  defp stale(list, row, env) do
+    case Integrations.resolved(row, env) do
+      {:ok, inst} ->
+        inst = Map.put(inst, :env, env && Tenancy.get_environment(env))
+        Enum.filter(list, &stale?(&1, (&1.grafana || %{})[inst.id] || %{}, inst))
+
+      _disabled ->
+        []
+    end
+  end
+
+  # when `act/3` would write
+  defp stale?(%{source: "grafana"} = a, st, inst) do
+    # a row takes fewer tags than Grafana: the ones it could not take are no edit
+    seen = Map.update(st["seen"] || %{}, "tags", [], &Enum.take(&1, Annotation.max_tags()))
+    there?(st) and a.hidden_at == nil and pushes?(inst.config) and content(a, inst) != seen
+  end
+
+  defp stale?(a, st, inst) do
+    if wanted?(a, inst),
+      do: not there?(st) or content(a, inst) != st["seen"],
+      else: there?(st)
   end
 
   defp projects(%{project_id: nil, org_id: org}),

@@ -224,14 +224,17 @@ changes.
 
 ### When it does not work
 
-Failed pushes retry with backoff for about 20 minutes and never hold up the change itself. The integration's page
-shows the last pull with its counts and its error.
+Failed pushes retry with backoff for about 20 minutes, then hourly until Grafana takes them, and never hold up the
+change itself. Changes made while the integration is disabled wait the same way. **Sync now** sends everything that
+waits at once, and any annotation from before the integration. The integration's page shows the last pull with its
+counts and its error.
 
 | Message | Fix |
 |---|---|
 | `an organization integration cannot pull annotations` | add the Grafana integration in the project's or the environment's settings |
 | Grafana answers 401 | the token is wrong or expired: create one for the service account and save it in the integration |
 | Grafana answers 403 | give the service account the Editor role |
+| `… synced annotations are missing in Grafana and no other can be read there` | the token may have lost read access, so Ket deleted nothing: give the service account `annotations:read` on the dashboard. If the annotations were deleted in Grafana, click **Sync now** |
 
 ## Dashboards in Grafana
 
