@@ -42,8 +42,8 @@ function GitPage() {
           </>
         }
       />
-      <SourceBanner />
       <div className={ready ? "contents" : "invisible contents"}>
+        <SourceBanner />
         <RepoBrowser search={search} />
       </div>
     </Page>

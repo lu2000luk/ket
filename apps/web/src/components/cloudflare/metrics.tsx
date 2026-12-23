@@ -32,10 +32,12 @@ export function CloudflareMetrics({ c }: { c: CfContext }) {
     { org_id: c.org.id, id },
     { refetchInterval: 60_000 },
   );
+  const crons = useCrons(c);
   return (
     <>
       <UsageCost c={c} />
-      <Loaded q={q}>
+      {/* all of it at once: the crons sit between the other two */}
+      <Loaded q={crons.isPending ? ({ ...q, isPending: true } as typeof q) : q}>
         {(s) => (
           <>
             <Workers c={c} s={s} />
@@ -248,11 +250,14 @@ function Workers({ c, s }: { c: CfContext; s: Streams }) {
 
 const CRON_TONE: Record<string, Tone> = { ok: "success", missed: "error", waiting: "neutral" };
 
-function Crons({ c }: { c: CfContext }) {
-  const q = useOpQuery<Out<"cloudflare_crons.list">>("cloudflare_crons.list", {
+const useCrons = (c: CfContext) =>
+  useOpQuery<Out<"cloudflare_crons.list">>("cloudflare_crons.list", {
     env_id: c.env.id,
     limit: 200,
   });
+
+function Crons({ c }: { c: CfContext }) {
+  const q = useCrons(c);
   const rows = q.data?.crons ?? [];
   if (rows.length === 0) return null;
   return (

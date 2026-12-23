@@ -162,72 +162,75 @@ export function CloudflareWorkers({ c }: { c: CfContext }) {
           )}
         </Alert>
       )}
-      <Section variant="bare">
-        {list.isError && !list.data ? (
-          <QueryError error={list.error} retry={() => list.refetch()} className="" />
-        ) : (
-          <DataGrid
-            id="cloudflare-workers"
-            label={t("cf.workers")}
-            columns={columns}
-            rows={rows}
-            loading={list.isPending}
-            paging={list}
-            rowKey={workerKey}
-            onOpen={setOpen}
-            rowActions={actions}
-            toolbar={
-              <>
-                <Input
-                  type="search"
-                  size="sm"
-                  value={text}
-                  onChange={(e) => setText(e.target.value)}
-                  aria-label={t("cf.search")}
-                  placeholder={t("cf.search")}
-                  className="w-48"
-                />
-                <Choice
-                  label={t("cf.export")}
-                  size="sm"
-                  value={state}
-                  options={[
-                    { value: "", label: t("cf.any_state") },
-                    ...STATES.map((s) => ({ value: s, label: t(`cf.state_${s}`) })),
-                  ]}
-                  onChange={setState}
-                />
-                {c.mint && (
-                  <Button size="sm" variant="outline" onClick={() => setTail(true)}>
-                    {t("cf.tail_worker")}
-                  </Button>
-                )}
-              </>
-            }
-            empty={
-              q || state ? (
-                <EmptyState
-                  variant="no-results"
-                  title={t("cf.no_match")}
-                  action={
-                    <Button
-                      variant="outline"
-                      onClick={() => {
-                        setText("");
-                        setState("");
-                      }}
-                    >
-                      {t("cf.clear_filters")}
+      {/* unseen until it is known whether the alert above it shows, so it never moves down */}
+      <div className={removed.isPending ? "invisible" : undefined}>
+        <Section variant="bare">
+          {list.isError && !list.data ? (
+            <QueryError error={list.error} retry={() => list.refetch()} className="" />
+          ) : (
+            <DataGrid
+              id="cloudflare-workers"
+              label={t("cf.workers")}
+              columns={columns}
+              rows={rows}
+              loading={list.isPending}
+              paging={list}
+              rowKey={workerKey}
+              onOpen={setOpen}
+              rowActions={actions}
+              toolbar={
+                <>
+                  <Input
+                    type="search"
+                    size="sm"
+                    value={text}
+                    onChange={(e) => setText(e.target.value)}
+                    aria-label={t("cf.search")}
+                    placeholder={t("cf.search")}
+                    className="w-48"
+                  />
+                  <Choice
+                    label={t("cf.export")}
+                    size="sm"
+                    value={state}
+                    options={[
+                      { value: "", label: t("cf.any_state") },
+                      ...STATES.map((s) => ({ value: s, label: t(`cf.state_${s}`) })),
+                    ]}
+                    onChange={setState}
+                  />
+                  {c.mint && (
+                    <Button size="sm" variant="outline" onClick={() => setTail(true)}>
+                      {t("cf.tail_worker")}
                     </Button>
-                  }
-                />
-              ) : (
-                <EmptyState title={t("cf.no_workers")} />
-              )
-            }
-          />
-        )}
-      </Section>
+                  )}
+                </>
+              }
+              empty={
+                q || state ? (
+                  <EmptyState
+                    variant="no-results"
+                    title={t("cf.no_match")}
+                    action={
+                      <Button
+                        variant="outline"
+                        onClick={() => {
+                          setText("");
+                          setState("");
+                        }}
+                      >
+                        {t("cf.clear_filters")}
+                      </Button>
+                    }
+                  />
+                ) : (
+                  <EmptyState title={t("cf.no_workers")} />
+                )
+              }
+            />
+          )}
+        </Section>
+      </div>
       <WorkerSheet w={open} onClose={() => setOpen(null)} />
       <TailDialog c={c} open={tail} onOpenChange={setTail} />
     </>

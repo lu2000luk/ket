@@ -118,7 +118,6 @@ export function CloudflarePage({
   );
   return (
     <SettingsPage
-      loading={q.isPending}
       title={t("cf.title")}
       breadcrumb={[
         { label: t("nav.integrations"), href: `${base}/settings/integrations` },

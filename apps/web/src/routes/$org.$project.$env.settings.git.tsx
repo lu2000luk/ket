@@ -349,6 +349,8 @@ function Branches() {
       <CardPanel className="flex flex-col gap-3">
         {refs.isError ? (
           <QueryError error={refs.error} />
+        ) : refs.isPending ? (
+          <Skeleton className="h-40 w-full" />
         ) : (
           <Table aria-label={t("git.branches")}>
             <TableHeader>

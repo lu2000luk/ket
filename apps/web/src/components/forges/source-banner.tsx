@@ -28,7 +28,19 @@ export function useSourceReady(): boolean {
   const input = { project_id: project.id };
   const source = useOpQuery("git_source.get", input);
   const move = useOpQuery("git_source.migration_status", input);
-  return !source.isPending && !move.isPending;
+  // the button of the open pull requests may wrap the banner to one more line
+  const pulls = useOpenPulls();
+  return !source.isPending && !move.isPending && !pulls.isLoading;
+}
+
+function useOpenPulls() {
+  const { project } = useScope();
+  const source = useForgeSource();
+  return useOpQuery<Out<"forge_pull_requests.list">>(
+    "forge_pull_requests.list",
+    { project_id: project.id, state: "open", limit: 50 },
+    { enabled: !!source },
+  );
 }
 
 /** Whether the forge lets nobody push to the branch behind `local`, as far as the credentials show. */
@@ -74,11 +86,7 @@ export function SourceBanner() {
   const source = useForgeSource();
   const sync = useSourceSync();
   const { live } = useMove();
-  const pulls = useOpQuery<Out<"forge_pull_requests.list">>(
-    "forge_pull_requests.list",
-    { project_id: project.id, state: "open", limit: 50 },
-    { enabled: !!source },
-  );
+  const pulls = useOpenPulls();
   if (live)
     return (
       <Alert variant="info">

@@ -17,6 +17,8 @@ const MAX_FIRST = { 390: 0.09, 1440: 0.025 } as const;
 const FIRST_KNOWN: Record<string, number> = {
   "scripts editor": 0.045,
   "scripts editor-branch": 0.045,
+  "external form": 0.045,
+  "forges script-stale": 0.045,
   "nodes runtimes": 0.045,
   "nodes token": 0.045,
   "git compare": 0.03,

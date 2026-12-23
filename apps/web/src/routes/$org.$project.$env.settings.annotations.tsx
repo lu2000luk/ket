@@ -102,7 +102,7 @@ function AnnotationSettingsPage() {
                           size="sm"
                           label={t("ann.set.envs_of", { kind: name })}
                           placeholder={t("ann.set.default_envs", { envs: names(s.applies_to) })}
-                          className="w-64"
+                          className="w-56 sm:w-64"
                           disabled={!editable || !on}
                           options={envs.map((e) => ({ value: e.id, label: e.name }))}
                           value={next?.envs ?? s.envs ?? []}
@@ -116,7 +116,12 @@ function AnnotationSettingsPage() {
                         />
                       </>
                     ) : (
-                      <Skeleton className="h-7 w-80" />
+                      // the reset button's place, the picker and the switch: they wrap like them on a narrow page
+                      <>
+                        <span className="size-7" />
+                        <Skeleton className="h-7 w-56 sm:w-64" />
+                        <Skeleton className="h-5 w-9.5 sm:w-7.5" />
+                      </>
                     )}
                   </li>
                 );

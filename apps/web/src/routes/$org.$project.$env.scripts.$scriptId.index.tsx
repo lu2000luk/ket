@@ -371,6 +371,8 @@ function EditorPage() {
   const external = script.data?.runtime === "external";
   const [view, setView] = useState<"form" | "json">("form");
   const form = external && view === "form" && EXTERNAL_FILE in files;
+  // no file list beside the form, also while the form's file loads
+  const alone = external && view === "form" && (!loaded.data || form);
   const manifest = external ? parseExternal(files[EXTERNAL_FILE] ?? "") : null;
   const sources = useScriptSources(external);
 
@@ -743,12 +745,13 @@ function EditorPage() {
         <div
           className={cn(
             "grid min-h-[560px] min-w-0 grid-cols-1 overflow-hidden rounded-xl border bg-card lg:h-[min(calc(100dvh-17rem),46rem)] xl:h-[calc(100dvh-17rem)]",
-            !form && "lg:grid-cols-[13rem_minmax(0,1fr)]",
+            !alone && "lg:grid-cols-[13rem_minmax(0,1fr)]",
+            script.isPending && "invisible",
           )}
         >
           <section
             aria-label={t("editor.files")}
-            hidden={form}
+            hidden={alone}
             className="flex max-h-56 min-w-0 flex-col border-b bg-muted lg:max-h-none lg:border-e lg:border-b-0 [&[hidden]]:hidden"
           >
             <div className="flex h-9 shrink-0 items-center justify-between border-b ps-3 pe-1.5">
