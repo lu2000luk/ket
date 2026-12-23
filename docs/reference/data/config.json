@@ -1603,6 +1603,20 @@
     },
     {
       "compose_only": false,
+      "default": "200",
+      "example": null,
+      "group": "Scripts runtime",
+      "key": "git_test_max_cases",
+      "meaning": "the most test cases the ket.tests.json of one script may hold (projects whose primary repository is on a forge)",
+      "name": "KET_GIT_TEST_MAX_CASES",
+      "required": false,
+      "secret": false,
+      "setting": null,
+      "type": "integer ≥ 1",
+      "values": null
+    },
+    {
+      "compose_only": false,
       "default": "2147483648",
       "example": null,
       "group": "Scripts runtime",

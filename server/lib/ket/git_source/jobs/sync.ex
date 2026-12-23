@@ -36,7 +36,8 @@ end
 defmodule Ket.GitSource.Jobs.Poll do
   @moduledoc """
   Every minute: a `Ket.GitSource.Jobs.Sync` for every forge-primary project whose `poll_seconds` have passed since its
-  last sync, so missed or missing webhooks converge (14 §4.4). Queue `git_source`.
+  last sync, and a `Ket.GitSource.Jobs.PullRequests` for those whose `pr_poll_seconds` have, so missed or missing
+  webhooks converge (14 §4.4). Queue `git_source`.
   """
   use Oban.Worker, queue: :git_source, max_attempts: 1, unique: [period: 50]
 
@@ -48,7 +49,9 @@ defmodule Ket.GitSource.Jobs.Poll do
 
   @impl Oban.Worker
   def perform(_job) do
-    for s <- GitSource.due(DateTime.utc_now()), do: {:ok, _} = Sync.enqueue(s.project_id, "poll")
+    now = DateTime.utc_now()
+    for s <- GitSource.due(now), do: {:ok, _} = Sync.enqueue(s.project_id, "poll")
+    for s <- GitSource.due_pulls(now), do: GitSource.refresh_pulls(s.project_id, nil)
     :ok
   end
 end
@@ -73,4 +76,60 @@ defmodule Ket.GitSource.Jobs.WriteBack do
   @impl Oban.Worker
   def perform(%Oban.Job{args: %{"write" => id}, attempt: n, max_attempts: max}),
     do: GitSource.write_back(id, n >= max)
+end
+
+defmodule Ket.GitSource.Jobs.PullRequests do
+  @moduledoc """
+  A look at a forge-primary project's pull requests (`Ket.GitSource.PullRequests.sync/3`, 14 §7.5), all open ones or
+  `number`: queue `git_source`, unique while it waits. Failures are on the source (`pulls_error`) and the poll retries.
+  """
+  use Oban.Worker,
+    queue: :git_source,
+    max_attempts: 1,
+    unique: [
+      keys: [:project_id, :number],
+      period: :infinity,
+      states: [:available, :scheduled, :retryable]
+    ]
+
+  alias Ket.GitSource
+  alias Ket.GitSource.PullRequests
+
+  # heads are downloaded and built, a merge is followed
+  @impl true
+  def timeout(%Oban.Job{args: %{"project_id" => id}}) do
+    fetch = if s = GitSource.active(id), do: s.fetch_timeout_s, else: 0
+    :timer.minutes(15) + 3 * :timer.seconds(fetch)
+  end
+
+  @impl Oban.Worker
+  def perform(%Oban.Job{args: %{"project_id" => id} = args}) do
+    case PullRequests.sync(id, args["number"], "poll") do
+      {:ok, %{status: "busy"}} -> {:snooze, 10}
+      {:ok, _} -> :ok
+    end
+  end
+end
+
+defmodule Ket.GitSource.Jobs.Report do
+  @moduledoc """
+  One report to the forge (`Ket.GitSource.Checks.report/1`, 14 §7.5), queue `git_source`: unique while it waits, waits
+  for running builds, tried again a few times when the forge does not take it.
+  """
+  use Oban.Worker,
+    queue: :git_source,
+    max_attempts: 4,
+    unique: [period: :infinity, states: [:available, :scheduled, :retryable]]
+
+  alias Ket.GitSource
+  alias Ket.GitSource.Checks
+
+  @impl true
+  def timeout(%Oban.Job{args: %{"project_id" => id}}) do
+    tests = if s = GitSource.active(id), do: s.test_timeout_s, else: 0
+    :timer.minutes(10) + :timer.seconds(tests)
+  end
+
+  @impl Oban.Worker
+  def perform(%Oban.Job{args: args}), do: Checks.report(args)
 end

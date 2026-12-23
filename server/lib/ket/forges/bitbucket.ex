@@ -225,6 +225,9 @@ defmodule Ket.Forges.Bitbucket do
       parent_sha: get_in(c, ["parents", Access.at(0), "hash"]),
       author_name: get_in(c, ["author", "user", "display_name"]) || name,
       author_email: email,
+      committer_email: c["committer"]["raw"] |> author() |> elem(1),
+      author: account(c["author"]["user"]),
+      committer: account(c["committer"]["user"]),
       authored_at: GitHub.parse_time(c["date"]),
       message: GitHub.first_line(c["message"]),
       url: get_in(c, ["links", "html", "href"])
@@ -348,6 +351,194 @@ defmodule Ket.Forges.Bitbucket do
          do: {:ok, %{number: b["id"], url: get_in(b, ["links", "html", "href"])}}
   end
 
+  # --- pull requests (14 §7.5) ---------------------------------------------------------------------------------------
+
+  defp get(inst, path) do
+    with {:ok, h} <- auth(inst), do: HTTP.request("GET", base(inst), path, headers: h)
+  end
+
+  defp post(inst, path, json) do
+    with {:ok, h} <- auth(inst),
+         do: HTTP.request("POST", base(inst), path, headers: h, json: json, tries: 1)
+  end
+
+  defp pr(repo, number), do: "/repositories/#{repo}/pullrequests/#{number}"
+
+  @impl Ket.Forges.Forge
+  def pulls(inst, repo, opts) do
+    # 50 is the most this list takes per page
+    query = %{"state" => "OPEN", "pagelen" => 50}
+    path = "/repositories/#{repo}/pullrequests"
+
+    with {:ok, list, _} <- paged(inst, path, [query: query], Keyword.get(opts, :limit, 1000)),
+         do: HTTP.collect(list, &with({:ok, p} <- full(inst, repo, &1, opts), do: {:ok, [p]}))
+  end
+
+  @impl Ket.Forges.Forge
+  def pull(inst, repo, number, opts) do
+    with {:ok, %{body: b}} <- get(inst, pr(repo, number)), do: full(inst, repo, b, opts)
+  end
+
+  # Bitbucket gives the head's first 12 characters
+  defp full(inst, repo, b, opts) do
+    p = pull_of(b)
+
+    cond do
+      p.sha == nil or byte_size(p.sha) == 40 ->
+        {:ok, p}
+
+      known = Enum.find(opts[:known] || [], &String.starts_with?(&1, p.sha)) ->
+        {:ok, %{p | sha: known}}
+
+      p.fork ->
+        # its commit is in the fork, and Ket only shows it
+        {:ok, p}
+
+      true ->
+        with {:ok, %{body: %{"hash" => sha}}} <-
+               get(inst, "/repositories/#{repo}/commit/#{p.sha}"),
+             do: {:ok, %{p | sha: sha}}
+    end
+  end
+
+  defp pull_of(p) do
+    state = Map.get(%{"OPEN" => :open, "MERGED" => :merged}, p["state"], :closed)
+
+    %{
+      number: p["id"],
+      url: get_in(p, ["links", "html", "href"]),
+      title: p["title"],
+      state: state,
+      draft: p["draft"] == true,
+      fork:
+        get_in(p, ["source", "repository", "full_name"]) !=
+          get_in(p, ["destination", "repository", "full_name"]),
+      source: get_in(p, ["source", "branch", "name"]),
+      target: get_in(p, ["destination", "branch", "name"]),
+      sha: get_in(p, ["source", "commit", "hash"]),
+      author: account(p["author"]),
+      merge_sha: if(state == :merged, do: get_in(p, ["merge_commit", "hash"])),
+      merged_by: if(state == :merged, do: account(p["closed_by"])),
+      merge_base: nil,
+      version: nil
+    }
+  end
+
+  defp account(%{} = u) do
+    id = u["account_id"] || u["uuid"]
+    if id, do: %{id: id, login: u["nickname"] || u["display_name"] || id, email: nil}
+  end
+
+  defp account(_), do: nil
+
+  # who approved is on the pull request, on which head only its activity says: an approval counts for the head when it
+  # came after the update that brought the head
+  @impl Ket.Forges.Forge
+  def reviews(inst, repo, pull) do
+    with {:ok, %{body: b}} <- get(inst, pr(repo, pull.number)),
+         {:ok, activity, _} <-
+           paged(inst, pr(repo, pull.number) <> "/activity", [query: %{"pagelen" => 50}], 1000) do
+      since = head_since(activity, pull.sha)
+
+      {:ok,
+       for p <- b["participants"] || [], state = verdict(p), user = account(p["user"]) do
+         at = verdict_at(activity, state, user.id) || GitHub.parse_time(p["participated_on"])
+         %{user: user, state: state, sha: if(since?(at, since), do: pull.sha), at: at}
+       end}
+    end
+  end
+
+  defp verdict(%{"state" => "changes_requested"}), do: :changes_requested
+  defp verdict(%{"approved" => true}), do: :approved
+  defp verdict(_), do: nil
+
+  defp since?(at, since),
+    do: at != nil and since != nil and DateTime.compare(at, since) != :lt
+
+  defp head_since(activity, sha) do
+    for(
+      %{"update" => %{"date" => date} = u} <- activity,
+      at = GitHub.parse_time(date),
+      do: {at, get_in(u, ["source", "commit", "hash"]) || ""}
+    )
+    |> Enum.sort_by(&elem(&1, 0), {:desc, DateTime})
+    |> Enum.take_while(fn {_, hash} -> hash != "" and String.starts_with?(sha, hash) end)
+    |> List.last({nil, nil})
+    |> elem(0)
+  end
+
+  defp verdict_at(activity, state, id) do
+    key = if state == :approved, do: "approval", else: "changes_requested"
+
+    for(
+      %{^key => %{"date" => date, "user" => user}} <- activity,
+      match?(%{id: ^id}, account(user)),
+      at = GitHub.parse_time(date),
+      do: at
+    )
+    |> Enum.max(DateTime, fn -> nil end)
+  end
+
+  @impl Ket.Forges.Forge
+  def merge_base(inst, repo, pull) do
+    spec = URI.encode("#{pull.sha}..#{pull.target}", &URI.char_unreserved?/1)
+
+    case get(inst, "/repositories/#{repo}/merge-base/#{spec}") do
+      {:ok, %{body: %{"hash" => sha}}} -> {:ok, sha}
+      {:ok, _} -> {:error, "Bitbucket found no commit both branches share"}
+      error -> error
+    end
+  end
+
+  # accounts have no email in this API, and names are not unique: an id is looked up as it is
+  @impl Ket.Forges.Forge
+  def user(inst, %{id: id, login: login}) do
+    with {:ok, %{body: b}} <-
+           get(inst, "/users/#{URI.encode(id || login || "", &URI.char_unreserved?/1)}") do
+      case account(b) do
+        nil -> {:error, "Bitbucket has no user #{id || login}"}
+        u -> {:ok, u}
+      end
+    end
+  end
+
+  @impl Ket.Forges.Forge
+  def approve(inst, repo, pull), do: post(inst, pr(repo, pull.number) <> "/approve", %{})
+
+  # shortcut: the call takes no head to check, so a push in the moment after Ket read the pull request is merged too;
+  # its deploy then waits, because it differs from what was approved
+  @impl Ket.Forges.Forge
+  def merge(inst, repo, pull, method) do
+    strategies = %{
+      "merge" => "merge_commit",
+      "squash" => "squash",
+      "rebase" => "rebase_fast_forward"
+    }
+
+    body = if method, do: %{merge_strategy: strategies[method]}, else: %{}
+
+    with {:ok, %{body: b}} <- post(inst, pr(repo, pull.number) <> "/merge", body),
+         do: {:ok, if(is_map(b), do: get_in(b, ["merge_commit", "hash"]))}
+  end
+
+  @impl Ket.Forges.Forge
+  def close_pull(inst, repo, pull), do: post(inst, pr(repo, pull.number) <> "/decline", %{})
+
+  @impl Ket.Forges.Forge
+  def post_status(inst, repo, sha, s) do
+    states = %{pending: "INPROGRESS", success: "SUCCESSFUL", failure: "FAILED", error: "FAILED"}
+
+    body = %{
+      key: Forge.cut(s.context, 40),
+      name: s.context,
+      state: states[s.state],
+      description: Forge.cut(s.description, 255),
+      url: s.url
+    }
+
+    post(inst, "/repositories/#{repo}/commit/#{sha}/statuses/build", body)
+  end
+
   # --- webhooks ---------------------------------------------------------------------------------------------------
 
   @impl Ket.Forges.Forge
@@ -356,7 +547,9 @@ defmodule Ket.Forges.Bitbucket do
   @impl Ket.Forges.Forge
   def events(headers, nil),
     do:
-      if(headers["x-event-key"] in ["repo:push", "repo:commit_status_updated"],
+      if(
+        headers["x-event-key"] in ["repo:push", "repo:commit_status_updated"] or
+          pull_event?(headers["x-event-key"]),
         do: [:sync],
         else: []
       )
@@ -367,14 +560,21 @@ defmodule Ket.Forges.Bitbucket do
     changes = get_in(body, ["push", "changes"]) || []
     tags = for %{"new" => %{"type" => "tag"} = n} <- changes, do: tag(n)
 
-    branches? =
-      Enum.any?(
-        changes,
-        &(get_in(&1, ["new", "type"]) == "branch" or get_in(&1, ["old", "type"]) == "branch")
-      )
+    pushes =
+      for c <- changes,
+          %{"type" => "branch", "name" => name} <- [c["new"] || c["old"]],
+          do:
+            {:push,
+             %{
+               branch: name,
+               sha: get_in(c, ["new", "target", "hash"]),
+               user: account(body["actor"])
+             }}
 
-    if(tags == [], do: [], else: [{:tags, tags}]) ++ if(branches?, do: [:push], else: [])
+    if(tags == [], do: [], else: [{:tags, tags}]) ++ pushes
   end
+
+  defp event("pullrequest:" <> _, %{"pullrequest" => %{"id" => n}}), do: [{:pull_request, n}]
 
   defp event("repo:commit_status_updated", %{"commit_status" => %{"state" => "SUCCESSFUL"} = s}) do
     run = %{
@@ -392,6 +592,9 @@ defmodule Ket.Forges.Bitbucket do
   end
 
   defp event(_key, _body), do: []
+
+  defp pull_event?("pullrequest:" <> _), do: true
+  defp pull_event?(_), do: false
 end
 
 defmodule Ket.Forges.BitbucketDC do
@@ -555,6 +758,9 @@ defmodule Ket.Forges.BitbucketDC do
            parent_sha: get_in(c, ["parents", Access.at(0), "id"]),
            author_name: get_in(c, ["author", "name"]),
            author_email: get_in(c, ["author", "emailAddress"]),
+           committer_email: get_in(c, ["committer", "emailAddress"]),
+           author: account(c["author"]),
+           committer: account(c["committer"]),
            authored_at:
              c["authorTimestamp"] && DateTime.from_unix!(c["authorTimestamp"], :millisecond),
            message: GitHub.first_line(c["message"]),
@@ -660,15 +866,148 @@ defmodule Ket.Forges.BitbucketDC do
          do: {:ok, %{number: b["id"], url: get_in(b, ["links", "self", Access.at(0), "href"])}}
   end
 
+  # --- pull requests (14 §7.5) ---------------------------------------------------------------------------------------
+
+  defp post(inst, path, json, query \\ nil) do
+    with {:ok, h} <- auth(inst),
+         do:
+           HTTP.request("POST", base(inst), path, headers: h, json: json, query: query, tries: 1)
+  end
+
+  defp pr(repo, number), do: "#{repo_path(repo)}/pull-requests/#{number}"
+
+  @impl Ket.Forges.Forge
+  def pulls(inst, repo, opts) do
+    with {:ok, list, _} <-
+           paged(
+             inst,
+             repo_path(repo) <> "/pull-requests",
+             [query: %{"state" => "OPEN"}],
+             Keyword.get(opts, :limit, 1000)
+           ),
+         do: {:ok, Enum.map(list, &pull_of/1)}
+  end
+
+  @impl Ket.Forges.Forge
+  def pull(inst, repo, number, _opts) do
+    with {:ok, %{body: b}} <- get(inst, pr(repo, number)), do: {:ok, pull_of(b)}
+  end
+
+  defp pull_of(p) do
+    state = Map.get(%{"OPEN" => :open, "MERGED" => :merged}, p["state"], :closed)
+
+    %{
+      number: p["id"],
+      url: get_in(p, ["links", "self", Access.at(0), "href"]),
+      title: p["title"],
+      state: state,
+      draft: p["draft"] == true,
+      fork:
+        get_in(p, ["fromRef", "repository", "id"]) != get_in(p, ["toRef", "repository", "id"]),
+      source: get_in(p, ["fromRef", "displayId"]),
+      target: get_in(p, ["toRef", "displayId"]),
+      sha: get_in(p, ["fromRef", "latestCommit"]),
+      author: account(get_in(p, ["author", "user"])),
+      merge_sha: get_in(p, ["properties", "mergeCommit", "id"]),
+      # the pull request does not say who merged it
+      merged_by: nil,
+      merge_base: nil,
+      version: p["version"]
+    }
+  end
+
+  defp account(%{"id" => id} = u),
+    do: %{id: to_string(id), login: u["slug"] || u["name"], email: u["emailAddress"]}
+
+  defp account(_), do: nil
+
+  @impl Ket.Forges.Forge
+  def reviews(inst, repo, pull) do
+    states = %{"APPROVED" => :approved, "NEEDS_WORK" => :changes_requested}
+
+    with {:ok, %{body: b}} <- get(inst, pr(repo, pull.number)) do
+      {:ok,
+       for r <- (b["reviewers"] || []) ++ (b["participants"] || []),
+           state = states[r["status"]],
+           user = account(r["user"]) do
+         %{user: user, state: state, sha: r["lastReviewedCommit"], at: nil}
+       end}
+    end
+  end
+
+  @impl Ket.Forges.Forge
+  def merge_base(inst, repo, pull) do
+    case get(inst, pr(repo, pull.number) <> "/merge-base") do
+      {:ok, %{body: %{"id" => sha}}} -> {:ok, sha}
+      {:ok, _} -> {:error, "Bitbucket found no commit both branches share"}
+      error -> error
+    end
+  end
+
+  @impl Ket.Forges.Forge
+  def user(inst, %{login: login}) do
+    with {:ok, %{body: b}} <-
+           get(inst, "/users/#{URI.encode(login || "", &URI.char_unreserved?/1)}") do
+      case account(b) do
+        nil -> {:error, "Bitbucket has no user #{login}"}
+        u -> {:ok, u}
+      end
+    end
+  end
+
+  @impl Ket.Forges.Forge
+  def approve(inst, repo, pull), do: post(inst, pr(repo, pull.number) <> "/approve", %{})
+
+  # `version` is the pull request's own lock: a push since Ket read it changes it
+  @impl Ket.Forges.Forge
+  def merge(inst, repo, pull, method) do
+    strategies = %{"merge" => "no-ff", "squash" => "squash", "rebase" => "rebase-no-ff"}
+    body = if method, do: %{strategyId: strategies[method]}, else: %{}
+    query = %{"version" => pull.version}
+
+    with {:ok, %{body: b}} <- post(inst, pr(repo, pull.number) <> "/merge", body, query),
+         do: {:ok, get_in(b, ["properties", "mergeCommit", "id"])}
+  end
+
+  @impl Ket.Forges.Forge
+  def close_pull(inst, repo, pull),
+    do: post(inst, pr(repo, pull.number) <> "/decline", %{}, %{"version" => pull.version})
+
+  @impl Ket.Forges.Forge
+  def post_status(inst, repo, sha, s) do
+    states = %{pending: "INPROGRESS", success: "SUCCESSFUL", failure: "FAILED", error: "FAILED"}
+
+    body = %{
+      key: s.context,
+      name: s.context,
+      state: states[s.state],
+      description: Forge.cut(s.description, 255),
+      url: s.url
+    }
+
+    post(inst, "#{repo_path(repo)}/commits/#{sha}/builds", body)
+  end
+
   # --- webhooks ---------------------------------------------------------------------------------------------------
 
   @impl Ket.Forges.Forge
   def repo_of(%{"repository" => %{"slug" => s, "project" => %{"key" => k}}}), do: k <> "/" <> s
+
+  def repo_of(%{"pullRequest" => %{"toRef" => %{"repository" => %{} = r}}}),
+    do: repo_of(%{"repository" => r})
+
   def repo_of(_body), do: nil
 
   @impl Ket.Forges.Forge
   def events(headers, nil),
-    do: if(headers["x-event-key"] == "repo:refs_changed", do: [:sync], else: [])
+    do:
+      if(to_string(headers["x-event-key"]) =~ ~r/\A(repo:refs_changed|pr:)/,
+        do: [:sync],
+        else: []
+      )
+
+  def events(%{"x-event-key" => "pr:" <> _}, %{"pullRequest" => %{"id" => n}}),
+    do: [{:pull_request, n}]
 
   def events(%{"x-event-key" => "repo:refs_changed"}, body) do
     tags =
@@ -681,9 +1020,17 @@ defmodule Ket.Forges.BitbucketDC do
             date: GitHub.parse_time(body["date"])
           }
 
-    branches? = Enum.any?(body["changes"] || [], &(get_in(&1, ["ref", "type"]) == "BRANCH"))
+    pushes =
+      for %{"ref" => %{"type" => "BRANCH"} = ref} = c <- body["changes"] || [],
+          do:
+            {:push,
+             %{
+               branch: ref["displayId"],
+               sha: c["toHash"],
+               user: account(body["actor"])
+             }}
 
-    if(tags == [], do: [], else: [{:tags, tags}]) ++ if(branches?, do: [:push], else: [])
+    if(tags == [], do: [], else: [{:tags, tags}]) ++ pushes
   end
 
   def events(_headers, _body), do: []

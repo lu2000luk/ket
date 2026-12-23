@@ -114,6 +114,35 @@ of the hook's event, `events.trigger` hooks), `recorded_invocations` (captured i
 grouped with samples, and up to 20 failures with their logs. The agent runs it before it proposes a deploy, and
 deploys only after at least one case passed and none errored.
 
+## Test cases in the repository
+
+Put `ket.tests.json` into a script's folder and Ket runs its cases whenever a commit on the project's [git forge](../guides/git-forge-primary.md#checks-on-the-forge) changes that script. The result is the `ket/test` check on the commit or pull request.
+
+```json
+{
+  "cases": [
+    {
+      "name": "welcomes new users",
+      "hook": "events.trigger:signup",
+      "ctx": { "event": { "name": "signup", "props": { "plan": "pro" } }, "user": { "id": "u1", "props": {} } },
+      "mocks": { "kv": { "visits": 1 } },
+      "expect": { "would_do": [{ "op": "kv.set", "key": "greeted" }] }
+    }
+  ]
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `hook`, `ctx` | required; as `hook` and `fixture` of `scripts.test` |
+| `name` | shown when it fails |
+| `mocks`, `deadline_ms` | as for `scripts.test`; the bridge is always `mock` |
+| `expect.status` | default `ok` |
+| `expect.result` | what the result must hold; it may have more keys |
+| `expect.effects`, `expect.would_do` | each entry must match one of the case's |
+
+Up to 200 cases per script ([`KET_GIT_TEST_MAX_CASES`](../reference/env-vars.md#ket_git_test_max_cases)), and `test_timeout_s` of the git source (120 s) for all of a commit. External and Elixir scripts are skipped.
+
 ## Test locally with `@ket/script-test`
 
 `@ket/script-test` runs your scripts in a local workerd, the same runtime and script API build as the server,

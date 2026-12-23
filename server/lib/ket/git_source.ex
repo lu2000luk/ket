@@ -16,13 +16,17 @@ defmodule Ket.GitSource do
       deleted script): live at once, committed there right after (`config :ket, :forge_writer` of
       `Ket.Scripts.GitDeploy`).
 
-  Next to come: the pull request's life and forge users as Ket members (14 §7.5, #269), moving a project between modes
-  with its history (14 §7.6, #270).
+    * `Ket.GitSource.PullRequests`: pull and merge requests beside their deploy requests: approvals on either side,
+      merging, closing (14 §7.5). `Ket.GitSource.Checks` reports builds, `Ket.GitSource.Suite` test cases, approvals
+      and deploys back to the forge as a check run or commit statuses.
+
+  Next to come: moving a project between modes with its history (14 §7.6, #270).
   """
   use Boundary,
     deps: [
       Ket.Actor,
       Ket.Audit,
+      Ket.Authz,
       Ket.Error,
       Ket.Forges,
       Ket.Git,
@@ -36,12 +40,17 @@ defmodule Ket.GitSource do
     ],
     exports: [
       BranchMap,
+      Checks,
       Follow,
       Forward,
       Jobs.Poll,
+      Jobs.PullRequests,
+      Jobs.Report,
       Jobs.Sync,
       Jobs.WriteBack,
       PullRequest,
+      PullRequests,
+      Push,
       Source,
       SourceRef,
       Write
@@ -52,12 +61,14 @@ defmodule Ket.GitSource do
   alias Ket.{Actor, Error, Forges, Git, Integrations, Repo, Tenancy}
   alias Ket.Git.{Client, Object, Remote, Remotes}
   alias Ket.Git.Store, as: GitStore
-  alias Ket.GitSource.{BranchMap, Follow, Forward, PullRequest, Source, SourceRef, Write}
+  alias Ket.GitSource.{BranchMap, Checks, Follow, Forward, PullRequest, PullRequests, Push}
   alias Ket.GitSource.Jobs.{Poll, Sync, WriteBack}
+  alias Ket.GitSource.{Source, SourceRef, Write}
   alias Ket.Scripts.GitDeploy
 
   @fields ~w(path_prefix branch_map write_via protected branch_prefix poll_seconds write_timeout_s max_fetch_mib
-             fetch_timeout_s alert_after write_log_days)a
+             fetch_timeout_s alert_after write_log_days deploy_approval match_email checks delete_branches
+             pr_poll_seconds test_timeout_s)a
 
   @doc "Queue `git_source` (its own: a deploy never waits behind an artifact import) and the every-minute poll."
   def jobs, do: [queues: [git_source: 3], crontab: [Poll.cron()]]
@@ -92,6 +103,16 @@ defmodule Ket.GitSource do
     |> Repo.all()
     |> Enum.filter(
       &(is_nil(&1.last_sync_at) or DateTime.diff(now, &1.last_sync_at) >= &1.poll_seconds)
+    )
+  end
+
+  @doc "Sources whose `pr_poll_seconds` have passed at `now` (0 polls never)."
+  @spec due_pulls(DateTime.t()) :: [Source.t()]
+  def due_pulls(now) do
+    from(s in Source, where: s.mode == :forge and s.pr_poll_seconds > 0)
+    |> Repo.all()
+    |> Enum.filter(
+      &(is_nil(&1.last_pulls_at) or DateTime.diff(now, &1.last_pulls_at) >= &1.pr_poll_seconds)
     )
   end
 
@@ -195,7 +216,7 @@ defmodule Ket.GitSource do
 
       {:ok,
        Map.new(fields, fn
-         {k, v} when k in [:write_via, :protected] ->
+         {k, v} when k in [:write_via, :protected, :deploy_approval, :match_email] ->
            {k, String.to_existing_atom(v)}
 
          kv ->
@@ -333,6 +354,9 @@ defmodule Ket.GitSource do
     # another repository: what the old one's branches were says nothing about the new one's
     if moved?, do: Repo.delete_all(from r in SourceRef, where: r.source_id == ^old.id)
 
+    fields =
+      if moved?, do: Map.merge(fields, %{last_pulls_at: nil, pulls_error: nil}), else: fields
+
     {:ok, s} =
       (old || %Source{project_id: target.project_id})
       |> Ecto.Changeset.change(Map.merge(fields, %{created_by: actor.id, failures: 0}))
@@ -344,7 +368,11 @@ defmodule Ket.GitSource do
 
     if forge? do
       unlink(target.project_id, url)
-      Repo.after_commit(fn -> enqueue(s.project_id, "updated") end)
+
+      Repo.after_commit(fn ->
+        enqueue(s.project_id, "updated")
+        refresh_pulls(s.project_id, nil)
+      end)
     end
 
     {:ok, s, changes(old, s)}
@@ -372,14 +400,45 @@ defmodule Ket.GitSource do
   @doc false
   # `config :ket, :forge_listeners`: a webhook of integration `int_id` on `repository` (nil: the payload was too large)
   def forge_events(int_id, repository, events) do
-    if Enum.any?(events, &(&1 in [:push, :sync] or match?({:tags, _}, &1))) do
-      for s <- Repo.all(from s in Source, where: s.integration_id == ^int_id and s.mode == :forge),
-          repository == nil or String.downcase(s.repository) == String.downcase(repository),
-          do: enqueue(s.project_id, "webhook")
-    end
+    for s <- Repo.all(from s in Source, where: s.integration_id == ^int_id and s.mode == :forge),
+        repository == nil or String.downcase(s.repository) == String.downcase(repository),
+        e <- Enum.uniq(events),
+        do: forge_event(s, e)
 
     :ok
   end
+
+  defp forge_event(s, {:push, push}) do
+    pushed(s, push)
+    enqueue(s.project_id, "webhook")
+  end
+
+  defp forge_event(s, {:tags, _}), do: enqueue(s.project_id, "webhook")
+
+  # what the payload would have said is unknown
+  defp forge_event(s, :sync) do
+    enqueue(s.project_id, "webhook")
+    refresh_pulls(s.project_id, nil)
+  end
+
+  defp forge_event(s, {:pull_request, number}), do: refresh_pulls(s.project_id, number)
+  defp forge_event(s, {:recheck, sha}), do: Checks.again(s, sha)
+  defp forge_event(_s, _event), do: :ok
+
+  defp pushed(s, %{branch: branch, sha: sha, user: %{id: id, login: login}})
+       when is_binary(branch) and is_binary(sha) do
+    row = %{
+      source_id: s.id,
+      branch: branch,
+      sha: sha,
+      pusher: %{"id" => id, "login" => login},
+      at: DateTime.utc_now()
+    }
+
+    Repo.insert_all(Push, [row], on_conflict: :nothing)
+  end
+
+  defp pushed(_s, _push), do: :ok
 
   @doc "`active/1`, or the error to answer without one."
   @spec fetch_active(String.t()) :: {:ok, Source.t()} | {:error, Error.t()}
@@ -412,6 +471,37 @@ defmodule Ket.GitSource do
     :ok
   end
 
+  @doc "Queues a look at pull request `number` (nil: every open one) of a forge-primary project."
+  @spec refresh_pulls(String.t(), pos_integer() | nil) :: :ok
+  def refresh_pulls(project_id, number) do
+    if Oban.whereis(Oban),
+      do:
+        {:ok, _} =
+          Oban.insert(
+            Ket.GitSource.Jobs.PullRequests.new(%{project_id: project_id, number: number})
+          )
+
+    :ok
+  end
+
+  @doc """
+  After deploy request `d` of the project was approved or rejected in Ket: the forge hears of it, an approval also as a
+  review (`Ket.GitSource.Checks`).
+  """
+  @spec decided(String.t(), Ket.Scripts.DeployRequest.t()) :: :ok
+  def decided(project_id, %{source: :forge_pr} = d) do
+    case PullRequests.of_request(d) do
+      nil -> :ok
+      row -> Checks.enqueue(project_id, %{pull: row.id, approve: d.approved_via == :ket})
+    end
+  end
+
+  def decided(project_id, d), do: Checks.enqueue(project_id, %{env: d.env_id})
+
+  @doc false
+  # `config :ket, Ket.Scripts.GitDeploy, deploy_hooks:`: what `env` runs changed
+  def deployed(env, _commit), do: Checks.enqueue(env.project_id, %{env: env.id})
+
   @doc false
   # an org event `type` of source `s`: the project, repository and `extra`
   def notify(%Source{} = s, type, actor, extra) do
@@ -440,6 +530,8 @@ defmodule Ket.GitSource do
           w.source_id == ^id and w.status in [:done, :pull_request, :failed] and
             w.updated_at < ^before
     )
+
+    Repo.delete_all(from p in Push, where: p.source_id == ^id and p.at < ^before)
   end
 
   defdelegate write(actor, project, branch, opts, build), to: Forward

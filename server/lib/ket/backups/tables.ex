@@ -47,7 +47,7 @@ defmodule Ket.Backups.Tables do
     group_types insights legal_documents legal_parties legal_settings legal_templates message_templates metrics offers
     project_counters project_grants property_definitions registries releases script_versions scripts secrets
     subscription_topics surveys ui_items event_permissions)
-  @org ~w(alert_deliveries audit_checkpoints audit_sinks ket_shares memberships oauth_codes oauth_grants sso_connections
+  @org ~w(alert_deliveries audit_checkpoints audit_sinks ket_shares member_forge_identities memberships oauth_codes oauth_grants sso_connections
     verified_domains)
 
   @special %{
@@ -66,6 +66,7 @@ defmodule Ket.Backups.Tables do
     "git_ref_log" => {:via, "repo_id", "git_repos", "id"},
     "git_forge_writes" => {:via, "source_id", "git_sources", "id"},
     "git_source_refs" => {:via, "source_id", "git_sources", "id"},
+    "git_source_pushes" => {:via, "source_id", "git_sources", "id"},
     "git_refs" => {:via, "repo_id", "git_repos", "id"},
     "integration_runs" => {:via, "integration_id", "integrations", "id"},
     "forward_rule_counts" => {:via, "rule_id", "forward_rules", "id"},

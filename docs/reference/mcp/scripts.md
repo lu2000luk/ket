@@ -189,6 +189,16 @@ Unload an Elixir hook version. Permission `instance:admin`, risk write (idempote
 | `id` | string | yes | `scv_` id of the Elixir hook version |
 | `project_id` | string | yes | Project id (`prj_...`) |
 
+### `forge_pull_requests_close`
+
+Close a forge pull request. Permission `scripts:write`, risk egress (open world) · REST: [`forge_pull_requests.close`](../api/scripts/forge_pull_requests.close.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `id` | string | yes | `fpr_` id |
+| `project_id` | string | yes | Project id (`prj_...`) |
+
 ### `forge_pull_requests_get`
 
 Get a forge pull request. Permission `scripts:read`, risk read (read-only, idempotent) · REST: [`forge_pull_requests.get`](../api/scripts/forge_pull_requests.get.md).
@@ -209,6 +219,17 @@ List the project's forge pull requests. Permission `scripts:read`, risk read (re
 | `project_id` | string | yes | Project id (`prj_...`) |
 | `state` | "open" \| "merged" \| "closed" |  | only those in this state |
 | `target_branch` | string |  | the forge's branch |
+
+### `forge_pull_requests_merge`
+
+Merge a forge pull request. Permission `scripts:write`, risk egress (open world) · REST: [`forge_pull_requests.merge`](../api/scripts/forge_pull_requests.merge.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `id` | string | yes | `fpr_` id |
+| `method` | "merge" \| "squash" \| "rebase" |  | how; left out: as the repository is set up. GitLab takes merge and squash only |
+| `project_id` | string | yes | Project id (`prj_...`) |
 
 ### `git_blame`
 
@@ -462,16 +483,22 @@ Set the project's git source. Permission `scripts:deploy`, risk egress (open wor
 | `alert_after` | integer |  | failed syncs in a row before `git_source.failing` is sent (default 3) |
 | `branch_map` | object[] |  | forge branches to local ones, first match wins; empty: `env/<env>` to that environment, the default branch to Ket's default branch, every other branch to the same name |
 | `branch_prefix` | string |  | start of the branches Ket opens pull requests from (default `ket/`) |
+| `checks` | boolean |  | report builds, test cases, approvals and deploys on commits and pull requests (default true) |
 | `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `delete_branches` | boolean |  | delete a branch Ket opened a pull request from once that is merged or closed (default true) |
+| `deploy_approval` | "forge_or_ket" \| "ket" \| "forge" |  | where a pull request into an environment's branch can be approved for the deploy: on either side (default), only in Ket, or only on the forge |
 | `fetch_timeout_s` | integer |  | how long that download may take (default 600) |
 | `integration` | string |  | the forge install (`int_` id or name; kinds github, gitlab, bitbucket, bitbucket_dc, gitea, forgejo) visible from the project; required on first set |
+| `match_email` | "verified" \| "any" \| "off" |  | take a forge account without a link (members.forge_identities_update) for the member with its email: only where the forge verifies emails (GitHub, GitLab; default), on any forge, or never |
 | `max_fetch_mib` | integer |  | largest history one sync may download (default 200) |
 | `mode` | "forge" \| "ket" |  | forge (default on first set): the forge's repository is the primary one; ket: back to Ket's own, which keeps what it has |
 | `path_prefix` | string |  | folder of the repository that holds scripts/ (default: its root) |
 | `poll_seconds` | integer |  | how often to look at the forge besides its webhooks, checked once a minute (default 60; 0: webhooks only) |
+| `pr_poll_seconds` | integer |  | how often to read the open pull requests besides webhooks (default 300; 0: webhooks only) |
 | `project_id` | string | yes | Project id (`prj_...`) |
 | `protected` | "pull_request" \| "refuse" |  | a write to a protected branch becomes a branch and a pull request (default) or fails with forge_protected |
 | `repository` | string |  | owner/name (GitLab group/subgroup/project, Data Center PROJECT/slug), see forges.repos; required on first set |
+| `test_timeout_s` | integer |  | how long the ket.tests.json cases of one commit may take (default 120) |
 | `write_log_days` | integer |  | days to keep the record of finished writes (default 90) |
 | `write_timeout_s` | integer |  | how long a call of a write may take (default 60) |
 | `write_via` | "auto" \| "push" \| "api" |  | how Ket's writes reach the forge: git push, its commit API (commits it signs), or auto: push unless the branch requires signed commits |

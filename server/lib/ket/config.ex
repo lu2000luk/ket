@@ -69,6 +69,7 @@ defmodule Ket.Config do
     external_hook_max_bytes: [type: :pos_integer, default: 262_144],
     external_hook_ctx_ttl_s: [type: :pos_integer, default: 900],
     external_hook_max_timeout_ms: [type: :pos_integer, default: 30_000],
+    git_test_max_cases: [type: :pos_integer, default: 200],
     scripts_wal_hook_max_bytes: [type: :pos_integer, default: 2 * 1024 * 1024 * 1024],
     scripts_wal_hook_max_lag_s: [type: :pos_integer, default: 3600],
     plugins_enabled: [type: :boolean, default: true],
@@ -287,6 +288,8 @@ defmodule Ket.Config do
     {:external_hook_max_bytes, "KET_EXTERNAL_HOOK_MAX_BYTES", :pos_int, false},
     {:external_hook_ctx_ttl_s, "KET_EXTERNAL_HOOK_CTX_TTL_S", :pos_int, false},
     {:external_hook_max_timeout_ms, "KET_EXTERNAL_HOOK_MAX_TIMEOUT_MS", :pos_int, false},
+    # ket.tests.json of one script on a forge-primary project (14 §7.5)
+    {:git_test_max_cases, "KET_GIT_TEST_MAX_CASES", :pos_int, false},
     # hook WAL consumer budget (03 §10.1): past it, durable event hook invocations spill to Oban
     {:scripts_wal_hook_max_bytes, "KET_SCRIPTS_WAL_HOOK_MAX_BYTES", :pos_int, false},
     {:scripts_wal_hook_max_lag_s, "KET_SCRIPTS_WAL_HOOK_MAX_LAG_S", :pos_int, false},

@@ -238,6 +238,9 @@ defmodule Ket.Forges.Gitea do
       parent_sha: get_in(c, ["parents", Access.at(0), "sha"]),
       author_name: get_in(c, ["commit", "author", "name"]),
       author_email: get_in(c, ["commit", "author", "email"]),
+      committer_email: get_in(c, ["commit", "committer", "email"]),
+      author: GitHub.account(c["author"]),
+      committer: GitHub.account(c["committer"]),
       authored_at: GitHub.parse_time(get_in(c, ["commit", "author", "date"])),
       message: GitHub.first_line(get_in(c, ["commit", "message"])),
       url: c["html_url"]
@@ -267,9 +270,11 @@ defmodule Ket.Forges.Gitea do
 
   # --- writes (14 §7.3) --------------------------------------------------------------------------------------------
 
-  defp post(inst, path, json) do
+  defp post(inst, path, json), do: send_json(inst, "POST", path, json)
+
+  defp send_json(inst, method, path, json) do
     with {:ok, h} <- auth(inst),
-         do: HTTP.request("POST", base(inst), path, headers: h, json: json, tries: 1)
+         do: HTTP.request(method, base(inst), path, headers: h, json: json, tries: 1)
   end
 
   @impl Ket.Forges.Forge
@@ -338,6 +343,126 @@ defmodule Ket.Forges.Gitea do
          do: {:ok, %{number: b["number"], url: b["html_url"]}}
   end
 
+  # --- pull requests (14 §7.5) ---------------------------------------------------------------------------------------
+
+  @impl Ket.Forges.Forge
+  def pulls(inst, repo, opts) do
+    with {:ok, list, _} <-
+           paged(
+             inst,
+             "/repos/#{repo}/pulls",
+             [query: %{"state" => "open"}],
+             Keyword.get(opts, :limit, 1000)
+           ),
+         do: {:ok, Enum.map(list, &pull_of/1)}
+  end
+
+  @impl Ket.Forges.Forge
+  def pull(inst, repo, number, _opts) do
+    with {:ok, %{body: b}} <- get(inst, "/repos/#{repo}/pulls/#{number}"), do: {:ok, pull_of(b)}
+  end
+
+  defp pull_of(p) do
+    merged? = p["merged"] == true
+
+    %{
+      number: p["number"],
+      url: p["html_url"],
+      title: p["title"],
+      state: if(merged?, do: :merged, else: String.to_existing_atom(p["state"])),
+      draft: p["draft"] == true,
+      fork: get_in(p, ["head", "repo_id"]) != get_in(p, ["base", "repo_id"]),
+      source: get_in(p, ["head", "ref"]),
+      target: get_in(p, ["base", "ref"]),
+      sha: get_in(p, ["head", "sha"]),
+      author: GitHub.account(p["user"]),
+      merge_sha: if(merged?, do: p["merge_commit_sha"]),
+      merged_by: GitHub.account(p["merged_by"]),
+      merge_base: p["merge_base"],
+      version: nil
+    }
+  end
+
+  @impl Ket.Forges.Forge
+  def reviews(inst, repo, pull) do
+    states = %{"APPROVED" => :approved, "REQUEST_CHANGES" => :changes_requested}
+
+    with {:ok, list, _} <- paged(inst, "/repos/#{repo}/pulls/#{pull.number}/reviews", [], 1000) do
+      {:ok,
+       Forge.verdicts(
+         for r <- Enum.sort_by(list, & &1["id"]),
+             state = states[r["state"]],
+             user = GitHub.account(r["user"]) do
+           %{
+             user: user,
+             state: if(r["dismissed"] == true, do: :dismissed, else: state),
+             sha: r["commit_id"],
+             at: GitHub.parse_time(r["submitted_at"])
+           }
+         end
+       )}
+    end
+  end
+
+  @impl Ket.Forges.Forge
+  def merge_base(_inst, _repo, %{merge_base: sha}) when is_binary(sha) and sha != "",
+    do: {:ok, sha}
+
+  def merge_base(_inst, _repo, _pull),
+    do: {:error, "the server does not say where the branch left the target"}
+
+  # `email` is the account's when its owner shows it, else a noreply address
+  @impl Ket.Forges.Forge
+  def user(inst, %{login: login}) do
+    with {:ok, %{body: b}} <-
+           get(inst, "/users/#{URI.encode(login || "", &URI.char_unreserved?/1)}") do
+      case GitHub.account(b) do
+        nil -> {:error, "the server has no user #{login}"}
+        u -> {:ok, u}
+      end
+    end
+  end
+
+  @impl Ket.Forges.Forge
+  def approve(inst, repo, pull) do
+    body = %{event: "APPROVED", commit_id: pull.sha, body: "Approved in Ket."}
+    post(inst, "/repos/#{repo}/pulls/#{pull.number}/reviews", body)
+  end
+
+  @impl Ket.Forges.Forge
+  def merge(inst, repo, pull, method) do
+    with {:ok, style} <- merge_style(inst, repo, method),
+         {:ok, _} <-
+           post(inst, "/repos/#{repo}/pulls/#{pull.number}/merge", %{
+             Do: style,
+             head_commit_id: pull.sha
+           }),
+         do: {:ok, nil}
+  end
+
+  defp merge_style(inst, repo, nil) do
+    with {:ok, %{body: b}} <- get(inst, "/repos/#{repo}"),
+         do: {:ok, b["default_merge_style"] || "merge"}
+  end
+
+  defp merge_style(_inst, _repo, method), do: {:ok, method}
+
+  @impl Ket.Forges.Forge
+  def close_pull(inst, repo, pull),
+    do: send_json(inst, "PATCH", "/repos/#{repo}/pulls/#{pull.number}", %{state: "closed"})
+
+  @impl Ket.Forges.Forge
+  def post_status(inst, repo, sha, s) do
+    body = %{
+      context: s.context,
+      state: s.state,
+      description: Forge.cut(s.description, 255),
+      target_url: s.url
+    }
+
+    post(inst, "/repos/#{repo}/statuses/#{sha}", body)
+  end
+
   # --- webhooks ---------------------------------------------------------------------------------------------------
 
   @impl Ket.Forges.Forge
@@ -346,6 +471,8 @@ defmodule Ket.Forges.Gitea do
   @impl Ket.Forges.Forge
   def events(headers, body),
     do: event(headers["x-forgejo-event"] || headers["x-gitea-event"], body)
+
+  defp event("pull_request" <> _, nil), do: [:sync]
 
   defp event(type, nil)
        when type in ~w(release create push workflow_run action_run_success),
@@ -357,7 +484,14 @@ defmodule Ket.Forges.Gitea do
   defp event("release", %{"release" => r}), do: [{:release, release(r)}]
   defp event("create", %{"ref_type" => "tag"}), do: [:sync]
   defp event("push", %{"ref" => "refs/tags/" <> _}), do: [:sync]
-  defp event("push", %{"ref" => "refs/heads/" <> _}), do: [:push]
+
+  defp event("push", %{"ref" => "refs/heads/" <> branch} = b) do
+    user = GitHub.account(b["sender"] || b["pusher"])
+    [{:push, %{branch: branch, sha: b["after"], user: user}}]
+  end
+
+  # pull_request, pull_request_sync, pull_request_review_approved, pull_request_approved, ...
+  defp event("pull_request" <> _, %{"pull_request" => %{"number" => n}}), do: [{:pull_request, n}]
 
   defp event("workflow_run", %{
          "action" => "completed",
@@ -436,6 +570,24 @@ defmodule Ket.Forges.Forgejo do
   defdelegate commit_files(inst, repo, commit), to: Gitea
   @impl Ket.Forges.Forge
   defdelegate create_pr(inst, repo, pr), to: Gitea
+  @impl Ket.Forges.Forge
+  defdelegate pulls(inst, repo, opts), to: Gitea
+  @impl Ket.Forges.Forge
+  defdelegate pull(inst, repo, number, opts), to: Gitea
+  @impl Ket.Forges.Forge
+  defdelegate reviews(inst, repo, pull), to: Gitea
+  @impl Ket.Forges.Forge
+  defdelegate merge_base(inst, repo, pull), to: Gitea
+  @impl Ket.Forges.Forge
+  defdelegate user(inst, user), to: Gitea
+  @impl Ket.Forges.Forge
+  defdelegate approve(inst, repo, pull), to: Gitea
+  @impl Ket.Forges.Forge
+  defdelegate merge(inst, repo, pull, method), to: Gitea
+  @impl Ket.Forges.Forge
+  defdelegate close_pull(inst, repo, pull), to: Gitea
+  @impl Ket.Forges.Forge
+  defdelegate post_status(inst, repo, sha, status), to: Gitea
   @impl Ket.Forges.Forge
   defdelegate repo_of(body), to: Gitea
   @impl Ket.Forges.Forge

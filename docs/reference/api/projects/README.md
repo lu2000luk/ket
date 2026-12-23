@@ -46,6 +46,8 @@
 | [`instance_settings.update`](instance_settings.update.md) | `PATCH /api/v1/orgs/{org_id}/admin/settings` | Store instance settings |
 | [`maintenance.get`](maintenance.get.md) | `GET /api/v1/orgs/{org_id}/maintenance` | Get the maintenance state |
 | [`maintenance.set`](maintenance.set.md) | `POST /api/v1/orgs/{org_id}/maintenance` | Turn maintenance mode on or off |
+| [`members.forge_identities_get`](members.forge_identities_get.md) | `GET /api/v1/orgs/{org_id}/members/{member_id}/forge-identities` | Get a member's forge accounts |
+| [`members.forge_identities_update`](members.forge_identities_update.md) | `PATCH /api/v1/orgs/{org_id}/members/{member_id}/forge-identities` | Link or unlink a member's forge accounts |
 | [`members.list`](members.list.md) | `GET /api/v1/orgs/{org_id}/members` | List the members of an organization |
 | [`members.remove`](members.remove.md) | `DELETE /api/v1/orgs/{org_id}/members/{member_id}` | Remove a member from an organization |
 | [`members.update`](members.update.md) | `PATCH /api/v1/orgs/{org_id}/members/{member_id}` | Change a member's org role or project roles |

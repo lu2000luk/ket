@@ -8,9 +8,12 @@ defmodule Ket.Forges.Forge do
   protected}`; release `%{id, tag, name, notes, sha, commitish, url, released_at, prerelease, draft, assets}` with
   asset `%{id, name, size, url, digest}`; tag `%{name, sha, message, date}`; CI artifact `%{id, name, size, url,
   run_id, workflow, job, branch, sha, expired, digest}`; commit `%{sha, parent_sha, author_name, author_email,
-  authored_at, message, url}`. Webhook events (`events/2`): `{:release, release}`, `{:release_deleted, tag}`,
+  committer_email, author, committer, authored_at, message, url}` (`author` and `committer` the accounts the forge knows
+  behind them, `t:user/0` or nil). Webhook events (`events/2`): `{:release, release}`, `{:release_deleted, tag}`,
   `{:tags, [tag]}`, `{:deployment, %{environment, sha, url, at}}`, `{:ci_success, %{branch, sha, run_id, at}}`,
-  `{:installation, id}`, `:push` (a branch moved, was created or deleted), `:sync` (something changed: poll now).
+  `{:installation, id}`, `{:push, %{branch, sha, user}}` (a branch moved, was created or deleted; user `%{id, login}` or
+  nil), `{:pull_request, number}` (it or its reviews changed), `{:recheck, sha}` (someone asked GitHub to run Ket's
+  check again), `:sync` (something changed: poll now).
 
   The write half (14 §7.3, `Ket.GitSource`): `remote/2` (clone URL, page, default branch), `git_auth/1` (the user and
   password of git over HTTPS), `protection/3` (`review`: the forge takes changes of the branch, also from these
@@ -18,8 +21,11 @@ defmodule Ket.Forges.Forge do
   `commit_files/3` (one commit through the forge's commit API) and `create_pr/3`. A `t:commit/0` carries the head it
   was made on, which every forge that can checks.
 
-  Seams for the PR lifecycle (#269): `pr/3`, `reviews/3`, `approve/3`, `merge/4` and `post_status/4` join this
-  behaviour there.
+  The life of a pull or merge request (14 §7.5): `pulls/3` (the open ones), `pull/4`, `reviews/3` (the newest verdict of
+  each reviewer; `sha` the head it was given on, nil when the forge does not say), `merge_base/3`, `user/2` (an account
+  with the email the forge shows of it), `approve/3`, `merge/4`, `close_pull/3`, `post_status/4` (a commit status) and
+  `check_run/3` (GitHub Apps only). `opts[:known]` of the first two lists full shas a forge may abbreviate
+  (Bitbucket Cloud).
   """
 
   @type inst :: Ket.Integrations.Kind.install()
@@ -39,6 +45,32 @@ defmodule Ket.Forges.Forge do
           message: String.t(),
           author: %{name: String.t(), email: String.t()},
           files: [file()]
+        }
+
+  @typedoc "`id` is stable, `login` can change; `email` nil when the forge does not show it."
+  @type user :: %{id: String.t(), login: String.t(), email: String.t() | nil}
+  @typedoc "`sha` is the head; `fork`: it comes from another repository; `version` is Data Center's lock."
+  @type pull :: %{
+          number: pos_integer(),
+          url: String.t() | nil,
+          title: String.t() | nil,
+          state: :open | :merged | :closed,
+          draft: boolean(),
+          fork: boolean(),
+          source: String.t(),
+          target: String.t(),
+          sha: String.t(),
+          author: user() | nil,
+          merge_sha: String.t() | nil,
+          merged_by: user() | nil,
+          merge_base: String.t() | nil,
+          version: integer() | nil
+        }
+  @type review :: %{
+          user: user(),
+          state: :approved | :changes_requested,
+          sha: String.t() | nil,
+          at: DateTime.t() | nil
         }
 
   @callback auth(inst()) :: result([{String.t(), String.t()}])
@@ -74,12 +106,45 @@ defmodule Ket.Forges.Forge do
               source: String.t(),
               target: String.t()
             }) :: result(%{number: pos_integer(), url: String.t() | nil})
+  @callback pulls(inst(), String.t(), keyword()) :: result([pull()])
+  @callback pull(inst(), String.t(), pos_integer(), keyword()) :: result(pull())
+  @callback reviews(inst(), String.t(), pull()) :: result([review()])
+  @callback merge_base(inst(), String.t(), pull()) :: result(String.t())
+  @callback user(inst(), %{id: String.t() | nil, login: String.t() | nil}) :: result(user())
+  @callback approve(inst(), String.t(), pull()) :: result(term())
+  @callback merge(inst(), String.t(), pull(), String.t() | nil) :: result(String.t() | nil)
+  @callback close_pull(inst(), String.t(), pull()) :: result(term())
+  @callback post_status(inst(), String.t(), String.t(), %{
+              context: String.t(),
+              state: :pending | :success | :failure | :error,
+              description: String.t(),
+              url: String.t()
+            }) :: result(term())
+  @callback check_run(inst(), String.t(), map()) :: :unsupported | result(term())
 
   @doc "The items of a paged rule list; one the credentials cannot read counts as empty."
   @spec rules(result([map()]) | {:ok, [map()], map()}) :: [map()]
   def rules({:ok, list, _meta}), do: list
   def rules({:ok, list}) when is_list(list), do: list
   def rules(_unreadable), do: []
+
+  @doc """
+  The newest verdict of each reviewer from `reviews` (oldest first, state `:approved`, `:changes_requested` or
+  `:dismissed`, which takes the earlier one back).
+  """
+  @spec verdicts([map()]) :: [review()]
+  def verdicts(reviews) do
+    reviews
+    |> Enum.reduce(%{}, fn r, acc ->
+      if r.state == :dismissed, do: Map.delete(acc, r.user.id), else: Map.put(acc, r.user.id, r)
+    end)
+    |> Map.values()
+  end
+
+  @doc "`text` cut to the `max` characters a forge takes."
+  @spec cut(String.t(), pos_integer()) :: String.t()
+  def cut(text, max),
+    do: if(String.length(text) > max, do: String.slice(text, 0, max - 3) <> "...", else: text)
 
   @doc "`message` with the member as co-author, for a commit the forge itself authors and signs."
   @spec co_authored(commit()) :: String.t()
@@ -120,7 +185,15 @@ defmodule Ket.Forges.Forge do
       @impl Ket.Integrations.Kind
       def validate(_config, _creds), do: :ok
 
-      defoverridable poll_seconds: 0, check: 1, downloads: 3, health: 2, validate: 2
+      @impl Ket.Forges.Forge
+      def check_run(_inst, _repo, _run), do: :unsupported
+
+      defoverridable poll_seconds: 0,
+                     check: 1,
+                     downloads: 3,
+                     health: 2,
+                     validate: 2,
+                     check_run: 3
     end
   end
 end

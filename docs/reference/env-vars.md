@@ -260,6 +260,7 @@ docker compose exec ket /opt/ket/bin/ket-entry doctor
 | <a id="ket_external_hook_max_bytes"></a>`KET_EXTERNAL_HOOK_MAX_BYTES` | integer ≥ 1 | `262144` | external scripts (n8n, Node-RED, Activepieces, Windmill, any workflow; 12 §5): largest request body; a longer ctx is cut and carries a single-use ctx_url. |
 | <a id="ket_external_hook_ctx_ttl_s"></a>`KET_EXTERNAL_HOOK_CTX_TTL_S` | integer ≥ 1 | `900` | how long that ctx_url works, seconds. |
 | <a id="ket_external_hook_max_timeout_ms"></a>`KET_EXTERNAL_HOOK_MAX_TIMEOUT_MS` | integer ≥ 1 | `30000` | the longest timeout_ms an external script may ask for. |
+| <a id="ket_git_test_max_cases"></a>`KET_GIT_TEST_MAX_CASES` | integer ≥ 1 | `200` | the most test cases the ket.tests.json of one script may hold (projects whose primary repository is on a forge) |
 | <a id="ket_scripts_wal_hook_max_bytes"></a>`KET_SCRIPTS_WAL_HOOK_MAX_BYTES` | integer ≥ 1, restart | `2147483648` | edge hook WAL consumer budget for durable event hooks: past 2 GiB or 1 h of lag they spill to Oban. |
 | <a id="ket_scripts_wal_hook_max_lag_s"></a>`KET_SCRIPTS_WAL_HOOK_MAX_LAG_S` | integer ≥ 1, restart | `3600` | the lag part of that budget, seconds. |
 | <a id="ket_plugins_enabled"></a>`KET_PLUGINS_ENABLED` | boolean, restart | `true` | Elixir hook modules: false turns them and plugins off; compiled plugin OTP apps load from this directory. |

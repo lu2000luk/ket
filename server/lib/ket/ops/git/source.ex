@@ -109,6 +109,48 @@ defmodule Ket.Ops.GitSource.Schemas do
         },
         alert_after: %Schema{type: :integer, description: "failed syncs in a row that alert"},
         write_log_days: %Schema{type: :integer, description: "how long finished writes are kept"},
+        deploy_approval: %Schema{
+          type: :string,
+          enum: ["forge_or_ket", "ket", "forge"],
+          description: "where a pull request's deploy can be approved"
+        },
+        match_email: %Schema{
+          type: :string,
+          enum: ["verified", "any", "off"],
+          description: "whether a forge account without a link is the member with its email"
+        },
+        checks: %Schema{
+          type: :boolean,
+          description: "build, test, approval and deploy are reported"
+        },
+        delete_branches: %Schema{
+          type: :boolean,
+          description: "branches Ket opened a pull request from are deleted when it is over"
+        },
+        pr_poll_seconds: %Schema{
+          type: :integer,
+          description: "how often Ket reads the open pull requests without a webhook; 0: never"
+        },
+        test_timeout_s: %Schema{
+          type: :integer,
+          description: "how long the test cases of one commit may take"
+        },
+        last_pulls_at: %Schema{
+          type: :string,
+          format: :"date-time",
+          nullable: true,
+          description: "when Ket last read all open pull requests"
+        },
+        pulls_error: %Schema{
+          type: :string,
+          nullable: true,
+          description: "why the last look at pull requests failed"
+        },
+        checks_error: %Schema{
+          type: :string,
+          nullable: true,
+          description: "why the forge did not take the last report"
+        },
         status: %Schema{
           type: :string,
           enum: ["new", "ok", "error"],
@@ -224,6 +266,15 @@ defmodule Ket.Ops.GitSource.Schemas do
       fetch_timeout_s: 600,
       alert_after: 3,
       write_log_days: 90,
+      deploy_approval: "forge_or_ket",
+      match_email: "verified",
+      checks: true,
+      delete_branches: true,
+      pr_poll_seconds: 300,
+      test_timeout_s: 120,
+      last_pulls_at: @t,
+      pulls_error: nil,
+      checks_error: nil,
       status: "ok",
       last_error: nil,
       failures: 0,
@@ -252,7 +303,8 @@ defmodule Ket.Ops.GitSource.Schemas do
     |> Map.take(
       ~w(id project_id integration_id repository web_url clone_url default_branch path_prefix branch_map
          branch_prefix poll_seconds write_timeout_s max_fetch_mib fetch_timeout_s alert_after write_log_days last_error
-         failures last_trigger last_sync_at
+         failures last_trigger last_sync_at checks delete_branches pr_poll_seconds test_timeout_s last_pulls_at
+         pulls_error checks_error
          created_by updated_at)a
     )
     |> Map.merge(%{
@@ -260,6 +312,8 @@ defmodule Ket.Ops.GitSource.Schemas do
       kind: GitSource.kind(s),
       write_via: to_string(s.write_via),
       protected: to_string(s.protected),
+      deploy_approval: to_string(s.deploy_approval),
+      match_email: to_string(s.match_email),
       status: to_string(s.status),
       branches:
         for r <- GitSource.branches(s, 100) do
@@ -354,6 +408,28 @@ defmodule Ket.Ops.GitSource.Schemas do
       opened_by_ket: true,
       created_by: GitSchemas.ids().mem,
       reason: "main only takes pull requests",
+      author: "ket-app[bot]",
+      draft: false,
+      fork: false,
+      approvals: [
+        %{
+          user: "grace",
+          member_id: "mem_01h455vb4pex5vsknk084sn02r",
+          state: "approved",
+          at: @t,
+          counts: true,
+          why: nil
+        }
+      ],
+      deploy_request_id: "dpr_01h455vb4pex5vsknk084sn02q",
+      checks: [
+        %{name: "build", state: "success", text: "3 scripts built", lines: []},
+        %{name: "test", state: "success", text: "4 passed", lines: []}
+      ],
+      merge_sha: nil,
+      merged_by: nil,
+      error: nil,
+      synced_at: @t,
       created_at: @t,
       updated_at: @t
     }
@@ -362,10 +438,43 @@ defmodule Ket.Ops.GitSource.Schemas do
     p
     |> Map.take(
       ~w(id project_id integration_id repository number url title source_branch target_branch head_sha
-         opened_by_ket created_by reason updated_at)a
+         opened_by_ket created_by reason draft fork deploy_request_id merge_sha error synced_at updated_at)a
     )
-    |> Map.merge(%{state: to_string(p.state), created_at: p.inserted_at})
+    |> Map.merge(%{
+      state: to_string(p.state),
+      author: p.author["login"],
+      merged_by: p.merged_by["login"],
+      approvals:
+        for(
+          a <- p.approvals,
+          do: %{
+            user: a["user"],
+            member_id: a["member_id"],
+            state: a["state"],
+            at: a["at"],
+            counts: a["counts"],
+            why: a["why"]
+          }
+        ),
+      checks:
+        for(
+          name <- ["build", "test"],
+          # of an older commit: the new one's are on their way
+          p.checks["sha"] == p.head_sha,
+          c = p.checks[name],
+          do: %{name: name, state: c["state"], text: c["text"], lines: c["lines"]}
+        ),
+      created_at: p.inserted_at
+    })
   end
+
+  def pull_request_input(title, extra \\ %{}),
+    do:
+      Ket.Ops.Scripts.Schemas.project_input(
+        title,
+        Map.merge(%{id: %Schema{type: :string, description: "`fpr_` id"}}, extra),
+        [:id]
+      )
 end
 
 defmodule Ket.Ops.GitSource.PullRequest do
@@ -410,6 +519,82 @@ defmodule Ket.Ops.GitSource.PullRequest do
         type: :string,
         nullable: true,
         description: "why the write could not go to target_branch itself"
+      },
+      author: %Schema{
+        type: :string,
+        nullable: true,
+        description: "who opened it, their name on the forge"
+      },
+      draft: %Schema{type: :boolean, description: "marked as not ready"},
+      fork: %Schema{
+        type: :boolean,
+        description: "it comes from another repository: Ket neither builds nor deploys it"
+      },
+      approvals: %Schema{
+        type: :array,
+        description: "the newest review of each reviewer, and whether it counts for the deploy",
+        items: %Schema{
+          type: :object,
+          properties: %{
+            user: %Schema{type: :string, description: "their name on the forge"},
+            member_id: %Schema{
+              type: :string,
+              nullable: true,
+              description: "the member they are, null when Ket knows none"
+            },
+            state: %Schema{
+              type: :string,
+              enum: ["approved", "changes_requested"],
+              description: "their verdict"
+            },
+            at: %Schema{type: :string, nullable: true, description: "when"},
+            counts: %Schema{type: :boolean, description: "whether it counts in Ket"},
+            why: %Schema{type: :string, nullable: true, description: "why it does not"}
+          }
+        }
+      },
+      deploy_request_id: %Schema{
+        type: :string,
+        nullable: true,
+        description: "`dpr_` id of the deploy it asks for, when target_branch is an environment's"
+      },
+      checks: %Schema{
+        type: :array,
+        description: "Ket's build and test cases of head_sha, empty until they ran",
+        items: %Schema{
+          type: :object,
+          properties: %{
+            name: %Schema{type: :string, enum: ["build", "test"], description: "which"},
+            state: %Schema{
+              type: :string,
+              enum: ["success", "failure"],
+              description: "how it went"
+            },
+            text: %Schema{type: :string, description: "in one line"},
+            lines: %Schema{
+              type: :array,
+              items: %Schema{type: :string},
+              description: "problems found, at most 50"
+            }
+          }
+        }
+      },
+      merge_sha: %Schema{
+        type: :string,
+        nullable: true,
+        description: "the commit it was merged as"
+      },
+      merged_by: %Schema{type: :string, nullable: true, description: "who merged it"},
+      error: %Schema{
+        type: :string,
+        nullable: true,
+        description: "why it cannot be built or deployed"
+      },
+      synced_at: %Schema{
+        type: :string,
+        format: :"date-time",
+        nullable: true,
+        description: "when Ket last read it from the forge"
       },
       created_at: %Schema{
         type: :string,
@@ -571,6 +756,41 @@ defmodule Ket.Ops.GitSource.Update do
           minimum: 1,
           maximum: 3_650,
           description: "days to keep the record of finished writes (default 90)"
+        },
+        deploy_approval: %Schema{
+          type: :string,
+          enum: ["forge_or_ket", "ket", "forge"],
+          description:
+            "where a pull request into an environment's branch can be approved for the deploy: on either side (default), only in Ket, or only on the forge"
+        },
+        match_email: %Schema{
+          type: :string,
+          enum: ["verified", "any", "off"],
+          description:
+            "take a forge account without a link (members.forge_identities_update) for the member with its email: only where the forge verifies emails (GitHub, GitLab; default), on any forge, or never"
+        },
+        checks: %Schema{
+          type: :boolean,
+          description:
+            "report builds, test cases, approvals and deploys on commits and pull requests (default true)"
+        },
+        delete_branches: %Schema{
+          type: :boolean,
+          description:
+            "delete a branch Ket opened a pull request from once that is merged or closed (default true)"
+        },
+        pr_poll_seconds: %Schema{
+          type: :integer,
+          minimum: 0,
+          maximum: 86_400,
+          description:
+            "how often to read the open pull requests besides webhooks (default 300; 0: webhooks only)"
+        },
+        test_timeout_s: %Schema{
+          type: :integer,
+          minimum: 5,
+          maximum: 600,
+          description: "how long the ket.tests.json cases of one commit may take (default 120)"
         }
       })
     )
@@ -822,9 +1042,10 @@ defmodule Ket.Ops.ForgePullRequests.List do
     name: "forge_pull_requests.list",
     summary: "List the project's forge pull requests",
     description: """
-    Pull and merge requests that changes made in Ket became on the project's forge repository, newest first: the
-    target branch is protected there, or had moved (on_conflict branch). `reason` says why. Filter by state or
-    target_branch. `limit` per page (default 50), pass `next` as `after`.
+    Pull and merge requests of the project's forge repository into branches Ket follows, newest first: those opened on
+    the forge and those a change made in Ket became (`reason`: the target branch is protected there, or had moved),
+    with builds, test cases and which approvals count. Filter by state or target_branch. `limit` per page (default 50),
+    pass `next` as `after`.
     """,
     permission: "scripts:read",
     scope: :project,
@@ -879,8 +1100,9 @@ defmodule Ket.Ops.ForgePullRequests.Get do
     name: "forge_pull_requests.get",
     summary: "Get a forge pull request",
     description: """
-    One pull or merge request that a change made in Ket became on the project's forge repository: its number and url
-    there, both branches, the head commit, who made the change and why it could not go to the target branch itself.
+    One pull or merge request of the project's forge repository: its number and url there, both branches, the head
+    commit, author, each reviewer's verdict and why one does not count for the deploy, Ket's build and test results, and
+    the deploy request it has when the target is an environment's branch.
     """,
     permission: "scripts:read",
     scope: :project,
@@ -901,5 +1123,144 @@ defmodule Ket.Ops.ForgePullRequests.Get do
   def run(_actor, input, opts) do
     with {:ok, p} <- GitSource.pull_request(opts[:target].project_id, input.id),
          do: {:ok, GS.render_pull_request(p)}
+  end
+end
+
+defmodule Ket.Ops.ForgePullRequests.Merge do
+  @moduledoc """
+  Op `forge_pull_requests.merge` (14 §7.5, §9). The forge is asked in `prepare/3`, outside the transaction.
+  """
+  alias Ket.GitSource
+  alias Ket.GitSource.PullRequests
+  alias Ket.Ops.Git.Schemas, as: GitSchemas
+  alias Ket.Ops.GitSource.PullRequest
+  alias Ket.Ops.GitSource.Schemas, as: GS
+  alias OpenApiSpex.Schema
+
+  defmodule Input do
+    @moduledoc false
+    require OpenApiSpex
+
+    OpenApiSpex.schema(
+      GS.pull_request_input("ForgePullRequestsMergeInput", %{
+        method: %Schema{
+          type: :string,
+          enum: ["merge", "squash", "rebase"],
+          description:
+            "how; left out: as the repository is set up. GitLab takes merge and squash only"
+        }
+      })
+    )
+  end
+
+  use Ket.Op,
+    name: "forge_pull_requests.merge",
+    summary: "Merge a forge pull request",
+    description: """
+    Merges an open pull request on the forge and follows it: into an environment's branch it deploys. There it needs
+    scripts:deploy, a head that builds and, where the environment requires approval, an approval that counts (409
+    approval_required otherwise). The forge's own rules still apply: when it refuses, its reason comes back
+    (forge_rejected). 409 when it got new commits since Ket last read it.
+    """,
+    permission: "scripts:write",
+    scope: :project,
+    input: Input,
+    output: PullRequest,
+    http: {:post, "/api/v1/projects/:project_id/forge-pull-requests/:id/merge"},
+    risk: :egress,
+    confirm: :always,
+    toolset: :scripts,
+    long_running: true,
+    examples: [
+      %{
+        input: %{
+          project_id: GitSchemas.ids().prj,
+          id: "fpr_01h455vb4pex5vsknk084sn02q",
+          method: "squash"
+        },
+        output:
+          Map.merge(GS.pull_request_example(), %{
+            state: "merged",
+            merge_sha: GitSchemas.sha(),
+            merged_by: "Ada"
+          }),
+        note: "merge an approved change"
+      }
+    ]
+
+  @impl true
+  def prepare(actor, input, opts) do
+    with {:ok, row} <- merge(actor, input, opts[:target]),
+         do: {:ok, Keyword.put(opts, :merged, row)}
+  end
+
+  @impl true
+  def run(actor, input, opts) do
+    with {:ok, row} <-
+           if(opts[:merged], do: {:ok, opts[:merged]}, else: merge(actor, input, opts[:target])),
+         do: {:ok, GS.render_pull_request(row), %{state: ["open", to_string(row.state)]}}
+  end
+
+  defp merge(actor, input, t) do
+    with {:ok, row} <- GitSource.pull_request(t.project_id, input.id),
+         do: PullRequests.merge(actor, GitSchemas.project(t), row, input.method)
+  end
+end
+
+defmodule Ket.Ops.ForgePullRequests.Close do
+  @moduledoc """
+  Op `forge_pull_requests.close` (14 §7.5, §9). The forge is asked in `prepare/3`, outside the transaction.
+  """
+  alias Ket.GitSource
+  alias Ket.GitSource.PullRequests
+  alias Ket.Ops.Git.Schemas, as: GitSchemas
+  alias Ket.Ops.GitSource.PullRequest
+  alias Ket.Ops.GitSource.Schemas, as: GS
+
+  defmodule Input do
+    @moduledoc false
+    require OpenApiSpex
+    OpenApiSpex.schema(GS.pull_request_input("ForgePullRequestsCloseInput"))
+  end
+
+  use Ket.Op,
+    name: "forge_pull_requests.close",
+    summary: "Close a forge pull request",
+    description: """
+    Closes an open pull request on the forge without merging it; its deploy request is rejected, and the branch is
+    deleted when Ket made it (delete_branches). Into an environment's branch it needs scripts:deploy there.
+    """,
+    permission: "scripts:write",
+    scope: :project,
+    input: Input,
+    output: PullRequest,
+    http: {:post, "/api/v1/projects/:project_id/forge-pull-requests/:id/close"},
+    risk: :egress,
+    confirm: :always,
+    toolset: :scripts,
+    examples: [
+      %{
+        input: %{project_id: GitSchemas.ids().prj, id: "fpr_01h455vb4pex5vsknk084sn02q"},
+        output: Map.put(GS.pull_request_example(), :state, "closed"),
+        note: "give a change up"
+      }
+    ]
+
+  @impl true
+  def prepare(actor, input, opts) do
+    with {:ok, row} <- close(actor, input, opts[:target]),
+         do: {:ok, Keyword.put(opts, :closed, row)}
+  end
+
+  @impl true
+  def run(actor, input, opts) do
+    with {:ok, row} <-
+           if(opts[:closed], do: {:ok, opts[:closed]}, else: close(actor, input, opts[:target])),
+         do: {:ok, GS.render_pull_request(row), %{state: ["open", to_string(row.state)]}}
+  end
+
+  defp close(actor, input, t) do
+    with {:ok, row} <- GitSource.pull_request(t.project_id, input.id),
+         do: PullRequests.close(actor, GitSchemas.project(t), row)
   end
 end
