@@ -144,6 +144,8 @@ function Inner(p: CanvasProps) {
     from?: { node: string; port: string };
   } | null>(null);
   const [edgeSel, setEdgeSel] = useState<string[]>([]);
+  // handed back with each rebuilt node: React Flow hides a card without its size, so every selection would blink
+  const [sizes, setSizes] = useState<Record<string, { width: number; height: number }>>({});
   const selected = useMemo(() => new Set(p.selected), [p.selected]);
 
   const errorsBy = useMemo(() => group(p.errors), [p.errors]);
@@ -173,6 +175,7 @@ function Inner(p: CanvasProps) {
       type: "card",
       ariaLabel: triggerTitle,
       position: g.canvas?.trigger ?? { x: 0, y: 0 },
+      measured: sizes[TRIGGER],
       selected: selected.has(TRIGGER),
       deletable: false,
       data: {
@@ -194,6 +197,7 @@ function Inner(p: CanvasProps) {
         type: "card" as const,
         ariaLabel: `${typeName(n.type, defs, n.node)} ${id}`,
         position: n.canvas ?? { x: 320 * (i + 1), y: 0 },
+        measured: sizes[id],
         selected: selected.has(id),
         data: {
           id,
@@ -211,7 +215,7 @@ function Inner(p: CanvasProps) {
         },
       })),
     ];
-  }, [g, defs, edges, selected, errorsBy, warningsBy, runsBy, p.stats]);
+  }, [g, defs, edges, selected, sizes, errorsBy, warningsBy, runsBy, p.stats]);
 
   const rfEdges = useMemo<Edge[]>(
     () =>
@@ -229,8 +233,10 @@ function Inner(p: CanvasProps) {
   const onNodesChange = useCallback(
     (changes: NodeChange<Card>[]) => {
       const at: Record<string, { x: number; y: number }> = {};
+      const measured: typeof sizes = {};
       let sel: Set<string> | null = null;
       for (const c of changes) {
+        if (c.type === "dimensions" && c.dimensions) measured[c.id] = c.dimensions;
         if (c.type === "position" && c.position && !p.readOnly) at[c.id] = c.position;
         if (c.type === "select") {
           sel ??= new Set(p.selected);
@@ -238,6 +244,7 @@ function Inner(p: CanvasProps) {
           else sel.delete(c.id);
         }
       }
+      if (Object.keys(measured).length) setSizes((prev) => ({ ...prev, ...measured }));
       if (Object.keys(at).length) p.onChange(moveNodes(g, at), "live");
       if (sel) p.onSelect([...sel]);
     },
