@@ -19,9 +19,10 @@ GET /api/v1/projects/{project_id}/forge-pull-requests
 | Paged | `limit` / `after` |
 | MCP tool | [`forge_pull_requests_list`](../../mcp/scripts.md#forge_pull_requests_list) |
 
-Pull and merge requests that changes made in Ket became on the project's forge repository, newest first: the
-target branch is protected there, or had moved (on_conflict branch). `reason` says why. Filter by state or
-target_branch. `limit` per page (default 50), pass `next` as `after`.
+Pull and merge requests of the project's forge repository into branches Ket follows, newest first: those opened on
+the forge and those a change made in Ket became (`reason`: the target branch is protected there, or had moved),
+with builds, test cases and which approvals count. Filter by state or target_branch. `limit` per page (default 50),
+pass `next` as `after`.
 
 ## Parameters
 
@@ -51,11 +52,42 @@ Response `200`:
   "next": null,
   "pull_requests": [
     {
+      "approvals": [
+        {
+          "at": "2026-11-20T10:00:00.000000Z",
+          "counts": true,
+          "member_id": "mem_01h455vb4pex5vsknk084sn02r",
+          "state": "approved",
+          "user": "grace",
+          "why": null
+        }
+      ],
+      "author": "ket-app[bot]",
+      "checks": [
+        {
+          "lines": [],
+          "name": "build",
+          "state": "success",
+          "text": "3 scripts built"
+        },
+        {
+          "lines": [],
+          "name": "test",
+          "state": "success",
+          "text": "4 passed"
+        }
+      ],
       "created_at": "2026-11-20T10:00:00.000000Z",
       "created_by": "mem_01h455vb4pex5vsknk084sn02q",
+      "deploy_request_id": "dpr_01h455vb4pex5vsknk084sn02q",
+      "draft": false,
+      "error": null,
+      "fork": false,
       "head_sha": "3b18e512dba79e4c8300dd08aeb37f8e728b8dad",
       "id": "fpr_01h455vb4pex5vsknk084sn02q",
       "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+      "merge_sha": null,
+      "merged_by": null,
       "number": 42,
       "opened_by_ket": true,
       "project_id": "prj_01h455vb4pex5vsknk084sn02q",
@@ -63,6 +95,7 @@ Response `200`:
       "repository": "acme/app",
       "source_branch": "ket/ada/3b18e512db",
       "state": "open",
+      "synced_at": "2026-11-20T10:00:00.000000Z",
       "target_branch": "main",
       "title": "add welcome-mail",
       "updated_at": "2026-11-20T10:00:00.000000Z",

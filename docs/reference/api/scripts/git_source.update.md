@@ -33,14 +33,20 @@ environment and integrations:read; syncs act as whoever saved this last. Omitted
 | `alert_after` | body | integer |  | failed syncs in a row before `git_source.failing` is sent (default 3) |
 | `branch_map` | body | object[] |  | forge branches to local ones, first match wins; empty: `env/<env>` to that environment, the default branch to Ket's default branch, every other branch to the same name |
 | `branch_prefix` | body | string |  | start of the branches Ket opens pull requests from (default `ket/`) |
+| `checks` | body | boolean |  | report builds, test cases, approvals and deploys on commits and pull requests (default true) |
+| `delete_branches` | body | boolean |  | delete a branch Ket opened a pull request from once that is merged or closed (default true) |
+| `deploy_approval` | body | "forge_or_ket" \| "ket" \| "forge" |  | where a pull request into an environment's branch can be approved for the deploy: on either side (default), only in Ket, or only on the forge |
 | `fetch_timeout_s` | body | integer |  | how long that download may take (default 600) |
 | `integration` | body | string |  | the forge install (`int_` id or name; kinds github, gitlab, bitbucket, bitbucket_dc, gitea, forgejo) visible from the project; required on first set |
+| `match_email` | body | "verified" \| "any" \| "off" |  | take a forge account without a link (members.forge_identities_update) for the member with its email: only where the forge verifies emails (GitHub, GitLab; default), on any forge, or never |
 | `max_fetch_mib` | body | integer |  | largest history one sync may download (default 200) |
 | `mode` | body | "forge" \| "ket" |  | forge (default on first set): the forge's repository is the primary one; ket: back to Ket's own, which keeps what it has |
 | `path_prefix` | body | string |  | folder of the repository that holds scripts/ (default: its root) |
 | `poll_seconds` | body | integer |  | how often to look at the forge besides its webhooks, checked once a minute (default 60; 0: webhooks only) |
+| `pr_poll_seconds` | body | integer |  | how often to read the open pull requests besides webhooks (default 300; 0: webhooks only) |
 | `protected` | body | "pull_request" \| "refuse" |  | a write to a protected branch becomes a branch and a pull request (default) or fails with forge_protected |
 | `repository` | body | string |  | owner/name (GitLab group/subgroup/project, Data Center PROJECT/slug), see forges.repos; required on first set |
+| `test_timeout_s` | body | integer |  | how long the ket.tests.json cases of one commit may take (default 120) |
 | `write_log_days` | body | integer |  | days to keep the record of finished writes (default 90) |
 | `write_timeout_s` | body | integer |  | how long a call of a write may take (default 60) |
 | `write_via` | body | "auto" \| "push" \| "api" |  | how Ket's writes reach the forge: git push, its commit API (commits it signs), or auto: push unless the branch requires signed commits |
@@ -102,26 +108,35 @@ Response `200`:
         "synced_at": "2026-11-20T10:00:00.000000Z"
       }
     ],
+    "checks": true,
+    "checks_error": null,
     "clone_url": "https://github.com/acme/app.git",
     "created_at": "2026-11-20T10:00:00.000000Z",
     "created_by": "mem_01h455vb4pex5vsknk084sn02q",
     "default_branch": "main",
+    "delete_branches": true,
+    "deploy_approval": "forge_or_ket",
     "failures": 0,
     "fetch_timeout_s": 600,
     "id": "gsr_01h455vb4pex5vsknk084sn02q",
     "integration_id": "int_01h455vb4pex5vsknk084sn02q",
     "kind": "github",
     "last_error": null,
+    "last_pulls_at": "2026-11-20T10:00:00.000000Z",
     "last_sync_at": "2026-11-20T10:00:00.000000Z",
     "last_trigger": "webhook",
+    "match_email": "verified",
     "max_fetch_mib": 200,
     "mode": "forge",
     "path_prefix": "",
     "poll_seconds": 60,
+    "pr_poll_seconds": 300,
     "project_id": "prj_01h455vb4pex5vsknk084sn02q",
     "protected": "pull_request",
+    "pulls_error": null,
     "repository": "acme/app",
     "status": "ok",
+    "test_timeout_s": 120,
     "updated_at": "2026-11-20T10:00:00.000000Z",
     "web_url": "https://github.com/acme/app",
     "write_log_days": 90,

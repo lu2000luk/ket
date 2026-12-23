@@ -30762,6 +30762,32 @@
       },
       "DeployRequest": {
         "properties": {
+          "approved_at": {
+            "description": "when",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "approved_by": {
+            "description": "forge_pr: the member whose approval counts; it applies once the pull request is merged",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "approved_via": {
+            "description": "where they approved",
+            "enum": [
+              "ket",
+              "forge"
+            ],
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
           "branch": {
             "description": "`env/<env>` (or a free branch for branch deployments)",
             "type": "string",
@@ -30896,12 +30922,14 @@
             "x-validate": null
           },
           "source": {
+            "description": "forge_pr: a pull request that is not merged yet",
             "enum": [
               "push",
               "dashboard",
               "api",
               "remote",
-              "flag"
+              "flag",
+              "forge_pr"
             ],
             "type": "string",
             "x-struct": null,
@@ -35525,6 +35553,119 @@
       },
       "ForgePullRequest": {
         "properties": {
+          "approvals": {
+            "description": "the newest review of each reviewer, and whether it counts for the deploy",
+            "items": {
+              "properties": {
+                "at": {
+                  "description": "when",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "counts": {
+                  "description": "whether it counts in Ket",
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "member_id": {
+                  "description": "the member they are, null when Ket knows none",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "state": {
+                  "description": "their verdict",
+                  "enum": [
+                    "approved",
+                    "changes_requested"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "user": {
+                  "description": "their name on the forge",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "why": {
+                  "description": "why it does not",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "author": {
+            "description": "who opened it, their name on the forge",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "checks": {
+            "description": "Ket's build and test cases of head_sha, empty until they ran",
+            "items": {
+              "properties": {
+                "lines": {
+                  "description": "problems found, at most 50",
+                  "items": {
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "name": {
+                  "description": "which",
+                  "enum": [
+                    "build",
+                    "test"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "state": {
+                  "description": "how it went",
+                  "enum": [
+                    "success",
+                    "failure"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "text": {
+                  "description": "in one line",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
           "created_at": {
             "description": "when Ket opened or first saw it",
             "format": "date-time",
@@ -35536,6 +35677,32 @@
             "description": "who made the change in Ket",
             "nullable": true,
             "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "deploy_request_id": {
+            "description": "`dpr_` id of the deploy it asks for, when target_branch is an environment's",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "draft": {
+            "description": "marked as not ready",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "error": {
+            "description": "why it cannot be built or deployed",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "fork": {
+            "description": "it comes from another repository: Ket neither builds nor deploys it",
+            "type": "boolean",
             "x-struct": null,
             "x-validate": null
           },
@@ -35554,6 +35721,20 @@
           },
           "integration_id": {
             "description": "the forge integration it was opened with",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "merge_sha": {
+            "description": "the commit it was merged as",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "merged_by": {
+            "description": "who merged it",
+            "nullable": true,
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -35602,6 +35783,14 @@
               "merged",
               "closed"
             ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "synced_at": {
+            "description": "when Ket last read it from the forge",
+            "format": "date-time",
+            "nullable": true,
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -47695,9 +47884,114 @@
             "description": "null when the project never had one",
             "nullable": true,
             "properties": {
-              "alert_after": {
-                "description": "failed syncs in a row that alert",
-                "type": "integer",
+              "checks": {
+                "description": "build, test, approval and deploy are reported",
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "branches": {
+                "description": "at most 100 followed branches, failed ones first",
+                "items": {
+                  "properties": {
+                    "commit": {
+                      "description": "Ket's commit for it",
+                      "nullable": true,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "error": {
+                      "description": "why Ket could not follow it, null when it did",
+                      "nullable": true,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "forge": {
+                      "description": "branch on the forge",
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "local": {
+                      "description": "branch in Ket",
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "sha": {
+                      "description": "the forge's commit",
+                      "nullable": true,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "synced_at": {
+                      "description": "when Ket last looked at this head",
+                      "format": "date-time",
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    }
+                  },
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "last_pulls_at": {
+                "description": "when Ket last read all open pull requests",
+                "format": "date-time",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "updated_at": {
+                "description": "last change of settings or state",
+                "format": "date-time",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "delete_branches": {
+                "description": "branches Ket opened a pull request from are deleted when it is over",
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "write_via": {
+                "description": "how writes are sent; auto: push, the commit API where commits must be signed",
+                "enum": [
+                  "auto",
+                  "push",
+                  "api"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "default_branch": {
+                "description": "on the forge",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "pulls_error": {
+                "description": "why the last look at pull requests failed",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "branch_prefix": {
+                "description": "start of the branches Ket opens pull requests from",
+                "type": "string",
                 "x-struct": null,
                 "x-validate": null
               },
@@ -47760,68 +48054,9 @@
                 "x-struct": null,
                 "x-validate": null
               },
-              "branch_prefix": {
-                "description": "start of the branches Ket opens pull requests from",
-                "type": "string",
-                "x-struct": null,
-                "x-validate": null
-              },
-              "branches": {
-                "description": "at most 100 followed branches, failed ones first",
-                "items": {
-                  "properties": {
-                    "commit": {
-                      "description": "Ket's commit for it",
-                      "nullable": true,
-                      "type": "string",
-                      "x-struct": null,
-                      "x-validate": null
-                    },
-                    "error": {
-                      "description": "why Ket could not follow it, null when it did",
-                      "nullable": true,
-                      "type": "string",
-                      "x-struct": null,
-                      "x-validate": null
-                    },
-                    "forge": {
-                      "description": "branch on the forge",
-                      "type": "string",
-                      "x-struct": null,
-                      "x-validate": null
-                    },
-                    "local": {
-                      "description": "branch in Ket",
-                      "type": "string",
-                      "x-struct": null,
-                      "x-validate": null
-                    },
-                    "sha": {
-                      "description": "the forge's commit",
-                      "nullable": true,
-                      "type": "string",
-                      "x-struct": null,
-                      "x-validate": null
-                    },
-                    "synced_at": {
-                      "description": "when Ket last looked at this head",
-                      "format": "date-time",
-                      "type": "string",
-                      "x-struct": null,
-                      "x-validate": null
-                    }
-                  },
-                  "type": "object",
-                  "x-struct": null,
-                  "x-validate": null
-                },
-                "type": "array",
-                "x-struct": null,
-                "x-validate": null
-              },
-              "clone_url": {
-                "description": "its git URL over HTTPS",
-                "type": "string",
+              "poll_seconds": {
+                "description": "how often Ket looks without a webhook; 0: never",
+                "type": "integer",
                 "x-struct": null,
                 "x-validate": null
               },
@@ -47832,53 +48067,19 @@
                 "x-struct": null,
                 "x-validate": null
               },
-              "created_by": {
-                "description": "syncs act as this member or key",
-                "type": "string",
-                "x-struct": null,
-                "x-validate": null
-              },
-              "default_branch": {
-                "description": "on the forge",
-                "nullable": true,
-                "type": "string",
-                "x-struct": null,
-                "x-validate": null
-              },
-              "failures": {
-                "description": "failed syncs in a row",
+              "alert_after": {
+                "description": "failed syncs in a row that alert",
                 "type": "integer",
                 "x-struct": null,
                 "x-validate": null
               },
-              "fetch_timeout_s": {
-                "description": "how long the download of one sync may take",
-                "type": "integer",
-                "x-struct": null,
-                "x-validate": null
-              },
-              "id": {
-                "description": "`gsr_` id",
-                "type": "string",
-                "x-struct": null,
-                "x-validate": null
-              },
-              "integration_id": {
-                "description": "the forge integration it connects with",
-                "type": "string",
-                "x-struct": null,
-                "x-validate": null
-              },
-              "kind": {
-                "description": "the integration's kind",
-                "nullable": true,
-                "type": "string",
-                "x-struct": null,
-                "x-validate": null
-              },
-              "last_error": {
-                "description": "why the last sync failed",
-                "nullable": true,
+              "status": {
+                "description": "of the last sync; new: none yet",
+                "enum": [
+                  "new",
+                  "ok",
+                  "error"
+                ],
                 "type": "string",
                 "x-struct": null,
                 "x-validate": null
@@ -47898,9 +48099,9 @@
                 "x-struct": null,
                 "x-validate": null
               },
-              "max_fetch_mib": {
-                "description": "largest download of one sync",
-                "type": "integer",
+              "repository": {
+                "description": "the repository's path on the forge",
+                "type": "string",
                 "x-struct": null,
                 "x-validate": null
               },
@@ -47909,88 +48110,6 @@
                 "enum": [
                   "ket",
                   "forge"
-                ],
-                "type": "string",
-                "x-struct": null,
-                "x-validate": null
-              },
-              "path_prefix": {
-                "description": "folder that holds `scripts/`, empty: the root",
-                "type": "string",
-                "x-struct": null,
-                "x-validate": null
-              },
-              "poll_seconds": {
-                "description": "how often Ket looks without a webhook; 0: never",
-                "type": "integer",
-                "x-struct": null,
-                "x-validate": null
-              },
-              "project_id": {
-                "description": "the project",
-                "type": "string",
-                "x-struct": null,
-                "x-validate": null
-              },
-              "protected": {
-                "description": "what a write to a protected branch becomes",
-                "enum": [
-                  "pull_request",
-                  "refuse"
-                ],
-                "type": "string",
-                "x-struct": null,
-                "x-validate": null
-              },
-              "repository": {
-                "description": "the repository's path on the forge",
-                "type": "string",
-                "x-struct": null,
-                "x-validate": null
-              },
-              "status": {
-                "description": "of the last sync; new: none yet",
-                "enum": [
-                  "new",
-                  "ok",
-                  "error"
-                ],
-                "type": "string",
-                "x-struct": null,
-                "x-validate": null
-              },
-              "updated_at": {
-                "description": "last change of settings or state",
-                "format": "date-time",
-                "type": "string",
-                "x-struct": null,
-                "x-validate": null
-              },
-              "web_url": {
-                "description": "its page",
-                "nullable": true,
-                "type": "string",
-                "x-struct": null,
-                "x-validate": null
-              },
-              "write_log_days": {
-                "description": "how long finished writes are kept",
-                "type": "integer",
-                "x-struct": null,
-                "x-validate": null
-              },
-              "write_timeout_s": {
-                "description": "how long one request to the forge may take",
-                "type": "integer",
-                "x-struct": null,
-                "x-validate": null
-              },
-              "write_via": {
-                "description": "how writes are sent; auto: push, the commit API where commits must be signed",
-                "enum": [
-                  "auto",
-                  "push",
-                  "api"
                 ],
                 "type": "string",
                 "x-struct": null,
@@ -48056,6 +48175,144 @@
                   "x-validate": null
                 },
                 "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "pr_poll_seconds": {
+                "description": "how often Ket reads the open pull requests without a webhook; 0: never",
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "write_timeout_s": {
+                "description": "how long one request to the forge may take",
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "clone_url": {
+                "description": "its git URL over HTTPS",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "fetch_timeout_s": {
+                "description": "how long the download of one sync may take",
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "max_fetch_mib": {
+                "description": "largest download of one sync",
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "deploy_approval": {
+                "description": "where a pull request's deploy can be approved",
+                "enum": [
+                  "forge_or_ket",
+                  "ket",
+                  "forge"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "web_url": {
+                "description": "its page",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "write_log_days": {
+                "description": "how long finished writes are kept",
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "integration_id": {
+                "description": "the forge integration it connects with",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "path_prefix": {
+                "description": "folder that holds `scripts/`, empty: the root",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "project_id": {
+                "description": "the project",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "last_error": {
+                "description": "why the last sync failed",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "checks_error": {
+                "description": "why the forge did not take the last report",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "kind": {
+                "description": "the integration's kind",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "match_email": {
+                "description": "whether a forge account without a link is the member with its email",
+                "enum": [
+                  "verified",
+                  "any",
+                  "off"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "id": {
+                "description": "`gsr_` id",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "failures": {
+                "description": "failed syncs in a row",
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "test_timeout_s": {
+                "description": "how long the test cases of one commit may take",
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "protected": {
+                "description": "what a write to a protected branch becomes",
+                "enum": [
+                  "pull_request",
+                  "refuse"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "created_by": {
+                "description": "syncs act as this member or key",
+                "type": "string",
                 "x-struct": null,
                 "x-validate": null
               }
@@ -54239,6 +54496,58 @@
         "title": "FlagsListRolloutPlansOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Flags.ListRolloutPlans.Output",
+        "x-validate": null
+      },
+      "MembersForgeIdentitiesGetOutput": {
+        "properties": {
+          "accounts": {
+            "description": "the linked accounts",
+            "items": {
+              "properties": {
+                "created_at": {
+                  "description": "when",
+                  "format": "date-time",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "created_by": {
+                  "description": "who linked it",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "host": {
+                  "description": "the forge's host, e.g. `github.com`",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "login": {
+                  "description": "its name when it was linked",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "user_id": {
+                  "description": "the account's id there; it outlives a rename",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "MembersForgeIdentitiesGetOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Members.ForgeIdentitiesGet.Output",
         "x-validate": null
       },
       "RailwayConnectOutput": {
@@ -67537,6 +67846,58 @@
         "x-struct": "Elixir.Ket.Query.Ast.DateRange",
         "x-validate": null
       },
+      "MembersForgeIdentitiesUpdateOutput": {
+        "properties": {
+          "accounts": {
+            "description": "the linked accounts",
+            "items": {
+              "properties": {
+                "created_at": {
+                  "description": "when",
+                  "format": "date-time",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "created_by": {
+                  "description": "who linked it",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "host": {
+                  "description": "the forge's host, e.g. `github.com`",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "login": {
+                  "description": "its name when it was linked",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "user_id": {
+                  "description": "the account's id there; it outlives a rename",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "MembersForgeIdentitiesUpdateOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Members.ForgeIdentitiesUpdate.Output",
+        "x-validate": null
+      },
       "LegalFactChange": {
         "properties": {
           "after": {
@@ -76008,7 +76369,7 @@
     "/api/v1/projects/{project_id}/forge-pull-requests": {
       "get": {
         "callbacks": {},
-        "description": "Pull and merge requests that changes made in Ket became on the project's forge repository, newest first: the\ntarget branch is protected there, or had moved (on_conflict branch). `reason` says why. Filter by state or\ntarget_branch. `limit` per page (default 50), pass `next` as `after`.\n",
+        "description": "Pull and merge requests of the project's forge repository into branches Ket follows, newest first: those opened on\nthe forge and those a change made in Ket became (`reason`: the target branch is protected there, or had moved),\nwith builds, test cases and which approvals count. Filter by state or target_branch. `limit` per page (default 50),\npass `next` as `after`.\n",
         "operationId": "forge_pull_requests.list",
         "parameters": [
           {
@@ -76091,11 +76452,42 @@
                       "next": null,
                       "pull_requests": [
                         {
+                          "approvals": [
+                            {
+                              "at": "2026-11-20T10:00:00.000000Z",
+                              "counts": true,
+                              "member_id": "mem_01h455vb4pex5vsknk084sn02r",
+                              "state": "approved",
+                              "user": "grace",
+                              "why": null
+                            }
+                          ],
+                          "author": "ket-app[bot]",
+                          "checks": [
+                            {
+                              "lines": [],
+                              "name": "build",
+                              "state": "success",
+                              "text": "3 scripts built"
+                            },
+                            {
+                              "lines": [],
+                              "name": "test",
+                              "state": "success",
+                              "text": "4 passed"
+                            }
+                          ],
                           "created_at": "2026-11-20T10:00:00.000000Z",
                           "created_by": "mem_01h455vb4pex5vsknk084sn02q",
+                          "deploy_request_id": "dpr_01h455vb4pex5vsknk084sn02q",
+                          "draft": false,
+                          "error": null,
+                          "fork": false,
                           "head_sha": "3b18e512dba79e4c8300dd08aeb37f8e728b8dad",
                           "id": "fpr_01h455vb4pex5vsknk084sn02q",
                           "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+                          "merge_sha": null,
+                          "merged_by": null,
                           "number": 42,
                           "opened_by_ket": true,
                           "project_id": "prj_01h455vb4pex5vsknk084sn02q",
@@ -76103,6 +76495,7 @@
                           "repository": "acme/app",
                           "source_branch": "ket/ada/3b18e512db",
                           "state": "open",
+                          "synced_at": "2026-11-20T10:00:00.000000Z",
                           "target_branch": "main",
                           "title": "add welcome-mail",
                           "updated_at": "2026-11-20T10:00:00.000000Z",
@@ -89616,6 +90009,9 @@
                     "summary": "a protected environment: the deploy waits for a second member",
                     "value": {
                       "deploy_request": {
+                        "approved_at": null,
+                        "approved_by": null,
+                        "approved_via": null,
                         "branch": "env/production",
                         "cap_diff": {},
                         "changes": [
@@ -89641,7 +90037,7 @@
                         "source": "dashboard",
                         "status": "pending",
                         "updated_at": "2026-11-20T10:00:00.000000Z",
-                        "url": "https://ket.example.com/acme/app/environments/production/deploy-requests/dpr_01h455vb4pex5vsknk084sn02q"
+                        "url": "https://ket.example.com/acme/app/production/deploy-requests/dpr_01h455vb4pex5vsknk084sn02q"
                       },
                       "deployment": null,
                       "ready": false
@@ -91045,6 +91441,9 @@
                   "example1": {
                     "summary": "reject",
                     "value": {
+                      "approved_at": null,
+                      "approved_by": null,
+                      "approved_via": null,
                       "branch": "env/production",
                       "cap_diff": {
                         "welcome-mail": [
@@ -91074,7 +91473,7 @@
                       "source": "push",
                       "status": "rejected",
                       "updated_at": "2026-11-20T10:00:00.000000Z",
-                      "url": "https://ket.example.com/acme/app/environments/production/deploy-requests/dpr_01h455vb4pex5vsknk084sn02q"
+                      "url": "https://ket.example.com/acme/app/production/deploy-requests/dpr_01h455vb4pex5vsknk084sn02q"
                     }
                   }
                 },
@@ -98398,6 +98797,172 @@
         "tags": [
           "edge"
         ]
+      }
+    },
+    "/api/v1/projects/{project_id}/forge-pull-requests/{id}/merge": {
+      "post": {
+        "callbacks": {},
+        "description": "Merges an open pull request on the forge and follows it: into an environment's branch it deploys. There it needs\nscripts:deploy, a head that builds and, where the environment requires approval, an approval that counts (409\napproval_required otherwise). The forge's own rules still apply: when it refuses, its reason comes back\n(forge_rejected). 409 when it got new commits since Ket last read it.\n",
+        "operationId": "forge_pull_requests.merge",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`fpr_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`fpr_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "method": {
+                    "description": "how; left out: as the repository is set up. GitLab takes merge and squash only",
+                    "enum": [
+                      "merge",
+                      "squash",
+                      "rebase"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.ForgePullRequests.Merge.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "merge an approved change",
+                    "value": {
+                      "approvals": [
+                        {
+                          "at": "2026-11-20T10:00:00.000000Z",
+                          "counts": true,
+                          "member_id": "mem_01h455vb4pex5vsknk084sn02r",
+                          "state": "approved",
+                          "user": "grace",
+                          "why": null
+                        }
+                      ],
+                      "author": "ket-app[bot]",
+                      "checks": [
+                        {
+                          "lines": [],
+                          "name": "build",
+                          "state": "success",
+                          "text": "3 scripts built"
+                        },
+                        {
+                          "lines": [],
+                          "name": "test",
+                          "state": "success",
+                          "text": "4 passed"
+                        }
+                      ],
+                      "created_at": "2026-11-20T10:00:00.000000Z",
+                      "created_by": "mem_01h455vb4pex5vsknk084sn02q",
+                      "deploy_request_id": "dpr_01h455vb4pex5vsknk084sn02q",
+                      "draft": false,
+                      "error": null,
+                      "fork": false,
+                      "head_sha": "3b18e512dba79e4c8300dd08aeb37f8e728b8dad",
+                      "id": "fpr_01h455vb4pex5vsknk084sn02q",
+                      "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+                      "merge_sha": "3b18e512dba79e4c8300dd08aeb37f8e728b8dad",
+                      "merged_by": "Ada",
+                      "number": 42,
+                      "opened_by_ket": true,
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "reason": "main only takes pull requests",
+                      "repository": "acme/app",
+                      "source_branch": "ket/ada/3b18e512db",
+                      "state": "merged",
+                      "synced_at": "2026-11-20T10:00:00.000000Z",
+                      "target_branch": "main",
+                      "title": "add welcome-mail",
+                      "updated_at": "2026-11-20T10:00:00.000000Z",
+                      "url": "https://github.com/acme/app/pull/42"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ForgePullRequest"
+                }
+              }
+            },
+            "description": "Merge a forge pull request"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Merge a forge pull request",
+        "tags": [
+          "scripts"
+        ],
+        "x-ket-confirm": "always",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "id": "fpr_01h455vb4pex5vsknk084sn02q",
+              "method": "squash",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "merge an approved change"
+          }
+        ],
+        "x-ket-long-running": true,
+        "x-ket-permission": "scripts:write",
+        "x-ket-risk": "egress",
+        "x-ket-scope": "project"
       }
     },
     "/api/v1/environments/{env_id}/ai/prompts/{prompt}/render": {
@@ -127164,6 +127729,144 @@
         "x-ket-permission": "shares:read",
         "x-ket-risk": "read",
         "x-ket-scope": "instance"
+      }
+    },
+    "/api/v1/projects/{project_id}/forge-pull-requests/{id}/close": {
+      "post": {
+        "callbacks": {},
+        "description": "Closes an open pull request on the forge without merging it; its deploy request is rejected, and the branch is\ndeleted when Ket made it (delete_branches). Into an environment's branch it needs scripts:deploy there.\n",
+        "operationId": "forge_pull_requests.close",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`fpr_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`fpr_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "give a change up",
+                    "value": {
+                      "approvals": [
+                        {
+                          "at": "2026-11-20T10:00:00.000000Z",
+                          "counts": true,
+                          "member_id": "mem_01h455vb4pex5vsknk084sn02r",
+                          "state": "approved",
+                          "user": "grace",
+                          "why": null
+                        }
+                      ],
+                      "author": "ket-app[bot]",
+                      "checks": [
+                        {
+                          "lines": [],
+                          "name": "build",
+                          "state": "success",
+                          "text": "3 scripts built"
+                        },
+                        {
+                          "lines": [],
+                          "name": "test",
+                          "state": "success",
+                          "text": "4 passed"
+                        }
+                      ],
+                      "created_at": "2026-11-20T10:00:00.000000Z",
+                      "created_by": "mem_01h455vb4pex5vsknk084sn02q",
+                      "deploy_request_id": "dpr_01h455vb4pex5vsknk084sn02q",
+                      "draft": false,
+                      "error": null,
+                      "fork": false,
+                      "head_sha": "3b18e512dba79e4c8300dd08aeb37f8e728b8dad",
+                      "id": "fpr_01h455vb4pex5vsknk084sn02q",
+                      "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+                      "merge_sha": null,
+                      "merged_by": null,
+                      "number": 42,
+                      "opened_by_ket": true,
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "reason": "main only takes pull requests",
+                      "repository": "acme/app",
+                      "source_branch": "ket/ada/3b18e512db",
+                      "state": "closed",
+                      "synced_at": "2026-11-20T10:00:00.000000Z",
+                      "target_branch": "main",
+                      "title": "add welcome-mail",
+                      "updated_at": "2026-11-20T10:00:00.000000Z",
+                      "url": "https://github.com/acme/app/pull/42"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ForgePullRequest"
+                }
+              }
+            },
+            "description": "Close a forge pull request"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Close a forge pull request",
+        "tags": [
+          "scripts"
+        ],
+        "x-ket-confirm": "always",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "id": "fpr_01h455vb4pex5vsknk084sn02q",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "give a change up"
+          }
+        ],
+        "x-ket-permission": "scripts:write",
+        "x-ket-risk": "egress",
+        "x-ket-scope": "project"
       }
     },
     "/api/v1/environments/{env_id}/policies/{id}": {
@@ -158695,7 +159398,7 @@
     "/api/v1/projects/{project_id}/forge-pull-requests/{id}": {
       "get": {
         "callbacks": {},
-        "description": "One pull or merge request that a change made in Ket became on the project's forge repository: its number and url\nthere, both branches, the head commit, who made the change and why it could not go to the target branch itself.\n",
+        "description": "One pull or merge request of the project's forge repository: its number and url there, both branches, the head\ncommit, author, each reviewer's verdict and why one does not count for the deploy, Ket's build and test results, and\nthe deploy request it has when the target is an environment's branch.\n",
         "operationId": "forge_pull_requests.get",
         "parameters": [
           {
@@ -158731,11 +159434,42 @@
                   "example1": {
                     "summary": "a save on a protected branch",
                     "value": {
+                      "approvals": [
+                        {
+                          "at": "2026-11-20T10:00:00.000000Z",
+                          "counts": true,
+                          "member_id": "mem_01h455vb4pex5vsknk084sn02r",
+                          "state": "approved",
+                          "user": "grace",
+                          "why": null
+                        }
+                      ],
+                      "author": "ket-app[bot]",
+                      "checks": [
+                        {
+                          "lines": [],
+                          "name": "build",
+                          "state": "success",
+                          "text": "3 scripts built"
+                        },
+                        {
+                          "lines": [],
+                          "name": "test",
+                          "state": "success",
+                          "text": "4 passed"
+                        }
+                      ],
                       "created_at": "2026-11-20T10:00:00.000000Z",
                       "created_by": "mem_01h455vb4pex5vsknk084sn02q",
+                      "deploy_request_id": "dpr_01h455vb4pex5vsknk084sn02q",
+                      "draft": false,
+                      "error": null,
+                      "fork": false,
                       "head_sha": "3b18e512dba79e4c8300dd08aeb37f8e728b8dad",
                       "id": "fpr_01h455vb4pex5vsknk084sn02q",
                       "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+                      "merge_sha": null,
+                      "merged_by": null,
                       "number": 42,
                       "opened_by_ket": true,
                       "project_id": "prj_01h455vb4pex5vsknk084sn02q",
@@ -158743,6 +159477,7 @@
                       "repository": "acme/app",
                       "source_branch": "ket/ada/3b18e512db",
                       "state": "open",
+                      "synced_at": "2026-11-20T10:00:00.000000Z",
                       "target_branch": "main",
                       "title": "add welcome-mail",
                       "updated_at": "2026-11-20T10:00:00.000000Z",
@@ -207077,7 +207812,24 @@
                     "summary": "a project on GitHub",
                     "value": {
                       "source": {
-                        "alert_after": 3,
+                        "checks": true,
+                        "branches": [
+                          {
+                            "commit": "3b18e512dba79e4c8300dd08aeb37f8e728b8dad",
+                            "error": null,
+                            "forge": "production",
+                            "local": "env/production",
+                            "sha": "3b18e512dba79e4c8300dd08aeb37f8e728b8dad",
+                            "synced_at": "2026-11-20T10:00:00.000000Z"
+                          }
+                        ],
+                        "last_pulls_at": "2026-11-20T10:00:00.000000Z",
+                        "updated_at": "2026-11-20T10:00:00.000000Z",
+                        "delete_branches": true,
+                        "write_via": "auto",
+                        "default_branch": "main",
+                        "pulls_error": null,
+                        "branch_prefix": "ket/",
                         "branch_map": [
                           {
                             "env": "production",
@@ -207092,43 +207844,35 @@
                             "local": "$1"
                           }
                         ],
-                        "branch_prefix": "ket/",
-                        "branches": [
-                          {
-                            "commit": "3b18e512dba79e4c8300dd08aeb37f8e728b8dad",
-                            "error": null,
-                            "forge": "production",
-                            "local": "env/production",
-                            "sha": "3b18e512dba79e4c8300dd08aeb37f8e728b8dad",
-                            "synced_at": "2026-11-20T10:00:00.000000Z"
-                          }
-                        ],
-                        "clone_url": "https://github.com/acme/app.git",
+                        "poll_seconds": 60,
                         "created_at": "2026-11-20T10:00:00.000000Z",
-                        "created_by": "mem_01h455vb4pex5vsknk084sn02q",
-                        "default_branch": "main",
-                        "failures": 0,
-                        "fetch_timeout_s": 600,
-                        "id": "gsr_01h455vb4pex5vsknk084sn02q",
-                        "integration_id": "int_01h455vb4pex5vsknk084sn02q",
-                        "kind": "github",
-                        "last_error": null,
+                        "alert_after": 3,
+                        "status": "ok",
                         "last_sync_at": "2026-11-20T10:00:00.000000Z",
                         "last_trigger": "webhook",
-                        "max_fetch_mib": 200,
-                        "mode": "forge",
-                        "path_prefix": "",
-                        "poll_seconds": 60,
-                        "project_id": "prj_01h455vb4pex5vsknk084sn02q",
-                        "protected": "pull_request",
                         "repository": "acme/app",
-                        "status": "ok",
-                        "updated_at": "2026-11-20T10:00:00.000000Z",
+                        "mode": "forge",
+                        "writes": [],
+                        "pr_poll_seconds": 300,
+                        "write_timeout_s": 60,
+                        "clone_url": "https://github.com/acme/app.git",
+                        "fetch_timeout_s": 600,
+                        "max_fetch_mib": 200,
+                        "deploy_approval": "forge_or_ket",
                         "web_url": "https://github.com/acme/app",
                         "write_log_days": 90,
-                        "write_timeout_s": 60,
-                        "write_via": "auto",
-                        "writes": []
+                        "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+                        "path_prefix": "",
+                        "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                        "last_error": null,
+                        "checks_error": null,
+                        "kind": "github",
+                        "match_email": "verified",
+                        "id": "gsr_01h455vb4pex5vsknk084sn02q",
+                        "failures": 0,
+                        "test_timeout_s": 120,
+                        "protected": "pull_request",
+                        "created_by": "mem_01h455vb4pex5vsknk084sn02q"
                       }
                     }
                   }
@@ -207275,6 +208019,29 @@
                     "x-struct": null,
                     "x-validate": null
                   },
+                  "checks": {
+                    "description": "report builds, test cases, approvals and deploys on commits and pull requests (default true)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "delete_branches": {
+                    "description": "delete a branch Ket opened a pull request from once that is merged or closed (default true)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "deploy_approval": {
+                    "description": "where a pull request into an environment's branch can be approved for the deploy: on either side (default), only in Ket, or only on the forge",
+                    "enum": [
+                      "forge_or_ket",
+                      "ket",
+                      "forge"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "fetch_timeout_s": {
                     "description": "how long that download may take (default 600)",
                     "maximum": 3600,
@@ -207286,6 +208053,17 @@
                   "integration": {
                     "description": "the forge install (`int_` id or name; kinds github, gitlab, bitbucket, bitbucket_dc, gitea, forgejo) visible from the project; required on first set",
                     "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "match_email": {
+                    "description": "take a forge account without a link (members.forge_identities_update) for the member with its email: only where the forge verifies emails (GitHub, GitLab; default), on any forge, or never",
+                    "enum": [
+                      "verified",
+                      "any",
+                      "off"
+                    ],
                     "type": "string",
                     "x-struct": null,
                     "x-validate": null
@@ -207323,6 +208101,14 @@
                     "x-struct": null,
                     "x-validate": null
                   },
+                  "pr_poll_seconds": {
+                    "description": "how often to read the open pull requests besides webhooks (default 300; 0: webhooks only)",
+                    "maximum": 86400,
+                    "minimum": 0,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "protected": {
                     "description": "a write to a protected branch becomes a branch and a pull request (default) or fails with forge_protected",
                     "enum": [
@@ -207337,6 +208123,14 @@
                     "description": "owner/name (GitLab group/subgroup/project, Data Center PROJECT/slug), see forges.repos; required on first set",
                     "maxLength": 300,
                     "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "test_timeout_s": {
+                    "description": "how long the ket.tests.json cases of one commit may take (default 120)",
+                    "maximum": 600,
+                    "minimum": 5,
+                    "type": "integer",
                     "x-struct": null,
                     "x-validate": null
                   },
@@ -207385,7 +208179,24 @@
                     "summary": "GitHub is the primary repository, its production branch deploys",
                     "value": {
                       "source": {
-                        "alert_after": 3,
+                        "checks": true,
+                        "branches": [
+                          {
+                            "commit": "3b18e512dba79e4c8300dd08aeb37f8e728b8dad",
+                            "error": null,
+                            "forge": "production",
+                            "local": "env/production",
+                            "sha": "3b18e512dba79e4c8300dd08aeb37f8e728b8dad",
+                            "synced_at": "2026-11-20T10:00:00.000000Z"
+                          }
+                        ],
+                        "last_pulls_at": "2026-11-20T10:00:00.000000Z",
+                        "updated_at": "2026-11-20T10:00:00.000000Z",
+                        "delete_branches": true,
+                        "write_via": "auto",
+                        "default_branch": "main",
+                        "pulls_error": null,
+                        "branch_prefix": "ket/",
                         "branch_map": [
                           {
                             "env": "production",
@@ -207400,43 +208211,35 @@
                             "local": "$1"
                           }
                         ],
-                        "branch_prefix": "ket/",
-                        "branches": [
-                          {
-                            "commit": "3b18e512dba79e4c8300dd08aeb37f8e728b8dad",
-                            "error": null,
-                            "forge": "production",
-                            "local": "env/production",
-                            "sha": "3b18e512dba79e4c8300dd08aeb37f8e728b8dad",
-                            "synced_at": "2026-11-20T10:00:00.000000Z"
-                          }
-                        ],
-                        "clone_url": "https://github.com/acme/app.git",
+                        "poll_seconds": 60,
                         "created_at": "2026-11-20T10:00:00.000000Z",
-                        "created_by": "mem_01h455vb4pex5vsknk084sn02q",
-                        "default_branch": "main",
-                        "failures": 0,
-                        "fetch_timeout_s": 600,
-                        "id": "gsr_01h455vb4pex5vsknk084sn02q",
-                        "integration_id": "int_01h455vb4pex5vsknk084sn02q",
-                        "kind": "github",
-                        "last_error": null,
+                        "alert_after": 3,
+                        "status": "ok",
                         "last_sync_at": "2026-11-20T10:00:00.000000Z",
                         "last_trigger": "webhook",
-                        "max_fetch_mib": 200,
-                        "mode": "forge",
-                        "path_prefix": "",
-                        "poll_seconds": 60,
-                        "project_id": "prj_01h455vb4pex5vsknk084sn02q",
-                        "protected": "pull_request",
                         "repository": "acme/app",
-                        "status": "ok",
-                        "updated_at": "2026-11-20T10:00:00.000000Z",
+                        "mode": "forge",
+                        "writes": [],
+                        "pr_poll_seconds": 300,
+                        "write_timeout_s": 60,
+                        "clone_url": "https://github.com/acme/app.git",
+                        "fetch_timeout_s": 600,
+                        "max_fetch_mib": 200,
+                        "deploy_approval": "forge_or_ket",
                         "web_url": "https://github.com/acme/app",
                         "write_log_days": 90,
-                        "write_timeout_s": 60,
-                        "write_via": "auto",
-                        "writes": []
+                        "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+                        "path_prefix": "",
+                        "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                        "last_error": null,
+                        "checks_error": null,
+                        "kind": "github",
+                        "match_email": "verified",
+                        "id": "gsr_01h455vb4pex5vsknk084sn02q",
+                        "failures": 0,
+                        "test_timeout_s": 120,
+                        "protected": "pull_request",
+                        "created_by": "mem_01h455vb4pex5vsknk084sn02q"
                       }
                     }
                   }
@@ -224873,7 +225676,7 @@
     "/api/v1/projects/{project_id}/deploy-requests": {
       "get": {
         "callbacks": {},
-        "description": "Deploys waiting for (or decided by) an environment's approval gate, newest first: pushes to `env/<env>`,\ndashboard deploys to protected envs, and deploys whose capabilities need scripts:grant the author lacks. Filter by\nenv, status (pending, applied, rejected, superseded, failed) or branch; only envs the caller can read. `limit`\nper page (default 50), pass `next` as `after`.\n",
+        "description": "Deploys waiting for (or decided by) an environment's approval gate, newest first: pushes to `env/<env>`,\ndashboard deploys to protected envs, deploys whose capabilities need scripts:grant the author lacks, and open pull\nrequests on the forge into an environment's branch (source forge_pr, branch `pull/<number>`). Filter by\nenv, status (pending, applied, rejected, superseded, failed) or branch; only envs the caller can read. `limit`\nper page (default 50), pass `next` as `after`.\n",
         "operationId": "deploy_requests.list",
         "parameters": [
           {
@@ -224967,6 +225770,9 @@
                     "value": {
                       "deploy_requests": [
                         {
+                          "approved_at": null,
+                          "approved_by": null,
+                          "approved_via": null,
                           "branch": "env/production",
                           "cap_diff": {
                             "welcome-mail": [
@@ -224996,7 +225802,7 @@
                           "source": "push",
                           "status": "pending",
                           "updated_at": "2026-11-20T10:00:00.000000Z",
-                          "url": "https://ket.example.com/acme/app/environments/production/deploy-requests/dpr_01h455vb4pex5vsknk084sn02q"
+                          "url": "https://ket.example.com/acme/app/production/deploy-requests/dpr_01h455vb4pex5vsknk084sn02q"
                         }
                       ],
                       "next": null
@@ -247904,6 +248710,9 @@
                   "example1": {
                     "summary": "a pending push to production",
                     "value": {
+                      "approved_at": null,
+                      "approved_by": null,
+                      "approved_via": null,
                       "branch": "env/production",
                       "cap_diff": {
                         "welcome-mail": [
@@ -247933,7 +248742,7 @@
                       "source": "push",
                       "status": "pending",
                       "updated_at": "2026-11-20T10:00:00.000000Z",
-                      "url": "https://ket.example.com/acme/app/environments/production/deploy-requests/dpr_01h455vb4pex5vsknk084sn02q"
+                      "url": "https://ket.example.com/acme/app/production/deploy-requests/dpr_01h455vb4pex5vsknk084sn02q"
                     }
                   }
                 },
@@ -257531,7 +258340,7 @@
     "/api/v1/environments/{env_id}/deploy-requests/{id}/approve": {
       "post": {
         "callbacks": {},
-        "description": "Applies a pending deploy request of this environment: its changes go live in one transaction and\n`refs/ket/deployed/<env>` moves. Needs a second member (not the requester) in a dashboard session, scripts:deploy\non the env and scripts:grant when the request adds capabilities. A script deployed differently since the\nrequest was written fails it (status failed, the conflicting scripts in reason); push again to retry.\n",
+        "description": "Applies a pending deploy request of this environment: its changes go live in one transaction and\n`refs/ket/deployed/<env>` moves. Needs a second member (not the requester) in a dashboard session, scripts:deploy\non the env and scripts:grant when the request adds capabilities. A script deployed differently since the\nrequest was written fails it (status failed, the conflicting scripts in reason); push again to retry. One of source\nforge_pr stays pending with approved_by set: Ket also approves the pull request on the forge, and merging it there\nor with forge_pull_requests.merge deploys. Not possible when the git source's deploy_approval is forge.\n",
         "operationId": "deploy_requests.approve",
         "parameters": [
           {
@@ -257589,6 +258398,9 @@
                   "example1": {
                     "summary": "approve",
                     "value": {
+                      "approved_at": null,
+                      "approved_by": null,
+                      "approved_via": null,
                       "branch": "env/production",
                       "cap_diff": {
                         "welcome-mail": [
@@ -257618,7 +258430,7 @@
                       "source": "push",
                       "status": "applied",
                       "updated_at": "2026-11-20T10:00:00.000000Z",
-                      "url": "https://ket.example.com/acme/app/environments/production/deploy-requests/dpr_01h455vb4pex5vsknk084sn02q"
+                      "url": "https://ket.example.com/acme/app/production/deploy-requests/dpr_01h455vb4pex5vsknk084sn02q"
                     }
                   }
                 },
@@ -269178,6 +269990,293 @@
         "x-ket-permission": "ai:read",
         "x-ket-risk": "read",
         "x-ket-scope": "project"
+      }
+    },
+    "/api/v1/orgs/{org_id}/members/{member_id}/forge-identities": {
+      "get": {
+        "callbacks": {},
+        "description": "The accounts on GitHub, GitLab, Bitbucket, Gitea or Forgejo linked to a member of the organization. An approval,\nmerge or push by one of them on a project's forge repository counts as that member's. Accounts without a link are\nmatched by email as the git source's match_email says and are not listed. Your own, or members:read.\n",
+        "operationId": "members.forge_identities_get",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Member id (`mem_...`)",
+            "in": "path",
+            "name": "member_id",
+            "required": true,
+            "schema": {
+              "description": "Member id (`mem_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "one GitHub account",
+                    "value": {
+                      "accounts": [
+                        {
+                          "created_at": "2026-11-20T10:00:00.000000Z",
+                          "created_by": "mem_01h455vb4pex5vsknk084sn02q",
+                          "host": "github.com",
+                          "login": "ada",
+                          "user_id": "583231"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/MembersForgeIdentitiesGetOutput"
+                }
+              }
+            },
+            "description": "Get a member's forge accounts"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get a member's forge accounts",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "member_id": "mem_01h455vb4pex5vsknk084sn02q",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "one GitHub account"
+          }
+        ],
+        "x-ket-permission": "projects:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Says which accounts on a forge are a member's, so that their approvals, merges and pushes there count as that\nmember's in Ket. `link` names a forge integration and the account; Ket asks the forge for its id, so a rename\nchanges nothing. An account belongs to one member: 409 when it is another's. Your own, or members:manage.\n",
+        "operationId": "members.forge_identities_update",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Member id (`mem_...`)",
+            "in": "path",
+            "name": "member_id",
+            "required": true,
+            "schema": {
+              "description": "Member id (`mem_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "link": {
+                    "description": "accounts to link; the forge is asked for their ids",
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "integration": {
+                          "description": "a forge install (`int_` id or name) on that forge",
+                          "maxLength": 200,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "login": {
+                          "description": "the account's name; Bitbucket Cloud: its account id (`557058:...`) or uuid (`{...}`)",
+                          "maxLength": 200,
+                          "minLength": 1,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        }
+                      },
+                      "required": [
+                        "integration",
+                        "login"
+                      ],
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 20,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "project_id": {
+                    "description": "look for the integration in this project too, not only in the organization",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "unlink": {
+                    "description": "accounts to unlink",
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "host": {
+                          "description": "the forge's host",
+                          "maxLength": 300,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "user_id": {
+                          "description": "the account's id there",
+                          "maxLength": 200,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        }
+                      },
+                      "required": [
+                        "host",
+                        "user_id"
+                      ],
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 20,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Members.ForgeIdentitiesUpdate.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "ada on GitHub is this member",
+                    "value": {
+                      "accounts": [
+                        {
+                          "created_at": "2026-11-20T10:00:00.000000Z",
+                          "created_by": "mem_01h455vb4pex5vsknk084sn02q",
+                          "host": "github.com",
+                          "login": "ada",
+                          "user_id": "583231"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/MembersForgeIdentitiesUpdateOutput"
+                }
+              }
+            },
+            "description": "Link or unlink a member's forge accounts"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Link or unlink a member's forge accounts",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "always",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "link": [
+                {
+                  "integration": "github",
+                  "login": "ada"
+                }
+              ],
+              "member_id": "mem_01h455vb4pex5vsknk084sn02q",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "ada on GitHub is this member"
+          }
+        ],
+        "x-ket-permission": "projects:read",
+        "x-ket-risk": "egress",
+        "x-ket-scope": "org"
       }
     },
     "/api/v1/projects/{project_id}/git/remotes/{id}/sync": {
