@@ -43,6 +43,7 @@
       "!.claude",
       "!packages/setup-cli/src/env-catalog.ts",
       "!deploy/grafana/ket-*.json",
+      "!packages/n8n-nodes-ket/eslint.config.mjs",
       "!docs/reference/data"
     ]
   },

@@ -5,9 +5,10 @@ defmodule Ket.Scripts.ExternalTest do
   # deploys, and scripts.test. The handler registry, Oban and the app env are node-global: not async.
   use Ket.RepoCase, async: false
 
-  import Plug.Test, only: [conn: 2]
+  import Plug.Test, only: [conn: 2, conn: 3]
 
-  alias Ket.{Actor, Integrations, Ops}
+  alias Ket.{Actor, Integrations, Keys, Ops}
+  alias Ket.Ingest.RateLimit
   alias Ket.Integrations.{Integration, ScriptSource}
   alias Ket.Scripts.{Deployment, Dispatch, External, HookCatalog, Script, Store, Version}
   alias Ket.Scripts.External.{CtxLink, Payload}
@@ -841,6 +842,78 @@ defmodule Ket.Scripts.ExternalTest do
 
     assert m =~ "scripts.test"
     refute_received {:tool, _, _, _, _}
+  end
+
+  # --- the shipped nodes (12 §5.5, #234) -------------------------------------------------------------------------
+
+  test "the REST calls of the n8n and Activepieces triggers work with an environment's secret key",
+       c do
+    :ets.delete_all_objects(RateLimit.table())
+    {:ok, key, _} = Keys.issue(%{kind: :sk, org_id: c.org, env_id: c.env, name: "n8n"})
+
+    call = fn method, path, body ->
+      conn =
+        conn(method, "/api/v1" <> path, body && Jason.encode!(body))
+        |> Plug.Conn.put_req_header("content-type", "application/json")
+        |> Plug.Conn.put_req_header("authorization", "Bearer " <> key)
+        |> KetWeb.PathDispatch.call(KetWeb.PathDispatch.init([]))
+
+      {conn.status, Jason.decode!(conn.resp_body)}
+    end
+
+    assert {200, _} = call.(:get, "/environments/#{c.env}", nil)
+    assert {200, %{"hooks" => hooks}} = call.(:get, "/projects/#{c.project}/script_hooks", nil)
+    assert Enum.any?(hooks, &(&1["external_id"] == "events.trigger.background"))
+
+    # the trigger adds its integration, then an external script, and tests it before a deploy
+    install = "/orgs/#{c.org}/integrations"
+    scope = "?project_id=#{c.project}&env_id=#{c.env}"
+    assert {404, _} = call.(:get, install <> "/n8n" <> scope, nil)
+
+    integration = %{
+      kind: "n8n",
+      name: "n8n",
+      project_id: c.project,
+      config: %{base_url: c.base},
+      credentials: %{signing_secret: @secret}
+    }
+
+    assert {s, %{"kind" => "n8n"}} = call.(:post, install, integration)
+    assert s in 200..201
+    assert {409, _} = call.(:post, install, integration)
+    assert {200, %{"kind" => "n8n"}} = call.(:get, install <> "/n8n" <> scope, nil)
+
+    scripts = "/projects/#{c.project}/scripts"
+    slug = "n8n-0123456789ab"
+    assert {404, _} = call.(:get, "#{scripts}/#{slug}", nil)
+
+    assert {_, %{"id" => id, "runtime" => "external"}} =
+             call.(:post, scripts, %{slug: slug, name: "n8n: Orders", runtime: "external"})
+
+    assert {_, %{"status" => "ready", "id" => version}} =
+             call.(:post, "#{scripts}/#{id}/versions", %{
+               files: file([%{id: @hook, durable: true}])
+             })
+
+    assert {200, %{"status" => "ok"}} =
+             call.(:post, "/environments/#{c.env}/scripts/test", %{
+               version_id: version,
+               hook: @hook,
+               fixture: %{event: %{name: "order_paid"}},
+               test_url: true
+             })
+
+    received("/webhook-test/orders")
+
+    assert {_, %{"deployment" => %{}, "deploy_request" => nil}} =
+             call.(:post, "/environments/#{c.env}/scripts/#{id}/deploy", %{version_id: version})
+
+    jobs(c, @hook, %{"event" => %{"name" => "order_paid"}})
+    drain()
+    received()
+
+    assert {200, _} = call.(:delete, "#{scripts}/#{id}", nil)
+    assert {404, _} = call.(:get, "#{scripts}/#{id}", nil)
   end
 
   # --- the kinds -----------------------------------------------------------------------------------------------

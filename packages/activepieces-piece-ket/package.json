@@ -1,0 +1,35 @@
+{
+  "name": "@ket/piece-ket",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Activepieces piece for Ket: call its API from a flow and start flows from its hooks",
+  "license": "MIT",
+  "homepage": "https://github.com/lu2000luk/ket/tree/master/packages/activepieces-piece-ket",
+  "keywords": [
+    "activepieces",
+    "ket",
+    "analytics"
+  ],
+  "author": "Ket",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lu2000luk/ket.git",
+    "directory": "packages/activepieces-piece-ket"
+  },
+  "main": "./src/index.js",
+  "files": [
+    "src/index.js"
+  ],
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "@activepieces/pieces-framework": "0.32.0",
+    "@activepieces/shared": "0.95.1",
+    "@types/node": "24.19.2",
+    "esbuild": "0.28.2",
+    "typescript": "6.0.3"
+  }
+}

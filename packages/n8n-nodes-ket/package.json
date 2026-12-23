@@ -1,0 +1,51 @@
+{
+  "name": "@ket/n8n-nodes-ket",
+  "version": "0.1.0",
+  "description": "n8n nodes for Ket: call its API from a workflow and start workflows from its hooks",
+  "license": "MIT",
+  "homepage": "https://github.com/lu2000luk/ket/tree/master/packages/n8n-nodes-ket",
+  "keywords": [
+    "n8n-community-node-package",
+    "ket",
+    "analytics"
+  ],
+  "author": {
+    "name": "Ket",
+    "email": "lu2000luk@users.noreply.github.com"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lu2000luk/ket.git",
+    "directory": "packages/n8n-nodes-ket"
+  },
+  "scripts": {
+    "build": "n8n-node build",
+    "lint": "n8n-node lint",
+    "test": "node --test test/*.test.mjs",
+    "scan": "node scripts/scan.mjs"
+  },
+  "files": [
+    "dist"
+  ],
+  "n8n": {
+    "n8nNodesApiVersion": 1,
+    "strict": true,
+    "credentials": [
+      "dist/credentials/KetApi.credentials.js"
+    ],
+    "nodes": [
+      "dist/nodes/Ket/Ket.node.js",
+      "dist/nodes/KetTrigger/KetTrigger.node.js"
+    ]
+  },
+  "devDependencies": {
+    "@n8n/node-cli": "1.7.3",
+    "@n8n/scan-community-package": "1.8.0",
+    "@types/node": "24.19.2",
+    "eslint": "9.29.0",
+    "typescript": "5.9.2"
+  },
+  "peerDependencies": {
+    "n8n-workflow": "*"
+  }
+}
