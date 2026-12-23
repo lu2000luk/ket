@@ -11,7 +11,10 @@ defmodule Ket.Legal.Settings do
     * `notice_days`: days between a sub-processor notice and its effective date;
     * `page`: the public pages: `theme` (`Ket.DataRequests.Theme`: `accent`, `background`, `contrast`, `font`,
       `radius`, `scheme`, `logo`), `texts` (locale → key of `Ket.Legal.Copy` → text), `allowed_origins` (sites that
-      may frame the documents; empty: any), `subscriptions` (default true) and `confirmations_per_hour` (default 100).
+      may frame the documents; empty: any), `subscriptions` (default true) and the limits of the confirmation
+      mails of new subscribers: `confirmations_per_hour` (all addresses, default 100), `confirmations_per_address`
+      (3 until it is confirmed or deleted), `confirmation_resend_minutes` (10 between two of them) and
+      `confirmation_days` (7, then an unconfirmed address is deleted).
 
   The seal certificate and signing authorities (22 §14) add their columns with the rows that use them.
   """

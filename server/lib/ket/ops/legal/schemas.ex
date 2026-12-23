@@ -736,7 +736,7 @@ defmodule Ket.Ops.Legal.Common do
           type: :object,
           nullable: true,
           description:
-            "locale → text key → text, in place of the English default. Keys: " <>
+            "locale → text key → text, in place of the built-in text (en, de, fr, es; other languages read English). Keys: " <>
               Enum.join(Copy.keys(), ", "),
           additionalProperties: %Schema{
             type: :object,
@@ -762,6 +762,28 @@ defmodule Ket.Ops.Legal.Common do
           minimum: 1,
           maximum: 10_000,
           description: "most confirmation mails per hour (default 100)"
+        },
+        confirmations_per_address: %Schema{
+          type: :integer,
+          nullable: true,
+          minimum: 1,
+          maximum: 20,
+          description:
+            "most confirmation mails to one address until it is confirmed or deleted (default 3)"
+        },
+        confirmation_resend_minutes: %Schema{
+          type: :integer,
+          nullable: true,
+          minimum: 1,
+          maximum: 1440,
+          description: "minutes before an address can get another confirmation mail (default 10)"
+        },
+        confirmation_days: %Schema{
+          type: :integer,
+          nullable: true,
+          minimum: 1,
+          maximum: 30,
+          description: "days until an unconfirmed address is deleted (default 7)"
         }
       },
       additionalProperties: false

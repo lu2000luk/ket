@@ -1,7 +1,8 @@
 defmodule Ket.Legal.Requests do
   @moduledoc """
   Requests of counterparties that a member decides (22 §13.2): objections to an announced sub-processor change, sent
-  from the link of the notice mail until the change takes effect, one per link.
+  from the link of the notice mail until the change takes effect, one per link (each contact of a party
+  has an own one).
   """
   import Ecto.Query, only: [from: 2, where: 3]
 
@@ -58,12 +59,12 @@ defmodule Ket.Legal.Requests do
   defp open(r), do: with({:ok, body} <- Sealed.open(r), do: {:ok, %{r | body: body}})
 
   @doc """
-  What an objection link is about: `{:ok, %{document, version, from, state}}`, `state` `open`, `sent` (it was used) or
+  What an objection link is about: `{:ok, %{document, version, from, state}}`, `from` who was told (as in the token), `state` `open`, `sent` (it was used) or
   `closed` (the change took effect).
   """
   @spec by_token(term(), Date.t()) :: {:ok, map()} | :error
   def by_token(token, today) do
-    with {:ok, [version_id, from]} <- Tokens.open("objection", token),
+    with {:ok, [version_id | from]} <- Tokens.open("objection", token),
          %DocumentVersion{notice: %{"effective_at" => day}} = v <-
            Repo.get(DocumentVersion, version_id),
          %Document{} = d <- Repo.get(Document, v.document_id) do
@@ -134,7 +135,7 @@ defmodule Ket.Legal.Requests do
 
   defp trimmed(_), do: ""
 
-  defp sender(_project_id, "sps_" <> _ = id) do
+  defp sender(_project_id, ["sps_" <> _ = id]) do
     with %Subscriber{} = s <- Repo.get(Subscriber, id), {:ok, s} <- Subscribers.open(s) do
       {%{subscriber_id: id}, s.email}
     else
@@ -142,9 +143,9 @@ defmodule Ket.Legal.Requests do
     end
   end
 
-  defp sender(project_id, id) do
+  defp sender(project_id, [id, {:email, hash}]) do
     case Parties.get(project_id, id) do
-      {:ok, p} -> {%{party_id: id}, List.first(Notices.addresses(p))}
+      {:ok, p} -> {%{party_id: id}, Notices.address(p, hash)}
       _ -> {%{}, nil}
     end
   end

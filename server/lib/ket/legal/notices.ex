@@ -1,7 +1,7 @@
 defmodule Ket.Legal.Notices do
   @moduledoc """
   Sub-processor change notices (22 §13.2, GDPR Art 28(2)): `plan/2` compares the current version of the project's
-  sub-processor document with the version published before it and lists who has to know; `send/4` publishes the version,
+  sub-processor document with the list customers were told of last and lists who has to know; `send/4` publishes the version,
   stores the notice on it and queues one mail per recipient: every confirmed subscriber (`Ket.Legal.Subscribers`) and
   the contacts of every party with a DPA that is ready or signed, unless the party has notices off. A party without
   contacts gets it at its signatory's address, and one address gets one mail.
@@ -68,17 +68,21 @@ defmodule Ket.Legal.Notices do
     end
   end
 
-  @doc "The version `d` had public before its current one, or nil."
+  @doc """
+  The version whose list customers know, before the current one of `d`: the newest announced one, else the first that was
+  public, or nil. A version published without a notice in between told nobody, so its changes are still to announce.
+  """
   @spec before(Document.t()) :: DocumentVersion.t() | nil
   def before(d) do
-    Repo.one(
+    public =
       from(v in DocumentVersion,
         where:
           v.document_id == ^d.id and v.version < ^d.current_version and not is_nil(v.published_at),
-        order_by: [desc: v.version],
         limit: 1
       )
-    )
+
+    Repo.one(from(v in public, where: not is_nil(v.notice), order_by: [desc: v.version])) ||
+      Repo.one(from(v in public, order_by: v.version))
   end
 
   @doc "The sub-processor changes between two snapshots."
@@ -103,7 +107,7 @@ defmodule Ket.Legal.Notices do
         {:error,
          Error.new(
            :conflict,
-           "version #{d.current_version} of #{d.number} has the same sub-processors as the one before: publish it with legal_documents.publish"
+           "version #{d.current_version} of #{d.number} has the same sub-processors as the list customers know: publish it with legal_documents.publish"
          )}
 
       e ->
@@ -186,6 +190,15 @@ defmodule Ket.Legal.Notices do
     contacts = for %{"email" => e} <- p.people["contacts"] || [], do: e
     if contacts == [], do: List.wrap(p.people["signatory"]["email"]), else: contacts
   end
+
+  @doc "The address of a party's notices with this `Tokens.email_hash/2` (or its first bytes), or nil."
+  @spec address(Party.t(), binary()) :: String.t() | nil
+  def address(p, hash),
+    do:
+      Enum.find(
+        addresses(p),
+        &String.starts_with?(Tokens.email_hash(p.project_id, &1), hash)
+      )
 
   @doc """
   Publishes the planned version of `d` and queues the mails. `attrs`: `effective_at` (a `Date`), `note`. Call it in a

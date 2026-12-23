@@ -1,7 +1,8 @@
 defmodule Ket.Legal.Copy do
   @moduledoc """
-  The texts of the public legal pages and notice mails (22 §13), in English; `legal_settings.page.texts` replaces them
-  per locale. `%{name}` prints a value. A key ending in `_subject` or `_mail` is mailed.
+  The texts of the public legal pages and notice mails (22 §13), in English here and in German, French and Spanish in
+  `priv/legal/pages/<language>.json`; `legal_settings.page.texts` replaces them per locale. `%{name}` prints a value. A
+  key ending in `_subject` or `_mail` is mailed.
   """
   @texts [
     versions: "Versions",
@@ -74,6 +75,13 @@ defmodule Ket.Legal.Copy do
   ]
   @keys Enum.map(@texts, &to_string(elem(&1, 0)))
   @default Map.new(@texts, fn {k, v} -> {to_string(k), v} end)
+  @files Path.wildcard(Path.expand("../../../priv/legal/pages/*.json", __DIR__))
+  for path <- @files, do: @external_resource(path)
+
+  @languages Map.new(
+               @files,
+               &{Path.basename(&1, ".json"), &1 |> File.read!() |> Jason.decode!()}
+             )
   @names Map.new(@default, fn {k, v} ->
            {k,
             ~r/%\{(\w+)\}/
@@ -94,6 +102,9 @@ defmodule Ket.Legal.Copy do
 
   @doc "The English texts."
   def default, do: @default
+
+  @doc "The texts per language besides English."
+  def languages, do: @languages
 
   @doc "What is wrong with `text` for `key`, or nil."
   @spec problem(String.t(), term()) :: String.t() | nil
@@ -121,14 +132,15 @@ defmodule Ket.Legal.Copy do
   defp names([]), do: "none"
   defp names(l), do: Enum.map_join(l, ", ", &"%{#{&1}}")
 
-  @doc "The text `key` in `locale` (its language, else English) with `values`; `page` is `legal_settings.page`."
+  @doc "The text `key` in `locale` (its language, else English; the project's own first) with `values`; `page` is `legal_settings.page`."
   @spec text(map(), String.t() | nil, String.t(), map()) :: String.t()
   def text(page, locale, key, values \\ %{}) do
     texts = page["texts"] || %{}
     language = locale && locale |> String.split("-") |> hd()
 
     raw =
-      get_in(texts, [locale, key]) || get_in(texts, [language, key]) || Map.fetch!(@default, key)
+      get_in(texts, [locale, key]) || get_in(texts, [language, key]) ||
+        get_in(@languages, [language, key]) || Map.fetch!(@default, key)
 
     Regex.replace(~r/%\{(\w+)\}/, raw, fn _, name -> to_string(values[name] || "") end)
   end

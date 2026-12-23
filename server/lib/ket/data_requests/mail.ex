@@ -154,7 +154,7 @@ defmodule Ket.DataRequests.Mail do
   end
 
   @doc """
-  Sends the text `m` (`%{subject, text}`) to one address the way this environment sends email; `ref` names the
+  Sends the text `m` (`%{subject, text}`, optional `headers`: name → value) to one address the way this environment sends email; `ref` names the
   message to the provider. The answers of `deliver/5`.
   """
   @spec send_text(String.t(), String.t(), String.t(), map()) ::
@@ -174,6 +174,7 @@ defmodule Ket.DataRequests.Mail do
           "subject" => m.subject,
           "html" => m.html,
           "text" => m.text,
+          "headers" => m[:headers] || %{},
           "category" => "transactional"
         }
 
@@ -185,7 +186,7 @@ defmodule Ket.DataRequests.Mail do
   defp plain(to, m) do
     case smtp() do
       nil -> {:error, "no email channel"}
-      url -> url |> SMTP.send([to], m.subject, m.text) |> result()
+      url -> url |> SMTP.send([to], m.subject, m.text, headers: m[:headers] || %{}) |> result()
     end
   end
 

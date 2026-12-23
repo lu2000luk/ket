@@ -94,7 +94,10 @@ version with its changelog. The same address serves other forms:
 - `legal_documents.public_url` returns every address and an `<iframe>` snippet. `page.allowed_origins` of
   `legal_settings.update` limits which sites may frame the page.
 - `page.theme` (colors, corner radius, font, logo) and `page.texts` (every sentence of the pages and mails, per language)
-  change how it looks and reads.
+  change how it looks and reads. Without your own texts, pages and mails around a document are in its language for
+  English, German, French and Spanish, and in English for any other.
+- Each client address can read `KET_LEGAL_PAGES_PER_SECOND` pages a second (default 20, ten times that at once), then
+  gets status 429. Raise it when one server of yours fetches the `.json` for many visitors, or cache the answer there.
 
 Every day Ket compares published documents with the install. When facts a document prints have changed, org owners and
 admins get an email, the webhook `legal_document.facts_changed` is sent, and `legal_documents.get` lists the
@@ -126,7 +129,9 @@ contracts.
 Most DPAs promise customers notice before a new sub-processor starts (GDPR Art 28(2)).
 
 1. Publish the `ket-subprocessors` document once. Visitors of the page can subscribe with their email address and a
-   confirmation link.
+   confirmation link. An address gets at most 3 confirmation emails, 10 minutes apart, and is deleted after 7 days
+   without an answer: `page.confirmations_per_address`, `confirmation_resend_minutes`, `confirmation_days` and
+   `confirmations_per_hour` (100 for the project) of `legal_settings.update` change that.
 2. After you add an integration, the daily check renders the next version and emails the owners and admins.
 3. See who would be told with `dry_run`, then send:
 
@@ -136,11 +141,12 @@ Most DPAs promise customers notice before a new sub-processor starts (GDPR Art 2
      -d '{"note": "We add an AI provider for support answers.", "dry_run": true}'
    ```
 
-This publishes the version and emails the changes, the effective date and an objection link to every confirmed
+The changes are those since the last notice, so a version you published without one is included. This publishes the
+version and emails the changes, the effective date and an objection link to every confirmed
 subscriber and to the contacts of every counterparty with a DPA. The date is `notice_days` of the legal settings away
 (default 30): keep it equal to your DPA. Switch a counterparty off with `legal_parties.update` and `notices: false`.
 
-Objections arrive in `legal_requests.list` and as the webhook `legal_request.received`, until the change takes effect.
+Every contact gets a link of their own. Objections arrive in `legal_requests.list` and as the webhook `legal_request.received`, until the change takes effect.
 `legal_requests.approve` or `legal_requests.reject` records the decision, and `answer` is emailed to the customer.
 Accepting an objection changes nothing in your install: turn the integration off yourself.
 
@@ -264,7 +270,7 @@ cannot send, sign or delete.
 Contacts, signatories, document texts, PDFs, subscriber addresses and objections are encrypted at rest when a keyring or KMS is configured
 (`KET_ENCRYPTION_KEYS`, `KET_KMS_URI`). `vault.rewrap` moves them to a new key too. Deleting a counterparty erases its
 people; archived documents keep their text. Unsubscribing erases the address, `subprocessor_subscribers.remove` the whole
-entry, and an address nobody confirmed is deleted after 7 days. The text of a published version is stored readable,
+entry, and an address nobody confirmed is deleted after `page.confirmation_days` (7). The text of a published version is stored readable,
 because it is public. The `vars` and the title of a document are stored and shown as they are,
 also without `pii:read`: put people into the counterparty, not into variables.
 

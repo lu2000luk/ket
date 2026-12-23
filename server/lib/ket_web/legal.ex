@@ -11,13 +11,16 @@ defmodule KetWeb.Legal do
       asks: mail scanners open links.
 
   Documents answer CORS for every origin (they are public) and may be framed by `legal_settings.page.allowed_origins`
-  (every site when empty); the forms are never framed. Rate limited per address with the data request pages.
+  (every site when empty); the forms are never framed. Reads and unsubscribing have a rate limit per address of
+  their own (`KET_LEGAL_PAGES_PER_SECOND`), so other sites can show a document; the other posts share the strict one of
+  the data request forms.
   Seam: `verify` (#426) and `request`, `status` (#428) are free below this prefix.
   """
   import Plug.Conn
 
   alias Ket.DataRequests.Limits
   alias Ket.{Error, Tenancy}
+  alias Ket.Ingest.RateLimit
   alias Ket.Legal.{Documents, Mail, Markdown, Page, Publishing, Requests, Subscribers}
   alias KetWeb.Plugs.ClientIP
   alias KetWeb.Problem
@@ -34,11 +37,22 @@ defmodule KetWeb.Legal do
       |> put_resp_header("cache-control", "no-store")
       |> fetch_query_params()
 
-    case Limits.burst(ClientIP.ip(conn)) do
+    case allowed(conn, path) do
       :ok -> route(conn, conn.method, path)
       {:error, e} -> refuse(conn, e)
     end
   end
+
+  # mailbox providers post one-click unsubscribes of many people from few addresses
+  defp allowed(%{method: m} = conn, path) when m in @reads or hd(path) == "unsubscribe" do
+    ip = conn |> ClientIP.ip() |> RateLimit.ip_bucket()
+    rate = Application.get_env(:ket, :boot, [])[:legal_pages_per_second] || 20
+
+    with {:error, s} <- RateLimit.check_bucket({:legal_pages, ip}, 1, {rate, rate * 10}),
+         do: {:error, Error.new(:rate_limited, "too many requests", %{retry_after: s})}
+  end
+
+  defp allowed(conn, _path), do: Limits.burst(ClientIP.ip(conn))
 
   defp route(conn, m, ["subscription", token]) when m in ["GET", "HEAD", "POST"],
     do: subscription(conn, m, "confirm", token)

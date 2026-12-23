@@ -13,7 +13,9 @@ defmodule KetWeb.LegalPagesTest do
 
   alias Ket.AI.ProviderRow
   alias Ket.Compliance.Consent
+  alias Ket.DataRequests.{Limits, Page}
   alias Ket.Events.{EventDefinition, PropertyDefinition}
+  alias Ket.Ingest.RateLimit
   alias Ket.{Legal, Ops, Tenancy}
 
   alias Ket.Legal.{
@@ -32,11 +34,17 @@ defmodule KetWeb.LegalPagesTest do
   @moduletag :tmp_dir
   @moduletag :capture_log
   @url "https://ket.example.com/p/v1/legal/acme/app/"
+  @recordings "../apps/web/e2e/legal/pages.json"
 
   defmodule FakeRenderer do
     @moduledoc false
     def legal(input, _opts),
       do: {:ok, %{pdf: "%PDF-1.7\n#{:erlang.phash2(input)}\n%%EOF", pages: 1, fields: []}}
+  end
+
+  defmodule BrokenRenderer do
+    @moduledoc false
+    def legal(_input, _opts), do: raise("the render worker is gone")
   end
 
   setup %{tmp_dir: dir} do
@@ -467,6 +475,12 @@ defmodule KetWeb.LegalPagesTest do
       v |> Ecto.Changeset.change(notice: past) |> Repo.update!()
       assert get(eva).status == 410
 
+      # a mail client's own unsubscribe button posts to the same link
+      eva = sent["eva@example.com"]
+      assert eva.headers =~ "List-Unsubscribe: <https://ket.example.com/p/v1/legal/unsubscribe/"
+      assert eva.headers =~ "List-Unsubscribe-Post: List-Unsubscribe=One-Click"
+      refute sent["max@kunde.example"].headers =~ "List-Unsubscribe"
+
       # unsubscribing forgets the address
       off = link(sent["eva@example.com"], "unsubscribe")
       assert get(off).resp_body =~ "eva@example.com"
@@ -482,6 +496,141 @@ defmodule KetWeb.LegalPagesTest do
 
       run(c, "subprocessor_subscribers.remove", %{id: s.id})
       assert Repo.aggregate(Subscriber, :count) == 0
+    end
+
+    test "every contact of a customer has an own objection link", c do
+      publish(c, "ket-subprocessors")
+      p = dpa(c, "Kunde GmbH", "max@kunde.example")
+      contacts = [%{email: "legal@kunde.example"}, %{email: "dpo@kunde.example"}]
+      run(c, "legal_parties.update", %{id: p.id, contacts: contacts})
+      provider(c, "ds", "DeepSeek", "https://api.deepseek.com/v1")
+      Refresh.run()
+      run(c, "subprocessors.publish_notice")
+      drain()
+
+      links =
+        for %{text: text} = m <- mails(),
+            text =~ "/objection/",
+            into: %{},
+            do: {m.to, link(m, "objection")}
+
+      assert Enum.sort(Map.keys(links)) == ["dpo@kunde.example", "legal@kunde.example"]
+
+      assert post(links["dpo@kunde.example"], %{text: "No"}).resp_body =~ "Objection received"
+      assert get(links["legal@kunde.example"]).resp_body =~ "<textarea"
+      assert post(links["legal@kunde.example"], %{text: "Never"}).status == 200
+
+      %{requests: requests} = run(c, "legal_requests.list")
+
+      assert Enum.sort(Enum.map(requests, &{&1.email, &1.text})) == [
+               {"dpo@kunde.example", "No"},
+               {"legal@kunde.example", "Never"}
+             ]
+
+      assert Enum.all?(requests, &(&1.party_id == p.id))
+      dpo = Enum.find(requests, &(&1.text == "No"))
+      run(c, "legal_requests.reject", %{id: dpo.id, answer: "It stays."})
+      drain()
+      assert [%{to: "dpo@kunde.example"}] = mails()
+    end
+
+    test "a change published without a notice is announced with the next one", c do
+      {id, _} = publish(c, "ket-subprocessors")
+
+      next = fn slug, name, url, op ->
+        provider(c, slug, name, url)
+        run(c, "legal_documents.render", %{id: id})
+        run(c, op, if(op =~ "notice", do: %{}, else: %{id: id}))
+      end
+
+      next.("ds", "DeepSeek", "https://api.deepseek.com/v1", "legal_documents.publish")
+
+      %{changes: changes} =
+        next.("mi", "Mistral", "https://api.mistral.ai/v1", "subprocessors.publish_notice")
+
+      assert [_, _] = changes
+      assert inspect(changes) =~ "DeepSeek" and inspect(changes) =~ "Mistral"
+
+      # what was announced is not announced again
+      assert %{changes: [one]} =
+               next.("co", "Cohere", "https://api.cohere.com/v1", "subprocessors.publish_notice")
+
+      assert inspect(one) =~ "Cohere"
+    end
+
+    test "a change of facts waits for a failed render and for mail", c do
+      {id, _} = publish(c, "ket-subprocessors")
+      provider(c, "ds", "DeepSeek", "https://api.deepseek.com/v1")
+      notified = fn -> Repo.get!(Legal.Document, id).facts_notified end
+
+      Application.put_env(:ket, Legal, renderer: BrokenRenderer)
+      assert :ok = Refresh.run()
+      assert notified.() == nil
+      Application.put_env(:ket, Legal, renderer: FakeRenderer)
+
+      boot = Application.get_env(:ket, :boot)
+      Application.put_env(:ket, :boot, Keyword.put(boot, :smtp_url, nil))
+      assert :ok = Refresh.run()
+      assert notified.() =~ ":unmailed"
+      drain()
+      assert mails() == []
+      assert %{document: %{current_version: 2}} = run(c, "legal_documents.get", %{id: id})
+
+      Application.put_env(:ket, :boot, boot)
+      assert :ok = Refresh.run()
+      assert :ok = Refresh.run()
+      drain()
+      assert [%{to: "a@b.c", text: text}] = mails()
+      assert text =~ "Version 2 is ready"
+      assert %{document: %{current_version: 2}} = run(c, "legal_documents.get", %{id: id})
+    end
+
+    test "a stranger's address gets few confirmation mails", c do
+      publish(c, "ket-subprocessors")
+      ask = fn -> post("acme/app/subprocessors/subscribe", %{email: "x@y.example"}).status end
+
+      # as if the last mail was `minutes` ago
+      wait = fn minutes ->
+        s = Repo.one!(Subscriber)
+        back = &DateTime.add(&1, -minutes, :minute)
+        set = [sent_at: back.(s.sent_at), asked_at: back.(s.asked_at)]
+        s |> Ecto.Changeset.change(set) |> Repo.update!()
+      end
+
+      for _ <- 1..5 do
+        assert ask.() == 200
+        assert ask.() == 200
+        wait.(11)
+      end
+
+      drain()
+      assert length(mails()) == 3
+      assert Repo.one!(Subscriber).asks == 3
+
+      # asking on does not keep the row
+      week = DateTime.add(DateTime.utc_now(), 7, :day)
+      assert ask.() == 200
+      assert Subscribers.prune(week) == 1
+      assert ask.() == 200
+
+      page = %{"confirmations_per_address" => 1, "confirmation_days" => 1}
+      run(c, "legal_settings.update", %{page: page})
+      wait.(11)
+      ask.()
+      drain()
+      assert length(mails()) == 1
+      assert Subscribers.prune(DateTime.add(DateTime.utc_now(), 1, :day)) == 1
+
+      # the time between two mails and the first day that counts again
+      run(c, "legal_settings.update", %{page: %{"confirmation_resend_minutes" => 60}})
+      ask.()
+      wait.(25 * 60)
+      ask.()
+      wait.(30)
+      ask.()
+      drain()
+      assert length(mails()) == 2
+      assert Repo.one!(Subscriber).asks == 1
     end
 
     test "unconfirmed addresses go after a week; links are signed per purpose", c do
@@ -501,6 +650,118 @@ defmodule KetWeb.LegalPagesTest do
       post("acme/app/subprocessors/subscribe", %{email: "bot@y.example", website: "x"})
       assert Repo.aggregate(Subscriber, :count) == 0
       assert get("acme/app/privacy/subscribe").status == 404
+    end
+  end
+
+  # The pages as a browser gets them, for the Playwright suite in apps/web/e2e/legal (KET_WRITE_FIXTURES=1 writes them)
+  test "the recorded pages of the browser suite", c do
+    content = %{
+      "default_locale" => "de",
+      "locales" => %{
+        "de" => %{
+          "title" => "Unterauftragsverarbeiter",
+          "body" => "# Unterauftragsverarbeiter\n\nDiese Unternehmen verarbeiten Daten für uns."
+        }
+      }
+    }
+
+    german = %{key: "liste", name: "Liste", type: "subprocessors", audience: "public"}
+    run(c, "legal_templates.create", Map.put(german, :content, content))
+    run(c, "legal_templates.publish", %{id: "liste"})
+    {id, _} = publish(c, "ket-subprocessors")
+    run(c, "legal_documents.publish", %{id: issue(c, "liste", %{locale: "de"})})
+    dpa(c, "Kunde GmbH", "max@kunde.example")
+    provider(c, "ds", "DeepSeek", "https://api.deepseek.com/v1")
+    run(c, "legal_documents.render", %{id: id})
+    list = "acme/app/subprocessors"
+    post(list <> "/subscribe", %{email: "eva@example.com"})
+    drain()
+    [ask] = mails()
+    confirm = get(link(ask, "subscription"))
+    post(link(ask, "subscription"), %{})
+    input = %{document_id: id, note: "For support answers."}
+    run(c, "subprocessors.publish_notice", input)
+    drain()
+    sent = Map.new(mails(), &{&1.to, link(&1, "objection")})
+    objection = sent["max@kunde.example"]
+
+    text =
+      [
+        {"document", get(list)},
+        {"past", get(list <> "/v/1")},
+        {"german", get(list <> "?lang=de")},
+        {"subscribe", get(list <> "/subscribe")},
+        {"subscribe-german", get(list <> "/subscribe?lang=de")},
+        {"subscribe-invalid", post(list <> "/subscribe", %{email: "nope"})},
+        {"subscribed", post(list <> "/subscribe", %{email: "new@example.com"})},
+        {"confirm", confirm},
+        {"objection", get(objection)},
+        {"objection-empty", post(objection, %{text: " ", name: "Max"})},
+        {"objected", post(objection, %{text: "No"})},
+        {"dead", get("objection/x")}
+      ]
+      |> Enum.map(fn {name, conn} -> recorded(name, conn) end)
+      |> Jason.encode!(pretty: true)
+
+    if System.get_env("KET_WRITE_FIXTURES") == "1", do: File.write!(@recordings, text)
+
+    assert File.read(@recordings) == {:ok, text},
+           "run this test with KET_WRITE_FIXTURES=1 and commit #{@recordings}"
+  end
+
+  # nonces and dates differ on every run, the styles are read from their files
+  defp recorded(name, conn) do
+    stable =
+      &(&1
+        |> String.replace(~r/nonce(="|-)[A-Za-z0-9+\/]{22}==/, "nonce\\1NONCE")
+        |> String.replace(~r/20\d\d-\d\d-\d\d/, "2027-01-15"))
+
+    body =
+      conn.resp_body
+      |> String.replace(Page.base_css(), "{{dsr.css}}")
+      |> String.replace(File.read!("priv/static/legal/page.css"), "{{legal.css}}")
+
+    csp = header(conn, "content-security-policy")
+    %{name: name, status: conn.status, csp: stable.(csp), body: stable.(body)}
+  end
+
+  test "reading a policy does not use up the data request forms' limit", c do
+    publish(c, "ket-privacy-policy")
+    boot = Application.get_env(:ket, :boot)
+    Application.put_env(:ket, :boot, Keyword.put(boot, :legal_pages_per_second, 3))
+
+    # without the fixture's fresh bucket per call
+    status = fn method, path ->
+      method
+      |> conn("/p/v1/legal/" <> path)
+      |> Map.put(:remote_ip, {198, 51, 100, 9})
+      |> KetWeb.PathDispatch.call(KetWeb.PathDispatch.init(roles: [:edge, :api]))
+      |> Map.fetch!(:status)
+    end
+
+    :ets.delete_all_objects(RateLimit.table())
+    assert Enum.all?(1..30, fn _ -> status.(:get, "acme/app/privacy.json") == 200 end)
+    assert 429 in Enum.map(1..10, fn _ -> status.(:get, "acme/app/privacy.json") end)
+    assert Limits.burst("198.51.100.9") == :ok
+    # a form still has the strict one
+    assert 429 in Enum.map(1..25, fn _ -> status.(:post, "subscription/x") end)
+  end
+
+  test "every language has every text with its values", c do
+    page = Legal.settings(c.project).page
+    assert Copy.text(page, "de-AT", "versions") == "Versionen"
+    assert Copy.text(page, "it", "versions") == "Versions"
+    assert Enum.sort(Map.keys(Copy.languages())) == ~w(de es fr)
+
+    names = &(~r/%{\w+}/ |> Regex.scan(&1) |> Enum.sort())
+
+    for {language, texts} <- Copy.languages() do
+      assert Enum.sort(Map.keys(texts)) == Enum.sort(Copy.keys())
+
+      for {k, v} <- texts do
+        assert Copy.problem(k, v) == nil, "#{language} #{k}"
+        assert names.(v) == names.(Copy.default()[k]), "#{language} #{k}"
+      end
     end
   end
 

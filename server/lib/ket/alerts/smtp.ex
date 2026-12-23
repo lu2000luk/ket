@@ -16,7 +16,7 @@ defmodule Ket.Alerts.SMTP do
 
   @doc """
   Sends `text` with `subject` to `to` through the server at `url`. `parts`: `inline` and `attachments`, lists of
-  `%{name, type, data}` (inline ones also `title`).
+  `%{name, type, data}` (inline ones also `title`); `headers`, a map of more message headers (ASCII).
   """
   @spec send(String.t(), [String.t()], String.t(), String.t(), keyword) ::
           :ok | {:error, String.t()}
@@ -210,6 +210,7 @@ defmodule Ket.Alerts.SMTP do
       "Date: #{date}",
       "Message-ID: <#{id}@#{domain}>",
       "MIME-Version: 1.0"
+      | for({k, v} <- parts[:headers] || %{}, do: String.replace("#{k}: #{v}", ["\r", "\n"], " "))
     ]
 
     {part_headers, content} = mime(text, parts[:inline] || [], parts[:attachments] || [])

@@ -71,12 +71,13 @@ defmodule Ket.Legal.Mail do
       page = Documents.settings(d.project_id).page
       values = Map.put(values, "company", company(d.project_id))
 
-      send_copy(d.env_id, d.project_id, locale, "notice", "#{v.id}-#{who}", to, %{
+      send_copy(d.env_id, d.project_id, locale, "notice", "#{v.id}-#{ref(who)}", to, %{
         "changes" => Notices.lines(notice["changes"], page, locale),
         "note" => notice["note"],
         "date" => notice["effective_at"],
         "url" => Publishing.url(d),
-        "objection_url" => link("objection", "objection", [v.id, who]),
+        "objection_url" => link("objection", "objection", [v.id | who]),
+        "unsubscribe_url" => values["unsubscribe_url"],
         "reason" => Copy.text(page, locale, reason, values)
       })
     else
@@ -132,20 +133,22 @@ defmodule Ket.Legal.Mail do
     with %Subscriber{status: "confirmed"} = s <- Repo.get(Subscriber, id),
          {:ok, s} <- Subscribers.open(s) do
       url = link("unsubscribe", "unsubscribe", [s.id])
-      {:ok, s.email, s.locale, s.id, "notice_reason_subscriber", %{"unsubscribe_url" => url}}
+      {:ok, s.email, s.locale, [s.id], "notice_reason_subscriber", %{"unsubscribe_url" => url}}
     end
   end
 
   defp recipient(d, %{"party_id" => id, "email_hash" => hash}) do
     with {:ok, p} <- Parties.get(d.project_id, id),
-         to when is_binary(to) <-
-           Enum.find(
-             Notices.addresses(p),
-             &(Base.encode16(Tokens.email_hash(d.project_id, &1)) == hash)
-           ) do
-      {:ok, to, d.locale, p.id, "notice_reason_party", %{"party" => p.legal_name}}
+         hash = Base.decode16!(hash),
+         to when is_binary(to) <- Notices.address(p, hash) do
+      {:ok, to, d.locale, [p.id, {:email, hash}], "notice_reason_party",
+       %{"party" => p.legal_name}}
     end
   end
+
+  # one per recipient: a provider may drop a second message with the same reference
+  defp ref([id]), do: id
+  defp ref([id, {:email, <<hash::binary-8, _::binary>>}]), do: "#{id}-#{Base.encode16(hash)}"
 
   # nothing to send any more; a key service that does not answer is tried again
   defp gone({:error, %Ket.Error{code: :unavailable} = e}), do: {:error, e.message}
@@ -172,9 +175,19 @@ defmodule Ket.Legal.Mail do
 
     DataRequests.Mail.send_text(env_id, ref, to, %{
       subject: page |> Copy.text(locale, key <> "_subject", values) |> line(),
-      text: text
+      text: text,
+      headers: unsubscribe(values["unsubscribe_url"])
     })
   end
+
+  # RFC 2369 and 8058: mail clients show their own unsubscribe button, which posts to the link
+  defp unsubscribe(nil), do: %{}
+
+  defp unsubscribe(url),
+    do: %{
+      "List-Unsubscribe" => "<#{url}>",
+      "List-Unsubscribe-Post" => "List-Unsubscribe=One-Click"
+    }
 
   # a header is one line
   defp line(text), do: text |> String.replace(~r/[\s[:cntrl:]]+/u, " ") |> String.trim()

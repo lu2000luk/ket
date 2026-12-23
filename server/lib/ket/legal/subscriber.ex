@@ -2,7 +2,7 @@ defmodule Ket.Legal.Subscriber do
   @moduledoc """
   Someone who asked for sub-processor change notices (`subprocessor_subscribers`, `sps_`, 22 §13.2). `status`:
   `pending` (the address is not confirmed: nothing but the confirmation is sent), `confirmed`, `unsubscribed`. The
-  address is sealed (`Ket.Legal.Sealed`, `%{"email"}`); `email_hash` (`Ket.Legal.Tokens.email_hash/2`) finds it again.
+  `sent_at` is the last confirmation mail, `asks` how many went out since `asked_at`, the first one. The address is sealed (`Ket.Legal.Sealed`, `%{"email"}`); `email_hash` (`Ket.Legal.Tokens.email_hash/2`) finds it again.
   """
   use Ket.ID.Schema, prefix: "sps"
 
@@ -18,6 +18,8 @@ defmodule Ket.Legal.Subscriber do
     field :email_hash, :binary, redact: true
     field :locale, :string
     field :sent_at, :utc_datetime_usec
+    field :asked_at, :utc_datetime_usec
+    field :asks, :integer, default: 0
     field :confirmed_at, :utc_datetime_usec
     field :unsubscribed_at, :utc_datetime_usec
     timestamps()

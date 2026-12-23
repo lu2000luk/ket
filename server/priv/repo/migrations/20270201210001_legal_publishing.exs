@@ -49,6 +49,9 @@ defmodule Ket.Repo.Migrations.LegalPublishing do
       add :locale, :text
       # when the confirmation was mailed last
       add :sent_at, :utc_datetime_usec
+      # the first of the confirmations not answered yet, and how many were mailed since
+      add :asked_at, :utc_datetime_usec
+      add :asks, :integer, null: false, default: 0
       add :confirmed_at, :utc_datetime_usec
       add :unsubscribed_at, :utc_datetime_usec
       timestamps()
