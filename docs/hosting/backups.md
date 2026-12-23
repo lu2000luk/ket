@@ -247,6 +247,7 @@ ket backup restore hf://buckets/acme/ket-backups/instance/2026/11/bkp_01jf3….k
 ket backup restore ./bkp_01jf3….ketbak --mode empty --yes
 ket backup restore ./bkp_01jf3….ketbak --mode replace --scope env:env_01jf… --yes
 ket backup create --scope instance --to file:///mnt/backups --encrypt keyring+passphrase
+ket backup check
 ```
 
 | Input | Where it comes from |
@@ -258,7 +259,7 @@ ket backup create --scope instance --to file:///mnt/backups --encrypt keyring+pa
 
 Other flags: `--json`, `--accept-unauthenticated`, `--skip-preverify`, `--skip-pre-restore`, `--allow-dev-format`
 (development-build files). Exit codes: 0 ok, 1 any other failure (destination, I/O or permission errors), 2 usage or missing
-input, 3 verification mismatch, 4 key failure, 5 version refused.
+input, 3 verification mismatch (`restore`) or a problem found (`check`), 4 key failure, 5 version refused.
 
 ### Into a fresh install with `ket-setup`
 
@@ -266,6 +267,58 @@ input, 3 verification mismatch, 4 key failure, 5 version refused.
 install questions (prefilled from `--bill <file>`), asks for the keyring or the passphrase, creates the containers with
 Ket stopped, runs `backup restore --mode empty` through the image and starts Ket. Details, flags and exit codes:
 [Installing with `ket-setup`](setup-cli.md#restore-a-backup-into-a-fresh-install).
+
+## Check a restored instance
+
+A backup is proven only by restoring it. `ket backup check` tells whether an instance is ready to serve: every
+migration is applied, the keyring opens the stored secrets, every analytics table can be read and the bundle of every
+deployed script is intact. It writes nothing. Exit code 0 is ready, 3 is a problem, one per line. On DuckDB stop Ket
+first: only one process can open the file.
+
+To know that nothing was lost, compare the restored instance with the one you backed up:
+
+```sh
+# on the source, with Ket stopped, right before the backup
+ket backup check --json > expected.json
+ket backup create --to file:///mnt/backups --encrypt keyring
+
+# on the restored instance, before Ket starts
+ket backup restore /mnt/backups/bkp_01jf3….ketbak --mode empty --yes
+ket backup check --against expected.json
+```
+
+The report holds, for the whole instance:
+
+| Part | What is compared |
+|---|---|
+| App database | the rows of every table. A restore writes its own audit, webhook and job rows, so those tables may have more |
+| Analytics | the rows of every table, and a checksum of all values that is the same on ClickHouse, DuckDB and Doris |
+| Flags | the result of every flag for 50 made-up users in every environment, at the same point in time |
+| Scripts | the version, source hash and hooks of every live deployment |
+
+So the two sides may run different databases. The report contains counts and hashes, no data and no secrets. The
+checksum reads every row: tables above `--checksum-max` rows (default 1000000) are only counted, `0` counts all of
+them. With `--against`, a running Ket is refused, because rows it writes would show up as differences.
+
+### Restore drill
+
+Repeat this on a schedule, not only after an incident; once per release or per quarter is common. For an install with
+`ket-setup`, restore the newest backup under another name and other ports, check it, and remove it:
+
+```sh
+./ket-setup restore --from "r2://<account_id>/ket-backups/instance/2026/12/bkp_01jf3….ketbak" --name ket-drill
+docker exec ket-drill /opt/ket/bin/ket-entry backup check
+./ket-setup uninstall --name ket-drill --volumes
+```
+
+Write down how long it took: that is your recovery time (RTO). A restored copy has the same plans, webhooks and
+integrations as the original, so give the drill a host without access to production systems, or remove it right after
+the check. If you erase user data on request, run `compliance.reapply_erasures` after every real restore.
+
+Ket's own drill is `node scripts/backup-drill/drill.mjs --build` in the repo (workflow `backup-drill.yml`): it fills
+Ket on Postgres and ClickHouse, backs it up to a file, a fake R2 and a fake Hugging Face bucket, destroys every
+volume, restores into the same databases, into SQLite with DuckDB and into Postgres with DuckDB, runs the comparison
+above, deploys a script on each restored instance and records the recovery times in `.drill/result.json`.
 
 ## Maintenance mode
 

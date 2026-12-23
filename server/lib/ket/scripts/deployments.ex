@@ -763,7 +763,9 @@ defmodule Ket.Scripts.Deployments do
     )
   end
 
-  defp active(env_id) do
+  @doc "The env's active deployments with their versions and scripts: `[{deployment, version, script}]`."
+  @spec active(String.t()) :: [{Deployment.t(), Version.t(), Script.t()}]
+  def active(env_id) do
     Repo.all(
       from(d in Deployment,
         join: v in Version,
