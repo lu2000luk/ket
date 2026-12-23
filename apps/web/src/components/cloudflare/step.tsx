@@ -17,10 +17,13 @@ export interface StepProps {
 
 export function StepFrame({
   onBack,
+  backLabel,
   actions,
   children,
 }: {
   onBack: () => void;
+  /** where the button leads, when it is not the step before */
+  backLabel?: string;
   actions: ReactNode;
   children: ReactNode;
 }) {
@@ -29,8 +32,8 @@ export function StepFrame({
       <DialogPanel className="flex min-h-96 flex-col gap-4">{children}</DialogPanel>
       <DialogFooter>
         <Button type="button" variant="ghost" className="sm:me-auto" onClick={onBack}>
-          <ArrowLeft aria-hidden className="rtl:rotate-180" />
-          {t("cf.back")}
+          {!backLabel && <ArrowLeft aria-hidden className="rtl:rotate-180" />}
+          {backLabel ?? t("cf.back")}
         </Button>
         {actions}
       </DialogFooter>

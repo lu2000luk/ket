@@ -1,5 +1,6 @@
-// The `/requests` hint (28 §8, #588): requests came through Cloudflare, nothing of Cloudflare is connected yet. It
-// floats over the end of the page, so it moves nothing when it appears, and stays away once dismissed.
+// Requests came through Cloudflare, nothing of Cloudflare is connected yet (28 §8, #588): the `/requests` hint, which
+// floats over the end of the page, so it moves nothing when it appears, and stays away once dismissed; and the button in
+// the Edge section of a request without a row from Cloudflare.
 import { X } from "lucide-react";
 import { kindIcon } from "@/components/brand-icons";
 import { Button } from "@/components/ui/button";
@@ -9,6 +10,24 @@ import type { Out } from "@/lib/scripts";
 import type { MeOrg } from "@/lib/session";
 import { useDismissed } from "@/lib/sidebar";
 import { ConnectButton, mayConnect } from "./launcher";
+
+/** Whether to offer the connection: a role that may, and no destination or job in the environment. */
+function useOffer(org: MeOrg, envId: string, seen: boolean) {
+  const ask = seen && mayConnect(org, envId);
+  const input = { env_id: envId, limit: 1 };
+  const opts = { enabled: ask, staleTime: 60_000 };
+  const destinations = useOpQuery<Out<"cloudflare_destinations.list">>(
+    "cloudflare_destinations.list",
+    input,
+    opts,
+  );
+  const jobs = useOpQuery<Out<"cloudflare_logpush.list">>("cloudflare_logpush.list", input, opts);
+  return ask && destinations.data?.destinations?.length === 0 && jobs.data?.jobs?.length === 0;
+}
+
+export function EdgeConnect({ org, envId }: { org: MeOrg; envId: string }) {
+  return useOffer(org, envId, true) && <ConnectButton org={org} envId={envId} size="sm" />;
+}
 
 export function CloudflareBanner({
   org,
@@ -21,20 +40,8 @@ export function CloudflareBanner({
   seen: boolean;
 }) {
   const [isDismissed, dismiss] = useDismissed("cloudflare");
-  const ask = seen && !isDismissed(envId) && mayConnect(org, envId);
-  const opts = { enabled: ask, staleTime: 60_000 };
-  const destinations = useOpQuery<Out<"cloudflare_destinations.list">>(
-    "cloudflare_destinations.list",
-    { env_id: envId, limit: 1 },
-    opts,
-  );
-  const jobs = useOpQuery<Out<"cloudflare_logpush.list">>(
-    "cloudflare_logpush.list",
-    { env_id: envId, limit: 1 },
-    opts,
-  );
-  if (!ask || destinations.data?.destinations?.length !== 0 || jobs.data?.jobs?.length !== 0)
-    return null;
+  const offer = useOffer(org, envId, seen && !isDismissed(envId));
+  if (!offer) return null;
   return (
     <aside
       aria-label={t("cf.title")}

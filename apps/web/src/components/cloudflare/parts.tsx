@@ -168,15 +168,17 @@ export function OutLink({
   href,
   children,
   variant = "outline",
+  size,
 }: {
   href: string | undefined;
   children: ReactNode;
   variant?: "outline" | "ghost";
+  size?: "sm";
 }) {
   if (!href) return null;
   return (
     <Button
-      size="sm"
+      size={size}
       variant={variant}
       render={<a href={href} target="_blank" rel="noreferrer noopener" />}
     >

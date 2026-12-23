@@ -37,6 +37,7 @@ export function CloudflareOverview({ c }: { c: CfContext }) {
     return (
       <EmptyState
         title={t("cf.empty")}
+        firstRun
         action={
           c.write && <Button onClick={() => c.connect()}>{t("cf.connect_cloudflare")}</Button>
         }
@@ -425,7 +426,13 @@ function Created({ c, s }: { c: CfContext; s: Status }) {
               cell: (r) => <span className="font-mono text-mono">{r.name}</span>,
             },
             { id: "type", header: t("cf.what"), cell: (r) => t(`cf.type_${r.type}`) },
-            { id: "env", header: t("cf.env"), title: (r) => r.env, cell: (r) => r.env ?? "—" },
+            {
+              id: "env",
+              header: t("cf.env"),
+              className: "max-lg:hidden",
+              title: (r) => r.env,
+              cell: (r) => r.env ?? "—",
+            },
             { id: "state", header: t("cf.status"), cell: (r) => r.state },
           ]}
           rows={rows}

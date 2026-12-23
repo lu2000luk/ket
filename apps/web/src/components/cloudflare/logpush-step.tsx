@@ -11,7 +11,6 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { CodeBlock } from "@/components/ui/code-block";
-import { CopyValue } from "@/components/ui/copy-value";
 import {
   Dialog,
   DialogFooter,
@@ -65,7 +64,13 @@ export function LogpushStep({
   conn,
   onNext,
   onBack,
-}: StepProps & { org: MeOrg; conn: Conn }) {
+  alone,
+}: StepProps & {
+  org: MeOrg;
+  conn: Conn;
+  /** a dialog of its own, where Back leads to a job by hand */
+  alone?: boolean;
+}) {
   const api = useApi();
   const qc = useQueryClient();
   const [datasets, setDatasets] = useState<string[]>([]);
@@ -121,10 +126,11 @@ export function LogpushStep({
   return (
     <StepFrame
       onBack={onBack}
+      backLabel={alone ? t("cf.by_hand") : undefined}
       actions={
         <>
           <Button type="button" variant="outline" disabled={busy} onClick={onNext}>
-            {t("cf.skip")}
+            {t(alone ? "common.cancel" : "cf.skip")}
           </Button>
           <Button
             type="button"
@@ -133,7 +139,7 @@ export function LogpushStep({
             onClick={() => (todo.length ? create(todo) : onNext())}
           >
             {todo.length === 0
-              ? t("cf.next")
+              ? t(!alone ? "cf.next" : plans.length ? "cf.done" : "cf.create_job")
               : todo.length === 1
                 ? t("cf.create_jobs_1")
                 : t("cf.create_jobs_n", { n: formatNumber(todo.length) })}
@@ -310,6 +316,7 @@ export default function JobDialog({
               conn={conn}
               onNext={close}
               onBack={() => setManual(true)}
+              alone
             />
           ) : (
             <PasteJob envId={envId} onDone={close} />
@@ -414,12 +421,16 @@ export function PastedJob({
           <AlertDescription className="text-foreground">{t("cf.job_shown_once")}</AlertDescription>
         </Alert>
         {job.destination_conf && (
-          <Field>
-            <FieldLabel>{t("cf.destination_conf")}</FieldLabel>
-            <span className="min-w-0 [overflow-wrap:anywhere]">
-              <CopyValue value={job.destination_conf} label={t("cf.destination_conf")} />
+          <div className="flex flex-col gap-1.5">
+            <span className="font-medium text-body text-muted-foreground">
+              {t("cf.destination_conf")}
             </span>
-          </Field>
+            <CodeBlock
+              label={t("cf.destination_conf")}
+              text={job.destination_conf}
+              className="whitespace-pre-wrap break-all"
+            />
+          </div>
         )}
         {job.curl && (
           <Disclosure title={t("cf.with_curl")} defaultOpen>

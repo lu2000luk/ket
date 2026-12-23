@@ -172,6 +172,7 @@ export const cloudflareEn = {
   "cf.send_hits_hint": "Off by default: hits never reach your server and are most of the volume.",
   "cf.jobs": "Logpush jobs",
   "cf.exists": "Exists",
+  "cf.by_hand": "Create by hand",
   "cf.create_job": "Create job",
   "cf.create_jobs_1": "Create 1 job",
   "cf.create_jobs_n": "Create {n} jobs",

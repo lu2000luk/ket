@@ -90,7 +90,13 @@ function Detail({ envId, d, write }: { envId: string; d: Destination; write: boo
                   ...(cf.error || cf.problem
                     ? [[t("cf.cloudflare_error"), cf.error || cf.problem]]
                     : []),
-                  [t("cf.workers"), (cf.workers ?? []).join(", ") || "—"],
+                  [
+                    t("cf.workers"),
+                    // an account can have hundreds: the list scrolls, the settings below stay in reach
+                    <span key="w" className="block max-h-24 overflow-y-auto">
+                      {(cf.workers ?? []).join(", ") || "—"}
+                    </span>,
+                  ],
                 ] as [string, React.ReactNode][])
               : []),
             [t("cf.items"), formatNumber(n.items ?? 0)],

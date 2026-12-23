@@ -246,7 +246,10 @@ function Signal({ s }: { s: Worker["traces"] }) {
       </span>
     );
   return (
-    <span className="block max-w-56 truncate font-mono text-mono" title={own.join(", ")}>
+    <span
+      className="block max-w-56 truncate max-lg:max-w-28 font-mono text-mono"
+      title={own.join(", ")}
+    >
       {own.join(", ")}
     </span>
   );

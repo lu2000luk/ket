@@ -56,6 +56,7 @@ export function CloudflareZones({ c }: { c: CfContext }) {
       cell: (z) => (
         // the row opens on click; the switch must not
         <Switch
+          className="align-middle"
           aria-label={t("cf.traffic_metrics_of", { zone: z.name ?? "" })}
           checked={traffic.includes(z.id ?? "")}
           disabled={!c.admin || save.isPending}

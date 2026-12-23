@@ -36,7 +36,9 @@ export function PermissionList({ tokenUrl }: { tokenUrl: string | undefined }) {
         <h3 id="cf-permissions" className="font-medium text-body">
           {t("cf.permissions")}
         </h3>
-        <OutLink href={tokenUrl}>{t("cf.create_token")}</OutLink>
+        <OutLink href={tokenUrl} size="sm">
+          {t("cf.create_token")}
+        </OutLink>
       </div>
       <dl className="grid gap-x-6 gap-y-1.5 text-body sm:grid-cols-[max-content_minmax(0,1fr)]">
         {PERMISSIONS.map((p) => (

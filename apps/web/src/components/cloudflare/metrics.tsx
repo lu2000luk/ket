@@ -379,6 +379,7 @@ function Reading({ c, s }: { c: CfContext; s: Streams }) {
                 id: "queries",
                 header: t("cf.queries"),
                 numeric: true,
+                className: "max-lg:hidden",
                 cell: (r) => formatNumber(r.queries ?? 0),
               },
               { id: "last", header: t("cf.last_run"), cell: (r) => <Ago at={r.last_run_at} /> },
