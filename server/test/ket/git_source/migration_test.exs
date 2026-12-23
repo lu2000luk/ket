@@ -83,7 +83,7 @@ defmodule Ket.GitSource.MigrationTest do
 
     FakeForge.route(fake, "GET", "/repos/acme/app", {200, repo})
 
-    c = %{org: org, prj: prj, prod: prod, staging: staging, work: work, fake: fake}
+    c = %{org: org, prj: prj, prod: prod, staging: staging, work: work, fake: fake, repo: repo}
     c = Map.merge(c, %{admin: member(c, "ada", "admin"), dev: member(c, "bob", "viewer")})
 
     {:ok, i, secret} =
@@ -414,6 +414,92 @@ defmodule Ket.GitSource.MigrationTest do
     assert there(c) == here(c)
   end
 
+  test "a move that was ended while it runs stops there, and the next one is the only one that switches",
+       c do
+    project!(c)
+    me = self()
+
+    # as the minute job would once the lease ran out, in the middle of the run
+    hooks(c, fn _ ->
+      send(me, {:lease, Migration.latest(c.prj.id).lease_until})
+      Migration.reap(DateTime.add(DateTime.utc_now(), 1, :day))
+      {201, %{"id" => 1}}
+    end)
+
+    m = move!(c, "git_source.migrate_to_forge", to_forge(%{apply_protection: true}))
+    assert %{status: "failed", error: "the node running it stopped" <> _} = m
+    assert %{status: "failed"} = Enum.find(m.steps, &(&1.key == "webhook"))
+    assert GitSource.active(c.prj.id) == nil
+    assert %Repository{frozen_until: nil} = Store.get_repo(c.prj.id)
+    # each step had its whole time
+    assert_received {:lease, until}
+    assert DateTime.diff(until, DateTime.utc_now()) > 600
+
+    hooks(c, {201, %{"id" => 1}})
+    assert %{status: "done"} = move!(c, "git_source.migrate_to_forge", to_forge())
+
+    types =
+      for j <- Oban.Testing.all_enqueued(repo: Repo.impl(), worker: Ket.Webhooks.Dispatch),
+          do: j.args["type"]
+
+    assert %{"git_source.migration_failed" => 1, "git_source.migrated" => 1} =
+             Enum.frequencies(types)
+  end
+
+  test "the survey of a run has the time of the longest fetch", c do
+    project!(c)
+    me = self()
+    op!(c, "git_source.migrate_to_forge", to_forge())
+
+    FakeForge.route(c.fake, "GET", "/repos/acme/app", fn _ ->
+      send(me, {:lease, Migration.latest(c.prj.id).lease_until})
+      {200, c.repo}
+    end)
+
+    Oban.drain_queue(queue: :git_source)
+    assert_received {:lease, until}
+    assert DateTime.diff(until, DateTime.utc_now()) > 600
+  end
+
+  test "a run that dies after the switch leaves a finished move and says what is left", c do
+    commit!(c, "main", "// v1\n")
+
+    FakeForge.route(
+      c.fake,
+      "PUT",
+      "/repos/acme/app/branches/env%2Fproduction/protection",
+      fn _ ->
+        Migration.reap(DateTime.add(DateTime.utc_now(), 1, :day))
+        {200, %{}}
+      end
+    )
+
+    m = move!(c, "git_source.migrate_to_forge", to_forge(%{apply_protection: true}))
+    assert %{status: "done", error: nil} = m
+    assert %{key: "protection", status: "warning", detail: detail} = List.last(m.steps)
+    assert detail =~ "by hand"
+    assert %Source{mode: :forge} = GitSource.active(c.prj.id)
+  end
+
+  test "without atomic pushes, a rerun goes on after the first commit moved aside", c do
+    refs = project!(c)
+    readme = Fake.commit!(c.work, "main", %{"README.md" => "hi\n"}, "Initial commit")
+    git(c, ["config", "receive.advertiseAtomic", "false"])
+    Fake.protect!(c.work, "main")
+    forced = to_forge(%{force_into_empty_branches: true})
+
+    assert %{status: "failed"} = move!(c, "git_source.migrate_to_forge", forced)
+    assert %{"refs/heads/before-ket" => ^readme, "refs/heads/main" => ^readme} = there(c)
+
+    # without the switch it is refused as before
+    assert {:error, %Error{details: %{reason: "first_commit"}}} =
+             op(c, "git_source.migrate_to_forge", to_forge())
+
+    File.rm!(Path.join([bare(c), "hooks", "update"]))
+    assert %{status: "done"} = move!(c, "git_source.migrate_to_forge", forced)
+    assert there(c) == Map.put(refs, "refs/heads/before-ket", readme)
+  end
+
   test "a refused push says why, leaves the project as it was, and the rerun finishes it", c do
     refs = project!(c)
     Fake.protect!(c.work, "topic/x", "GH013: Repository rule violations found")
@@ -501,5 +587,19 @@ defmodule Ket.GitSource.MigrationTest do
 
     assert detail =~ "env/staging: " and detail =~ "Upgrade to GitHub Pro" and
              not (detail =~ "env/production")
+  end
+
+  test "a rule the branch had already is kept, and said", c do
+    commit!(c, "main", "// v1\n")
+
+    for env <- ~w(production staging) do
+      path = "/repos/acme/app/branches/env%2F#{env}/protection"
+      FakeForge.route(c.fake, "PUT", path, {200, %{}})
+      if env == "production", do: FakeForge.route(c.fake, "GET", path, {200, %{}})
+    end
+
+    m = move!(c, "git_source.migrate_to_forge", to_forge(%{apply_protection: true}))
+    assert %{key: "protection", status: "warning", detail: detail} = List.last(m.steps)
+    assert detail =~ "env/production: it had a rule already" and not (detail =~ "env/staging")
   end
 end

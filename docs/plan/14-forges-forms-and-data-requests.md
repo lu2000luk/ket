@@ -280,10 +280,10 @@ The forge is the source of truth, so Ket never force-pushes and never merges on 
 
 **As built (Milestone H, #270).** `Ket.GitSource.Migration` (table `git_migrations`, `gmg_`) surveys, starts and runs a move; `Ket.GitSource.Jobs.Migrate` is its job, once at a time per project. Differences and additions:
 
-- The freeze is a lease (`git_repos.frozen_until`), renewed at every step, so a node that dies never leaves a project frozen; the minute job marks such a run failed. Until the switch nothing changed for the project, and starting again pushes only what is missing. There is no cancel.
+- The freeze is a lease (`git_repos.frozen_until`), renewed at every step, so a node that dies never leaves a project frozen; the minute job marks such a run failed (done, with a warning, when it had switched already). Every write of a run requires that the move is still `running`, so one that was ended never switches, pushes on or freezes again. Until the switch nothing changed for the project, and starting again pushes only what is missing. There is no cancel.
 - A rollback, an approved deploy or a canary's end does not wait for the freeze: the switch happens in one transaction only if Ket's refs are still what was pushed, else the push runs again (up to 5 rounds).
-- "Empty" means that the repository holds no commit Ket does not have, so a rerun and a repository that was a push mirror are accepted. The lone first commit moves to `before-ket`, only when a branch of Ket needs its place.
-- `apply_protection` runs after the switch, since the rules would refuse Ket's own push. Default branch, webhook and protection are warnings when the token may not set them.
+- "Empty" means that the repository holds no commit Ket does not have, so a rerun and a repository that was a push mirror are accepted. The lone first commit moves to `before-ket`, only when a branch of Ket needs its place; a rerun recognises it there (servers without atomic pushes take it in a push of its own).
+- `apply_protection` runs after the switch, since the rules would refuse Ket's own push. Default branch, webhook and protection are warnings when the token may not set them, protection also when the branch had a rule, which Ket keeps.
 - Both directions refuse while any deploy request is pending. `git_source.update` still switches either way without moving history.
 - `keep_as_mirror` links the forge as a remote on `mirror/*` with auto deploy off; `mirror_secret` names its token.
 - Webhook event and alert source `git_source.migrated`.

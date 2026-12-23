@@ -20,8 +20,9 @@ defmodule Ket.GitSource.Migration do
   To Ket: `fetch` follows the forge a last time under the freeze, `switch` makes Ket's repository the primary, closes
   the pull requests here and optionally keeps the forge as a linked remote on `mirror/*` branches.
 
-  The freeze is a lease renewed at every step. A run whose node died holds nothing after it, and `reap/1` (every
-  minute) marks it failed. Until the switch the project works as before, so a failed run is simply started again.
+  The freeze is a lease renewed before every long request. A run whose node died holds nothing after it, and `reap/1`
+  (every minute) ends it. Every write of a run asks for `status` `running`: one that was ended stops there. Until the
+  switch the project works as before, so a failed run is simply started again; after it a move counts as done.
   """
   use Ket.ID.Schema, prefix: "gmg"
 
@@ -42,6 +43,7 @@ defmodule Ket.GitSource.Migration do
   # what a step needs besides its longest request
   @lease_margin_s 120
   @queue_lease_s 3_600
+  @aside "before-ket"
 
   schema "git_migrations" do
     field :project_id, Ket.ID.Type, prefix: "prj"
@@ -258,25 +260,39 @@ defmodule Ket.GitSource.Migration do
 
     changed = for i <- items, i.status == "update", not behind?.(i), do: ref_of(i)
 
-    unknown =
-      for {kind, refs} <- [{"refs/heads/", remote.heads}, {"refs/tags/", remote.tags}],
-          {name, sha} <- refs,
-          not MapSet.member?(known, sha),
-          do: kind <> name
+    make_room(c, items, Enum.sort(Enum.uniq(changed ++ unknown(remote, known))), remote, params)
+  end
 
-    foreign = Enum.sort(Enum.uniq(changed ++ unknown))
+  defp unknown(remote, known) do
+    for {kind, refs} <- [{"refs/heads/", remote.heads}, {"refs/tags/", remote.tags}],
+        {name, sha} <- refs,
+        not MapSet.member?(known, sha),
+        do: kind <> name
+  end
 
+  defp make_room(c, items, foreign, remote, params) do
     cond do
       foreign == [] ->
         {items, nil, []}
 
-      params["force_into_empty_branches"] && initial?(c, foreign, remote) ->
-        [ref] = foreign
-        {items, aside(ref, items, remote), []}
+      params["force_into_empty_branches"] && initial?(c, foreign -- kept(foreign, remote), remote) ->
+        kept = kept(foreign, remote)
+        [ref] = foreign -- kept
+        {items, if(kept == [], do: aside(ref, items, remote)), []}
 
       true ->
-        {items, nil, [not_empty(c.source, foreign, initial?(c, foreign, remote))]}
+        first? = initial?(c, foreign -- kept(foreign, remote), remote)
+        {items, nil, [not_empty(c.source, foreign, first?)]}
     end
+  end
+
+  # what a move that stopped halfway put aside already: the commit in the way, on a branch of Ket's making
+  defp kept(foreign, remote) do
+    sha = &remote.heads[String.replace_prefix(&1, "refs/heads/", "")]
+
+    for "refs/heads/" <> @aside <> _ = ref <- foreign,
+        Enum.any?(foreign, &(&1 != ref and sha.(&1) == sha.(ref))),
+        do: ref
   end
 
   defp initial?(c, ["refs/heads/" <> branch], remote) do
@@ -301,8 +317,8 @@ defmodule Ket.GitSource.Migration do
 
       names =
         Stream.concat(
-          ["before-ket"],
-          Stream.map(Stream.iterate(2, &(&1 + 1)), &"before-ket-#{&1}")
+          [@aside],
+          Stream.map(Stream.iterate(2, &(&1 + 1)), &"#{@aside}-#{&1}")
         )
 
       %{
@@ -436,26 +452,26 @@ defmodule Ket.GitSource.Migration do
       created_by: actor.id
     }
 
-    running =
-      from m in __MODULE__,
-        where: m.project_id == ^target.project_id and m.status in [:queued, :running]
+    # one move at a time: the partial unique index decides, by the name each database gives it
+    row
+    |> Ecto.Changeset.change()
+    |> Ecto.Changeset.unique_constraint(:project_id)
+    |> Ecto.Changeset.unique_constraint(:project_id, name: :git_migrations_running_index)
+    |> Repo.insert()
+    |> case do
+      {:ok, m} ->
+        if Oban.whereis(Oban),
+          do: {:ok, _} = Oban.insert(Jobs.Migrate.new(%{migration: m.id}))
 
-    if Repo.exists?(running) do
-      {:error,
-       Error.new(
-         :conflict,
-         "a migration of this project is running already (git_source.migration_status)",
-         %{
-           reason: "migrating"
-         }
-       )}
-    else
-      m = Repo.insert!(row)
+        {:ok, m}
 
-      if Oban.whereis(Oban),
-        do: {:ok, _} = Oban.insert(Jobs.Migrate.new(%{migration: m.id}))
-
-      {:ok, m}
+      {:error, _} ->
+        {:error,
+         Error.new(
+           :conflict,
+           "a migration of this project is running already (git_source.migration_status)",
+           %{reason: "migrating"}
+         )}
     end
   end
 
@@ -487,8 +503,12 @@ defmodule Ket.GitSource.Migration do
   defp guarded(m) do
     result =
       try do
-        move(m)
+        with {:ok, m} <- move(m), do: finish(m)
       catch
+        :throw, :ended ->
+          Logger.warning("git migration #{m.id} was ended while it ran: this run stops")
+          :ok
+
         kind, reason ->
           Logger.error(
             "git migration #{m.id}: " <> Exception.format(kind, reason, __STACKTRACE__)
@@ -501,10 +521,8 @@ defmodule Ket.GitSource.Migration do
            )}
       end
 
-    case result do
-      {:ok, m} -> finish(m)
-      {:error, %Error{message: msg}} -> fail(m.id, msg)
-    end
+    with {:error, %Error{message: msg}} <- result,
+         do: fail(from(x in __MODULE__, where: x.id == ^m.id and x.status == :running), msg)
   end
 
   defp move(m) do
@@ -512,7 +530,7 @@ defmodule Ket.GitSource.Migration do
     target = %{org_id: project.org_id, project_id: project.id}
 
     with {:ok, actor} <- actor(m, project),
-         m = step(m, "check", "running"),
+         m = m |> renew(GitSource.get(m.project_id) || %Source{}) |> step("check", "running"),
          {:ok, sv} <- survey(target, m.direction, m.params),
          :ok <- clear(sv) do
       go(step(m, "check", "done"), target, actor, sv)
@@ -529,8 +547,9 @@ defmodule Ket.GitSource.Migration do
 
   defp go(%{direction: :to_forge} = m, target, actor, sv) do
     with {:ok, m, sv} <- push(m, target, sv, @rounds),
-         m = setup(m, "default_branch", fn -> default_branch(sv) end),
-         m = setup(m, "webhook", fn -> webhook(target, sv) end),
+         s = sv.ctx.source,
+         m = m |> freeze(s) |> setup("default_branch", fn -> default_branch(sv) end),
+         m = m |> freeze(s) |> setup("webhook", fn -> webhook(target, sv) end),
          {:ok, m, sv} <- switch(m, target, actor, sv, @rounds) do
       {:ok, if(m.params["apply_protection"], do: protect(m, sv), else: m)}
     end
@@ -567,6 +586,8 @@ defmodule Ket.GitSource.Migration do
 
       # an answer that never came, or somebody else pushed: what the forge has now decides
       {:again, _why} when rounds > 1 ->
+        m = freeze(m, s)
+
         with {:ok, again} <- survey(target, :to_forge, m.params),
              :ok <- clear(again),
              do: push(m, target, again, rounds - 1)
@@ -585,7 +606,7 @@ defmodule Ket.GitSource.Migration do
     |> Enum.reduce_while({:ok, m, sv.ctx.remote, sv.aside}, fn batch, {:ok, m, remote, aside} ->
       m = freeze(m, sv.ctx.source)
 
-      case send_batch(sv.ctx, batch, remote, aside) do
+      case send_batch(m, sv.ctx, batch, remote, aside) do
         :ok ->
           m = update(m, refs_done: m.refs_done + length(batch))
           {:cont, {:ok, m, pushed(remote, batch), nil}}
@@ -605,7 +626,7 @@ defmodule Ket.GitSource.Migration do
 
   # shortcut: a batch is one pack held in memory (the client streams no body); split a branch's history over several
   # pushes when a project's repository outgrows that
-  defp send_batch(c, batch, remote, aside) do
+  defp send_batch(m, c, batch, remote, aside) do
     pid = c.project.id
     pack = batch |> then(&missing(pid, &1, remote)) |> UploadPack.pack(pid) |> Enum.to_list()
 
@@ -632,21 +653,25 @@ defmodule Ket.GitSource.Migration do
 
       {:error, msg} ->
         if msg =~ "atomic pushes" and length(commands) > 1,
-          do: one_by_one(c, batch, remote, aside),
+          do: one_by_one(m, c, batch, remote, aside),
           else: {:again, push_error(c.source, msg)}
     end
   end
 
   # a server without atomic pushes takes one ref per push, the aside branch before the one that takes its place
-  defp one_by_one(c, batch, remote, aside) do
+  defp one_by_one(m, c, batch, remote, aside) do
     first =
       if aside,
         do: only(c, %{name: "refs/heads/" <> aside.to, old: nil, new: aside.sha}),
         else: :ok
 
     Enum.reduce_while(batch, {first, remote}, fn
-      i, {:ok, remote} -> {:cont, {send_batch(c, [i], remote, nil), pushed(remote, [i])}}
-      _i, stop -> {:halt, stop}
+      i, {:ok, remote} ->
+        freeze(m, c.source)
+        {:cont, {send_batch(m, c, [i], remote, nil), pushed(remote, [i])}}
+
+      _i, stop ->
+        {:halt, stop}
     end)
     |> elem(0)
   end
@@ -760,20 +785,32 @@ defmodule Ket.GitSource.Migration do
 
   defp protect(m, %{ctx: c} = sv) do
     setup(m, "protection", fn ->
-      failed =
-        for p <- sv.protection,
-            {:error, %Error{message: msg}} <- [
-              call(c, fn ->
-                c.mod.protect_branch(c.inst, c.source.repository, p.branch, p.review)
-              end)
-            ],
-            do: "#{p.branch}: #{msg}"
+      answers =
+        for p <- sv.protection do
+          renew(m, c.source)
+          rule = fn -> c.mod.protect_branch(c.inst, c.source.repository, p.branch, p.review) end
+          {p, call(c, rule)}
+        end
 
-      if failed == [],
-        do: {:ok, Enum.map_join(sv.protection, ", ", & &1.branch)},
-        else:
-          {:error, Error.new(:connector_error, "set these by hand. " <> Enum.join(failed, "; "))}
+      failed = for {p, {:error, %Error{message: msg}}} <- answers, do: "#{p.branch}: #{msg}"
+      # a rule of the forge's own may ask for less, and Ket does not change it
+      kept = for {p, {:ok, :exists}} <- answers, do: own_rule(p)
+
+      case failed ++ kept do
+        [] ->
+          {:ok, Enum.map_join(sv.protection, ", ", & &1.branch)}
+
+        why ->
+          {:error, Error.new(:connector_error, "Set these by hand. " <> Enum.join(why, "; "))}
+      end
     end)
+  end
+
+  defp own_rule(p) do
+    review = if p.review, do: ", and asks for an approved pull request"
+
+    "#{p.branch}: it had a rule already, which was kept. Check on the forge that it forbids force pushes and " <>
+      "deletion#{review}"
   end
 
   defp switch(m, target, actor, sv, rounds) do
@@ -783,14 +820,16 @@ defmodule Ket.GitSource.Migration do
       Repo.transact_write(fn ->
         with :ok <- quiet(target.project_id),
              :ok <- unmoved(sv),
-             do: {:ok, switched(m, target, actor, sv)}
+             do: {:ok, m |> step("switch", "done") |> switched(target, actor, sv)}
       end)
 
     case tx do
       {:ok, m} ->
-        {:ok, step(m, "switch", "done"), sv}
+        {:ok, m, sv}
 
       {:error, :moved} ->
+        m = freeze(m, sv.ctx.source)
+
         with {:ok, again} <- survey(target, :to_forge, m.params),
              :ok <- clear(again),
              {:ok, m, again} <- push(m, target, again, rounds - 1),
@@ -881,7 +920,8 @@ defmodule Ket.GitSource.Migration do
 
     with {:ok, link} <- mirror(m, s, target) do
       audit(m, target, s)
-      {:ok, {thaw(m), closed, link}}
+      m = step(m, "switch", "done", back_detail(closed, link))
+      {:ok, thaw(m)}
     end
   end
 
@@ -897,8 +937,8 @@ defmodule Ket.GitSource.Migration do
       end)
 
     case tx do
-      {:ok, {m, closed, link}} ->
-        {:ok, step(m, "switch", "done", back_detail(closed, link))}
+      {:ok, m} ->
+        {:ok, m}
 
       {:error, :sent} ->
         with {:ok, m} <- fetch(m, s, System.monotonic_time(:second) + s.write_timeout_s + 5),
@@ -985,10 +1025,16 @@ defmodule Ket.GitSource.Migration do
 
   # writes wait from here for as long as one step can take
   defp freeze(m, s) do
-    until = in_seconds(s.fetch_timeout_s + @lease_margin_s)
-    {:ok, _} = m.project_id |> GitDeploy.repo() |> GitStore.update_repo(%{frozen_until: until})
-    update(m, lease_until: until)
+    # the lease first: a run that was ended must not freeze the project again
+    m = renew(m, s)
+
+    {:ok, _} =
+      m.project_id |> GitDeploy.repo() |> GitStore.update_repo(%{frozen_until: m.lease_until})
+
+    m
   end
+
+  defp renew(m, s), do: update(m, lease_until: in_seconds(s.fetch_timeout_s + @lease_margin_s))
 
   defp thaw(m) do
     if repo = GitStore.get_repo(m.project_id),
@@ -1005,7 +1051,16 @@ defmodule Ket.GitSource.Migration do
     update(m, steps: steps)
   end
 
-  defp update(m, changes), do: Repo.update!(Ecto.Changeset.change(m, changes))
+  # only while the move is this run's: after `reap/1` another one may hold the project
+  defp update(m, changes) do
+    q = from x in __MODULE__, where: x.id == ^m.id and x.status == :running
+    changes = [updated_at: DateTime.utc_now()] ++ changes
+
+    case Repo.update_all(q, set: changes) do
+      {1, _} -> struct!(m, changes)
+      _ -> throw(:ended)
+    end
+  end
 
   defp finish(m) do
     m = update(m, status: :done, finished_at: DateTime.utc_now())
@@ -1013,18 +1068,43 @@ defmodule Ket.GitSource.Migration do
     :ok
   end
 
-  defp fail(id, msg) do
-    m = Repo.get!(__MODULE__, id)
-    thaw(m)
+  # ends the move `q` still finds; past the switch the project moved, and only a setting of the forge is left
+  defp fail(q, msg) do
+    msg = msg |> String.replace_invalid() |> String.slice(0, 2_000)
 
-    steps =
-      for s <- m.steps, do: if(s["status"] == "running", do: %{s | "status" => "failed"}, else: s)
+    case Repo.transact_write(fn -> stop(Repo.one(q), q, msg) end) do
+      {:ok, %{status: :done} = m} -> notify(m, "git_source.migrated", nil)
+      {:ok, m} -> notify(m, "git_source.migration_failed", m.error)
+      {:error, :ended} -> :ok
+    end
 
-    error = msg |> String.replace_invalid() |> String.slice(0, 2_000)
-    m = update(m, status: :failed, steps: steps, error: error, finished_at: DateTime.utc_now())
-    notify(m, "git_source.migration_failed", error)
     :ok
   end
+
+  defp stop(nil, _q, _msg), do: {:error, :ended}
+
+  defp stop(m, q, msg) do
+    moved? = Enum.any?(m.steps, &(&1["key"] == "switch" and &1["status"] == "done"))
+
+    changes = [
+      status: if(moved?, do: :done, else: :failed),
+      steps: for(s <- m.steps, do: stopped(s, moved?)),
+      error: if(!moved?, do: msg),
+      finished_at: DateTime.utc_now(),
+      updated_at: DateTime.utc_now()
+    ]
+
+    case Repo.update_all(q, set: changes) do
+      {1, _} -> {:ok, m |> struct!(changes) |> thaw()}
+      _ -> {:error, :ended}
+    end
+  end
+
+  defp stopped(%{"status" => status} = s, true) when status in ["running", "pending"],
+    do: %{s | "status" => "warning", "detail" => "Ket stopped before it was done: set it by hand"}
+
+  defp stopped(%{"status" => "running"} = s, false), do: %{s | "status" => "failed"}
+  defp stopped(s, _moved?), do: s
 
   @doc "Marks moves whose lease ran out before `now` as failed: their node stopped, or no node runs jobs."
   @spec reap(DateTime.t()) :: :ok
@@ -1033,7 +1113,8 @@ defmodule Ket.GitSource.Migration do
 
     for m <- Repo.all(q) do
       fail(
-        m.id,
+        # a run that renewed its lease meanwhile goes on
+        from(x in q, where: x.id == ^m.id),
         if(m.status == :queued,
           do:
             "no node with the jobs role picked it up. Check that one runs (KET_ROLES), then start again",

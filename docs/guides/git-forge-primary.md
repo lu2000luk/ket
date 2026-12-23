@@ -66,11 +66,11 @@ Without `dry_run` the move starts as a job; [`git_source.migration_status`](../r
 
 1. Commits, branches, deploys and pushes to Ket wait: they answer `423 migrating`. What runs keeps running, and a rollback still works and goes along.
 2. The branches and tags are pushed.
-3. The default branch and a webhook are set on the forge. When the token may not, the step ends as a `warning` with the reason, and you do it by hand.
+3. The default branch and a webhook are set on the forge. When the token may not, the step ends as a `warning` with the reason, and you do it by hand. **Settings → Git** shows it until you dismiss it.
 4. The forge becomes the primary, and writing works again.
-5. With `apply_protection`, the branch of every environment is protected: no force pushes, no deletion, and an approved pull request where the environment requires approvals. Without it the plan only lists these rules.
+5. With `apply_protection`, the branch of every environment is protected: no force pushes, no deletion, and an approved pull request where the environment requires approvals. Without it the plan only lists these rules. A branch that has a rule already keeps it, and the step says so as a `warning`: check that rule yourself.
 
-Until step 4 the project works as before. A move that fails says why and is simply started again; it sends only what is missing. If the server running it stops, writing works again after a few minutes at most.
+Until step 4 the project works as before. A move that fails says why and is simply started again; it sends only what is missing. If the server running it stops, writing works again when the longest request it could be waiting for is over: `fetch_timeout_s` and two minutes. A server that comes back later leaves that move alone. If it stopped after step 4, the project has moved, and the step it was at ends as a `warning`.
 
 You need `scripts:deploy` on every environment and `integrations:write`. The token needs to read and write contents; for steps 3 and 5 also administration (GitHub: Administration and Webhooks; GitLab: role Maintainer; Bitbucket: repository admin and webhooks; Gitea, Forgejo: an administrator of the repository). A [linked remote](../scripts/git.md#linked-remotes) of the same repository hands over its branch map.
 
