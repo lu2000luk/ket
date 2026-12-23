@@ -44568,6 +44568,446 @@
         "x-struct": "Elixir.Ket.Ops.Obs.Common.SourceStatus",
         "x-validate": null
       },
+      "LegalAssistResult": {
+        "properties": {
+          "ask": {
+            "description": "fill: what is still empty and nobody told",
+            "items": {
+              "properties": {
+                "name": {
+                  "description": "e.g. vars.months",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "question": {
+                  "description": "",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "change_summary": {
+            "description": "draft: what it does or changes",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "confidence": {
+            "type": "number",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "content": {
+            "additionalProperties": true,
+            "description": "draft: the template content, checked like legal_templates.create; of a clause only its variables",
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "cost_micros": {
+            "description": "",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "deviations": {
+            "description": "review: worst first",
+            "items": {
+              "properties": {
+                "change": {
+                  "description": "",
+                  "enum": [
+                    "added",
+                    "removed",
+                    "changed"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "clause": {
+                  "description": "number or heading",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "issue": {
+                  "description": "what it changes",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "ours": {
+                  "description": "the words of our text",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "risk": {
+                  "description": "",
+                  "enum": [
+                    "high",
+                    "medium",
+                    "low"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "suggestion": {
+                  "description": "the answer to give",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "theirs": {
+                  "description": "the counterparty's words",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "verified": {
+                  "description": "false: a quote is not in the text it names",
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "diff": {
+            "description": "draft of an existing template: its text before and after",
+            "nullable": true,
+            "properties": {
+              "added": {
+                "description": "added lines",
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "deleted": {
+                "description": "deleted lines",
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "hunks": {
+                "items": {
+                  "properties": {
+                    "lines": {
+                      "description": "each prefixed with a space, `-` or `+`",
+                      "items": {
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "type": "array",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "new_lines": {
+                      "type": "integer",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "new_start": {
+                      "type": "integer",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "old_lines": {
+                      "type": "integer",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "old_start": {
+                      "type": "integer",
+                      "x-struct": null,
+                      "x-validate": null
+                    }
+                  },
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "disclaimer": {
+            "description": "show it with every answer",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "errors": {
+            "items": {
+              "properties": {
+                "message": {
+                  "description": "",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "explanation": {
+            "items": {
+              "properties": {
+                "clause": {
+                  "description": "number or heading",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "quote": {
+                  "description": "",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "text": {
+                  "description": "in plain words",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "verified": {
+                  "description": "false: a quote is not in the text it names",
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "findings": {
+            "description": "check: worst first",
+            "items": {
+              "properties": {
+                "fix": {
+                  "description": "",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "item": {
+                  "description": "",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "kind": {
+                  "description": "",
+                  "enum": [
+                    "missing_recipient",
+                    "removed_recipient",
+                    "transfer_without_safeguard",
+                    "missing_location",
+                    "retention_differs",
+                    "missing_legal_basis",
+                    "contradiction"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "message": {
+                  "description": "",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "quote": {
+                  "description": "the words of the document",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "severity": {
+                  "description": "",
+                  "enum": [
+                    "high",
+                    "medium",
+                    "low"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "source": {
+                  "description": "facts: compared by Ket; model: read by the model",
+                  "enum": [
+                    "facts",
+                    "model"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "verified": {
+                  "description": "false: a quote is not in the text it names",
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "masked": {
+            "description": "people were hidden from the model",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "repaired": {
+            "description": "a second model call corrected the first",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "revisions": {
+            "description": "review: tracked changes in the counterparty's DOCX",
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "risk": {
+            "description": "the worst risk or severity",
+            "enum": [
+              "high",
+              "medium",
+              "low"
+            ],
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "saved": {
+            "description": "the Op that stored the result and what it changed",
+            "nullable": true,
+            "properties": {
+              "id": {
+                "description": "",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "op": {
+                "description": "",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "description": "low_confidence: usable, look twice; failed: see errors",
+            "enum": [
+              "ok",
+              "low_confidence",
+              "failed"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "summary": {
+            "description": "",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "task": {
+            "description": "",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "text": {
+            "description": "draft of a clause: its Markdown; summarize: the note for the notice",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "vars": {
+            "additionalProperties": true,
+            "description": "values of the template's own variables (`vars.*`), by name",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "task",
+          "status",
+          "disclaimer",
+          "errors",
+          "confidence",
+          "cost_micros"
+        ],
+        "title": "LegalAssistResult",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Legal.AssistRun.Output",
+        "x-validate": null
+      },
       "DsrSubmissionsCreateOutput": {
         "properties": {
           "status_url": {
@@ -286104,6 +286544,309 @@
           }
         ],
         "x-ket-permission": "ui:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "project"
+      }
+    },
+    "/api/v1/projects/{project_id}/legal/assist": {
+      "post": {
+        "callbacks": {},
+        "description": "The legal helper; every answer carries a disclaimer to show: it is not legal advice. Tasks: draft (prompt → a\nchecked template, a change to template_id with a diff, or one clause), explain (a document, template, file or text in\nplain words), review (the counterparty's DOCX/PDF/text against our document_id or template_id: deviations with\nrisk and a suggested answer), check (a policy or DPA against what the install does: missing sub-processors, other\nretention periods, purposes without a legal basis), fill (a document's empty variables from its party, the settings\nand prompt; ask lists what is unknown), summarize (the sub-processor change, for the note of\nsubprocessors.publish_notice). Quotes are looked up in the text: verified false means not found. save stores a draft\nor the values, never published, rendered or sent (legal:write; a model needs the member's approval). Calls the agent's\nmodel: needs agent:read; counted per member and minute; audited.\n",
+        "operationId": "legal_assist.run",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "audience": {
+                    "description": "customer: signed with a party; own: the owner's records; public: a policy to publish",
+                    "enum": [
+                      "customer",
+                      "own",
+                      "public"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "clause": {
+                    "description": "draft: one clause as text instead of a template",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "document_id": {
+                    "description": "explain, review, check, fill, summarize: the document, by id or number",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "env_id": {
+                    "description": "whose facts and AI providers are used; default: the document's, else the first production one (`env_...` or its slug)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "file": {
+                    "additionalProperties": false,
+                    "description": "explain, review, check: a DOCX (tracked changes are read), PDF or text file",
+                    "properties": {
+                      "data": {
+                        "description": "base64",
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "name": {
+                        "description": "file name",
+                        "maxLength": 255,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "required": [
+                      "data"
+                    ],
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "include_personal": {
+                    "description": "let the model read names and emails of the counterparty's people (needs pii:read); hidden by default",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "key": {
+                    "description": "draft with save: key of the new template",
+                    "maxLength": 64,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "locale": {
+                    "description": "locale, e.g. en or pt-BR",
+                    "maxLength": 20,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "model_mode": {
+                    "description": "default: smart",
+                    "enum": [
+                      "smart",
+                      "fast"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "description": "draft with save: its display name",
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "party_id": {
+                    "description": "fill of a template: the counterparty (`lgp_...`)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "prompt": {
+                    "description": "draft: what to write or change (required); other tasks: what to look at, or for fill what the customer asked for",
+                    "maxLength": 8000,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "reader": {
+                    "description": "explain: for whom, e.g. an engineer; default: someone without legal training",
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "save": {
+                    "description": "store the draft in the template (unpublished), or the values in the document (not rendered); needs legal:write",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "selection": {
+                    "description": "explain: only this passage",
+                    "maxLength": 20000,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "task": {
+                    "description": "",
+                    "enum": [
+                      "draft",
+                      "explain",
+                      "review",
+                      "check",
+                      "fill",
+                      "summarize"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "template_id": {
+                    "description": "draft (to change it), explain, review, fill: the template, by id or key",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "text": {
+                    "description": "explain, review, check: the text itself instead of a file",
+                    "maxLength": 4194304,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": {
+                    "description": "what kind of document",
+                    "enum": [
+                      "dpa",
+                      "baa",
+                      "subprocessors",
+                      "ropa",
+                      "privacy_policy",
+                      "cookie_policy",
+                      "terms",
+                      "custom"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "version": {
+                    "description": "version of the document or template to read; default: the current one",
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "task"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Legal.AssistRun.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a privacy policy that misses an AI provider",
+                    "value": {
+                      "ask": [],
+                      "change_summary": null,
+                      "confidence": 0.9,
+                      "content": null,
+                      "cost_micros": 5200,
+                      "deviations": [],
+                      "diff": null,
+                      "disclaimer": "Not legal advice: have a lawyer check it before you rely on it.",
+                      "errors": [],
+                      "explanation": [],
+                      "findings": [
+                        {
+                          "fix": "Render the document again (legal_documents.render), or change the text if it was written by hand.",
+                          "item": "OpenAI",
+                          "kind": "missing_recipient",
+                          "message": "The document names no AI provider, but the environment Production uses 1: OpenAI.",
+                          "quote": null,
+                          "severity": "high",
+                          "source": "facts",
+                          "verified": true
+                        }
+                      ],
+                      "masked": true,
+                      "repaired": false,
+                      "revisions": null,
+                      "risk": "high",
+                      "saved": null,
+                      "status": "ok",
+                      "summary": "One recipient is missing.",
+                      "task": "check",
+                      "text": null,
+                      "vars": {}
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/LegalAssistResult"
+                }
+              }
+            },
+            "description": "Draft, explain, review or check a legal text"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Draft, explain, review or check a legal text",
+        "tags": [
+          "legal"
+        ],
+        "x-ket-confirm": "destructive",
+        "x-ket-errors": [
+          "confirmation_required",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "document_id": "PRIV-2026-0001",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+              "task": "check"
+            },
+            "note": "a privacy policy that misses an AI provider"
+          }
+        ],
+        "x-ket-long-running": true,
+        "x-ket-permission": "legal:read",
         "x-ket-risk": "read",
         "x-ket-scope": "project"
       }

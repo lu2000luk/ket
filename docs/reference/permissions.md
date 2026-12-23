@@ -310,7 +310,7 @@ Each Op page names its permission. The Roles column names the built-in roles gra
 | <a id="shares-delete"></a>`shares:delete` | yes | `owner`, `admin` | 0 |
 | <a id="shares-deploy"></a>`shares:deploy` | yes | `owner`, `admin` | 0 |
 | <a id="shares-admin"></a>`shares:admin` | yes | `owner`, `admin` | 8 |
-| <a id="legal-read"></a>`legal:read` |  | `owner`, `admin`, `project_admin` | 21 |
+| <a id="legal-read"></a>`legal:read` |  | `owner`, `admin`, `project_admin` | 22 |
 | <a id="legal-write"></a>`legal:write` |  | `owner`, `admin`, `project_admin` | 15 |
 | <a id="legal-delete"></a>`legal:delete` | yes | `owner`, `admin` | 2 |
 | <a id="legal-deploy"></a>`legal:deploy` |  | `owner`, `admin`, `project_admin` | 0 |

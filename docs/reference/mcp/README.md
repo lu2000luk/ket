@@ -28,7 +28,7 @@ keeps read tools only and `?profile=docs` serves the docs tools only. Usage: [MC
 | [insights](insights.md) | 104 |
 | [integrations](integrations.md) | 77 |
 | [keys](keys.md) | 8 |
-| [legal](legal.md) | 45 |
+| [legal](legal.md) | 46 |
 | [messaging](messaging.md) | 117 |
 | [meta](meta.md) | 5 |
 | [monitors](monitors.md) | 59 |
