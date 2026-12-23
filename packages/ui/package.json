@@ -51,6 +51,7 @@
     "build": "tsc -p tsconfig.build.json",
     "registry": "node scripts/registry.mjs",
     "dsr": "node scripts/dsr.mjs",
+    "sign": "node scripts/sign.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "biome check .",
     "test": "vitest run"

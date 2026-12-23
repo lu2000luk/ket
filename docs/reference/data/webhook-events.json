@@ -4010,6 +4010,71 @@
       "type": "integration.recovered"
     },
     {
+      "description": "A signer declined, which ends the envelope. The reason is in legal_envelopes.get.",
+      "example": {
+        "completed_at": null,
+        "effective_at": "2026-12-10",
+        "envelope_id": "lge_01h455vb4pex5vsknk084sn02q",
+        "expires_at": null,
+        "id": "lgd_01h455vb4pex5vsknk084sn02q",
+        "number": "DPA-2026-0001",
+        "party_id": "lgp_01h455vb4pex5vsknk084sn02q",
+        "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+        "renewal_days": null,
+        "sha256": null,
+        "status": "declined",
+        "title": "Data Processing Agreement",
+        "type": "dpa"
+      },
+      "schema": {
+        "properties": {
+          "completed_at": {
+            "type": "null"
+          },
+          "effective_at": {
+            "type": "string"
+          },
+          "envelope_id": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": "null"
+          },
+          "id": {
+            "type": "string"
+          },
+          "number": {
+            "type": "string"
+          },
+          "party_id": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "renewal_days": {
+            "type": "null"
+          },
+          "sha256": {
+            "type": "null"
+          },
+          "status": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "org",
+      "subscribable": true,
+      "type": "legal_document.declined"
+    },
+    {
       "description": "A legal document's renewal reminder is due: `expires_at` is at most `renewal_days` away. Sent once per document (again after `expires_at` or `renewal_days` changed).",
       "example": {
         "effective_at": "2026-01-01",
@@ -4061,6 +4126,137 @@
       "scope": "org",
       "subscribable": true,
       "type": "legal_document.expiring"
+    },
+    {
+      "description": "Not everybody signed in time: the envelope is closed and the document `ready` again.",
+      "example": {
+        "completed_at": null,
+        "effective_at": "2026-12-10",
+        "envelope_id": "lge_01h455vb4pex5vsknk084sn02q",
+        "expires_at": null,
+        "id": "lgd_01h455vb4pex5vsknk084sn02q",
+        "number": "DPA-2026-0001",
+        "party_id": "lgp_01h455vb4pex5vsknk084sn02q",
+        "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+        "renewal_days": null,
+        "sha256": null,
+        "status": "ready",
+        "title": "Data Processing Agreement",
+        "type": "dpa"
+      },
+      "schema": {
+        "properties": {
+          "completed_at": {
+            "type": "null"
+          },
+          "effective_at": {
+            "type": "string"
+          },
+          "envelope_id": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": "null"
+          },
+          "id": {
+            "type": "string"
+          },
+          "number": {
+            "type": "string"
+          },
+          "party_id": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "renewal_days": {
+            "type": "null"
+          },
+          "sha256": {
+            "type": "null"
+          },
+          "status": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "org",
+      "subscribable": true,
+      "type": "legal_document.signature_expired"
+    },
+    {
+      "description": "Everybody has signed a legal document: the signed PDF is stored (legal_envelopes.download) and `sha256` is its hash. Names of signers are not in the event.",
+      "example": {
+        "completed_at": "2026-12-11T10:00:00.000000Z",
+        "effective_at": "2026-12-10",
+        "envelope_id": "lge_01h455vb4pex5vsknk084sn02q",
+        "expires_at": null,
+        "id": "lgd_01h455vb4pex5vsknk084sn02q",
+        "number": "DPA-2026-0001",
+        "party_id": "lgp_01h455vb4pex5vsknk084sn02q",
+        "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+        "renewal_days": null,
+        "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+        "status": "signed",
+        "title": "Data Processing Agreement",
+        "type": "dpa"
+      },
+      "schema": {
+        "properties": {
+          "completed_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "effective_at": {
+            "type": "string"
+          },
+          "envelope_id": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": "null"
+          },
+          "id": {
+            "type": "string"
+          },
+          "number": {
+            "type": "string"
+          },
+          "party_id": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "renewal_days": {
+            "type": "null"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "org",
+      "subscribable": true,
+      "type": "legal_document.signed"
     },
     {
       "description": "Not sent yet (no Op emits it in this version). A member joined the org or one of its projects (invite accepted, SCIM or SSO provisioning); `role` is the granted role, `project_id` null for an org-level membership.",

@@ -17,8 +17,9 @@ defmodule Ket.DataRequests.Mail do
   @by_member ~w(needs_info rejected)
 
   @doc "Whether the environment can send email."
-  @spec available?(String.t()) :: boolean()
-  def available?(env_id), do: Connections.default_of(env_id, "email") != nil or smtp() != nil
+  @spec available?(String.t() | nil) :: boolean()
+  def available?(env_id),
+    do: smtp() != nil or (env_id != nil and Connections.default_of(env_id, "email") != nil)
 
   defp smtp do
     case Application.get_env(:ket, :boot, [])[:smtp_url] do
@@ -46,7 +47,7 @@ defmodule Ket.DataRequests.Mail do
     with true <- may?(f, s, kind, first?),
          {:ok, to} <- Submissions.contact(s) do
       vars = Map.merge(vars(f, s, kind, first?), extra)
-      send_mail(f, s, kind, to, render(f, s, kind, vars))
+      send_mail(f.env_id, "#{s.id}-#{kind}", to, render(f, s, kind, vars))
     else
       _ -> :ok
     end
@@ -139,8 +140,9 @@ defmodule Ket.DataRequests.Mail do
     end
   end
 
-  # the text as paragraphs, its links clickable
-  defp html(text) do
+  @doc "`text` as HTML paragraphs, its links clickable."
+  @spec html(String.t()) :: String.t()
+  def html(text) do
     text
     |> String.split(~r/\n\s*\n/)
     |> Enum.map_join("\n", fn p ->
@@ -153,18 +155,35 @@ defmodule Ket.DataRequests.Mail do
     end)
   end
 
-  defp send_mail(f, s, kind, to, m) do
-    case Connections.default_of(f.env_id, "email") do
+  @doc "Whether what sends the environment's email takes attachments (a script provider gets JSON)."
+  @spec attachments?(String.t() | nil) :: boolean()
+  def attachments?(env_id) do
+    case env_id && Connections.default_of(env_id, "email") do
+      nil -> true
+      c -> not String.starts_with?(c.provider, "script:")
+    end
+  end
+
+  @doc """
+  Sends message `m` (`subject`, `text`, `html`, optional `attachments`: `[%{name:, type:, data:}]`) to the address `to`
+  through the environment's default email connection, else `KET_SMTP_URL` (nil: no environment). The e-signature
+  (`Ket.Legal.SignMail`) sends through it too.
+  """
+  @spec send_mail(String.t() | nil, String.t(), String.t(), map()) ::
+          :ok | {:cancel, String.t()} | {:error, String.t()}
+  def send_mail(env_id, delivery_id, to, m) do
+    case env_id && Connections.default_of(env_id, "email") do
       nil ->
         plain(to, m)
 
       c ->
         msg = %{
-          "delivery_id" => "#{s.id}-#{kind}",
+          "delivery_id" => delivery_id,
           "to" => %{"email" => to},
           "subject" => m.subject,
           "html" => m.html,
           "text" => m.text,
+          "attachments" => m[:attachments] || [],
           "category" => "transactional"
         }
 
@@ -175,8 +194,13 @@ defmodule Ket.DataRequests.Mail do
 
   defp plain(to, m) do
     case smtp() do
-      nil -> {:error, "no email channel"}
-      url -> url |> SMTP.send([to], m.subject, m.text) |> result()
+      nil ->
+        {:error, "no email channel"}
+
+      url ->
+        url
+        |> SMTP.send([to], m.subject, m.text, attachments: m[:attachments] || [])
+        |> result()
     end
   end
 

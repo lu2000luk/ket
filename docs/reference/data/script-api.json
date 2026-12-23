@@ -330,7 +330,7 @@
           "optional": true,
           "type": "\"read\" | \"write\"",
           "signature": "legal?: \"read\" | \"write\"",
-          "doc": "utils.legal: read = documents, status; write = issue (22 §18)"
+          "doc": "utils.legal: read = documents, status; write = issue, send (22 §18)"
         },
         {
           "name": "metrics",
@@ -11801,6 +11801,130 @@
         }
       ]
     },
+    "LegalSigner": {
+      "doc": "",
+      "extends": [],
+      "members": [
+        {
+          "name": "role",
+          "kind": "property",
+          "optional": true,
+          "type": "\"party\" | \"owner\" | \"witness\" | \"cc\"",
+          "signature": "role?: \"party\" | \"owner\" | \"witness\" | \"cc\"",
+          "doc": "default party; cc only gets the signed copy"
+        },
+        {
+          "name": "name",
+          "kind": "property",
+          "optional": true,
+          "type": "string",
+          "signature": "name?: string",
+          "doc": ""
+        },
+        {
+          "name": "email",
+          "kind": "property",
+          "optional": true,
+          "type": "string",
+          "signature": "email?: string",
+          "doc": ""
+        },
+        {
+          "name": "title",
+          "kind": "property",
+          "optional": true,
+          "type": "string",
+          "signature": "title?: string",
+          "doc": ""
+        },
+        {
+          "name": "memberId",
+          "kind": "property",
+          "optional": true,
+          "type": "string",
+          "signature": "memberId?: string",
+          "doc": ""
+        },
+        {
+          "name": "auto",
+          "kind": "property",
+          "optional": true,
+          "type": "boolean",
+          "signature": "auto?: boolean",
+          "doc": "a signing authority instead of name and email; auto: their stored signature"
+        },
+        {
+          "name": "verification",
+          "kind": "property",
+          "optional": true,
+          "type": "\"link_and_code\" | \"link\"",
+          "signature": "verification?: \"link_and_code\" | \"link\"",
+          "doc": ""
+        },
+        {
+          "name": "accessCode",
+          "kind": "property",
+          "optional": true,
+          "type": "string",
+          "signature": "accessCode?: string",
+          "doc": ""
+        }
+      ]
+    },
+    "LegalEnvelope": {
+      "doc": "",
+      "extends": [],
+      "members": [
+        {
+          "name": "id",
+          "kind": "property",
+          "optional": false,
+          "type": "string",
+          "signature": "id: string",
+          "doc": ""
+        },
+        {
+          "name": "status",
+          "kind": "property",
+          "optional": false,
+          "type": "\"sent\" | \"in_progress\" | \"completed\" | \"declined\" | \"expired\" | \"voided\" | \"failed\"",
+          "signature": "status: \"sent\" | \"in_progress\" | \"completed\" | \"declined\" | \"expired\" | \"voided\" | \"failed\"",
+          "doc": ""
+        },
+        {
+          "name": "sentAt",
+          "kind": "property",
+          "optional": false,
+          "type": "string | null",
+          "signature": "sentAt: string | null",
+          "doc": ""
+        },
+        {
+          "name": "expiresAt",
+          "kind": "property",
+          "optional": false,
+          "type": "string | null",
+          "signature": "expiresAt: string | null",
+          "doc": ""
+        },
+        {
+          "name": "signedAt",
+          "kind": "property",
+          "optional": false,
+          "type": "string | null",
+          "signature": "signedAt: string | null",
+          "doc": ""
+        },
+        {
+          "name": "sha256",
+          "kind": "property",
+          "optional": false,
+          "type": "string | null",
+          "signature": "sha256: string | null",
+          "doc": "of the signed PDF"
+        }
+      ]
+    },
     "LegalUtils": {
       "doc": "",
       "extends": [],
@@ -11819,15 +11943,23 @@
           "optional": false,
           "type": "Promise<LegalDocument & { sha256: string }>",
           "signature": "issue(template: string, o?: { party?: string | LegalParty; vars?: JsonObject; title?: string; locale?: string; effectiveAt?: string; expiresAt?: string; renewalDays?: number; tags?: ReadonlyArray<string>; }): Promise<LegalDocument & { sha256: string }>",
-          "doc": "Issues and renders a document from a template key or id, e.g. \"ket-dpa\"; party is an lgp_ id or a new counterparty.\nDates are YYYY-MM-DD. Nothing is sent: sending and signing stay with members. Needs legal: \"write\"."
+          "doc": "Issues and renders a document from a template key or id, e.g. \"ket-dpa\"; party is an lgp_ id or a new counterparty.\nDates are YYYY-MM-DD. Nothing is sent. Needs legal: \"write\"."
         },
         {
           "name": "status",
           "kind": "method",
           "optional": false,
-          "type": "Promise<LegalDocument & { sha256: string | null }>",
-          "signature": "status(document: string): Promise<LegalDocument & { sha256: string | null }>",
-          "doc": "One document by id or number, with the SHA-256 of its current PDF (null before the first render). Needs legal: \"read\"."
+          "type": "Promise<LegalDocument & { sha256: string | null; envelope: LegalEnvelope | null }>",
+          "signature": "status(document: string): Promise<LegalDocument & { sha256: string | null; envelope: LegalEnvelope | null }>",
+          "doc": "One document by id or number, with the SHA-256 of its current PDF (null before the first render) and its newest\nsigning request. Needs legal: \"read\"."
+        },
+        {
+          "name": "send",
+          "kind": "method",
+          "optional": false,
+          "type": "Promise<LegalEnvelope>",
+          "signature": "send(document: string, o: { signers: ReadonlyArray<LegalSigner>; order?: \"sequential\" | \"parallel\"; message?: string; locale?: string; expiryDays?: number; reminderDays?: number; reminderMax?: number; /** \"ket\" or the id or name of an e-signature integration (default: the project's). embedded: it mails nobody, * your app opens legal_envelopes.signing_url for each signer. */ provider?: string; embedded?: boolean; returnUrl?: string; }): Promise<LegalEnvelope>",
+          "doc": "Sends a ready document for signature by email. Only documents of a template a member approved for it\n(legal_templates.update script_send: true). Needs legal: \"write\"."
         }
       ]
     },
@@ -12203,7 +12335,7 @@
         {
           "name": "Capabilities",
           "doc": "",
-          "code": "interface Capabilities {\n  kv?: \"read\" | \"write\";\n  users?: \"read\" | \"write\";\n  events?: ReadonlyArray<EventName> | \"*\";               // names this script may trigger\n  connectors?: { [name: string]: \"read\" | \"write\" };\n  computed?: \"read\" | \"write\";\n  jobs?: boolean;\n  ai?: ReadonlyArray<\"decide\" | \"complete\" | \"prompts\">;\n  flags?: \"read\" | \"override\" | \"write\";\n  offers?: boolean;                                       // ctx.user.offers.grant / revoke\n  journeys?: boolean;                                     // journeys.enroll (permission messaging:send, R-28)\n  messaging?: boolean;                                    // messaging.send: transactional sends (permission messaging:send, R-28)\n  pii?: boolean;                                          // receive raw PII-tagged props (else masked)\n  experiments?: \"read\" | \"write\";                     // read: get/list/results/compute/power; write: analyze/start/stop/conclude\n  policies?: \"read\" | \"write\";                        // policies.policy(k): read = assignment/explain, write = update (05 §8.6)\n  insights?: \"read\";                                  // insights.run / insights.export of saved insights and dashboards (R-33, 15 §10)\n  notify?: ReadonlyArray<string> | \"*\";               // integrations utils.notify may send through (12 §2.5)\n  adSpend?: \"read\" | \"write\";                         // utils.adSpend: read = query, write = upsert and the source's state (22 §9.4)\n  annotations?: \"read\" | \"write\";                     // utils.annotations: read = list, write = create/update/delete (22 §20)\n  legal?: \"read\" | \"write\";                           // utils.legal: read = documents, status; write = issue (22 §18)\n  metrics?: \"read\";                                   // utils.metrics: KRM series, PromQL and monitors (26 §15.2)\n  railway?: \"read\" | \"admin\";                         // utils.railway: read = status, replicas, edge logs, scale preview; admin = scale.apply (27 §18.1; `all` gives read)\n  // No net or secrets entries: any host and any project secret are allowed (R-1, §5.5, §11).\n}"
+          "code": "interface Capabilities {\n  kv?: \"read\" | \"write\";\n  users?: \"read\" | \"write\";\n  events?: ReadonlyArray<EventName> | \"*\";               // names this script may trigger\n  connectors?: { [name: string]: \"read\" | \"write\" };\n  computed?: \"read\" | \"write\";\n  jobs?: boolean;\n  ai?: ReadonlyArray<\"decide\" | \"complete\" | \"prompts\">;\n  flags?: \"read\" | \"override\" | \"write\";\n  offers?: boolean;                                       // ctx.user.offers.grant / revoke\n  journeys?: boolean;                                     // journeys.enroll (permission messaging:send, R-28)\n  messaging?: boolean;                                    // messaging.send: transactional sends (permission messaging:send, R-28)\n  pii?: boolean;                                          // receive raw PII-tagged props (else masked)\n  experiments?: \"read\" | \"write\";                     // read: get/list/results/compute/power; write: analyze/start/stop/conclude\n  policies?: \"read\" | \"write\";                        // policies.policy(k): read = assignment/explain, write = update (05 §8.6)\n  insights?: \"read\";                                  // insights.run / insights.export of saved insights and dashboards (R-33, 15 §10)\n  notify?: ReadonlyArray<string> | \"*\";               // integrations utils.notify may send through (12 §2.5)\n  adSpend?: \"read\" | \"write\";                         // utils.adSpend: read = query, write = upsert and the source's state (22 §9.4)\n  annotations?: \"read\" | \"write\";                     // utils.annotations: read = list, write = create/update/delete (22 §20)\n  legal?: \"read\" | \"write\";                           // utils.legal: read = documents, status; write = issue, send (22 §18)\n  metrics?: \"read\";                                   // utils.metrics: KRM series, PromQL and monitors (26 §15.2)\n  railway?: \"read\" | \"admin\";                         // utils.railway: read = status, replicas, edge logs, scale preview; admin = scale.apply (27 §18.1; `all` gives read)\n  // No net or secrets entries: any host and any project secret are allowed (R-1, §5.5, §11).\n}"
         }
       ]
     },
@@ -13640,9 +13772,19 @@
           "code": "interface LegalParty {\n  legalName: string; address?: string; country?: string; registrationNumber?: string; vatNumber?: string; website?: string;\n  groupType?: string; groupKey?: string;                  // the customer account in Ket it stands for\n  contacts?: ReadonlyArray<{ name?: string; email?: string; phone?: string; role?: string }>;\n  signatory?: { name?: string; title?: string; email?: string };\n}"
         },
         {
+          "name": "LegalSigner",
+          "doc": "",
+          "code": "interface LegalSigner {\n  role?: \"party\" | \"owner\" | \"witness\" | \"cc\";            // default party; cc only gets the signed copy\n  name?: string; email?: string; title?: string;\n  memberId?: string; auto?: boolean;                      // a signing authority instead of name and email; auto: their stored signature\n  verification?: \"link_and_code\" | \"link\"; accessCode?: string;\n}"
+        },
+        {
+          "name": "LegalEnvelope",
+          "doc": "",
+          "code": "interface LegalEnvelope {\n  id: string; status: \"sent\" | \"in_progress\" | \"completed\" | \"declined\" | \"expired\" | \"voided\" | \"failed\";\n  sentAt: string | null; expiresAt: string | null; signedAt: string | null;\n  sha256: string | null;                                  // of the signed PDF\n}"
+        },
+        {
           "name": "LegalUtils",
           "doc": "",
-          "code": "interface LegalUtils {\n  /** Documents of the project, newest first (one page, at most 200). party is an lgp_ id. Needs legal: \"read\". */\n  documents(q?: { type?: string; party?: string; status?: string; tag?: string; limit?: number }): Promise<ReadonlyArray<LegalDocument>>;\n  /** Issues and renders a document from a template key or id, e.g. \"ket-dpa\"; party is an lgp_ id or a new counterparty.\n   *  Dates are YYYY-MM-DD. Nothing is sent: sending and signing stay with members. Needs legal: \"write\". */\n  issue(template: string, o?: {\n    party?: string | LegalParty; vars?: JsonObject; title?: string; locale?: string;\n    effectiveAt?: string; expiresAt?: string; renewalDays?: number; tags?: ReadonlyArray<string>;\n  }): Promise<LegalDocument & { sha256: string }>;\n  /** One document by id or number, with the SHA-256 of its current PDF (null before the first render). Needs legal: \"read\". */\n  status(document: string): Promise<LegalDocument & { sha256: string | null }>;\n}"
+          "code": "interface LegalUtils {\n  /** Documents of the project, newest first (one page, at most 200). party is an lgp_ id. Needs legal: \"read\". */\n  documents(q?: { type?: string; party?: string; status?: string; tag?: string; limit?: number }): Promise<ReadonlyArray<LegalDocument>>;\n  /** Issues and renders a document from a template key or id, e.g. \"ket-dpa\"; party is an lgp_ id or a new counterparty.\n   *  Dates are YYYY-MM-DD. Nothing is sent. Needs legal: \"write\". */\n  issue(template: string, o?: {\n    party?: string | LegalParty; vars?: JsonObject; title?: string; locale?: string;\n    effectiveAt?: string; expiresAt?: string; renewalDays?: number; tags?: ReadonlyArray<string>;\n  }): Promise<LegalDocument & { sha256: string }>;\n  /** One document by id or number, with the SHA-256 of its current PDF (null before the first render) and its newest\n   *  signing request. Needs legal: \"read\". */\n  status(document: string): Promise<LegalDocument & { sha256: string | null; envelope: LegalEnvelope | null }>;\n  /** Sends a ready document for signature by email. Only documents of a template a member approved for it\n   *  (legal_templates.update script_send: true). Needs legal: \"write\". */\n  send(document: string, o: {\n    signers: ReadonlyArray<LegalSigner>; order?: \"sequential\" | \"parallel\"; message?: string; locale?: string;\n    expiryDays?: number; reminderDays?: number; reminderMax?: number;\n    /** \"ket\" or the id or name of an e-signature integration (default: the project's). embedded: it mails nobody,\n     *  your app opens legal_envelopes.signing_url for each signer. */\n    provider?: string; embedded?: boolean; returnUrl?: string;\n  }): Promise<LegalEnvelope>;\n}"
         }
       ]
     },
@@ -14915,8 +15057,8 @@
           "doc": "Legal documents of the script's project (22 §18); needs capabilities({ legal: \"read\" | \"write\" }).",
           "examples": [
             {
-              "source": "docs/guides/legal-documents.md",
-              "code": "events.event(\"company_signed_up\").trigger.background = async (ctx) => {\n  const dpa = await utils.legal.issue(\"ket-dpa\", {\n    party: { legalName: String(ctx.event.props.company), address: String(ctx.event.props.address) },\n  });\n  console.log(`issued ${dpa.number}, sha256 ${dpa.sha256}`);\n};"
+              "source": "docs/guides/e-signature.md",
+              "code": "const dpa = await utils.legal.issue(\"ket-dpa\", { party: { legalName: String(company) } });\nawait utils.legal.send(dpa.number, {\n  signers: [\n    { name: String(name), email: String(email) },\n    { role: \"owner\", memberId: \"mem_01h455vb4pex5vsknk084sn02q\", auto: true },\n  ],\n});"
             }
           ]
         },

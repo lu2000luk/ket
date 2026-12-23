@@ -10,19 +10,28 @@ defmodule Ket.Legal do
     * **Parties** (`Ket.Legal.Parties`, `lgp_`): counterparties; the names and emails of their people are sealed.
     * **Documents** (`Ket.Legal.Documents`, `lgd_`) and their immutable versions (`ldv_`): rendered text, PDF with its
       SHA-256 and signature field boxes, and the facts it was made from (`Ket.Legal.Facts`).
-    * **Settings** (`Ket.Legal.Settings`): the company facts behind `owner.*`.
+    * **Settings** (`Ket.Legal.Settings`): the company facts behind `owner.*`, and what signing uses.
+    * **Built-in e-signature** (22 §14, #426): `Ket.Legal.Envelopes` (`lge_`: a document sent to signers `lgs_`),
+      `Ket.Legal.Signing` (the signers' side, served by `KetWeb.LegalPages`), `Ket.Legal.Trail` (the hash chain of
+      `legal_events`), `Ket.Legal.Completion` (the stamped PDF with its certificate), `Ket.Legal.Seal` (PAdES) and
+      `Ket.Legal.Authorities` (who countersigns, stored signatures, the seal key).
+    * **E-sign vendors** (22 §15, #427): `Ket.Legal.Provider` has an envelope signed at DocuSign, Dropbox Sign, Documenso or
+      OpenSign (`Ket.Integrations.ESign`) instead.
 
-  The Ops `legal_templates.*`, `legal_parties.*`, `legal_documents.*`, `legal_facts.*` and `legal_settings.*` are in
-  `Ket.Ops.Legal`, scripts reach a few through `utils.legal`.
+  The Ops `legal_templates.*`, `legal_parties.*`, `legal_documents.*`, `legal_facts.*`, `legal_settings.*`, `legal_envelopes.*`
+  and `legal.verify_hash` are in `Ket.Ops.Legal`, scripts reach a few through `utils.legal`.
   """
   use Boundary,
     deps: [
       Ket.Actor,
+      Ket.Audit,
       Ket.Compliance,
+      Ket.DataRequests,
       Ket.Error,
       Ket.Flags,
       Ket.Git,
       Ket.ID,
+      Ket.Integrations,
       Ket.Messaging,
       Ket.Repo,
       Ket.Scripts,
@@ -33,37 +42,56 @@ defmodule Ket.Legal do
       Ket.Webhooks
     ],
     exports: [
+      Authorities,
       Builtin,
       Document,
       Documents,
       DocumentVersion,
+      Envelope,
+      Envelopes,
       Facts,
+      Jobs.Complete,
       Jobs.Daily,
+      Jobs.Mail,
+      Jobs.Provider,
+      Jobs.Sweep,
       Markdown,
       Parties,
       Party,
+      Provider,
       Render,
       RepoSource,
+      Seal,
       Sealed,
       Settings,
+      Signature,
+      Signer,
+      Signing,
+      SignText,
+      SignTokens,
       Source,
       Template,
       Templates,
-      TemplateVersion
+      TemplateVersion,
+      Trail
     ]
 
   alias Ket.{Actor, Repo, Tenancy, Webhooks}
-  alias Ket.Legal.{Documents, Jobs, Settings}
+  alias Ket.Legal.{Documents, Facts, Jobs, Provider, Settings}
 
-  @doc "The Oban crontab entry of the daily job."
-  def jobs, do: [crontab: [Jobs.Daily.cron()]]
+  @doc "The Oban crontab entries of the daily job and of the hourly envelope sweep."
+  def jobs, do: [crontab: [Jobs.Daily.cron(), Jobs.Sweep.cron()]]
 
   @doc "The project's legal settings (defaults when never saved)."
   defdelegate settings(project_id), to: Documents
 
-  @doc "Changes the settings; `company` keys are merged, an empty or null value removes a fact. `{:ok, {old, new}}`."
+  @doc """
+  Changes the settings; `company` keys are merged, an empty or null value removes a fact; so are the keys of `signing`,
+  where null goes back to the default. `esign_provider` is `ket` or the id or name of an e-sign integration.
+  `{:ok, {old, new}}`.
+  """
   @spec update_settings(String.t(), map()) ::
-          {:ok, {Settings.t(), Settings.t()}} | {:error, Ecto.Changeset.t()}
+          {:ok, {Settings.t(), Settings.t()}} | {:error, Ecto.Changeset.t() | Ket.Error.t()}
   def update_settings(project_id, attrs) do
     old = settings(project_id)
 
@@ -72,9 +100,49 @@ defmodule Ket.Legal do
       |> Map.merge(Map.new(attrs[:company] || %{}, fn {k, v} -> {to_string(k), trim(v)} end))
       |> Map.reject(fn {_, v} -> v in [nil, ""] end)
 
-    with {:ok, new} <-
-           old |> Settings.changeset(Map.put(attrs, :company, company)) |> Repo.insert_or_update(),
+    signing =
+      old.signing
+      |> Map.merge(Map.new(attrs[:signing] || %{}, fn {k, v} -> {to_string(k), v} end))
+      |> Map.reject(fn {_, v} -> is_nil(v) end)
+
+    attrs = Map.merge(attrs, %{company: company, signing: signing})
+
+    with :ok <- authorities(project_id, attrs[:signing_authorities]),
+         {:ok, attrs} <- esign_provider(project_id, attrs),
+         {:ok, new} <- old |> Settings.changeset(attrs) |> Repo.insert_or_update(),
          do: {:ok, {old, new}}
+  end
+
+  # kept as the id: a renamed integration stays the default
+  defp esign_provider(project_id, %{esign_provider: ref} = attrs) when is_binary(ref) do
+    env =
+      case Facts.env(project_id, nil) do
+        {:ok, env} -> env.id
+        _ -> nil
+      end
+
+    with {:ok, p} <- Provider.choose(project_id, env, ref),
+         do: {:ok, %{attrs | esign_provider: if(p, do: p.id, else: "ket")}}
+  end
+
+  defp esign_provider(_project_id, attrs), do: {:ok, Map.delete(attrs, :esign_provider)}
+
+  defp authorities(_project_id, nil), do: :ok
+
+  defp authorities(project_id, ids) do
+    project = Tenancy.get_project(project_id)
+
+    case Enum.find(ids, &(Tenancy.member_roles(&1, project.org_id, project_id) == [])) do
+      nil ->
+        :ok
+
+      id ->
+        {:error,
+         Ket.Error.new(
+           :invalid_input,
+           "signing_authorities: #{id} is not an enabled member of the project (members.list)"
+         )}
+    end
   end
 
   defp trim(v) when is_binary(v), do: String.trim(v)

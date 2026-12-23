@@ -573,6 +573,32 @@ defmodule Ket.Legal.Documents do
     |> Ecto.Changeset.apply_action(:insert)
   end
 
+  @doc """
+  Moves `d` from one of the statuses `from` to `to` in the caller's transaction, when it still is at `version` (nil: any).
+  """
+  @spec move(Document.t(), [String.t()], String.t(), pos_integer() | nil) ::
+          {:ok, Document.t()} | {:error, Error.t()}
+  def move(d, from, to, version \\ nil) do
+    set = [status: to, updated_at: DateTime.utc_now()]
+    q = from(x in Document, where: x.id == ^d.id and x.status in ^from)
+    q = if version, do: where(q, [x], x.current_version == ^version), else: q
+
+    case Repo.update_all(q, set: set) do
+      {1, _} ->
+        {:ok, struct!(d, set)}
+
+      _ ->
+        now = Repo.get!(Document, d.id)
+
+        {:error,
+         Error.new(
+           :conflict,
+           "#{d.number} is #{now.status} (version #{now.current_version}): this needs it " <>
+             Enum.join(from, " or ") <> if(version, do: " at version #{version}", else: "")
+         )}
+    end
+  end
+
   @doc "Archives a document that is not out for signature."
   @spec archive(Document.t()) :: {:ok, Document.t()} | {:error, Error.t()}
   def archive(%{status: "out_for_signature"} = d),

@@ -7,13 +7,15 @@ defmodule Ket.Integrations.Kinds do
   Grafana Cloud, Dynatrace and Better Stack, #242 Cap, #243 to #245 analytics imports,
   #247 Uptime Kuma and the Alertmanager receiver, R-31 backup targets, R-32 forges and form platforms (`google_forms`, `typeform`, `tally`, `jotform`, `surveymonkey`,
   `formbricks`, `limesurvey`, `fillout`, `form_webhook`),
-  R-41 ad spend: `google_ads`, `meta_ads`, `linkedin_ads`; R-46 `railway`; R-47 `cloudflare`). `config :ket, Ket.Integrations,
+  R-41 ad spend: `google_ads`, `meta_ads`, `linkedin_ads`, and e-signature: `docusign`, `dropbox_sign`, `documenso`,
+  `opensign`; R-46 `railway`; R-47 `cloudflare`). `config :ket, Ket.Integrations,
   kinds: %{"key" => Module}` adds kinds (tests).
   """
   alias Ket.Integrations.Kinds.{
     BackupTargets,
     Channels,
     DataSources,
+    ESign,
     Forms,
     ScriptJob,
     ScriptSources
@@ -94,6 +96,11 @@ defmodule Ket.Integrations.Kinds do
     "limesurvey" => Forms.LimeSurvey,
     "fillout" => Forms.Fillout,
     "form_webhook" => Forms.FormWebhook,
+    # 22 §15 (#427): e-signature vendors, `esign` (`Ket.Integrations.ESign`)
+    "docusign" => ESign.DocuSign,
+    "dropbox_sign" => ESign.DropboxSign,
+    "documenso" => ESign.Documenso,
+    "opensign" => ESign.OpenSign,
     # R-32 forges: the clients live in Ket.Forges (14 §4), which depends on this context; a kind is a module name
     "github" => Ket.Forges.GitHub,
     "gitlab" => Ket.Forges.GitLab,

@@ -148445,7 +148445,7 @@
         "readOnlyHint": true,
         "title": "Get a legal document"
       },
-      "description": "Get a legal document.\n\nReturns a legal document with one version of it (the current one by default): its text as Markdown and safe HTML,\nthe SHA-256 of its PDF and the boxes of its signature tags. version is null before the first render\n(legal_documents.render). Without pii:read the names and emails of the party's people read as •••. The PDF itself\ncomes from legal_documents.download.\n\nRisk: read. Permission: legal:read.\nExample input: {\"id\":\"lgd_01h455vb4pex5vsknk084sn02q\",\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\"}",
+      "description": "Get a legal document.\n\nReturns a legal document with one version of it (the current one by default): its text as Markdown and safe HTML,\nthe SHA-256 of its PDF, the boxes of its signature tags and its newest signing request. version is null before the first render\n(legal_documents.render). Without pii:read the names and emails of the party's people read as •••. The PDF itself\ncomes from legal_documents.download.\n\nRisk: read. Permission: legal:read.\nExample input: {\"id\":\"lgd_01h455vb4pex5vsknk084sn02q\",\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\"}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -148626,6 +148626,64 @@
               "vars": {
                 "type": [
                   "object",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "envelope": {
+            "description": "the newest signing request that was sent (legal_envelopes.get has its signers)",
+            "properties": {
+              "completed_at": {
+                "description": "when everybody had signed",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "expires_at": {
+                "description": "when signing ends",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "id": {
+                "description": "`lge_` id",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "sent_at": {
+                "description": "when it was sent",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "sha256": {
+                "description": "SHA-256 of the signed PDF",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "status": {
+                "description": "where the signing stands",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "version": {
+                "description": "the version it is about",
+                "type": [
+                  "number",
                   "null"
                 ]
               }
@@ -149797,6 +149855,3662 @@
         "type": "object"
       },
       "title": "List a legal document's versions"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "legal_envelopes.create",
+        "io.ket/permission": "legal:admin",
+        "io.ket/risk": "write",
+        "io.ket/toolset": "legal"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Prepare a document for signature"
+      },
+      "description": "Prepare a document for signature.\n\nPrepares the current version of a ready (or declined) document for electronic signature, as a draft nobody hears of\nuntil legal_envelopes.send. signers: party people by name and email, the owner's by member_id (a signing authority of\nlegal_settings; auto: true signs with their stored signature). Every signer needs a signature box: the signature tags\nof a rendered document, or fields on an uploaded PDF. A document has one open envelope at a time. provider: an\ne-signature integration signs instead of Ket. The result is a\nsimple electronic signature with evidence (ESIGN, eIDAS); whether that is enough is not legal advice.\n\nRisk: write. Permission: legal:admin.\nExample input: {\"document_id\":\"DPA-2026-0001\",\"message\":\"Please sign by Friday.\",\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\",\"signers\":[{\"email\":\"erika@example.com\",\"name\":\"Erika Muster\",\"role\":\"party\",\"title\":\"CEO\"},{\"member_id\":\"mem_01h455vb4pex5vsknk084sn02q\",\"role\":\"owner\"}]}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "confirmation_id": {
+            "description": "`prp_` id of an approved proposal: repeats a call that answered confirmation_required",
+            "type": "string"
+          },
+          "document_id": {
+            "description": "document id (`lgd_...`) or number, e.g. `DPA-2026-0001`",
+            "type": "string"
+          },
+          "embedded": {
+            "description": "integrations only: nobody is mailed, your app sends each signer to legal_envelopes.signing_url (default false)",
+            "type": "boolean"
+          },
+          "expiry_days": {
+            "description": "days the signers have (default: the setting)",
+            "maximum": 180,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "fields": {
+            "description": "boxes on an uploaded PDF, in points from the bottom left corner of the page (a rendered document has its signature tags)",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "h": {
+                  "description": "height in points",
+                  "type": "number"
+                },
+                "kind": {
+                  "description": "what goes into the box",
+                  "enum": [
+                    "signature",
+                    "initials",
+                    "date_signed",
+                    "text"
+                  ],
+                  "type": "string"
+                },
+                "label": {
+                  "description": "text: what to fill in",
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                "page": {
+                  "description": "1-based page",
+                  "type": "integer"
+                },
+                "required": {
+                  "description": "text: default true",
+                  "type": "boolean"
+                },
+                "signer": {
+                  "description": "whose: 1 is the first signer of the envelope",
+                  "type": "integer"
+                },
+                "w": {
+                  "description": "width in points",
+                  "type": "number"
+                },
+                "x": {
+                  "description": "points from the left edge",
+                  "type": "number"
+                },
+                "y": {
+                  "description": "points from the bottom edge",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "signer",
+                "kind",
+                "page",
+                "x",
+                "y",
+                "w",
+                "h"
+              ],
+              "type": "object"
+            },
+            "maxItems": 200,
+            "type": "array"
+          },
+          "locale": {
+            "description": "locale, e.g. en or pt-BR",
+            "maxLength": 20,
+            "type": "string"
+          },
+          "message": {
+            "description": "a note to the signers in the email",
+            "maxLength": 2000,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "order": {
+            "description": "ask one after the other (default) or all at once",
+            "enum": [
+              "sequential",
+              "parallel"
+            ],
+            "type": "string"
+          },
+          "project_id": {
+            "description": "Project id (`prj_...`)",
+            "type": "string"
+          },
+          "provider": {
+            "description": "who collects the signatures: ket (the built-in e-signature) or the id or name of an integration that provides esign (DocuSign, Dropbox Sign, Documenso, OpenSign); default: legal_settings esign_provider",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "reminder_days": {
+            "description": "days between reminders; 0: none",
+            "maximum": 90,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "reminder_max": {
+            "description": "most reminders per signer",
+            "maximum": 20,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "return_url": {
+            "description": "integrations only: where a signer goes after signing",
+            "maxLength": 2000,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "signers": {
+            "description": "who signs, in signing order; members who sign automatically come after the others and copies (cc) last",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "access_code": {
+                  "description": "a code you tell the signer yourself (4 to 64 characters), asked before the document shows",
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                "auto": {
+                  "description": "member_id only: sign with the signature they stored, after everybody else (they allowed it)",
+                  "type": "boolean"
+                },
+                "email": {
+                  "description": "address the signing link goes to",
+                  "maxLength": 320,
+                  "type": "string"
+                },
+                "member_id": {
+                  "description": "a signing authority of the project (`mem_...`) who signs in the dashboard, instead of name and email",
+                  "type": "string"
+                },
+                "name": {
+                  "description": "full name",
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                "role": {
+                  "description": "whose signature box they fill; cc only gets the signed copy (default party)",
+                  "enum": [
+                    "owner",
+                    "party",
+                    "witness",
+                    "cc"
+                  ],
+                  "type": "string"
+                },
+                "title": {
+                  "description": "job title, for the certificate",
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                "verification": {
+                  "description": "link_and_code: a code is emailed when the link is opened; link: the link alone (default: the setting)",
+                  "enum": [
+                    "link_and_code",
+                    "link"
+                  ],
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "project_id",
+          "document_id",
+          "signers"
+        ],
+        "type": "object"
+      },
+      "name": "legal_envelopes_create",
+      "outputSchema": {
+        "properties": {
+          "bytes": {
+            "description": "size of the signed PDF",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "certificate": {
+            "description": "the integration gave a certificate file (download with file: certificate); Ket's own is part of the PDF",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "closed_at": {
+            "description": "when it was declined, voided or expired, or failed",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "completed_at": {
+            "description": "when everybody had signed and the PDF was made",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "description": "when it was made",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_by": {
+            "description": "who made it: a member, a key or a script",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "document_id": {
+            "description": "the document that is signed (`lgd_...`)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "document_number": {
+            "description": "number of the document, e.g. `DPA-2026-0001`",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "document_title": {
+            "description": "title of the document",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "embedded": {
+            "description": "the integration mails nobody: signers come from your app (signing_url)",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "error": {
+            "description": "why it failed, or what does not work right now (the signed PDF, the integration); tried again every hour",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expires_at": {
+            "description": "when signing ends",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expiry_days": {
+            "description": "days the signers have",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "external_id": {
+            "description": "the integration's id of it; null: Ket's own, or not handed over yet",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fields": {
+            "description": "the boxes; empty for a rendered document until it is sent",
+            "items": {
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "`lge_` id",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "locale": {
+            "description": "language of the emails and the signing page",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "masked": {
+            "description": "the caller lacks `pii:read`",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "message": {
+            "description": "your words in the emails",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "order": {
+            "description": "sequential: one after another; parallel: all at once",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "project_id": {
+            "description": "Project id",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "provider": {
+            "description": "ket: the built-in e-signature; else the integration (`int_...`)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reminder_days": {
+            "description": "days between reminders; 0: none",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "reminder_max": {
+            "description": "most reminders per signer",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "return_url": {
+            "description": "where a signer goes after signing at the integration",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sent_at": {
+            "description": "when it was sent; null: a draft",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sha256": {
+            "description": "SHA-256 of the signed PDF",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "signers": {
+            "description": "in the order they sign, copies last",
+            "items": {
+              "properties": {
+                "access_code": {
+                  "description": "an access code is asked",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "auto": {
+                  "description": "signs with their stored signature after everybody else",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "declined_at": {
+                  "description": "when they declined",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "email": {
+                  "description": "null without `pii:read`",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "id": {
+                  "description": "`lgs_` id",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "locked": {
+                  "description": "too many wrong codes: legal_envelopes.remind lets them try again",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "member_id": {
+                  "description": "the member who signs for the owner; null: signs by email",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "name": {
+                  "description": "null without `pii:read`",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "notified_at": {
+                  "description": "when they were asked",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "opened_at": {
+                  "description": "when they opened the link",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "position": {
+                  "description": "place in the order, from 1",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "reason": {
+                  "description": "why they declined",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "reminders": {
+                  "description": "sent so far",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "role": {
+                  "description": "which signature boxes are theirs; cc only gets the signed PDF",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "signature_kind": {
+                  "description": "how they signed",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "signed_at": {
+                  "description": "when they signed",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "status": {
+                  "description": "waiting: not their turn yet; copy: only gets the signed PDF",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "title": {
+                  "description": "their title in the company",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "verification": {
+                  "description": "how they prove who they are; provider: as the integration asks",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "status": {
+            "description": "in_progress: somebody signed",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updated_at": {
+            "description": "when it last changed",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "description": "the version that is signed; of a draft, the one it was checked with",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "void_reason": {
+            "description": "why it was voided",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Prepare a document for signature"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "legal_envelopes.download",
+        "io.ket/permission": "legal:read",
+        "io.ket/risk": "read",
+        "io.ket/toolset": "legal"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Download the signed PDF"
+      },
+      "description": "Download the signed PDF.\n\nReturns a link to the signed PDF of a completed envelope with its certificate of completion, valid for five minutes, or\nthe PDF as base64 with inline: true. It names the signers, so it needs pii:read. Every call is audited and is a step of\nthe signing trail. An e-signature integration may give its certificate as a file of its own (file: certificate). The\nunsigned original comes from legal_documents.download.\n\nRisk: read. Permission: legal:read.\nExample input: {\"id\":\"lge_01h455vb4pex5vsknk084sn02q\",\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "file": {
+            "description": "signed (default): the signed PDF; certificate: the certificate file of an e-signature integration",
+            "enum": [
+              "signed",
+              "certificate"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "description": "envelope id (`lge_...`)",
+            "type": "string"
+          },
+          "inline": {
+            "description": "return the PDF as base64 in `data` instead of a link",
+            "type": "boolean"
+          },
+          "project_id": {
+            "description": "Project id (`prj_...`)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "id"
+        ],
+        "type": "object"
+      },
+      "name": "legal_envelopes_download",
+      "outputSchema": {
+        "properties": {
+          "bytes": {
+            "description": "size of the file",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "data": {
+            "description": "base64 PDF (with inline: true)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expires_at": {
+            "description": "when the link stops working",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "filename": {
+            "description": "name for the saved file",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sha256": {
+            "description": "SHA-256 of the PDF",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "url": {
+            "description": "the PDF, for whoever has the link until `expires_at`",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Download the signed PDF"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "legal_envelopes.get",
+        "io.ket/permission": "legal:read",
+        "io.ket/risk": "read",
+        "io.ket/toolset": "legal"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Get a signing request"
+      },
+      "description": "Get a signing request.\n\nReturns an envelope: its document and version, status, options, signers in order with where each stands, the boxes to fill, and once completed the SHA-256 of the signed PDF. Without pii:read the signers' names and emails are null.\n\nRisk: read. Permission: legal:read.\nExample input: {\"id\":\"lge_01h455vb4pex5vsknk084sn02q\",\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "envelope id (`lge_...`)",
+            "type": "string"
+          },
+          "project_id": {
+            "description": "Project id (`prj_...`)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "id"
+        ],
+        "type": "object"
+      },
+      "name": "legal_envelopes_get",
+      "outputSchema": {
+        "properties": {
+          "bytes": {
+            "description": "size of the signed PDF",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "certificate": {
+            "description": "the integration gave a certificate file (download with file: certificate); Ket's own is part of the PDF",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "closed_at": {
+            "description": "when it was declined, voided or expired, or failed",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "completed_at": {
+            "description": "when everybody had signed and the PDF was made",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "description": "when it was made",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_by": {
+            "description": "who made it: a member, a key or a script",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "document_id": {
+            "description": "the document that is signed (`lgd_...`)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "document_number": {
+            "description": "number of the document, e.g. `DPA-2026-0001`",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "document_title": {
+            "description": "title of the document",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "embedded": {
+            "description": "the integration mails nobody: signers come from your app (signing_url)",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "error": {
+            "description": "why it failed, or what does not work right now (the signed PDF, the integration); tried again every hour",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expires_at": {
+            "description": "when signing ends",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expiry_days": {
+            "description": "days the signers have",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "external_id": {
+            "description": "the integration's id of it; null: Ket's own, or not handed over yet",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fields": {
+            "description": "the boxes; empty for a rendered document until it is sent",
+            "items": {
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "`lge_` id",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "locale": {
+            "description": "language of the emails and the signing page",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "masked": {
+            "description": "the caller lacks `pii:read`",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "message": {
+            "description": "your words in the emails",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "order": {
+            "description": "sequential: one after another; parallel: all at once",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "project_id": {
+            "description": "Project id",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "provider": {
+            "description": "ket: the built-in e-signature; else the integration (`int_...`)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reminder_days": {
+            "description": "days between reminders; 0: none",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "reminder_max": {
+            "description": "most reminders per signer",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "return_url": {
+            "description": "where a signer goes after signing at the integration",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sent_at": {
+            "description": "when it was sent; null: a draft",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sha256": {
+            "description": "SHA-256 of the signed PDF",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "signers": {
+            "description": "in the order they sign, copies last",
+            "items": {
+              "properties": {
+                "access_code": {
+                  "description": "an access code is asked",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "auto": {
+                  "description": "signs with their stored signature after everybody else",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "declined_at": {
+                  "description": "when they declined",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "email": {
+                  "description": "null without `pii:read`",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "id": {
+                  "description": "`lgs_` id",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "locked": {
+                  "description": "too many wrong codes: legal_envelopes.remind lets them try again",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "member_id": {
+                  "description": "the member who signs for the owner; null: signs by email",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "name": {
+                  "description": "null without `pii:read`",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "notified_at": {
+                  "description": "when they were asked",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "opened_at": {
+                  "description": "when they opened the link",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "position": {
+                  "description": "place in the order, from 1",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "reason": {
+                  "description": "why they declined",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "reminders": {
+                  "description": "sent so far",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "role": {
+                  "description": "which signature boxes are theirs; cc only gets the signed PDF",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "signature_kind": {
+                  "description": "how they signed",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "signed_at": {
+                  "description": "when they signed",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "status": {
+                  "description": "waiting: not their turn yet; copy: only gets the signed PDF",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "title": {
+                  "description": "their title in the company",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "verification": {
+                  "description": "how they prove who they are; provider: as the integration asks",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "status": {
+            "description": "in_progress: somebody signed",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updated_at": {
+            "description": "when it last changed",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "description": "the version that is signed; of a draft, the one it was checked with",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "void_reason": {
+            "description": "why it was voided",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Get a signing request"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "legal_envelopes.list",
+        "io.ket/permission": "legal:read",
+        "io.ket/risk": "read",
+        "io.ket/toolset": "legal"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "List signing requests"
+      },
+      "description": "List signing requests.\n\nLists the project's envelopes (a legal document sent for signature with its signers), newest first: status, dates and\nwhere each signer stands. Filters: document_id (id or number), status. Without pii:read the signers' names and\nemails are null. Paged with limit/after.\n\nRisk: read. Permission: legal:read.\nExample input: {\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\",\"status\":\"sent\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "after": {
+            "description": "`next` of the previous page",
+            "type": "string"
+          },
+          "document_id": {
+            "description": "document id (`lgd_...`) or number, e.g. `DPA-2026-0001`",
+            "type": "string"
+          },
+          "limit": {
+            "description": "page size (default 50)",
+            "maximum": 200,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "project_id": {
+            "description": "Project id (`prj_...`)",
+            "type": "string"
+          },
+          "status": {
+            "description": "only envelopes in this state",
+            "enum": [
+              "draft",
+              "sent",
+              "in_progress",
+              "completed",
+              "declined",
+              "expired",
+              "voided",
+              "failed"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id"
+        ],
+        "type": "object"
+      },
+      "name": "legal_envelopes_list",
+      "outputSchema": {
+        "properties": {
+          "envelopes": {
+            "items": {
+              "properties": {
+                "bytes": {
+                  "description": "size of the signed PDF",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "certificate": {
+                  "description": "the integration gave a certificate file (download with file: certificate); Ket's own is part of the PDF",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "closed_at": {
+                  "description": "when it was declined, voided or expired, or failed",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "completed_at": {
+                  "description": "when everybody had signed and the PDF was made",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "created_at": {
+                  "description": "when it was made",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "created_by": {
+                  "description": "who made it: a member, a key or a script",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "document_id": {
+                  "description": "the document that is signed (`lgd_...`)",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "document_number": {
+                  "description": "number of the document, e.g. `DPA-2026-0001`",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "document_title": {
+                  "description": "title of the document",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "embedded": {
+                  "description": "the integration mails nobody: signers come from your app (signing_url)",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "error": {
+                  "description": "why it failed, or what does not work right now (the signed PDF, the integration); tried again every hour",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "expires_at": {
+                  "description": "when signing ends",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "expiry_days": {
+                  "description": "days the signers have",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "external_id": {
+                  "description": "the integration's id of it; null: Ket's own, or not handed over yet",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "fields": {
+                  "description": "the boxes; empty for a rendered document until it is sent",
+                  "items": {
+                    "type": [
+                      "object",
+                      "null"
+                    ]
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
+                "id": {
+                  "description": "`lge_` id",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "locale": {
+                  "description": "language of the emails and the signing page",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "masked": {
+                  "description": "the caller lacks `pii:read`",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "message": {
+                  "description": "your words in the emails",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "order": {
+                  "description": "sequential: one after another; parallel: all at once",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "project_id": {
+                  "description": "Project id",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "provider": {
+                  "description": "ket: the built-in e-signature; else the integration (`int_...`)",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "reminder_days": {
+                  "description": "days between reminders; 0: none",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "reminder_max": {
+                  "description": "most reminders per signer",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "return_url": {
+                  "description": "where a signer goes after signing at the integration",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "sent_at": {
+                  "description": "when it was sent; null: a draft",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "sha256": {
+                  "description": "SHA-256 of the signed PDF",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "signers": {
+                  "description": "in the order they sign, copies last",
+                  "items": {
+                    "properties": {
+                      "access_code": {
+                        "description": "an access code is asked",
+                        "type": [
+                          "boolean",
+                          "null"
+                        ]
+                      },
+                      "auto": {
+                        "description": "signs with their stored signature after everybody else",
+                        "type": [
+                          "boolean",
+                          "null"
+                        ]
+                      },
+                      "declined_at": {
+                        "description": "when they declined",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "email": {
+                        "description": "null without `pii:read`",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "id": {
+                        "description": "`lgs_` id",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "locked": {
+                        "description": "too many wrong codes: legal_envelopes.remind lets them try again",
+                        "type": [
+                          "boolean",
+                          "null"
+                        ]
+                      },
+                      "member_id": {
+                        "description": "the member who signs for the owner; null: signs by email",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "name": {
+                        "description": "null without `pii:read`",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "notified_at": {
+                        "description": "when they were asked",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "opened_at": {
+                        "description": "when they opened the link",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "position": {
+                        "description": "place in the order, from 1",
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "reason": {
+                        "description": "why they declined",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "reminders": {
+                        "description": "sent so far",
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "role": {
+                        "description": "which signature boxes are theirs; cc only gets the signed PDF",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "signature_kind": {
+                        "description": "how they signed",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "signed_at": {
+                        "description": "when they signed",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "status": {
+                        "description": "waiting: not their turn yet; copy: only gets the signed PDF",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "title": {
+                        "description": "their title in the company",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "verification": {
+                        "description": "how they prove who they are; provider: as the integration asks",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "type": [
+                      "object",
+                      "null"
+                    ]
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
+                "status": {
+                  "description": "in_progress: somebody signed",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "updated_at": {
+                  "description": "when it last changed",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "version": {
+                  "description": "the version that is signed; of a draft, the one it was checked with",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "void_reason": {
+                  "description": "why it was voided",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "List signing requests"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "legal_envelopes.remind",
+        "io.ket/permission": "legal:admin",
+        "io.ket/risk": "egress",
+        "io.ket/toolset": "legal"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true,
+        "readOnlyHint": false,
+        "title": "Remind the signers"
+      },
+      "description": "Remind the signers.\n\nMails the signers whose turn it is their link again, and lets somebody who entered too many wrong codes try again. Besides this, reminders go out by themselves every reminder_days.\n\nRisk: egress. Permission: legal:admin.\nExample input: {\"id\":\"lge_01h455vb4pex5vsknk084sn02q\",\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "confirmation_id": {
+            "description": "`prp_` id of an approved proposal: repeats a call that answered confirmation_required",
+            "type": "string"
+          },
+          "id": {
+            "description": "envelope id (`lge_...`)",
+            "type": "string"
+          },
+          "project_id": {
+            "description": "Project id (`prj_...`)",
+            "type": "string"
+          },
+          "signer_id": {
+            "description": "only this signer (`lgs_...`); default: everybody who was asked",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "id"
+        ],
+        "type": "object"
+      },
+      "name": "legal_envelopes_remind",
+      "outputSchema": {
+        "properties": {
+          "bytes": {
+            "description": "size of the signed PDF",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "certificate": {
+            "description": "the integration gave a certificate file (download with file: certificate); Ket's own is part of the PDF",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "closed_at": {
+            "description": "when it was declined, voided or expired, or failed",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "completed_at": {
+            "description": "when everybody had signed and the PDF was made",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "description": "when it was made",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_by": {
+            "description": "who made it: a member, a key or a script",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "document_id": {
+            "description": "the document that is signed (`lgd_...`)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "document_number": {
+            "description": "number of the document, e.g. `DPA-2026-0001`",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "document_title": {
+            "description": "title of the document",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "embedded": {
+            "description": "the integration mails nobody: signers come from your app (signing_url)",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "error": {
+            "description": "why it failed, or what does not work right now (the signed PDF, the integration); tried again every hour",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expires_at": {
+            "description": "when signing ends",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expiry_days": {
+            "description": "days the signers have",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "external_id": {
+            "description": "the integration's id of it; null: Ket's own, or not handed over yet",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fields": {
+            "description": "the boxes; empty for a rendered document until it is sent",
+            "items": {
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "`lge_` id",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "locale": {
+            "description": "language of the emails and the signing page",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "masked": {
+            "description": "the caller lacks `pii:read`",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "message": {
+            "description": "your words in the emails",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "order": {
+            "description": "sequential: one after another; parallel: all at once",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "project_id": {
+            "description": "Project id",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "provider": {
+            "description": "ket: the built-in e-signature; else the integration (`int_...`)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reminder_days": {
+            "description": "days between reminders; 0: none",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "reminder_max": {
+            "description": "most reminders per signer",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "return_url": {
+            "description": "where a signer goes after signing at the integration",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sent_at": {
+            "description": "when it was sent; null: a draft",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sha256": {
+            "description": "SHA-256 of the signed PDF",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "signers": {
+            "description": "in the order they sign, copies last",
+            "items": {
+              "properties": {
+                "access_code": {
+                  "description": "an access code is asked",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "auto": {
+                  "description": "signs with their stored signature after everybody else",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "declined_at": {
+                  "description": "when they declined",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "email": {
+                  "description": "null without `pii:read`",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "id": {
+                  "description": "`lgs_` id",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "locked": {
+                  "description": "too many wrong codes: legal_envelopes.remind lets them try again",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "member_id": {
+                  "description": "the member who signs for the owner; null: signs by email",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "name": {
+                  "description": "null without `pii:read`",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "notified_at": {
+                  "description": "when they were asked",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "opened_at": {
+                  "description": "when they opened the link",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "position": {
+                  "description": "place in the order, from 1",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "reason": {
+                  "description": "why they declined",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "reminders": {
+                  "description": "sent so far",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "role": {
+                  "description": "which signature boxes are theirs; cc only gets the signed PDF",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "signature_kind": {
+                  "description": "how they signed",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "signed_at": {
+                  "description": "when they signed",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "status": {
+                  "description": "waiting: not their turn yet; copy: only gets the signed PDF",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "title": {
+                  "description": "their title in the company",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "verification": {
+                  "description": "how they prove who they are; provider: as the integration asks",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "status": {
+            "description": "in_progress: somebody signed",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updated_at": {
+            "description": "when it last changed",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "description": "the version that is signed; of a draft, the one it was checked with",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "void_reason": {
+            "description": "why it was voided",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Remind the signers"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "legal_envelopes.send",
+        "io.ket/permission": "legal:admin",
+        "io.ket/risk": "egress",
+        "io.ket/toolset": "legal"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true,
+        "readOnlyHint": false,
+        "title": "Send a document for signature"
+      },
+      "description": "Send a document for signature.\n\nSends a draft envelope: the signers get their links by email, in order or all at once, and the document is\nout_for_signature with this exact version. When the last one has signed, the signed PDF with its certificate is made\nand mailed to everybody (webhook legal_document.signed). Needs an email connection or KET_SMTP_URL, and KET_PUBLIC_URL.\nWith an e-signature integration as provider it goes there within seconds and the integration mails the signers; when\nit refuses, the envelope is failed with the reason in error.\n\nRisk: egress. Permission: legal:admin.\nExample input: {\"id\":\"lge_01h455vb4pex5vsknk084sn02q\",\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "confirmation_id": {
+            "description": "`prp_` id of an approved proposal: repeats a call that answered confirmation_required",
+            "type": "string"
+          },
+          "id": {
+            "description": "envelope id (`lge_...`)",
+            "type": "string"
+          },
+          "project_id": {
+            "description": "Project id (`prj_...`)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "id"
+        ],
+        "type": "object"
+      },
+      "name": "legal_envelopes_send",
+      "outputSchema": {
+        "properties": {
+          "bytes": {
+            "description": "size of the signed PDF",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "certificate": {
+            "description": "the integration gave a certificate file (download with file: certificate); Ket's own is part of the PDF",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "closed_at": {
+            "description": "when it was declined, voided or expired, or failed",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "completed_at": {
+            "description": "when everybody had signed and the PDF was made",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "description": "when it was made",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_by": {
+            "description": "who made it: a member, a key or a script",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "document_id": {
+            "description": "the document that is signed (`lgd_...`)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "document_number": {
+            "description": "number of the document, e.g. `DPA-2026-0001`",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "document_title": {
+            "description": "title of the document",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "embedded": {
+            "description": "the integration mails nobody: signers come from your app (signing_url)",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "error": {
+            "description": "why it failed, or what does not work right now (the signed PDF, the integration); tried again every hour",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expires_at": {
+            "description": "when signing ends",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expiry_days": {
+            "description": "days the signers have",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "external_id": {
+            "description": "the integration's id of it; null: Ket's own, or not handed over yet",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fields": {
+            "description": "the boxes; empty for a rendered document until it is sent",
+            "items": {
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "`lge_` id",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "locale": {
+            "description": "language of the emails and the signing page",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "masked": {
+            "description": "the caller lacks `pii:read`",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "message": {
+            "description": "your words in the emails",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "order": {
+            "description": "sequential: one after another; parallel: all at once",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "project_id": {
+            "description": "Project id",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "provider": {
+            "description": "ket: the built-in e-signature; else the integration (`int_...`)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reminder_days": {
+            "description": "days between reminders; 0: none",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "reminder_max": {
+            "description": "most reminders per signer",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "return_url": {
+            "description": "where a signer goes after signing at the integration",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sent_at": {
+            "description": "when it was sent; null: a draft",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sha256": {
+            "description": "SHA-256 of the signed PDF",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "signers": {
+            "description": "in the order they sign, copies last",
+            "items": {
+              "properties": {
+                "access_code": {
+                  "description": "an access code is asked",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "auto": {
+                  "description": "signs with their stored signature after everybody else",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "declined_at": {
+                  "description": "when they declined",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "email": {
+                  "description": "null without `pii:read`",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "id": {
+                  "description": "`lgs_` id",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "locked": {
+                  "description": "too many wrong codes: legal_envelopes.remind lets them try again",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "member_id": {
+                  "description": "the member who signs for the owner; null: signs by email",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "name": {
+                  "description": "null without `pii:read`",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "notified_at": {
+                  "description": "when they were asked",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "opened_at": {
+                  "description": "when they opened the link",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "position": {
+                  "description": "place in the order, from 1",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "reason": {
+                  "description": "why they declined",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "reminders": {
+                  "description": "sent so far",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "role": {
+                  "description": "which signature boxes are theirs; cc only gets the signed PDF",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "signature_kind": {
+                  "description": "how they signed",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "signed_at": {
+                  "description": "when they signed",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "status": {
+                  "description": "waiting: not their turn yet; copy: only gets the signed PDF",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "title": {
+                  "description": "their title in the company",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "verification": {
+                  "description": "how they prove who they are; provider: as the integration asks",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "status": {
+            "description": "in_progress: somebody signed",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updated_at": {
+            "description": "when it last changed",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "description": "the version that is signed; of a draft, the one it was checked with",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "void_reason": {
+            "description": "why it was voided",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Send a document for signature"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "legal_envelopes.trail",
+        "io.ket/permission": "legal:read",
+        "io.ket/risk": "read",
+        "io.ket/toolset": "legal"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Read the signing trail of an envelope"
+      },
+      "description": "Read the signing trail of an envelope.\n\nReturns the evidence of an envelope, oldest first: every step from created to completed with its time, who did it, the\nhash of the document they saw and the hash that chains it to the step before (legal_envelopes.verify checks the\nchain). IP address and user agent need pii:read. Paged with limit/after.\n\nRisk: read. Permission: legal:read.\nExample input: {\"id\":\"lge_01h455vb4pex5vsknk084sn02q\",\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "after": {
+            "description": "`next` of the previous page",
+            "type": "string"
+          },
+          "id": {
+            "description": "envelope id (`lge_...`)",
+            "type": "string"
+          },
+          "limit": {
+            "description": "page size (default 50)",
+            "maximum": 200,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "project_id": {
+            "description": "Project id (`prj_...`)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "id"
+        ],
+        "type": "object"
+      },
+      "name": "legal_envelopes_trail",
+      "outputSchema": {
+        "properties": {
+          "events": {
+            "items": {
+              "properties": {
+                "actor": {
+                  "description": "a member, a signer (`lgs_...`) or `system`",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "at": {
+                  "description": "server clock",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "browser": {
+                  "description": "name of the browser",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "country": {
+                  "description": "country of the address, when it is known",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "details": {
+                  "description": "facts of the step, by its kind",
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "doc_sha256": {
+                  "description": "SHA-256 of the document they had before them",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "hash": {
+                  "description": "SHA-256 over the row and the hash before it",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "ip": {
+                  "description": "null without `pii:read`",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "kind": {
+                  "description": "created, sent, notified, opened, code_verified, viewed_page, consented, signed…",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "seq": {
+                  "description": "1, 2, 3…",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "signer_id": {
+                  "description": "the signer it is about",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "user_agent": {
+                  "description": "null without `pii:read`",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Read the signing trail of an envelope"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "legal_envelopes.update",
+        "io.ket/permission": "legal:admin",
+        "io.ket/risk": "write",
+        "io.ket/toolset": "legal"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Change a draft envelope"
+      },
+      "description": "Change a draft envelope.\n\nChanges an envelope that was not sent yet: options one by one, signers as a whole (on an uploaded PDF send fields with them, they name signers by position). It takes the document's current version.\n\nRisk: write. Permission: legal:admin.\nExample input: {\"expiry_days\":14,\"id\":\"lge_01h455vb4pex5vsknk084sn02q\",\"order\":\"parallel\",\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "confirmation_id": {
+            "description": "`prp_` id of an approved proposal: repeats a call that answered confirmation_required",
+            "type": "string"
+          },
+          "embedded": {
+            "description": "integrations only: nobody is mailed, your app sends each signer to legal_envelopes.signing_url (default false)",
+            "type": "boolean"
+          },
+          "expiry_days": {
+            "description": "days the signers have (default: the setting)",
+            "maximum": 180,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "fields": {
+            "description": "boxes on an uploaded PDF, in points from the bottom left corner of the page (a rendered document has its signature tags)",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "h": {
+                  "description": "height in points",
+                  "type": "number"
+                },
+                "kind": {
+                  "description": "what goes into the box",
+                  "enum": [
+                    "signature",
+                    "initials",
+                    "date_signed",
+                    "text"
+                  ],
+                  "type": "string"
+                },
+                "label": {
+                  "description": "text: what to fill in",
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                "page": {
+                  "description": "1-based page",
+                  "type": "integer"
+                },
+                "required": {
+                  "description": "text: default true",
+                  "type": "boolean"
+                },
+                "signer": {
+                  "description": "whose: 1 is the first signer of the envelope",
+                  "type": "integer"
+                },
+                "w": {
+                  "description": "width in points",
+                  "type": "number"
+                },
+                "x": {
+                  "description": "points from the left edge",
+                  "type": "number"
+                },
+                "y": {
+                  "description": "points from the bottom edge",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "signer",
+                "kind",
+                "page",
+                "x",
+                "y",
+                "w",
+                "h"
+              ],
+              "type": "object"
+            },
+            "maxItems": 200,
+            "type": "array"
+          },
+          "id": {
+            "description": "envelope id (`lge_...`)",
+            "type": "string"
+          },
+          "locale": {
+            "description": "locale, e.g. en or pt-BR",
+            "maxLength": 20,
+            "type": "string"
+          },
+          "message": {
+            "description": "a note to the signers in the email",
+            "maxLength": 2000,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "order": {
+            "description": "ask one after the other (default) or all at once",
+            "enum": [
+              "sequential",
+              "parallel"
+            ],
+            "type": "string"
+          },
+          "project_id": {
+            "description": "Project id (`prj_...`)",
+            "type": "string"
+          },
+          "provider": {
+            "description": "who collects the signatures: ket (the built-in e-signature) or the id or name of an integration that provides esign (DocuSign, Dropbox Sign, Documenso, OpenSign); default: legal_settings esign_provider",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "reminder_days": {
+            "description": "days between reminders; 0: none",
+            "maximum": 90,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "reminder_max": {
+            "description": "most reminders per signer",
+            "maximum": 20,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "return_url": {
+            "description": "integrations only: where a signer goes after signing",
+            "maxLength": 2000,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "signers": {
+            "description": "who signs, in signing order; members who sign automatically come after the others and copies (cc) last",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "access_code": {
+                  "description": "a code you tell the signer yourself (4 to 64 characters), asked before the document shows",
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                "auto": {
+                  "description": "member_id only: sign with the signature they stored, after everybody else (they allowed it)",
+                  "type": "boolean"
+                },
+                "email": {
+                  "description": "address the signing link goes to",
+                  "maxLength": 320,
+                  "type": "string"
+                },
+                "member_id": {
+                  "description": "a signing authority of the project (`mem_...`) who signs in the dashboard, instead of name and email",
+                  "type": "string"
+                },
+                "name": {
+                  "description": "full name",
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                "role": {
+                  "description": "whose signature box they fill; cc only gets the signed copy (default party)",
+                  "enum": [
+                    "owner",
+                    "party",
+                    "witness",
+                    "cc"
+                  ],
+                  "type": "string"
+                },
+                "title": {
+                  "description": "job title, for the certificate",
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                "verification": {
+                  "description": "link_and_code: a code is emailed when the link is opened; link: the link alone (default: the setting)",
+                  "enum": [
+                    "link_and_code",
+                    "link"
+                  ],
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "project_id",
+          "id"
+        ],
+        "type": "object"
+      },
+      "name": "legal_envelopes_update",
+      "outputSchema": {
+        "properties": {
+          "bytes": {
+            "description": "size of the signed PDF",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "certificate": {
+            "description": "the integration gave a certificate file (download with file: certificate); Ket's own is part of the PDF",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "closed_at": {
+            "description": "when it was declined, voided or expired, or failed",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "completed_at": {
+            "description": "when everybody had signed and the PDF was made",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "description": "when it was made",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_by": {
+            "description": "who made it: a member, a key or a script",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "document_id": {
+            "description": "the document that is signed (`lgd_...`)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "document_number": {
+            "description": "number of the document, e.g. `DPA-2026-0001`",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "document_title": {
+            "description": "title of the document",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "embedded": {
+            "description": "the integration mails nobody: signers come from your app (signing_url)",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "error": {
+            "description": "why it failed, or what does not work right now (the signed PDF, the integration); tried again every hour",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expires_at": {
+            "description": "when signing ends",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expiry_days": {
+            "description": "days the signers have",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "external_id": {
+            "description": "the integration's id of it; null: Ket's own, or not handed over yet",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fields": {
+            "description": "the boxes; empty for a rendered document until it is sent",
+            "items": {
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "`lge_` id",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "locale": {
+            "description": "language of the emails and the signing page",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "masked": {
+            "description": "the caller lacks `pii:read`",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "message": {
+            "description": "your words in the emails",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "order": {
+            "description": "sequential: one after another; parallel: all at once",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "project_id": {
+            "description": "Project id",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "provider": {
+            "description": "ket: the built-in e-signature; else the integration (`int_...`)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reminder_days": {
+            "description": "days between reminders; 0: none",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "reminder_max": {
+            "description": "most reminders per signer",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "return_url": {
+            "description": "where a signer goes after signing at the integration",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sent_at": {
+            "description": "when it was sent; null: a draft",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sha256": {
+            "description": "SHA-256 of the signed PDF",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "signers": {
+            "description": "in the order they sign, copies last",
+            "items": {
+              "properties": {
+                "access_code": {
+                  "description": "an access code is asked",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "auto": {
+                  "description": "signs with their stored signature after everybody else",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "declined_at": {
+                  "description": "when they declined",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "email": {
+                  "description": "null without `pii:read`",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "id": {
+                  "description": "`lgs_` id",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "locked": {
+                  "description": "too many wrong codes: legal_envelopes.remind lets them try again",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "member_id": {
+                  "description": "the member who signs for the owner; null: signs by email",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "name": {
+                  "description": "null without `pii:read`",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "notified_at": {
+                  "description": "when they were asked",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "opened_at": {
+                  "description": "when they opened the link",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "position": {
+                  "description": "place in the order, from 1",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "reason": {
+                  "description": "why they declined",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "reminders": {
+                  "description": "sent so far",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "role": {
+                  "description": "which signature boxes are theirs; cc only gets the signed PDF",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "signature_kind": {
+                  "description": "how they signed",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "signed_at": {
+                  "description": "when they signed",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "status": {
+                  "description": "waiting: not their turn yet; copy: only gets the signed PDF",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "title": {
+                  "description": "their title in the company",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "verification": {
+                  "description": "how they prove who they are; provider: as the integration asks",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "status": {
+            "description": "in_progress: somebody signed",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updated_at": {
+            "description": "when it last changed",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "description": "the version that is signed; of a draft, the one it was checked with",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "void_reason": {
+            "description": "why it was voided",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Change a draft envelope"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "legal_envelopes.verify",
+        "io.ket/permission": "legal:read",
+        "io.ket/risk": "read",
+        "io.ket/toolset": "legal"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Check the evidence of an envelope"
+      },
+      "description": "Check the evidence of an envelope.\n\nRecomputes the hash chain of an envelope's signing trail and the SHA-256 of its signed PDF as stored. ok false names\nthe first step that was changed or removed. For a completed envelope the audit log holds the same two hashes, so a\nrewritten chain shows there (audit.verify).\n\nRisk: read. Permission: legal:read.\nExample input: {\"id\":\"lge_01h455vb4pex5vsknk084sn02q\",\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "envelope id (`lge_...`)",
+            "type": "string"
+          },
+          "project_id": {
+            "description": "Project id (`prj_...`)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "id"
+        ],
+        "type": "object"
+      },
+      "name": "legal_envelopes_verify",
+      "outputSchema": {
+        "properties": {
+          "broken_at": {
+            "description": "seq of the first step that does not",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "events": {
+            "description": "steps of the trail that fit, from the first one",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "ok": {
+            "description": "the trail and the signed PDF are as recorded",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "reason": {
+            "description": "missing: a step is gone; changed: its row was changed; client: its device facts were; end: steps after it are gone; file: the signed PDF is missing or not the recorded one",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sha256": {
+            "description": "SHA-256 of the signed PDF",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "trail_hash": {
+            "description": "hash of the last step; the audit log has it for a completed envelope",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Check the evidence of an envelope"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "legal_envelopes.void",
+        "io.ket/permission": "legal:admin",
+        "io.ket/risk": "irreversible",
+        "io.ket/toolset": "legal"
+      },
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Withdraw a signing request"
+      },
+      "description": "Withdraw a signing request.\n\nEnds an envelope that is not completed: its links stop working and whoever was asked is told by mail. The document is ready again and can be changed or sent anew. Its trail stays for the retention of the settings.\n\nRisk: irreversible. Permission: legal:admin.\nExample input: {\"id\":\"lge_01h455vb4pex5vsknk084sn02q\",\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\",\"reason\":\"wrong price\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "confirmation_id": {
+            "description": "`prp_` id of an approved proposal: repeats a call that answered confirmation_required",
+            "type": "string"
+          },
+          "id": {
+            "description": "envelope id (`lge_...`)",
+            "type": "string"
+          },
+          "project_id": {
+            "description": "Project id (`prj_...`)",
+            "type": "string"
+          },
+          "reason": {
+            "description": "shown to nobody but members",
+            "maxLength": 1000,
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "id"
+        ],
+        "type": "object"
+      },
+      "name": "legal_envelopes_void",
+      "outputSchema": {
+        "properties": {
+          "bytes": {
+            "description": "size of the signed PDF",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "certificate": {
+            "description": "the integration gave a certificate file (download with file: certificate); Ket's own is part of the PDF",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "closed_at": {
+            "description": "when it was declined, voided or expired, or failed",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "completed_at": {
+            "description": "when everybody had signed and the PDF was made",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "description": "when it was made",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_by": {
+            "description": "who made it: a member, a key or a script",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "document_id": {
+            "description": "the document that is signed (`lgd_...`)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "document_number": {
+            "description": "number of the document, e.g. `DPA-2026-0001`",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "document_title": {
+            "description": "title of the document",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "embedded": {
+            "description": "the integration mails nobody: signers come from your app (signing_url)",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "error": {
+            "description": "why it failed, or what does not work right now (the signed PDF, the integration); tried again every hour",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expires_at": {
+            "description": "when signing ends",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expiry_days": {
+            "description": "days the signers have",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "external_id": {
+            "description": "the integration's id of it; null: Ket's own, or not handed over yet",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fields": {
+            "description": "the boxes; empty for a rendered document until it is sent",
+            "items": {
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "`lge_` id",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "locale": {
+            "description": "language of the emails and the signing page",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "masked": {
+            "description": "the caller lacks `pii:read`",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "message": {
+            "description": "your words in the emails",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "order": {
+            "description": "sequential: one after another; parallel: all at once",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "project_id": {
+            "description": "Project id",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "provider": {
+            "description": "ket: the built-in e-signature; else the integration (`int_...`)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reminder_days": {
+            "description": "days between reminders; 0: none",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "reminder_max": {
+            "description": "most reminders per signer",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "return_url": {
+            "description": "where a signer goes after signing at the integration",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sent_at": {
+            "description": "when it was sent; null: a draft",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sha256": {
+            "description": "SHA-256 of the signed PDF",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "signers": {
+            "description": "in the order they sign, copies last",
+            "items": {
+              "properties": {
+                "access_code": {
+                  "description": "an access code is asked",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "auto": {
+                  "description": "signs with their stored signature after everybody else",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "declined_at": {
+                  "description": "when they declined",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "email": {
+                  "description": "null without `pii:read`",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "id": {
+                  "description": "`lgs_` id",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "locked": {
+                  "description": "too many wrong codes: legal_envelopes.remind lets them try again",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "member_id": {
+                  "description": "the member who signs for the owner; null: signs by email",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "name": {
+                  "description": "null without `pii:read`",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "notified_at": {
+                  "description": "when they were asked",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "opened_at": {
+                  "description": "when they opened the link",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "position": {
+                  "description": "place in the order, from 1",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "reason": {
+                  "description": "why they declined",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "reminders": {
+                  "description": "sent so far",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "role": {
+                  "description": "which signature boxes are theirs; cc only gets the signed PDF",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "signature_kind": {
+                  "description": "how they signed",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "signed_at": {
+                  "description": "when they signed",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "status": {
+                  "description": "waiting: not their turn yet; copy: only gets the signed PDF",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "title": {
+                  "description": "their title in the company",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "verification": {
+                  "description": "how they prove who they are; provider: as the integration asks",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "status": {
+            "description": "in_progress: somebody signed",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updated_at": {
+            "description": "when it last changed",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "description": "the version that is signed; of a draft, the one it was checked with",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "void_reason": {
+            "description": "why it was voided",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Withdraw a signing request"
     },
     {
       "_meta": {
@@ -151316,6 +155030,859 @@
     {
       "_meta": {
         "io.ket/core": false,
+        "io.ket/op": "legal_settings.delete_seal",
+        "io.ket/permission": "legal:admin",
+        "io.ket/risk": "destructive",
+        "io.ket/toolset": "legal"
+      },
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Remove the seal of signed PDFs"
+      },
+      "description": "Remove the seal of signed PDFs.\n\nDeletes the project's seal key: PDFs signed from now on are not sealed, their hash and the signing trail stay the evidence. PDFs already sealed keep their seal. The key cannot be brought back.\n\nRisk: destructive. Permission: legal:admin.\nExample input: {\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "confirmation_id": {
+            "description": "`prp_` id of an approved proposal: repeats a call that answered confirmation_required",
+            "type": "string"
+          },
+          "project_id": {
+            "description": "Project id (`prj_...`)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id"
+        ],
+        "type": "object"
+      },
+      "name": "legal_settings_delete_seal",
+      "outputSchema": {
+        "properties": {
+          "company": {
+            "description": "the owner's company facts templates read as owner.*",
+            "properties": {
+              "address": {
+                "description": "registered address (several lines allowed)",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "country": {
+                "description": "country of registration",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "dpo_email": {
+                "description": "the officer's email",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "dpo_name": {
+                "description": "data protection officer, if appointed",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "email": {
+                "description": "general contact email",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "eu_representative": {
+                "description": "representative in the EU (GDPR Art 27), if needed",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "governing_law": {
+                "description": "law that governs agreements, e.g. the law of Ireland",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "jurisdiction": {
+                "description": "courts with jurisdiction, e.g. the courts of Dublin",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "legal_name": {
+                "description": "registered name",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "privacy_email": {
+                "description": "email for privacy requests",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "registration_number": {
+                "description": "company register number",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "signatory_name": {
+                "description": "who signs for the company",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "signatory_title": {
+                "description": "the signatory's job title",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "supervisory_authority": {
+                "description": "competent data protection authority",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "uk_representative": {
+                "description": "representative in the UK, if needed",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "vat_number": {
+                "description": "VAT number",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "website": {
+                "description": "website",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "default_locale": {
+            "description": "locale, e.g. en or pt-BR",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "esign_provider": {
+            "description": "who collects signatures when an envelope names no provider: ket, or an integration that provides esign (id or name)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "paper": {
+            "description": "paper of rendered PDFs",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "seal": {
+            "description": "the certificate that seals signed PDFs; null: they are not sealed",
+            "properties": {
+              "issuer": {
+                "description": "who signed the certificate",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "not_after": {
+                "description": "signed PDFs are not sealed after this",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "self_signed": {
+                "description": "PDF readers show an unknown issuer until the certificate is trusted there",
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "sha256": {
+                "description": "fingerprint of the certificate",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "subject": {
+                "description": "who it names",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "signing": {
+            "description": "the built-in e-signature; null puts an option back to its default",
+            "properties": {
+              "accent": {
+                "description": "color of the buttons of the signing page, e.g. #1d4ed8",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "access_attempts": {
+                "description": "wrong access codes until a member sends a reminder",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "attach_max_mb": {
+                "description": "largest signed PDF attached to emails; a larger one is a link",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "background": {
+                "description": "background color of the signing page",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "code_attempts": {
+                "description": "wrong codes until a new one is needed",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "code_ttl_min": {
+                "description": "minutes an emailed code works",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "codes_max": {
+                "description": "most codes mailed to one signer",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "contact": {
+                "description": "who signers ask for a paper copy, an email address or URL (default: the privacy contact)",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "contrast": {
+                "description": "how much stronger lines and muted text are",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "disclosure": {
+                "additionalProperties": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "description": "your own consent text by locale, Markdown; {contact} is filled in",
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "expiry_days": {
+                "description": "days a signer has",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "max_signers": {
+                "description": "most signers of an envelope",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "reminder_days": {
+                "description": "days between reminders; 0: none",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "reminder_max": {
+                "description": "most reminders per signer",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "retention_days": {
+                "description": "days voided, declined and expired envelopes are kept",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "scheme": {
+                "description": "colors of the signing page; auto follows the signer's device",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "session_hours": {
+                "description": "hours a signer stays verified in their browser",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "verification": {
+                "description": "how signers by email prove who they are: a link and an emailed code, or the link alone",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "signing_authorities": {
+            "description": "members (`mem_...`) who may sign for the owner",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "stored_signatures": {
+            "description": "members with a stored signature (legal_settings.set_signature)",
+            "items": {
+              "properties": {
+                "auto_countersign": {
+                  "description": "it may be used without them (signers with auto: true)",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "kind": {
+                  "description": "typed or drawn",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "member_id": {
+                  "description": "whose (`mem_...`)",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Remove the seal of signed PDFs"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "legal_settings.delete_signature",
+        "io.ket/permission": "legal:admin",
+        "io.ket/risk": "destructive",
+        "io.ket/toolset": "legal"
+      },
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Remove a stored signature"
+      },
+      "description": "Remove a stored signature.\n\nRemoves a member's stored signature. Envelopes that would have used it by itself ask the member instead. Documents it is on already keep it.\n\nRisk: destructive. Permission: legal:admin.\nExample input: {\"member_id\":\"mem_01h455vb4pex5vsknk084sn02q\",\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "confirmation_id": {
+            "description": "`prp_` id of an approved proposal: repeats a call that answered confirmation_required",
+            "type": "string"
+          },
+          "member_id": {
+            "description": "whose (`mem_...`)",
+            "type": "string"
+          },
+          "project_id": {
+            "description": "Project id (`prj_...`)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "member_id"
+        ],
+        "type": "object"
+      },
+      "name": "legal_settings_delete_signature",
+      "outputSchema": {
+        "properties": {
+          "company": {
+            "description": "the owner's company facts templates read as owner.*",
+            "properties": {
+              "address": {
+                "description": "registered address (several lines allowed)",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "country": {
+                "description": "country of registration",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "dpo_email": {
+                "description": "the officer's email",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "dpo_name": {
+                "description": "data protection officer, if appointed",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "email": {
+                "description": "general contact email",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "eu_representative": {
+                "description": "representative in the EU (GDPR Art 27), if needed",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "governing_law": {
+                "description": "law that governs agreements, e.g. the law of Ireland",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "jurisdiction": {
+                "description": "courts with jurisdiction, e.g. the courts of Dublin",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "legal_name": {
+                "description": "registered name",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "privacy_email": {
+                "description": "email for privacy requests",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "registration_number": {
+                "description": "company register number",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "signatory_name": {
+                "description": "who signs for the company",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "signatory_title": {
+                "description": "the signatory's job title",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "supervisory_authority": {
+                "description": "competent data protection authority",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "uk_representative": {
+                "description": "representative in the UK, if needed",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "vat_number": {
+                "description": "VAT number",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "website": {
+                "description": "website",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "default_locale": {
+            "description": "locale, e.g. en or pt-BR",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "esign_provider": {
+            "description": "who collects signatures when an envelope names no provider: ket, or an integration that provides esign (id or name)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "paper": {
+            "description": "paper of rendered PDFs",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "seal": {
+            "description": "the certificate that seals signed PDFs; null: they are not sealed",
+            "properties": {
+              "issuer": {
+                "description": "who signed the certificate",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "not_after": {
+                "description": "signed PDFs are not sealed after this",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "self_signed": {
+                "description": "PDF readers show an unknown issuer until the certificate is trusted there",
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "sha256": {
+                "description": "fingerprint of the certificate",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "subject": {
+                "description": "who it names",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "signing": {
+            "description": "the built-in e-signature; null puts an option back to its default",
+            "properties": {
+              "accent": {
+                "description": "color of the buttons of the signing page, e.g. #1d4ed8",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "access_attempts": {
+                "description": "wrong access codes until a member sends a reminder",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "attach_max_mb": {
+                "description": "largest signed PDF attached to emails; a larger one is a link",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "background": {
+                "description": "background color of the signing page",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "code_attempts": {
+                "description": "wrong codes until a new one is needed",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "code_ttl_min": {
+                "description": "minutes an emailed code works",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "codes_max": {
+                "description": "most codes mailed to one signer",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "contact": {
+                "description": "who signers ask for a paper copy, an email address or URL (default: the privacy contact)",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "contrast": {
+                "description": "how much stronger lines and muted text are",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "disclosure": {
+                "additionalProperties": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "description": "your own consent text by locale, Markdown; {contact} is filled in",
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "expiry_days": {
+                "description": "days a signer has",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "max_signers": {
+                "description": "most signers of an envelope",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "reminder_days": {
+                "description": "days between reminders; 0: none",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "reminder_max": {
+                "description": "most reminders per signer",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "retention_days": {
+                "description": "days voided, declined and expired envelopes are kept",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "scheme": {
+                "description": "colors of the signing page; auto follows the signer's device",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "session_hours": {
+                "description": "hours a signer stays verified in their browser",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "verification": {
+                "description": "how signers by email prove who they are: a link and an emailed code, or the link alone",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "signing_authorities": {
+            "description": "members (`mem_...`) who may sign for the owner",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "stored_signatures": {
+            "description": "members with a stored signature (legal_settings.set_signature)",
+            "items": {
+              "properties": {
+                "auto_countersign": {
+                  "description": "it may be used without them (signers with auto: true)",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "kind": {
+                  "description": "typed or drawn",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "member_id": {
+                  "description": "whose (`mem_...`)",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Remove a stored signature"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
         "io.ket/op": "legal_settings.get",
         "io.ket/permission": "legal:read",
         "io.ket/risk": "read",
@@ -151328,7 +155895,7 @@
         "readOnlyHint": true,
         "title": "Get the project's legal settings"
       },
-      "description": "Get the project's legal settings.\n\nReturns the owner's company facts that legal templates print as owner.* (legal name, address, privacy contact, signatory, governing law…; null when not set), the default locale of new documents and the paper size of PDFs.\n\nRisk: read. Permission: legal:read.\nExample input: {\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\"}",
+      "description": "Get the project's legal settings.\n\nReturns the owner's company facts that legal templates print as owner.* (legal name, address, privacy contact, signatory, governing law…; null when not set), the default locale of new documents, the paper size of PDFs, the options of the built-in e-signature (defaults filled in), who may sign for the owner and the seal's certificate.\n\nRisk: read. Permission: legal:read.\nExample input: {\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\"}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -151480,10 +156047,251 @@
               "null"
             ]
           },
+          "esign_provider": {
+            "description": "who collects signatures when an envelope names no provider: ket, or an integration that provides esign (id or name)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "paper": {
             "description": "paper of rendered PDFs",
             "type": [
               "string",
+              "null"
+            ]
+          },
+          "seal": {
+            "description": "the certificate that seals signed PDFs; null: they are not sealed",
+            "properties": {
+              "issuer": {
+                "description": "who signed the certificate",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "not_after": {
+                "description": "signed PDFs are not sealed after this",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "self_signed": {
+                "description": "PDF readers show an unknown issuer until the certificate is trusted there",
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "sha256": {
+                "description": "fingerprint of the certificate",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "subject": {
+                "description": "who it names",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "signing": {
+            "description": "the built-in e-signature; null puts an option back to its default",
+            "properties": {
+              "accent": {
+                "description": "color of the buttons of the signing page, e.g. #1d4ed8",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "access_attempts": {
+                "description": "wrong access codes until a member sends a reminder",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "attach_max_mb": {
+                "description": "largest signed PDF attached to emails; a larger one is a link",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "background": {
+                "description": "background color of the signing page",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "code_attempts": {
+                "description": "wrong codes until a new one is needed",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "code_ttl_min": {
+                "description": "minutes an emailed code works",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "codes_max": {
+                "description": "most codes mailed to one signer",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "contact": {
+                "description": "who signers ask for a paper copy, an email address or URL (default: the privacy contact)",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "contrast": {
+                "description": "how much stronger lines and muted text are",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "disclosure": {
+                "additionalProperties": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "description": "your own consent text by locale, Markdown; {contact} is filled in",
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "expiry_days": {
+                "description": "days a signer has",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "max_signers": {
+                "description": "most signers of an envelope",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "reminder_days": {
+                "description": "days between reminders; 0: none",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "reminder_max": {
+                "description": "most reminders per signer",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "retention_days": {
+                "description": "days voided, declined and expired envelopes are kept",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "scheme": {
+                "description": "colors of the signing page; auto follows the signer's device",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "session_hours": {
+                "description": "hours a signer stays verified in their browser",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "verification": {
+                "description": "how signers by email prove who they are: a link and an emailed code, or the link alone",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "signing_authorities": {
+            "description": "members (`mem_...`) who may sign for the owner",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "stored_signatures": {
+            "description": "members with a stored signature (legal_settings.set_signature)",
+            "items": {
+              "properties": {
+                "auto_countersign": {
+                  "description": "it may be used without them (signers with auto: true)",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "kind": {
+                  "description": "typed or drawn",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "member_id": {
+                  "description": "whose (`mem_...`)",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
               "null"
             ]
           }
@@ -151507,7 +156315,7 @@
         "readOnlyHint": false,
         "title": "Change the project's legal settings"
       },
-      "description": "Change the project's legal settings.\n\nChanges the owner's company facts (merged; null or an empty text removes one), the default locale or the paper size. Documents already rendered keep their text; the next render uses the new facts.\n\nRisk: write. Permission: legal:admin.\nExample input: {\"company\":{\"legal_name\":\"Acme Ltd\",\"privacy_email\":\"privacy@acme.example\"},\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\"}",
+      "description": "Change the project's legal settings.\n\nChanges the owner's company facts (merged; null or an empty text removes one), the default locale, the paper size, esign_provider (ket or an e-signature integration), e-signature options (signing, merged; null: the default) or signing_authorities (all of them). Documents already rendered keep their text and sent envelopes their dates. The seal has legal_settings.set_seal.\n\nRisk: write. Permission: legal:admin.\nExample input: {\"company\":{\"legal_name\":\"Acme Ltd\",\"privacy_email\":\"privacy@acme.example\"},\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\"}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -151663,6 +156471,11 @@
             "maxLength": 20,
             "type": "string"
           },
+          "esign_provider": {
+            "description": "who collects signatures when an envelope names no provider: ket, or an integration that provides esign (id or name)",
+            "maxLength": 100,
+            "type": "string"
+          },
           "paper": {
             "description": "paper of rendered PDFs",
             "enum": [
@@ -151674,6 +156487,189 @@
           "project_id": {
             "description": "Project id (`prj_...`)",
             "type": "string"
+          },
+          "signing": {
+            "additionalProperties": false,
+            "description": "the built-in e-signature; null puts an option back to its default",
+            "properties": {
+              "accent": {
+                "description": "color of the buttons of the signing page, e.g. #1d4ed8",
+                "pattern": "^#[0-9a-fA-F]{6}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "access_attempts": {
+                "description": "wrong access codes until a member sends a reminder",
+                "maximum": 50,
+                "minimum": 3,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "attach_max_mb": {
+                "description": "largest signed PDF attached to emails; a larger one is a link",
+                "maximum": 25,
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "background": {
+                "description": "background color of the signing page",
+                "pattern": "^#[0-9a-fA-F]{6}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "code_attempts": {
+                "description": "wrong codes until a new one is needed",
+                "maximum": 10,
+                "minimum": 3,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "code_ttl_min": {
+                "description": "minutes an emailed code works",
+                "maximum": 60,
+                "minimum": 5,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "codes_max": {
+                "description": "most codes mailed to one signer",
+                "maximum": 50,
+                "minimum": 1,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "contact": {
+                "description": "who signers ask for a paper copy, an email address or URL (default: the privacy contact)",
+                "maxLength": 300,
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "contrast": {
+                "description": "how much stronger lines and muted text are",
+                "maximum": 100,
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "disclosure": {
+                "additionalProperties": {
+                  "maxLength": 10000,
+                  "type": "string"
+                },
+                "description": "your own consent text by locale, Markdown; {contact} is filled in",
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "expiry_days": {
+                "description": "days a signer has",
+                "maximum": 180,
+                "minimum": 1,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "max_signers": {
+                "description": "most signers of an envelope",
+                "maximum": 50,
+                "minimum": 1,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "reminder_days": {
+                "description": "days between reminders; 0: none",
+                "maximum": 90,
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "reminder_max": {
+                "description": "most reminders per signer",
+                "maximum": 20,
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "retention_days": {
+                "description": "days voided, declined and expired envelopes are kept",
+                "maximum": 3650,
+                "minimum": 30,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "scheme": {
+                "description": "colors of the signing page; auto follows the signer's device",
+                "enum": [
+                  "auto",
+                  "light",
+                  "dark",
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "session_hours": {
+                "description": "hours a signer stays verified in their browser",
+                "maximum": 72,
+                "minimum": 1,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "verification": {
+                "description": "how signers by email prove who they are: a link and an emailed code, or the link alone",
+                "enum": [
+                  "link_and_code",
+                  "link",
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": "object"
+          },
+          "signing_authorities": {
+            "description": "members (`mem_...`) who may sign for the owner",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 50,
+            "type": "array"
           }
         },
         "required": [
@@ -151819,10 +156815,251 @@
               "null"
             ]
           },
+          "esign_provider": {
+            "description": "who collects signatures when an envelope names no provider: ket, or an integration that provides esign (id or name)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "paper": {
             "description": "paper of rendered PDFs",
             "type": [
               "string",
+              "null"
+            ]
+          },
+          "seal": {
+            "description": "the certificate that seals signed PDFs; null: they are not sealed",
+            "properties": {
+              "issuer": {
+                "description": "who signed the certificate",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "not_after": {
+                "description": "signed PDFs are not sealed after this",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "self_signed": {
+                "description": "PDF readers show an unknown issuer until the certificate is trusted there",
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "sha256": {
+                "description": "fingerprint of the certificate",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "subject": {
+                "description": "who it names",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "signing": {
+            "description": "the built-in e-signature; null puts an option back to its default",
+            "properties": {
+              "accent": {
+                "description": "color of the buttons of the signing page, e.g. #1d4ed8",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "access_attempts": {
+                "description": "wrong access codes until a member sends a reminder",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "attach_max_mb": {
+                "description": "largest signed PDF attached to emails; a larger one is a link",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "background": {
+                "description": "background color of the signing page",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "code_attempts": {
+                "description": "wrong codes until a new one is needed",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "code_ttl_min": {
+                "description": "minutes an emailed code works",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "codes_max": {
+                "description": "most codes mailed to one signer",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "contact": {
+                "description": "who signers ask for a paper copy, an email address or URL (default: the privacy contact)",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "contrast": {
+                "description": "how much stronger lines and muted text are",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "disclosure": {
+                "additionalProperties": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "description": "your own consent text by locale, Markdown; {contact} is filled in",
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "expiry_days": {
+                "description": "days a signer has",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "max_signers": {
+                "description": "most signers of an envelope",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "reminder_days": {
+                "description": "days between reminders; 0: none",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "reminder_max": {
+                "description": "most reminders per signer",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "retention_days": {
+                "description": "days voided, declined and expired envelopes are kept",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "scheme": {
+                "description": "colors of the signing page; auto follows the signer's device",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "session_hours": {
+                "description": "hours a signer stays verified in their browser",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "verification": {
+                "description": "how signers by email prove who they are: a link and an emailed code, or the link alone",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "signing_authorities": {
+            "description": "members (`mem_...`) who may sign for the owner",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "stored_signatures": {
+            "description": "members with a stored signature (legal_settings.set_signature)",
+            "items": {
+              "properties": {
+                "auto_countersign": {
+                  "description": "it may be used without them (signers with auto: true)",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "kind": {
+                  "description": "typed or drawn",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "member_id": {
+                  "description": "whose (`mem_...`)",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
               "null"
             ]
           }
@@ -152086,6 +157323,13 @@
               "null"
             ]
           },
+          "script_send": {
+            "description": "scripts may send its documents for signature (legal_envelopes.request)",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "shown_version": {
             "description": "the version `content` is; 0: the unpublished draft",
             "type": [
@@ -152220,6 +157464,13 @@
             "description": "",
             "type": [
               "string",
+              "null"
+            ]
+          },
+          "script_send": {
+            "description": "scripts may send its documents for signature (legal_envelopes.request)",
+            "type": [
+              "boolean",
               "null"
             ]
           },
@@ -152590,6 +157841,13 @@
               "null"
             ]
           },
+          "script_send": {
+            "description": "scripts may send its documents for signature (legal_envelopes.request)",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "shown_version": {
             "description": "the version `content` is; 0: the unpublished draft",
             "type": [
@@ -152805,6 +158063,13 @@
               "null"
             ]
           },
+          "script_send": {
+            "description": "scripts may send its documents for signature (legal_envelopes.request)",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "shown_version": {
             "description": "the version `content` is; 0: the unpublished draft",
             "type": [
@@ -152987,6 +158252,13 @@
                   "description": "",
                   "type": [
                     "string",
+                    "null"
+                  ]
+                },
+                "script_send": {
+                  "description": "scripts may send its documents for signature (legal_envelopes.request)",
+                  "type": [
+                    "boolean",
                     "null"
                   ]
                 },
@@ -153446,6 +158718,13 @@
               "null"
             ]
           },
+          "script_send": {
+            "description": "scripts may send its documents for signature (legal_envelopes.request)",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "shown_version": {
             "description": "the version `content` is; 0: the unpublished draft",
             "type": [
@@ -153501,7 +158780,7 @@
         "readOnlyHint": false,
         "title": "Change a legal template's draft"
       },
-      "description": "Change a legal template's draft.\n\nChanges a stored legal template: name, type, audience, or its text in the draft (the published version stays in use\nuntil legal_templates.publish). Each key sent in content replaces that key (locales as a whole), omitted ones are kept.\nThe draft is checked like on create. Built-in templates are read-only (legal_templates.duplicate), repo ones change in\nlegal/<key>.md.\n\nRisk: write. Permission: legal:write.\nExample input: {\"content\":{\"locales\":{\"en\":{\"body\":\"# Mutual NDA\\n\\nBetween {{ owner.legal_name }} and {{ party.legal_name }}, for {{ vars.months }} months.\\n\\n{% signature \\\"owner\\\" %} {% signature \\\"party\\\" %}\\n\",\"title\":\"Mutual NDA\"}}},\"id\":\"acme-nda\",\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\"}",
+      "description": "Change a legal template's draft.\n\nChanges a stored legal template: name, type, audience, or its text in the draft (the published version stays in use\nuntil legal_templates.publish). Each key sent in content replaces that key (locales as a whole), omitted ones are kept.\nThe draft is checked like on create. Built-in templates are read-only (legal_templates.duplicate), repo ones change in\nlegal/<key>.md. script_send, a member's approval that scripts send its documents by themselves, works on every template.\n\nRisk: write. Permission: legal:write.\nExample input: {\"content\":{\"locales\":{\"en\":{\"body\":\"# Mutual NDA\\n\\nBetween {{ owner.legal_name }} and {{ party.legal_name }}, for {{ vars.months }} months.\\n\\n{% signature \\\"owner\\\" %} {% signature \\\"party\\\" %}\\n\",\"title\":\"Mutual NDA\"}}},\"id\":\"acme-nda\",\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\"}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -153580,6 +158859,10 @@
           "project_id": {
             "description": "Project id (`prj_...`)",
             "type": "string"
+          },
+          "script_send": {
+            "description": "let scripts send its documents for signature without a member (utils.legal.send); any template; a member with legal:admin only",
+            "type": "boolean"
           },
           "type": {
             "description": "what kind of document",
@@ -153736,6 +159019,13 @@
             "description": "",
             "type": [
               "string",
+              "null"
+            ]
+          },
+          "script_send": {
+            "description": "scripts may send its documents for signature (legal_envelopes.request)",
+            "type": [
+              "boolean",
               "null"
             ]
           },
@@ -238717,7 +244007,7 @@
         "readOnlyHint": false,
         "title": "Create an incoming webhook endpoint"
       },
-      "description": "Create an incoming webhook endpoint.\n\nCreates an endpoint third parties POST to (`url`, no Ket key): each request is verified in Ket over the raw\nbody by `scheme` (standard_webhooks, stripe, github, gitlab, gitea, slack, shopify, twilio, jwt, basic, hmac,\nbearer, grafana, cap, typeform, tally, surveymonkey, url_secret (`?key=` in the URL) or none), stored, answered 202, and runs the environment's `webhooks.incoming(name).receive` script handlers\nas a durable job. Stripe, Slack, Shopify and Twilio need the provider's signing secret; the others generate one\nwhen absent. `allowed_cidrs` limits the callers' addresses, `handlers` the scripts that run. The secret is\nreturned only here, and never to an agent or MCP caller (they may create endpoints that generate one).\n\nRisk: write. Permission: pipelines:write.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"name\":\"stripe\",\"scheme\":\"stripe\"}",
+      "description": "Create an incoming webhook endpoint.\n\nCreates an endpoint third parties POST to (`url`, no Ket key): each request is verified in Ket over the raw\nbody by `scheme` (standard_webhooks, stripe, github, gitlab, gitea, slack, shopify, twilio, jwt, basic, hmac,\nbearer, grafana, cap, typeform, tally, surveymonkey, url_secret (`?key=` in the URL),\ndocusign, dropbox_sign, documenso, opensign or none), stored, answered 202, and runs the environment's `webhooks.incoming(name).receive` script handlers\nas a durable job. Stripe, Slack, Shopify and Twilio need the provider's signing secret; the others generate one\nwhen absent. `allowed_cidrs` limits the callers' addresses, `handlers` the scripts that run. The secret is\nreturned only here, and never to an agent or MCP caller (they may create endpoints that generate one).\n\nRisk: write. Permission: pipelines:write.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"name\":\"stripe\",\"scheme\":\"stripe\"}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -238775,7 +244065,11 @@
               "typeform",
               "tally",
               "surveymonkey",
-              "url_secret"
+              "url_secret",
+              "docusign",
+              "dropbox_sign",
+              "documenso",
+              "opensign"
             ],
             "type": "string"
           },

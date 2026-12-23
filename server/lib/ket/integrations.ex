@@ -53,6 +53,7 @@ defmodule Ket.Integrations do
       AdSpend.Versions,
       Annotations,
       EnvOverride,
+      ESign,
       Forms,
       Imports,
       Imports.Aggregates,
@@ -92,7 +93,8 @@ defmodule Ket.Integrations do
   @capabilities ~w(notification_channel alert_sink alert_source script_source data_source event_source annotation_sink
     annotation_source telemetry_sink status_target backup_target benchmark_source release_source artifact_source git_source
     survey_source ad_spend platform_metrics platform_edge platform_scale platform_events otel_pull otel_backfill
-    otel_federated otel_push_setup dashboard_sink ket_peer token_verification)
+    otel_federated otel_push_setup dashboard_sink ket_peer token_verification
+    esign)
   @script_sources Ket.Integrations.ScriptSource.kinds()
   @failing_after 3
   @secret_ref ~r"\Ahttps://ket-secret\.invalid/([A-Za-z_][A-Za-z0-9_-]{0,63})\z"
@@ -452,6 +454,7 @@ defmodule Ket.Integrations do
     Repo.transact_write(fn ->
       with {:ok, new} <- Repo.update(cs),
            :ok <- sync_inbound(new, old_config, mod),
+           :ok <- sync_secret(new, mod),
            do: late_inbound(new, mod)
     end)
     |> case do
@@ -1415,7 +1418,8 @@ defmodule Ket.Integrations do
           {:ok, Webhooks.Incoming.t()} | {:error, Error.t()}
   def rotate_inbound_secret(target, ref, secret) do
     with {:ok, i} <- get(target, ref),
-         :ok <- same_scope(i, target) do
+         :ok <- same_scope(i, target),
+         :ok <- own_secret(i, secret) do
       case i.whk_id do
         nil ->
           {:error,
@@ -1430,6 +1434,23 @@ defmodule Ket.Integrations do
       end
     end
   end
+
+  # a made up secret would never match what the vendor signs with
+  defp own_secret(i, nil) do
+    with {:ok, mod} <- Kinds.fetch(i.kind),
+         key when is_binary(key) <- (mod.meta()[:inbound] || [])[:secret_key] do
+      {:error,
+       Error.new(
+         :invalid_input,
+         "#{mod.meta().title} signs its webhooks with a key of its own: change it there, then set the credential " <>
+           "#{key} with integrations.update"
+       )}
+    else
+      _ -> :ok
+    end
+  end
+
+  defp own_secret(_i, _given), do: :ok
 
   defp same_scope(i, target) do
     if Integration.level(i) == :org and level(target) != :org,
@@ -1696,14 +1717,16 @@ defmodule Ket.Integrations do
               scheme: inbound_scheme(i, inbound),
               signature_header: inbound[:signature_header],
               timestamp_header: inbound[:timestamp_header],
-              description: "Integration #{i.name}"
+              description: "Integration #{i.name}",
+              secret: inbound_secret(i, inbound)
             },
             inbound_headers(i.config)
           )
 
         with {:ok, e} <- Webhooks.create_incoming(endpoint_target(i), attrs),
              {:ok, i} <- i |> Ecto.Changeset.change(whk_id: e.id) |> Repo.update(),
-             do: {:ok, i, e.secret}
+             # a credential the caller gave is not shown again
+             do: {:ok, i, if(attrs.secret, do: nil, else: e.secret)}
     end
   end
 
@@ -1713,6 +1736,33 @@ defmodule Ket.Integrations do
         is_binary(config[k]),
         into: %{},
         do: {String.to_existing_atom(k), config[k]}
+  end
+
+  # some vendors sign with a credential of the install (`secret_key`, e.g. Dropbox Sign's API key) and not with a secret
+  # Ket makes: the endpoint's secret is that credential's value; nil while it is not set or its secret ref has no value
+  defp inbound_secret(i, inbound) do
+    with key when is_binary(key) <- inbound[:secret_key],
+         {:ok, %{^key => value}} <- open(i.credentials_enc, aad(i.id)),
+         {:ok, %{^key => secret}} when is_binary(secret) <- refs(%{key => value}, i, i.env_id) do
+      secret
+    else
+      _ -> nil
+    end
+  end
+
+  defp sync_secret(%Integration{whk_id: nil}, _mod), do: :ok
+
+  defp sync_secret(i, mod) do
+    secret = inbound_secret(i, mod.meta()[:inbound] || [])
+
+    with true <- is_binary(secret),
+         %{secret: old} when old != secret <- inbound(i),
+         {:ok, _} <- Webhooks.update_incoming(endpoint_target(i), i.whk_id, %{secret: secret}) do
+      :ok
+    else
+      {:error, _} = error -> error
+      _ -> :ok
+    end
   end
 
   # a changed header setting moves to the inbound endpoint; a removed one goes back to the kind's default

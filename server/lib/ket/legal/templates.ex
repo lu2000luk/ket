@@ -142,6 +142,12 @@ defmodule Ket.Legal.Templates do
     end
   end
 
+  @doc "Lets scripts send documents of `t` for signature, or stops them; nil changes nothing. Any source."
+  @spec script_send(Template.t(), boolean() | nil) ::
+          {:ok, Template.t()} | {:error, Error.t() | Ecto.Changeset.t()}
+  def script_send(t, nil), do: {:ok, t}
+  def script_send(t, on?), do: t |> Ecto.Changeset.change(script_send: on?) |> Repo.update()
+
   defp content_patch(c), do: Map.take(c, @content)
 
   defp published(t) do

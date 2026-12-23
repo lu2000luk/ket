@@ -52,10 +52,12 @@ defmodule Ket.DataRequests do
       Form,
       Forms,
       Jobs.Sweep,
+      Mail,
       Markdown,
       Page,
       Submission,
-      Submissions
+      Submissions,
+      Theme
     ]
 
   @doc "Oban contribution (`Ket.Jobs`): the hourly expiry and retention sweep."

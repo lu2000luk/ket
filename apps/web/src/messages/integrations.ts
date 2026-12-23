@@ -134,6 +134,7 @@ export const integrationsEn = {
   "integrations.category.backups": "Backups",
   "integrations.category.forges": "Code hosting",
   "integrations.category.forms": "Forms and surveys",
+  "integrations.category.esign": "E-signature",
   "integrations.category.ai": "AI",
   "integrations.category.testing": "Testing",
   "integrations.cap.notification_channel": "Notifications",

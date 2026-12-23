@@ -281,6 +281,62 @@ defmodule Ket.Webhooks.IncomingTest do
       assert {:ok, _} = check(gh, github(secret, @body), @body)
     end
 
+    test "docusign: any of the numbered headers, one per key of the account" do
+      secret = "docusign-hmac-key-1"
+      e = endpoint(:docusign, secret)
+      sig = Base.encode64(mac(secret, @body))
+      old = Base.encode64(mac("another-hmac-key-01", @body))
+      two = [{"x-docusign-signature-1", old}, {"x-docusign-signature-2", sig}]
+      assert {:ok, "sig:" <> _} = check(e, two, @body)
+      assert {:error, :bad_signature} = check(e, two, @body <> " ")
+      assert {:error, :bad_signature} = check(e, [hd(two)], @body)
+      assert {:error, :missing_signature} = check(e, [], @body)
+    end
+
+    test "dropbox_sign: the event hash inside the form" do
+      secret = "dropbox-sign-api-key"
+      e = endpoint(:dropbox_sign, secret)
+
+      form = fn key, type ->
+        hash = hex(mac(key, "1797000000signature_request_signed"))
+        event = %{event_time: "1797000000", event_type: type, event_hash: hash}
+        json = Jason.encode!(%{event: event})
+
+        "--b1\r\nContent-Disposition: form-data; name=\"json\"\r\n\r\n#{json}\r\n--b1--\r\n"
+      end
+
+      type = [{"content-type", "multipart/form-data; boundary=b1"}]
+      good = form.(secret, "signature_request_signed")
+      assert {:ok, "sig:" <> _} = check(e, type, good)
+      other = form.("other-dropbox-api-key", "signature_request_signed")
+      assert {:error, :bad_signature} = check(e, type, other)
+
+      assert {:error, :bad_signature} =
+               check(e, type, form.(secret, "signature_request_all_signed"))
+
+      assert {:error, :missing_signature} = check(e, type, "--b1--")
+      assert {:error, :missing_signature} = check(e, [], good)
+    end
+
+    test "documenso: the secret as a header" do
+      secret = "documenso-secret-0123"
+      e = endpoint(:documenso, secret)
+      assert {:ok, nil} = check(e, [{"x-documenso-secret", secret}], @body)
+      wrong = [{"x-documenso-secret", secret <> "x"}]
+      assert {:error, :bad_signature} = check(e, wrong, @body)
+      assert {:error, :missing_signature} = check(e, [], @body)
+    end
+
+    test "opensign: over the body or what JSON.stringify makes of it" do
+      secret = "opensign-webhook-key"
+      e = endpoint(:opensign, secret)
+      sig = raw(secret, @body, "x-webhook-signature")
+      assert {:ok, "sig:" <> _} = check(e, sig, @body)
+      assert {:ok, _} = check(e, sig, String.replace(@body, ":", ": "))
+      assert {:error, :bad_signature} = check(e, sig, ~s({"type":"x"}))
+      assert {:error, :missing_signature} = check(e, [], @body)
+    end
+
     test "none accepts anything, without a replay key" do
       assert {:ok, nil} = check(endpoint(:none, nil), [], "anything")
     end

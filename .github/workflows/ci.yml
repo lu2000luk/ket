@@ -156,8 +156,9 @@ jobs:
       # the docs site prerenders every page of docs/; its own job (docs-site) builds it
       - run: pnpm turbo run lint typecheck test build --filter=!@ket/docs ${{ github.event_name == 'pull_request' && '--affected' || '' }}
       # the hosted data request form without JavaScript and its widget (#275), on the answers Ket's own tests record
-      # and compare (KetWeb.DataRequestPagesTest); Chrome is on the runner image
+      # and compare (KetWeb.DataRequestPagesTest), and the signing pages (#426, Ket.Legal.EnvelopesTest); Chrome is on the runner image
       - run: pnpm --filter web e2e:dsr
+      - run: pnpm --filter web e2e:sign
       - name: SDK size budgets
         run: node scripts/ci/sdk-size.mjs
 

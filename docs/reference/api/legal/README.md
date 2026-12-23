@@ -5,6 +5,7 @@
 
 | Operation | Route | Summary |
 |---|---|---|
+| [`legal.verify_hash`](legal.verify_hash.md) | `GET /api/v1/legal/verify/{sha256}` | Check whether a PDF was issued here |
 | [`legal_documents.archive`](legal_documents.archive.md) | `POST /api/v1/projects/{project_id}/legal/documents/{id}/archive` | Archive a legal document |
 | [`legal_documents.create`](legal_documents.create.md) | `POST /api/v1/projects/{project_id}/legal/documents` | Issue a legal document |
 | [`legal_documents.create_from_pdf`](legal_documents.create_from_pdf.md) | `POST /api/v1/projects/{project_id}/legal/documents/from-pdf` | Add a legal document from a PDF |
@@ -15,6 +16,19 @@
 | [`legal_documents.render`](legal_documents.render.md) | `POST /api/v1/projects/{project_id}/legal/documents/{id}/render` | Render the next version of a legal document |
 | [`legal_documents.update`](legal_documents.update.md) | `PATCH /api/v1/projects/{project_id}/legal/documents/{id}` | Change a legal document |
 | [`legal_documents.versions`](legal_documents.versions.md) | `GET /api/v1/projects/{project_id}/legal/documents/{id}/versions` | List a legal document's versions |
+| [`legal_envelopes.countersign`](legal_envelopes.countersign.md) | `POST /api/v1/projects/{project_id}/legal/envelopes/{id}/countersign` | Sign an envelope as a member |
+| [`legal_envelopes.create`](legal_envelopes.create.md) | `POST /api/v1/projects/{project_id}/legal/envelopes` | Prepare a document for signature |
+| [`legal_envelopes.download`](legal_envelopes.download.md) | `GET /api/v1/projects/{project_id}/legal/envelopes/{id}/download` | Download the signed PDF |
+| [`legal_envelopes.get`](legal_envelopes.get.md) | `GET /api/v1/projects/{project_id}/legal/envelopes/{id}` | Get a signing request |
+| [`legal_envelopes.list`](legal_envelopes.list.md) | `GET /api/v1/projects/{project_id}/legal/envelopes` | List signing requests |
+| [`legal_envelopes.remind`](legal_envelopes.remind.md) | `POST /api/v1/projects/{project_id}/legal/envelopes/{id}/remind` | Remind the signers |
+| [`legal_envelopes.request`](legal_envelopes.request.md) | `POST /api/v1/projects/{project_id}/legal/envelopes/request` | Send a document of a pre-approved template for signature |
+| [`legal_envelopes.send`](legal_envelopes.send.md) | `POST /api/v1/projects/{project_id}/legal/envelopes/{id}/send` | Send a document for signature |
+| [`legal_envelopes.signing_url`](legal_envelopes.signing_url.md) | `POST /api/v1/projects/{project_id}/legal/envelopes/{id}/signing-url` | Get a signer's embedded signing link |
+| [`legal_envelopes.trail`](legal_envelopes.trail.md) | `GET /api/v1/projects/{project_id}/legal/envelopes/{id}/trail` | Read the signing trail of an envelope |
+| [`legal_envelopes.update`](legal_envelopes.update.md) | `PATCH /api/v1/projects/{project_id}/legal/envelopes/{id}` | Change a draft envelope |
+| [`legal_envelopes.verify`](legal_envelopes.verify.md) | `GET /api/v1/projects/{project_id}/legal/envelopes/{id}/verify` | Check the evidence of an envelope |
+| [`legal_envelopes.void`](legal_envelopes.void.md) | `POST /api/v1/projects/{project_id}/legal/envelopes/{id}/void` | Withdraw a signing request |
 | [`legal_facts.diff`](legal_facts.diff.md) | `GET /api/v1/projects/{project_id}/legal/facts/diff` | Show what changed since a legal document was rendered |
 | [`legal_facts.get`](legal_facts.get.md) | `GET /api/v1/projects/{project_id}/legal/facts` | Show the facts legal documents are filled from |
 | [`legal_parties.create`](legal_parties.create.md) | `POST /api/v1/projects/{project_id}/legal/parties` | Add a legal counterparty |
@@ -22,7 +36,11 @@
 | [`legal_parties.get`](legal_parties.get.md) | `GET /api/v1/projects/{project_id}/legal/parties/{id}` | Get a legal counterparty |
 | [`legal_parties.list`](legal_parties.list.md) | `GET /api/v1/projects/{project_id}/legal/parties` | List legal counterparties |
 | [`legal_parties.update`](legal_parties.update.md) | `PATCH /api/v1/projects/{project_id}/legal/parties/{id}` | Change a legal counterparty |
+| [`legal_settings.delete_seal`](legal_settings.delete_seal.md) | `DELETE /api/v1/projects/{project_id}/legal/settings/seal` | Remove the seal of signed PDFs |
+| [`legal_settings.delete_signature`](legal_settings.delete_signature.md) | `DELETE /api/v1/projects/{project_id}/legal/settings/signature/{member_id}` | Remove a stored signature |
 | [`legal_settings.get`](legal_settings.get.md) | `GET /api/v1/projects/{project_id}/legal/settings` | Get the project's legal settings |
+| [`legal_settings.set_seal`](legal_settings.set_seal.md) | `PUT /api/v1/projects/{project_id}/legal/settings/seal` | Set the seal of signed PDFs |
+| [`legal_settings.set_signature`](legal_settings.set_signature.md) | `PUT /api/v1/projects/{project_id}/legal/settings/signature` | Store your own signature |
 | [`legal_settings.update`](legal_settings.update.md) | `PATCH /api/v1/projects/{project_id}/legal/settings` | Change the project's legal settings |
 | [`legal_templates.create`](legal_templates.create.md) | `POST /api/v1/projects/{project_id}/legal/templates` | Create a legal template |
 | [`legal_templates.delete`](legal_templates.delete.md) | `DELETE /api/v1/projects/{project_id}/legal/templates/{id}` | Delete a legal template |
