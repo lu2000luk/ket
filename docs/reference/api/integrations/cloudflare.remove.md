@@ -19,9 +19,9 @@ POST /api/v1/orgs/{org_id}/cloudflare/connections/{id}/remove
 | MCP tool | [`cloudflare_remove`](../../mcp/integrations.md#cloudflare_remove) |
 
 Takes back everything Ket created at Cloudflare with one connection: the Workers whose export it turned on get
-the observability settings they had before (destinations of other services stay), then the destinations it made
-or adopted are deleted, in Ket too, and their keys revoked. Traces and logs already stored stay, and so does the
-connection. What fails is listed with the reason and stays as it is, so the call can be repeated. Take the
+the observability settings they had before (destinations of other services stay), zones their trace settings, then
+the destinations, Tail Workers and Logpush jobs it made or adopted are deleted, in Ket too, and their keys
+revoked. Traces and logs already stored stay, and so does the connection. What fails is listed with the reason and stays as it is, so the call can be repeated. Take the
 destination names out of each Worker's Wrangler config too, or its next deploy fails or brings them back. Call
 this before you delete the connection: without its token Ket cannot clean up.
 

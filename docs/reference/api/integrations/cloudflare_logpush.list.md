@@ -76,6 +76,10 @@ Response `200`:
       "created_at": "2027-02-01T10:00:00Z",
       "created_by": "mem_01h455vb4pex5vsknk084sn02q",
       "dataset": "workers_trace_events",
+      "delivery": {
+        "reason": null,
+        "state": "ok"
+      },
       "edge_mode": "errors",
       "enabled": true,
       "endpoint": "https://ket.example.com/logpush/v1/workers_trace_events",
@@ -102,6 +106,7 @@ Response `200`:
       "scope": "account",
       "scope_id": "9a7806061c88ada191ed06f989cc3dac",
       "scope_name": null,
+      "silence_after_s": null,
       "updated_at": "2027-02-01T10:00:00Z",
       "verified_at": "2027-02-01T10:01:00Z"
     }

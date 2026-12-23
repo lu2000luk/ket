@@ -58,6 +58,8 @@ interface Utils {
   metrics: MetricsApi;
   /** Ket on Railway (27 §18.1); needs capabilities({ railway: "read" }), scale.apply needs railway: "admin". */
   railway: RailwayApi;
+  /** Cloudflare (28 §18.1); needs capabilities({ cloudflare: "read" }), setWorkerExport needs cloudflare: "admin". */
+  cloudflare: CloudflareApi;
   /** Surveys linked to form platforms (14 §10.4); no capability. */
   surveys: SurveysUtils;
   /** Cap, the proof-of-work CAPTCHA (12 §8); no capability. */

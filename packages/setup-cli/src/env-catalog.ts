@@ -955,6 +955,11 @@ export const ENV_GROUPS: { group: string; vars: EnvVar[] }[] = [
         "help": "how often delivery counters are written to the database, in seconds (5 to 3600)"
       },
       {
+        "name": "KET_CLOUDFLARE_JOIN_WINDOW_S",
+        "def": "120",
+        "help": "how far a Worker's spans and log rows may be from the request they join by ray id, in seconds (1 to 3600)"
+      },
+      {
         "name": "KET_LOGPUSH_MAX_BODY_MB",
         "def": "100",
         "help": "largest Logpush upload Ket takes, decompressed, in MB (1 to 10240)"
@@ -993,6 +998,61 @@ export const ENV_GROUPS: { group: string; vars: EnvVar[] }[] = [
         "name": "KET_LOGPUSH_UPLOAD_INTERVAL_S",
         "def": "30",
         "help": "seconds Cloudflare collects logs before an upload, set on the jobs Ket creates or updates (30 to 300)"
+      },
+      {
+        "name": "KET_CLOUDFLARE_SILENCE_AFTER_S",
+        "def": "1800",
+        "help": "seconds without a delivery after which a Cloudflare destination counts as silent, unless it sets its own (0 = never)"
+      },
+      {
+        "name": "KET_CLOUDFLARE_FIRST_DELIVERY_H",
+        "def": "24",
+        "help": "hours after which a Cloudflare destination that never got data shows what to check"
+      },
+      {
+        "name": "KET_CLOUDFLARE_MAX_WORKERS",
+        "def": "200",
+        "help": "the most Workers whose metrics one Cloudflare connection reads (1 to 1000)"
+      },
+      {
+        "name": "KET_CLOUDFLARE_METRICS_CATCHUP_H",
+        "def": "24",
+        "help": "how many hours of Cloudflare metrics Ket reads after it was down (1 to 744)"
+      },
+      {
+        "name": "KET_CLOUDFLARE_RETIRED_KEEP_DAYS",
+        "def": "30",
+        "help": "days before the monitor of a removed or untracked Worker is deleted (1 to 3650)"
+      },
+      {
+        "name": "KET_CLOUDFLARE_SCRIPTS_EVERY_S",
+        "def": "900",
+        "help": "seconds between two reads of an account's Worker list, which show removed Workers (60 to 21600)"
+      },
+      {
+        "name": "KET_CLOUDFLARE_MAX_TRAFFIC_ZONES",
+        "def": "50",
+        "help": "zones with traffic metrics per Cloudflare connection (1 to 1000)"
+      },
+      {
+        "name": "KET_CLOUDFLARE_CRASHES",
+        "def": "true",
+        "help": "store uncaught exceptions of Cloudflare Workers as crashes too (true or false)"
+      },
+      {
+        "name": "KET_CLOUDFLARE_CRON_GRACE_S",
+        "def": "600",
+        "help": "seconds a run of a Worker's Cron Trigger may take to reach Ket before it counts as missed (0 to 3600)"
+      },
+      {
+        "name": "KET_CLOUDFLARE_USAGE_EVERY_S",
+        "def": "3600",
+        "help": "seconds between two reads of a Cloudflare account's usage (600 to 86400)"
+      },
+      {
+        "name": "KET_CLOUDFLARE_RESTRICT_IPS",
+        "def": "false",
+        "help": "take the keys of Cloudflare destinations and Logpush jobs only from Cloudflare's published addresses (true or false)"
       }
     ]
   }

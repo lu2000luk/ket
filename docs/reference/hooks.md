@@ -68,3 +68,6 @@ can handle. `reply` = the workflow's JSON answer is the result.
 | `railway.deployChanged` | `railway.deployChanged` | railway | 5 s / 30 s | log | the next deploy event of the install | — | — | effects: — | `.background` | v1 |
 | `railway.replicasChanged` | `railway.replicasChanged` | railway | 5 s / 30 s | log | — | — | — | effects: — | `.background` | v1 |
 | `railway.scaleApplied` | `railway.scaleApplied` | railway | 5 s / 30 s | log | — | — | — | effects: — | `.background` | v1 |
+| `cloudflare.workerException` | `cloudflare.workerException` | cloudflare | 5 s / 30 s | log | — | — | — | effects: — | `.background` | v1 |
+| `cloudflare.deployChanged` | `cloudflare.deployChanged` | cloudflare | 5 s / 30 s | log | — | — | — | effects: — | `.background` | v1 |
+| `cloudflare.deliveryChanged` | `cloudflare.deliveryChanged` | cloudflare | 5 s / 30 s | log | — | — | — | effects: — | `.background` | v1 |

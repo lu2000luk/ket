@@ -275,11 +275,11 @@ Each Op page names its permission. The Roles column names the built-in roles gra
 | <a id="dsr-delete"></a>`dsr:delete` |  | `owner`, `admin`, `project_admin` | 0 |
 | <a id="dsr-deploy"></a>`dsr:deploy` |  | `owner`, `admin`, `project_admin` | 0 |
 | <a id="dsr-admin"></a>`dsr:admin` |  | `owner`, `admin`, `project_admin` | 0 |
-| <a id="integrations-read"></a>`integrations:read` |  | `owner`, `admin`, `viewer`, `project_admin`, `developer`, `analyst` | 27 |
-| <a id="integrations-write"></a>`integrations:write` |  | `owner`, `admin`, `project_admin`, `developer` | 32 |
+| <a id="integrations-read"></a>`integrations:read` |  | `owner`, `admin`, `viewer`, `project_admin`, `developer`, `analyst` | 31 |
+| <a id="integrations-write"></a>`integrations:write` |  | `owner`, `admin`, `project_admin`, `developer` | 36 |
 | <a id="integrations-delete"></a>`integrations:delete` |  | `owner`, `admin`, `project_admin` | 3 |
 | <a id="integrations-deploy"></a>`integrations:deploy` |  | `owner`, `admin`, `project_admin`, `developer` | 0 |
-| <a id="integrations-admin"></a>`integrations:admin` |  | `owner`, `admin`, `project_admin` | 5 |
+| <a id="integrations-admin"></a>`integrations:admin` |  | `owner`, `admin`, `project_admin` | 9 |
 | <a id="backups-read"></a>`backups:read` |  | `owner`, `admin`, `project_admin` | 8 |
 | <a id="backups-write"></a>`backups:write` |  | `owner`, `admin`, `project_admin` | 8 |
 | <a id="backups-delete"></a>`backups:delete` |  | `owner`, `admin`, `project_admin` | 2 |
@@ -300,7 +300,7 @@ Each Op page names its permission. The Roles column names the built-in roles gra
 | <a id="annotations-delete"></a>`annotations:delete` |  | `owner`, `admin`, `project_admin` | 0 |
 | <a id="annotations-deploy"></a>`annotations:deploy` |  | `owner`, `admin`, `project_admin`, `developer` | 0 |
 | <a id="annotations-admin"></a>`annotations:admin` |  | `owner`, `admin`, `project_admin` | 0 |
-| <a id="monitors-read"></a>`monitors:read` |  | `owner`, `admin`, `viewer`, `project_admin`, `developer`, `analyst` | 21 |
+| <a id="monitors-read"></a>`monitors:read` |  | `owner`, `admin`, `viewer`, `project_admin`, `developer`, `analyst` | 22 |
 | <a id="monitors-write"></a>`monitors:write` |  | `owner`, `admin`, `project_admin`, `developer` | 21 |
 | <a id="monitors-delete"></a>`monitors:delete` |  | `owner`, `admin`, `project_admin` | 1 |
 | <a id="monitors-deploy"></a>`monitors:deploy` |  | `owner`, `admin`, `project_admin`, `developer` | 0 |
