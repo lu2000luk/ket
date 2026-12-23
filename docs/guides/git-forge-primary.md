@@ -17,14 +17,14 @@ A [linked remote](../scripts/git.md#linked-remotes) is the smaller step: Ket onl
 
    | Kind | Needs |
    |---|---|
-   | GitHub App | Contents and Pull requests: read and write (the manifest asks for both) |
-   | GitHub fine-grained token | Contents and Pull requests: read and write; Metadata: read; Administration: read if classic branch protection requires signed commits |
+   | GitHub App | Contents, Pull requests, Checks and Commit statuses: read and write (the manifest asks for them) |
+   | GitHub fine-grained token | Contents, Pull requests and Commit statuses: read and write; Metadata: read; Administration: read if classic branch protection requires signed commits |
    | GitLab | `api` and `write_repository`, role Developer or higher |
    | Bitbucket Cloud | repository write, pull request write |
    | Bitbucket Data Center | repository write |
    | Gitea, Forgejo | `write:repository` |
 
-2. Add the integration's [webhook](forges.md#webhooks) with push events, so a push deploys within seconds. Without it Ket looks every `poll_seconds`.
+2. Add the integration's [webhook](forges.md#webhooks) with push and pull request (merge request) events, so a push deploys and an approval counts within seconds. Without it Ket looks every `poll_seconds` and `pr_poll_seconds`.
 3. Call [`git_source.update`](../reference/api/scripts/git_source.update.md):
 
    ```json
@@ -83,9 +83,79 @@ Ket never force-pushes.
 
 ### Protected branches
 
-When the forge's rules keep Ket from writing to a branch, the change becomes a branch `ket/<member>/<id>` and a pull or merge request; nothing changes in Ket until it is merged. The answer has `forge.pull_request`, and `forge_pull_requests.list` shows them all. A deploy to an environment whose branch is protected works the same way: merging the request deploys it.
+When the forge's rules keep Ket from writing to a branch, the change becomes a branch `ket/<member>/<id>` and a pull or merge request; nothing changes in Ket until it is merged. The answer has `forge.pull_request`. A deploy to an environment whose branch is protected works the same way: merging the request deploys it. Ket deletes its branch when the request is over (`delete_branches`).
 
 Set `protected: refuse` to get the error `forge_protected` instead. To let Ket write directly, allow its App or token to bypass the rule on the forge (on GitHub, "Bypass list" of the ruleset). Ket pushes first and only opens a request when that is refused, so the exemption counts at once. The token of an administrator may be exempt already: use a GitHub App or a token with fewer rights if Ket's changes should always be reviewed.
+
+## Pull requests
+
+`forge_pull_requests.list` shows the pull and merge requests into every branch Ket follows: those Ket opened and those opened on the forge. Each head is built when it arrives.
+
+One into an environment's branch also gets a [deploy request](../scripts/git.md): the scripts it changes, against what is live. New commits make a new one, so an approval never covers what nobody saw. What happens on either side shows on the other:
+
+| On the forge | In Ket |
+|---|---|
+| approved | the deploy request is approved, if the approval counts |
+| changes requested by somebody whose approval would count | an approval from the forge is taken back |
+| merged | the change deploys, or waits when the environment requires an approval and there is none |
+| closed | the deploy request is rejected |
+
+### Which approvals count
+
+`deploy_approval` says where a deploy can be approved: `forge_or_ket` (default), `ket` or `forge`. An approval on the forge counts when:
+
+- it is for the latest commit
+- the account belongs to a member of the organization
+- that member wrote none of the change: not its author, and not the email of a commit in it
+- they have `scripts:deploy` on the environment, and `scripts:grant` when scripts ask for new capabilities
+
+`forge_pull_requests.get` lists each review with `counts` and, when it does not, `why`.
+
+After the merge Ket compares what arrived on the environment's branch with what was approved. If it holds anything else, say a commit somebody pushed in between, the deploy waits for an approval of its own.
+
+An approval in Ket is also given on the forge, as the integration's account. A forge does not let an account approve its own pull requests, so for those that Ket opened make `ket/approval` a required status check, or let a person review on the forge.
+
+### Whose account is it
+
+Ket takes an account for the member with its email when the forge shows one it verified: the public email on GitHub and GitLab. `match_email: any` trusts every forge's emails, `off` none.
+
+Link an account explicitly when its email is hidden or another one:
+
+```json
+{
+  "org_id": "org_...",
+  "member_id": "mem_...",
+  "project_id": "prj_...",
+  "link": [{ "integration": "github", "login": "ada" }]
+}
+```
+
+[`members.forge_identities_update`](../reference/api/projects/members.forge_identities_update.md) links your own accounts; for somebody else's you need `members:manage`. On Bitbucket Cloud `login` is the account id (`557058:...`), since names are not unique there and the API shows no emails.
+
+The same mapping says who a push or merge acts as. A member who may not write scripts in Ket but can push to the forge gets a deploy request instead of a deploy. A push by an account without a member acts as whoever set up the source.
+
+### Merge or close from Ket
+
+`forge_pull_requests.merge` merges on the forge (`method`: `merge`, `squash`, `rebase`; left out, as the repository is set up) and follows it at once. Into an environment's branch you need `scripts:deploy` there, a head that builds and the approval the environment requires. The forge's rules apply too; its refusal comes back as `forge_rejected`. `forge_pull_requests.close` gives one up. On Bitbucket Data Center project and repository tokens cannot merge: use a personal one.
+
+### Forks
+
+Ket shows a pull request from a fork but neither builds nor deploys it: whoever wrote it cannot write to your repository. Push the branch to the repository itself to have it checked.
+
+## Checks on the forge
+
+Ket reports on every branch that moves and every open pull request, with a link to its page in Ket:
+
+| Status | Says |
+|---|---|
+| `ket/build` | every script of the commit builds, with type-check warnings |
+| `ket/test` | the [test cases](../scripts/testing.md#test-cases-in-the-repository) of the scripts that changed passed |
+| `ket/approval` | pull requests into an environment's branch: whether the deploy is approved, and why a review does not count |
+| `ket/deploy/<env>` | the environment's branch: deployed, waiting for approval, or rejected |
+
+With a GitHub App, build and tests are one check run, `Ket`, with annotations on the lines and the capabilities a change adds. "Re-run" on GitHub builds and tests again. Make them required checks on the forge to gate merges on them.
+
+A forge that does not take a report changes nothing else: `git_source.get` says why in `checks_error`. `checks: false` turns the reports off.
 
 ## Settings
 
@@ -101,7 +171,13 @@ Set `protected: refuse` to get the error `forge_protected` instead. To let Ket w
 | `max_fetch_mib` | 200 | 10 to 2,000; the largest history one sync may download |
 | `fetch_timeout_s` | 600 | 30 to 3,600; how long that download may take. 600 MiB need about 160 s at 30 Mbit/s |
 | `alert_after` | 3 | 1 to 1,000 failed syncs in a row before `git_source.failing` is sent |
-| `write_log_days` | 90 | 1 to 3,650; how long Ket keeps its record of finished writes |
+| `write_log_days` | 90 | 1 to 3,650; how long Ket keeps its record of finished writes and pushes |
+| `deploy_approval` | `forge_or_ket` | `forge_or_ket`, `ket`, `forge` |
+| `match_email` | `verified` | `verified`, `any`, `off` |
+| `checks` | `true` | report to the forge |
+| `delete_branches` | `true` | delete the branches Ket opened a request from when it is over |
+| `pr_poll_seconds` | 300 | 0: webhooks only; up to 86,400 |
+| `test_timeout_s` | 120 | 5 to 600; for all test cases of one commit |
 
 `mode: ket` makes Ket's repository the primary again. It goes on from what it has, and works even when the forge is gone.
 
@@ -116,6 +192,9 @@ Set `protected: refuse` to get the error `forge_protected` instead. To let Ket w
 | timed out | raise the setting the message names: `fetch_timeout_s` for a large history on a slow link, else `write_timeout_s` |
 | lists no branches any more | the repository is empty or was replaced: Ket keeps what it has until a branch is back |
 | whoever set up this git source can no longer write scripts here | save the source again as a member who can |
+| `pulls_error`: ... pull request 7: ... | Ket could not read that pull request; it tries again every `pr_poll_seconds` |
+| `checks_error`: did not take ket/build | give the token write access to commit statuses (GitHub App: checks and commit statuses), or set `checks: false` |
+| a review does not count: no Ket member | link the account ([above](#whose-account-is-it)) |
 | a branch says a build failed | fix the script on the forge or in Ket; Ket tries the same commit again every ten minutes, and at once when the branch moves |
 
 After `alert_after` failed syncs in a row Ket sends the webhook event `git_source.failing`, and `git_source.recovered` after the next clean one. Both, and `git_source.write_failed`, can be [alert rules](../admin/alerts.md). A failure never changes what is deployed.
@@ -123,5 +202,6 @@ After `alert_after` failed syncs in a row Ket sends the webhook event `git_sourc
 ## Limits
 
 - A repository belongs to one project per `path_prefix`.
-- Ket does not follow a pull request after it opened it: its `state` stays `open`.
-- Deploys that come from the forge are recorded as the member who set up the source, not as the one who pushed.
+- Whoever can push to the repository can have their scripts built, and a branch map sends every branch by default. Elixir scripts are compiled inside Ket: give push access only to people you trust with the server when you use them.
+- GitLab and Bitbucket Cloud do not say which commit an approval was for. Ket goes by time: it counts when it came after the last commit.
+- Bitbucket Cloud merges whatever the head is at that moment. A commit that slips in then waits for an approval of its own.
