@@ -39,6 +39,7 @@ defmodule Ket.Compliance.DSR do
   require Logger
 
   alias Ket.{Actor, Error, Repo, Storage}
+
   alias Ket.Compliance.{
     DeleteBatcher,
     ExportSink,

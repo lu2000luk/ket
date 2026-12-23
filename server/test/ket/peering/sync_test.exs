@@ -7,8 +7,8 @@ defmodule Ket.Peering.SyncTest do
   import Ket.Test.PeerWorld, except: [world: 0, world: 1, world: 2]
 
   alias Ket.Analytics.DuckDB.{Conn, Owner}
-  alias Ket.Compliance.{DSR, Subject, Tombstones}
   alias Ket.Compliance.DSR.Request
+  alias Ket.Compliance.{Subject, Tombstones}
   alias Ket.Integrations
   alias Ket.Integrations.Run
   alias Ket.Peering.{Remote, Sync}
@@ -427,7 +427,7 @@ defmodule Ket.Peering.SyncTest do
       assert Tombstones.prune(DateTime.add(DateTime.utc_now(), 366, :day)) == 2
     end
 
-    test "dsr_forward files manual requests there, and never sends an erasure back", ctx do
+    test "dsr_forward files manual requests there, and never sends an erasure back" do
       c = world(%{}, %{"dsr_forward" => true})
       events(c.remote.env, [%{"event" => "e", "app_user_id" => "u1"}])
       Tombstones.put(%Subject{env_id: c.local.env, app_user_ids: ["u1", "stranger"]}, nil)
@@ -436,17 +436,10 @@ defmodule Ket.Peering.SyncTest do
 
       result = sync(c)
       filed = Repo.all(from r in Request, where: r.env_id == ^c.remote.env)
-      sent = Repo.get!(Integrations.Integration, c.int).cursor["dsr_sent"]
 
-      # without the manual type (#274) or on a backend without requests the peer says so; the next run tries again
-      if "manual" in DSR.types() and ctx.backend == :clickhouse do
-        assert {:ok, _, %{"dsr_sent" => _}} = result
-        assert [%{type: "manual", reference: "peer:" <> _}] = filed
-      else
-        assert {:error, msg} = result
-        assert msg =~ "erasures not forwarded" and msg =~ "data subject requests"
-        assert filed == [] and sent == nil
-      end
+      # a manual request resolves nothing, so every backend takes it (#274)
+      assert {:ok, _, %{"dsr_sent" => _}} = result
+      assert [%{type: "manual", reference: "peer:" <> _}] = filed
     end
   end
 end
