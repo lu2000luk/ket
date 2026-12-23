@@ -115,8 +115,7 @@ defmodule Ket.Integrations.Kinds.ESign.DocuSign do
 
   # `%{token, base, account_id, name}`, cached per set of credentials
   defp session(inst) do
-    key =
-      {:docusign, :crypto.hash(:sha256, :erlang.term_to_binary({inst.config, inst.credentials}))}
+    key = session_key(inst)
 
     case Cachex.get(Obs.cache(), key) do
       {:ok, %{} = session} ->
@@ -129,6 +128,10 @@ defmodule Ket.Integrations.Kinds.ESign.DocuSign do
         end
     end
   end
+
+  defp session_key(inst),
+    do:
+      {:docusign, :crypto.hash(:sha256, :erlang.term_to_binary({inst.config, inst.credentials}))}
 
   defp fresh_session(inst) do
     with {:ok, token} <- token(inst),
@@ -233,15 +236,20 @@ defmodule Ket.Integrations.Kinds.ESign.DocuSign do
 
   defp b64(bin), do: Base.url_encode64(bin, padding: false)
 
-  defp api(inst, method, path, opts) do
-    with {:ok, s} <- session(inst),
-         do:
-           ESign.request(
-             method,
-             "#{s.base}/restapi/v2.1/accounts/#{s.account_id}/envelopes#{path}",
-             bearer(s.token),
-             opts
-           )
+  # `no_session` maps the failure of a sign-in, before the call itself
+  defp api(inst, method, path, opts, no_session \\ & &1) do
+    with {:ok, s} <- no_session.(session(inst)),
+         {:error, "HTTP 401" <> _} <- envelopes(s, method, path, opts) do
+      # a cached token that DocuSign revoked: once more with a new one
+      Cachex.del(Obs.cache(), session_key(inst))
+
+      with {:ok, s} <- no_session.(session(inst)), do: envelopes(s, method, path, opts)
+    end
+  end
+
+  defp envelopes(s, method, path, opts) do
+    url = "#{s.base}/restapi/v2.1/accounts/#{s.account_id}/envelopes#{path}"
+    ESign.request(method, url, bearer(s.token), opts)
   end
 
   # --- envelopes ----------------------------------------------------------------------------------------------------
@@ -292,8 +300,7 @@ defmodule Ket.Integrations.Kinds.ESign.DocuSign do
       |> put("brandId", inst.config["brand_id"])
       |> put("eventNotification", notification(inst, r.webhook_url))
 
-    with {:ok, _} <- ESign.before_create(session(inst)),
-         {:ok, answer} <- api(inst, "POST", "", json: body),
+    with {:ok, answer} <- api(inst, "POST", "", [json: body], &ESign.before_create/1),
          do:
            {:ok,
             %{

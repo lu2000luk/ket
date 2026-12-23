@@ -662,6 +662,8 @@ As built (Milestone H, #427): `Ket.Integrations.ESign` with `Ket.Integrations.Ki
 - **Callbacks are only a reason to look.** Each one leads to a read of the vendor's state, so a forged or old payload changes nothing; an hourly read makes up for lost ones. States only move forward. The trail has `delivered` when the vendor took the document, and `notified`, `opened`, `signed` and `declined` of what it reported.
 - **Expiry and reminders are Ket's**, because not every vendor or plan has them. An overdue envelope is read once more before it expires; a vendor that does not answer gets a week. DocuSign, Documenso v2 and OpenSign get the date too; Dropbox Sign does not, its `expires_at` depends on the plan.
 - **Limits of the vendors.** Members sign by email there and `auto` is refused. Documenso has no access codes. OpenSign tells signers apart by email and does not say who declined. Dropbox Sign and Documenso v1 have the certificate inside the PDF. The reason of a void stays in Ket: signers would read it.
+- **Self-hosted vendors.** The host of an install's `api_url` may be private (01 §13); a file or upload address from a vendor's answer may be private only on that host.
+- **Failed envelopes** are withdrawn at a vendor that has them (Dropbox Sign's `has_error` leaves the request open), and their access codes are forgotten.
 - **Endpoint secrets.** DocuSign, Dropbox Sign and OpenSign sign with a value of their own, so the inbound endpoint takes it from the install's credential (`meta.inbound.secret_key`) and follows its changes; Documenso gets Ket's.
 - **Open.** The picker of the envelope editor and the setting are #430, the request page (§16.3) is #428. Branding is DocuSign's `brand_id` and Dropbox Sign's app; the other two have none in their API.
 

@@ -321,6 +321,77 @@ defmodule Ket.Legal.ProviderTest do
     assert m =~ "not DocuSign's"
   end
 
+  test "docusign: a revoked token is replaced by a new one", c do
+    i = install!(c, "docusign")
+    assert %{status: "sent", error: nil} = sent_at!(c, i)
+    FakeESign.put(c.fake, :token, "a-newer-token")
+    assert %{status: "sent", error: nil, external_id: "9" <> _} = sent_at!(c, i)
+  end
+
+  test "dropbox_sign: a request with an error is withdrawn there before it is sent again", c do
+    i = install!(c, "dropbox_sign")
+    e = sent_at!(c, i)
+    FakeESign.act(c.fake, e.external_id, "erika@example.com", {:error, "unknown address"})
+    assert :ok = Provider.sync(e.id)
+    reason = "Dropbox Sign could not send it: unknown address"
+    assert %{status: "failed", error: ^reason} = Repo.get!(Envelope, e.id)
+
+    # the reason stays while the vendor refuses to void it, and afterwards
+    FakeESign.put(c.fake, :key, "revoked")
+    for _ <- 1..2, do: assert({:error, _} = Provider.void(e.id))
+    m = Repo.get!(Envelope, e.id).error
+
+    assert [^reason, "Dropbox Sign still has it open, void it there: HTTP 401" <> _] =
+             String.split(m, " | ")
+
+    FakeESign.put(c.fake, :key, @key)
+    drain()
+    assert FakeESign.envelope(c.fake, e.external_id).status == "voided"
+    assert %{status: "failed", error: ^reason} = Repo.get!(Envelope, e.id)
+  end
+
+  test "a self-hosted vendor may be on a private network, the files it names only on its host",
+       c do
+    # this machine's own address, when it has a private one
+    {:ok, addrs} = :inet.getif()
+
+    ip =
+      Enum.find_value(addrs, fn {ip, _, _} ->
+        if Ket.Egress.blocked(ip, false) == :private, do: ip
+      end)
+
+    inst = %{
+      kind: "opensign",
+      config: %{"api_url" => "http://10.0.0.1/api"},
+      credentials: %{"api_token" => @key}
+    }
+
+    # a private address that a vendor names is not opened
+    for own <- [inst, %{inst | config: %{}}, nil] do
+      assert {:error, m} = ESign.request("GET", "http://10.0.0.2/file", [], install: own)
+      assert m =~ "the address of 10.0.0.2 is private" and m =~ "set api_url"
+    end
+
+    if ip do
+      fake = FakeESign.start(key: @key, public_key: c.public_key, ip: ip)
+      on_exit(fn -> FakeESign.stop(fake) end)
+      i = install!(c, "opensign", {%{"api_url" => fake.url <> "/opensign"}, %{}})
+      e = sent_at!(%{c | fake: fake}, i)
+      assert %{status: "sent", error: nil} = e
+
+      for s <- ["erika@example.com", "Sam@example.com"],
+          do: FakeESign.act(fake, e.external_id, s, :sign)
+
+      FakeESign.put(fake, :url, "http://10.0.0.2")
+      assert {:error, m} = Provider.sync(e.id)
+      assert m =~ "the address of 10.0.0.2 is private"
+
+      FakeESign.put(fake, :url, fake.url)
+      assert :ok = Provider.sync(e.id)
+      assert Repo.get!(Envelope, e.id).status == "completed"
+    end
+  end
+
   test "dropbox_sign: a completed request whose file is not ready is fetched later", c do
     i = install!(c, "dropbox_sign")
     e = sent_at!(c, i)
@@ -486,6 +557,15 @@ defmodule Ket.Legal.ProviderTest do
     assert first["access_code"] == "4711" and second["email"] == "jo@acme.example"
     assert first["role"] != second["role"]
     {:ok, data} = Signer |> Repo.get!(erika.id) |> Sealed.open()
+    refute Map.has_key?(data, "access_code")
+
+    # nor does it stay when the vendor refuses the envelope
+    assert {:ok, e} = create.(opensign.name, [Map.put(erika(), "access_code", "4711"), sam], %{})
+    FakeESign.put(c.fake, :fail, {400, %{error: "Please provide a valid file"}})
+    run!(c, "legal_envelopes.send", %{"id" => e.id})
+    drain()
+    assert %{status: "failed", error: "HTTP 400" <> _} = Repo.get!(Envelope, e.id)
+    {:ok, data} = e |> signers() |> hd() |> Sealed.open()
     refute Map.has_key?(data, "access_code")
 
     # another provider checks its signers again

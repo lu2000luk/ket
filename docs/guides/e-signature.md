@@ -152,6 +152,10 @@ the envelope and its trail, and stores the signed PDF with its hash, as with its
 | **Documenso** (`documenso`) | An API token of the team. `api_url` for your own instance; one without the v2 API gets v1. | Add a webhook with the inbound URL and, as its secret, the one Ket shows when you add the integration. Events: opened, signed, completed, rejected, cancelled. |
 | **OpenSign** (`opensign`) | An API token. `api_url` for the EU, the sandbox or your own instance, with its version, such as `https://eu-app.opensignlabs.com/api/v1.2`. | Enter the inbound URL under *Settings → Webhook*, and the security key shown there as `webhook_key`. |
 
+Your own instance may be on a private network, such as `http://documenso:3000` in the same compose file, but not on
+`localhost`: inside a container that is Ket itself. The addresses it gives out for its files must be public or on the host of
+`api_url`.
+
 Webhooks need `KET_PUBLIC_URL` with https. A wrong key or secret shows as a degraded integration that names the setting.
 
 What is different from Ket's own signature:
@@ -167,7 +171,8 @@ What is different from Ket's own signature:
 - The [seal](#seal-the-pdf) is not added: the service has sealed the file, and a change would break that.
 
 An envelope that the service refuses becomes `failed`, with the reason in `error` and a mail to the member who prepared it.
-The document is then `ready` again. When the answer got lost, Ket does not send a second time: `error` asks you to look for
+The document is then `ready` again. If the service has the request already, Ket withdraws it there; when that does not work,
+`error` says so. When the answer got lost, Ket does not send a second time: `error` asks you to look for
 the document at the service first.
 
 ### Sign inside your app

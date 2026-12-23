@@ -314,6 +314,11 @@ defmodule Ket.Webhooks.IncomingTest do
       assert {:error, :bad_signature} =
                check(e, type, form.(secret, "signature_request_all_signed"))
 
+      # read before the signature is known to be good
+      odd = String.replace(good, ~s("event_time":"1797000000"), ~s("event_time":{}))
+      assert odd != good
+      assert {:error, :missing_signature} = check(e, type, odd)
+
       assert {:error, :missing_signature} = check(e, type, "--b1--")
       assert {:error, :missing_signature} = check(e, [], good)
     end

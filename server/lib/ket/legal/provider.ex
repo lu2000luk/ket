@@ -174,12 +174,7 @@ defmodule Ket.Legal.Provider do
 
   defp created({:ok, %{external_id: ext, signers: ids}}, e, inst, signers, _last?) do
     # the access codes were only kept for this call
-    sealed =
-      for %{data: %{"access_code" => _} = data} = s <- signers,
-          {:ok, sealed} <- [data |> Map.delete("access_code") |> Sealed.seal(s.id)],
-          into: %{},
-          do: {s.id, Map.to_list(sealed)}
-
+    sealed = without_codes(signers)
     people = for s <- signers, do: {s.id, ids[s.id], sealed[s.id] || []}
 
     {:ok, _} =
@@ -202,6 +197,21 @@ defmodule Ket.Legal.Provider do
   defp created({:retry, message}, e, _inst, _signers, last?) do
     claim(e, @creating, nil)
     again(e, message, last?)
+  end
+
+  # what is stored of the signers with an access code once it has no use left, by id
+  defp without_codes(signers) do
+    for %{data: %{"access_code" => _} = data} = s <- signers,
+        {:ok, sealed} <- [data |> Map.delete("access_code") |> Sealed.seal(s.id)],
+        into: %{},
+        do: {s.id, Map.to_list(sealed)}
+  end
+
+  defp forget_codes(e) do
+    with {:ok, signers} <- Envelopes.signers_of(e) do
+      for {id, sealed} <- without_codes(signers),
+          do: Repo.update_all(from(x in Signer, where: x.id == ^id), set: sealed)
+    end
   end
 
   defp delivered(e, inst, ext, signers) do
@@ -250,6 +260,8 @@ defmodule Ket.Legal.Provider do
           Envelopes.reopen(e)
           trail(e, "failed", nil, %{})
           Envelopes.tell_sender(e, "failed")
+          # the vendor may still let people sign it, and the access codes have no use left
+          Jobs.provider(e.id, "void")
         end
 
         {:ok, :done}
@@ -585,27 +597,36 @@ defmodule Ket.Legal.Provider do
 
   # --- void, remind, sign ---------------------------------------------------------------------------------------------
 
-  @doc "Withdraws a closed envelope at its vendor."
+  @doc "Withdraws a closed envelope at its vendor, when it has it, and forgets the access codes of its signers."
   @spec void(String.t()) :: :ok | {:error, String.t()}
   def void(id) do
     with %Envelope{} = e <- Repo.get(Envelope, id),
          false <- Envelope.open?(e),
+         _ = forget_codes(e),
          ext when is_binary(ext) <- external_id(e),
          {:ok, inst} <- inst(e) do
+      still = "#{ESign.title(inst.kind)} still has it open, void it there: "
+      why = why_failed(e, still)
+
       case withdraw(inst, ext) do
         :ok ->
-          note(e.id, nil)
+          note(e.id, why)
           :ok
 
         {:error, message} ->
-          vendor = ESign.title(inst.kind)
-          {:error, note(e.id, "#{vendor} still has it open, void it there: #{message}")}
+          {:error, note(e.id, Enum.join(List.wrap(why) ++ [still <> message], " | "))}
       end
     else
       {:error, %Error{message: m}} -> {:error, note(id, m)}
       _ -> :ok
     end
   end
+
+  # the reason of a failed envelope stays on it, whatever an earlier try to void it added
+  defp why_failed(%{status: "failed", error: error}, still) when is_binary(error),
+    do: error |> String.split(" | " <> still) |> hd() |> String.slice(0, 300)
+
+  defp why_failed(_e, _still), do: nil
 
   # the signers read this reason; the member's own is for members
   defp withdraw(inst, ext) do

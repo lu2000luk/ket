@@ -273,7 +273,8 @@ defmodule Ket.Integrations.AdSpend do
   headers, body}}` with `body` decoded when it is JSON (2xx only), or `{:error, message}` (a non-2xx answer with
   the vendor's message). Opts: `form:` (a map sent as `application/x-www-form-urlencoded`), `json:` (a JSON body),
   `query:` (a map appended to the URL), `tries:`, `body:` (a raw body, sent as is), `allow_hosts:` (the egress
-  exemptions, default this module's config; `Ket.Integrations.Forms` passes its own), `accept:` (default JSON).
+  exemptions, default this module's config; `Ket.Integrations.Forms` passes its own), `allow_private:` (default false;
+  for a host an admin entered), `accept:` (default JSON).
   """
   @spec request(String.t(), String.t(), [{String.t(), String.t()}], keyword()) ::
           {:ok, map()} | {:error, String.t()}
@@ -282,7 +283,8 @@ defmodule Ket.Integrations.AdSpend do
     headers = [{"accept", opts[:accept] || "application/json"} | headers]
     url = with_query(url, opts[:query])
     allow = Keyword.get(opts, :allow_hosts, Keyword.get(config(), :allow_hosts, []))
-    attempt({method, url, headers, body, allow}, Keyword.get(opts, :tries, 3), 0)
+    guard = [allow_hosts: allow, allow_private: Keyword.get(opts, :allow_private, false)]
+    attempt({method, url, headers, body, guard}, Keyword.get(opts, :tries, 3), 0)
   end
 
   defp body(opts, headers) do
@@ -310,8 +312,8 @@ defmodule Ket.Integrations.AdSpend do
     url <> sep <> URI.encode_query(q)
   end
 
-  defp attempt({method, url, headers, body, allow} = req, tries, n) do
-    egress = [timeout: 60_000, max_body: 64 * 1_048_576, overflow: :error, allow_hosts: allow]
+  defp attempt({method, url, headers, body, guard} = req, tries, n) do
+    egress = [timeout: 60_000, max_body: 64 * 1_048_576, overflow: :error] ++ guard
 
     res =
       Ket.Egress.request(method, url, headers, body, egress)

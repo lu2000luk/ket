@@ -66,7 +66,7 @@ defmodule Ket.Integrations.Kinds.ESign.Documenso do
     {headers, opts} = Keyword.pop(opts, :headers, [])
     # the token as it is, without "Bearer"
     auth = {"authorization", inst.credentials["api_token"] || ""}
-    ESign.request(method, host(inst) <> "/api" <> path, [auth | headers], opts)
+    ESign.request(method, host(inst) <> "/api" <> path, [auth | headers], [install: inst] ++ opts)
   end
 
   @impl Ket.Integrations.ESign
@@ -217,7 +217,7 @@ defmodule Ket.Integrations.Kinds.ESign.Documenso do
   defp fill_v1(inst, id, upload, r, signers) do
     send = %{sendEmail: not r.embedded}
 
-    with {:ok, _} <- upload(upload, r.pdf),
+    with {:ok, _} <- upload(inst, upload, r.pdf),
          :ok <- fields_v1(inst, id, r, signers),
          {:ok, _} <- api(inst, "POST", "/v1/documents/#{id}/send", json: send) do
       {:ok, %{external_id: "v1:#{id}", signers: signers}}
@@ -227,8 +227,8 @@ defmodule Ket.Integrations.Kinds.ESign.Documenso do
   end
 
   # presigned: no token
-  defp upload(url, pdf),
-    do: ESign.request("PUT", url, [{"content-type", "application/pdf"}], body: pdf)
+  defp upload(inst, url, pdf),
+    do: ESign.request("PUT", url, [{"content-type", "application/pdf"}], body: pdf, install: inst)
 
   defp fields_v1(inst, id, r, signers) do
     Enum.reduce_while(r.fields, :ok, fn f, :ok ->
@@ -302,7 +302,7 @@ defmodule Ket.Integrations.Kinds.ESign.Documenso do
   def download(inst, "v1:" <> id, _opts) do
     # the certificate is part of the file
     with {:ok, %{"downloadUrl" => url}} <- api(inst, "GET", "/v1/documents/#{esc(id)}/download"),
-         {:ok, pdf} <- ESign.request("GET", url, [], accept: "application/pdf"),
+         {:ok, pdf} <- ESign.request("GET", url, [], accept: "application/pdf", install: inst),
          do: {:ok, %{pdf: pdf, certificate: nil}}
   end
 

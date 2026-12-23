@@ -4,10 +4,11 @@ defmodule Ket.Test.FakeESign do
   (22 §15), Bandit on port 0, each under its own path prefix. Requests are read the way the vendors document them (JWT
   signature and claims, Basic auth, multipart forms, `x-api-token`), a wrong credential gets the vendor's own error.
 
-  `act/4` is a signer (`:view`, `:sign`, `{:decline, reason}`) or the sender at the vendor (`:void`); the last signature
+  `act/4` is a signer (`:view`, `:sign`, `{:decline, reason}`, `{:error, text}`: Dropbox Sign cannot reach them) or the sender at the vendor (`:void`); the last signature
   completes the envelope and makes `final/2`, its PDF. `callback/3` is the webhook the vendor would send:
   `{headers, body}`, signed with the given key. `put(fake, :fail, {status, body})` answers the next create with that,
-  `:on_create` a function that runs before each.
+  `:on_create` a function that runs before each, `put(fake, :token, token)` ends DocuSign's access tokens. `ip:` is
+  the address to listen on (default loopback).
   """
   use Boundary, check: [in: false, out: false]
   import Plug.Conn
@@ -23,18 +24,20 @@ defmodule Ket.Test.FakeESign do
   def start(opts \\ []) do
     state =
       Map.merge(
-        %{envelopes: %{}, n: 0, fail: nil, on_create: nil, v2: true, creates: 0},
+        %{envelopes: %{}, n: 0, fail: nil, on_create: nil, v2: true, creates: 0, token: @token},
         Map.new(opts)
       )
 
     {:ok, agent} = Agent.start(fn -> state end)
 
+    ip = opts[:ip] || {127, 0, 0, 1}
+
     {:ok, bandit} =
-      Bandit.start_link(plug: {__MODULE__, agent}, port: 0, ip: :loopback, startup_log: false)
+      Bandit.start_link(plug: {__MODULE__, agent}, port: 0, ip: ip, startup_log: false)
 
     Process.unlink(bandit)
     {:ok, {_, port}} = ThousandIsland.listener_info(bandit)
-    fake = %{agent: agent, bandit: bandit, url: "http://127.0.0.1:#{port}"}
+    fake = %{agent: agent, bandit: bandit, url: "http://#{:inet.ntoa(ip)}:#{port}"}
     put(fake, :url, fake.url)
     fake
   end
@@ -98,6 +101,7 @@ defmodule Ket.Test.FakeESign do
 
   defp signer(s, :view, now), do: %{s | status: "viewed", viewed_at: now}
   defp signer(s, :sign, now), do: %{s | status: "signed", signed_at: now}
+  defp signer(s, {:error, why}, _now), do: %{s | status: "error_unknown", reason: why}
   defp signer(s, {:decline, why}, now), do: %{s | status: "declined", signed_at: now, reason: why}
 
   # --- callbacks ------------------------------------------------------------------------------------------------------
@@ -182,9 +186,9 @@ defmodule Ket.Test.FakeESign do
 
   defp allowed("docusign", ["oauth", "token"], conn, s), do: jwt(conn.body_params, s)
 
-  defp allowed("docusign", _, conn, _s),
+  defp allowed("docusign", _, conn, s),
     do:
-      header(conn, "authorization") == "Bearer " <> @token ||
+      header(conn, "authorization") == "Bearer " <> s.token ||
         {401, %{errorCode: "AUTHORIZATION_INVALID_TOKEN", message: "The access token is invalid"}}
 
   defp allowed("dropbox", _, conn, s),
@@ -227,8 +231,8 @@ defmodule Ket.Test.FakeESign do
 
   # --- DocuSign
 
-  defp route("docusign", "POST", ["oauth", "token"], conn, _a, _s),
-    do: json(conn, 200, %{access_token: @token, token_type: "Bearer", expires_in: 3600})
+  defp route("docusign", "POST", ["oauth", "token"], conn, _a, s),
+    do: json(conn, 200, %{access_token: s.token, token_type: "Bearer", expires_in: 3600})
 
   defp route("docusign", "GET", ["oauth", "userinfo"], conn, _a, s),
     do:
@@ -592,14 +596,18 @@ defmodule Ket.Test.FakeESign do
       signature_request_id: e.id,
       is_complete: e.status == "completed",
       is_declined: e.status == "declined",
-      has_error: false,
+      has_error: Enum.any?(e.signers, &(&1.status == "error_unknown")),
       signatures:
         for {p, n} <- Enum.with_index(e.signers) do
           %{
             signature_id: "sig#{n}-#{e.id}",
             signer_email_address: p.email,
             status_code:
-              if(p.status in ["signed", "declined"], do: p.status, else: "awaiting_signature"),
+              if(p.status in ~w(signed declined error_unknown),
+                do: p.status,
+                else: "awaiting_signature"
+              ),
+            error: if(p.status == "error_unknown", do: p.reason),
             signed_at: if(p.status == "signed", do: DateTime.to_unix(p.signed_at)),
             last_viewed_at: p.viewed_at && DateTime.to_unix(p.viewed_at),
             decline_reason: p.reason

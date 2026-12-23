@@ -251,22 +251,43 @@ defmodule Ket.Integrations.ESign do
 
   @doc """
   One HTTP call: `{:ok, body}` (decoded when it is JSON) or `{:error, message}` starting with `HTTP <status>`. A GET is
-  tried again on 429 and 5xx, anything else is sent once: these calls make envelopes and mail people.
+  tried again on 429 and 5xx, anything else is sent once: these calls make envelopes and mail people. `install:` an
+  install whose own `api_url` may be on a private network; a file URL the vendor names may be there on that host only.
   """
   @spec request(String.t(), String.t(), [{String.t(), String.t()}], keyword()) ::
           {:ok, term()} | {:error, String.t()}
   def request(method, url, headers, opts \\ []) do
     tries = if method == "GET", do: config()[:tries] || 3, else: 1
+    {inst, opts} = Keyword.pop(opts, :install)
+    defaults = [allow_hosts: allow_hosts(), tries: tries, allow_private: own_host?(inst, url)]
 
-    with {:ok, %{body: body}} <-
-           AdSpend.request(
-             method,
-             url,
-             headers,
-             Keyword.merge([allow_hosts: allow_hosts(), tries: tries], opts)
-           ),
-         do: {:ok, body}
+    case AdSpend.request(method, url, headers, Keyword.merge(defaults, opts)) do
+      {:ok, %{body: body}} -> {:ok, body}
+      {:error, "request failed: {:blocked" <> _} -> {:error, blocked(url)}
+      error -> error
+    end
   end
+
+  defp own_host?(%{config: %{"api_url" => own}}, url) when is_binary(own) and is_binary(url) do
+    host = host(own)
+    host != "" and host == host(url)
+  end
+
+  defp own_host?(_inst, _url), do: false
+
+  defp host(url) do
+    case URI.new(url) do
+      {:ok, %{host: host}} when is_binary(host) -> String.downcase(host)
+      _ -> ""
+    end
+  end
+
+  # keeps the prefix `after_failure/1` knows
+  defp blocked(url),
+    do:
+      "request failed: the address of #{host(url)} is private or reserved. Ket opens private addresses only on the " <>
+        "host of api_url, and never localhost: set api_url to an address Ket can reach, and let the service give out " <>
+        "its files on that host"
 
   defp config, do: Application.get_env(:ket, __MODULE__, [])
 

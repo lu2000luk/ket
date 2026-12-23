@@ -232,7 +232,8 @@ defmodule Ket.Webhooks.Verify do
   def check(%{scheme: :dropbox_sign} = e, h, body, now, _opts) do
     with json when is_binary(json) <- form_field(h["content-type"], body, "json"),
          {:ok, %{"event" => %{"event_hash" => sig, "event_time" => at, "event_type" => type}}}
-         when is_binary(sig) and is_binary(type) <- Jason.decode(json),
+         when is_binary(sig) and is_binary(type) and (is_binary(at) or is_integer(at)) <-
+           Jason.decode(json),
          :ok <- match(e, now, [String.downcase(sig)], &hex(mac(&1, "#{at}#{type}"))) do
       {:ok, "sig:#{sig}:" <> hex(:crypto.hash(:sha256, json))}
     else

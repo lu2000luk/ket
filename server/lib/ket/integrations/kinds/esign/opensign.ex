@@ -71,7 +71,13 @@ defmodule Ket.Integrations.Kinds.ESign.OpenSign do
 
   defp api(inst, method, path, opts \\ []) do
     token = {"x-api-token", inst.credentials["api_token"] || ""}
-    ESign.request(method, ESign.api_url(inst, "opensign") <> path, [token], opts)
+
+    ESign.request(
+      method,
+      ESign.api_url(inst, "opensign") <> path,
+      [token],
+      [install: inst] ++ opts
+    )
   end
 
   @impl Ket.Integrations.ESign
@@ -191,8 +197,8 @@ defmodule Ket.Integrations.Kinds.ESign.OpenSign do
   @impl Ket.Integrations.ESign
   def download(inst, id, _opts) do
     with {:ok, %{"file" => url} = d} when is_binary(url) <- api(inst, "GET", path(id)),
-         {:ok, pdf} <- file(url),
-         {:ok, certificate} <- file(d["certificate"]) do
+         {:ok, pdf} <- file(inst, url),
+         {:ok, certificate} <- file(inst, d["certificate"]) do
       {:ok, %{pdf: pdf, certificate: certificate}}
     else
       {:ok, _} -> {:error, "OpenSign names no signed file"}
@@ -200,8 +206,10 @@ defmodule Ket.Integrations.Kinds.ESign.OpenSign do
     end
   end
 
-  defp file(url) when url in [nil, ""], do: {:ok, nil}
-  defp file(url), do: ESign.request("GET", url, [], accept: "application/pdf")
+  defp file(_inst, url) when url in [nil, ""], do: {:ok, nil}
+
+  defp file(inst, url),
+    do: ESign.request("GET", url, [], accept: "application/pdf", install: inst)
 
   @impl Ket.Integrations.ESign
   def void(inst, id, reason, _opts),
