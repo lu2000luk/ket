@@ -109,6 +109,7 @@ const KIND_DEFAULTS = {
   broadcast: null,
   script_deploy: ["env_production"],
   ai_routing: null,
+  infra: null,
 };
 const ops: Record<string, Fixture> = {
   ...insightsOps,
