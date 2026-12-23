@@ -6,6 +6,7 @@ defmodule Ket.Cloudflare.EdgeTest do
   # requests Ket never saw. Every test has its own env: the fixture database is shared by the module.
   use Ket.AnalyticsCase, repo: true
 
+  import ExUnit.CaptureLog
   import Plug.Conn
   import Plug.Test
 
@@ -15,7 +16,7 @@ defmodule Ket.Cloudflare.EdgeTest do
   alias Ket.Ingest.{RateLimit, Rows}
   alias Ket.QueryFixture, as: F
   alias Ket.Tenancy.{Member, Membership}
-  alias Ket.Traces.Store
+  alias Ket.Traces.{Store, Workers}
 
   # the fixture's trace: fetch (…0718) with a KV read and the outbound fetch (…071a) that called Ket
   @trace "7b2f9c0d1e3a4b5c6d7e8f9012345678"
@@ -372,6 +373,71 @@ defmodule Ket.Cloudflare.EdgeTest do
     assert {:ok, out} = get(c, t.request_id)
     assert workers(out) == ["no-sdk"]
     assert %{parent_ray_id: ^parent, worker_subrequest: true} = out.edge.http_log.cloudflare
+  end
+
+  test "a failed Worker read leaves the Worker out, not the request" do
+    trace = %{
+      request_id: "req_x",
+      edge_kind: "cloudflare",
+      edge_request_id: @ray <> "-AMS",
+      links: [],
+      ts: DateTime.utc_now(),
+      duration_us: 5_000
+    }
+
+    failed = {:error, Ket.Error.new(:unavailable, "analytics store unavailable")}
+    by_ray = &Workers.by_ray(trace, "span_id", %{"env" => "e", "max" => 10}, &1)
+
+    log =
+      capture_log(fn ->
+        assert by_ray.(fn _sql, _params -> failed end) == []
+
+        # the HTTP row's read fails after the ray read found nothing
+        assert by_ray.(fn sql, _ -> if sql =~ "edge_http_logs", do: failed, else: {:ok, []} end) ==
+                 []
+      end)
+
+    assert log =~ "req_x is shown without its Cloudflare Worker spans"
+    assert by_ray.(fn _sql, _params -> {:ok, [["w"]]} end) == [["w"]]
+  end
+
+  test "a Worker with more spans than the limit does not push out Ket's root", c do
+    start = (c.now - 1_000) * 1_000_000
+
+    spans =
+      # 1 is the id of the root
+      for i <- 2..5_002,
+          do: %{
+            traceId: @trace,
+            spanId:
+              i |> Integer.to_string(16) |> String.downcase() |> String.pad_leading(16, "0"),
+            name: "kv.get",
+            startTimeUnixNano: to_string(start + i),
+            endTimeUnixNano: to_string(start + i + 1)
+          }
+
+    resource = %{attributes: [%{key: "service.name", value: %{stringValue: "shop-api"}}]}
+
+    otlp!(
+      c,
+      Jason.encode!(%{resourceSpans: [%{resource: resource, scopeSpans: [%{spans: spans}]}]})
+    )
+
+    t = trace!(c, c.now, @ray <> "-AMS", parent: @outbound)
+    assert {:ok, out} = get(c, t.request_id)
+    assert length(out.spans) == 5_000
+    assert List.last(out.spans).name == "GET /cart"
+  end
+
+  test "a short Cloudflare window keeps the minute before the root", c do
+    boot = Application.get_env(:ket, :boot, [])
+    Application.put_env(:ket, :boot, Keyword.put(boot, :cloudflare_join_window_s, 1))
+    on_exit(fn -> Application.put_env(:ket, :boot, boot) end)
+
+    otlp!(c, Fixtures.body(:traces, :camel, (c.now - 30_000) * 1_000_000))
+    t = trace!(c, c.now, @ray <> "-AMS", parent: @outbound)
+    assert {:ok, out} = get(c, t.request_id)
+    assert hd(out.spans).span_id == @fetch
   end
 
   # --- the edge field and the Ops -----------------------------------------------------------------------------------

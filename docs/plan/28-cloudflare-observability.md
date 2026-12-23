@@ -406,8 +406,8 @@ The customer's app behind Cloudflare calls Ket's SDK endpoints from the browser;
 **As built (Milestone H, #583).** `Ket.Trace.Edge` (`read/3` clause `cloudflare`, `ray/1`, `caller_ray/1`), `Ket.Traces.Workers` (the read-time joins) and `Ket.Cloudflare.Edge` (the `edge` field, `cloudflare_edge.http_log` and `cloudflare_edge.http_log_instance`). No migration. Differences:
 
 - Behind both edges (Cloudflare in front of Railway) `cloudflare` wins; the Railway request id is then not recorded.
-- The window is `KET_CLOUDFLARE_JOIN_WINDOW_S` (120, 1–3600). A Worker span starts before Ket's root, so the trace id read also starts that much earlier.
-- The ray joins run in this order: trace id; the request's own ray and the `cloudflare_ray` links together; the `ParentRayID` of the stored HTTP row. Later ones run only when the earlier ones found nothing.
+- The window is `KET_CLOUDFLARE_JOIN_WINDOW_S` (120, 1–3600). A Worker span starts before Ket's root, so the trace id read also starts that much earlier (at least 60 s: Railway's spans of 27 §10.3 use the same read). Ket's own spans come first under its 5,000 span limit.
+- The ray joins run in this order: trace id; the request's own ray and the `cloudflare_ray` links together; the `ParentRayID` of the stored HTTP row. Later ones run only when the earlier ones found nothing. A failed ray read is logged and leaves the Worker out of the answer.
 - `ket-edge-ray` counts from any peer. It is a claim, so it becomes a link and never an edge column. The SDK sends it inside `withRequest(request, fn)` of the edge build.
 - Worker spans are marked by the row's `source`, not by an attribute the sender could write. The trace export (12 §7.4) leaves them out: they came from outside.
 - A ray id is looked up by its 16 digits everywhere; stored rows of Logpush have no data center.

@@ -11,6 +11,8 @@ defmodule Ket.Traces.Workers do
 
   A ray id is stored with or without its data center, so both forms are looked up.
   """
+  require Logger
+
   alias Ket.Trace.Edge
 
   @sources ~w(cloudflare cloudflare:tail)
@@ -69,10 +71,10 @@ defmodule Ket.Traces.Workers do
 
   @doc """
   The Worker span rows (`columns`) of `trace` by ray id, through `query` (`fun.(sql, params)`), with `params` naming the
-  env and the row limit.
+  env and the row limit. A failed read is logged and leaves the Worker out: the request's own spans still show.
   """
   @spec by_ray(map(), String.t(), map(), (String.t(), map() -> {:ok, [list()]} | {:error, term()})) ::
-          {:ok, [list()]} | {:error, term()}
+          [list()]
   def by_ray(trace, columns, params, query) do
     start = DateTime.to_unix(trace.ts, :millisecond)
 
@@ -91,7 +93,22 @@ defmodule Ket.Traces.Workers do
          {:ok, parents} <- parents(trace, params, query) do
       read.(parents)
     end
+    |> case do
+      {:ok, rows} ->
+        rows
+
+      {:error, e} ->
+        Logger.warning(
+          "request #{trace.request_id} is shown without its Cloudflare Worker spans, their read failed: " <>
+            "#{message(e)}. Reload the request; if it keeps failing, lower KET_CLOUDFLARE_JOIN_WINDOW_S."
+        )
+
+        []
+    end
   end
+
+  defp message(%Ket.Error{message: m}), do: m
+  defp message(e), do: inspect(e)
 
   defp parents(%{edge_kind: "cloudflare", edge_request_id: id}, params, query) do
     with [_ | _] = rays <- forms(id),

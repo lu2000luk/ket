@@ -31,6 +31,7 @@ defmodule Ket.Traces.Read do
   @day_ms 86_400_000
   @id_window_ms 300_000
   @max_spans 5_000
+  @edge_lead_ms 60_000
   @zero <<0::128>>
   @client_id ~r/\A[A-Za-z0-9._:-]{1,128}\z/
 
@@ -304,6 +305,7 @@ defmodule Ket.Traces.Read do
   def worker_spans_sql, do: Workers.spans_sql(@span_columns)
 
   @doc false
+  # Ket's own spans first: a Worker that starts before the root and has thousands of spans takes only the room left
   def spans_sql do
     """
     SELECT #{@span_columns}
@@ -311,7 +313,7 @@ defmodule Ket.Traces.Read do
     WHERE env_id = {env:UUID} AND (service_name = 'ket' OR scope_name = 'railway' OR #{Workers.source_cond()})
       AND trace_id = {tid:String}
       AND ts >= fromUnixTimestamp64Milli({s_from:Int64}, 'UTC') AND ts <= fromUnixTimestamp64Milli({s_to:Int64}, 'UTC')
-    ORDER BY start_ns LIMIT {max:UInt32}
+    ORDER BY CASE WHEN #{Workers.source_cond()} THEN 1 ELSE 0 END, start_ns LIMIT {max:UInt32}
     """
   end
 
@@ -320,10 +322,10 @@ defmodule Ket.Traces.Read do
     span_ms = div(trace.duration_us + trace.post_us, 1000)
 
     # an edge's span starts before Ket's root: by the edge queue time, and its own time at the edge; so does the
-    # Worker's that sent its traceparent
+    # Worker's that sent its traceparent. A short Cloudflare window must not cut Railway's minute (27 §10.3).
     lead_ms =
       if trace.edge_kind || trace.client_traced,
-        do: div(trace.edge_queue_us || 0, 1000) + Workers.window_ms(),
+        do: div(trace.edge_queue_us || 0, 1000) + max(@edge_lead_ms, Workers.window_ms()),
         else: 0
 
     params = %{
@@ -334,9 +336,13 @@ defmodule Ket.Traces.Read do
       "max" => @max_spans
     }
 
-    with {:ok, rows} <- query(opts, spans_sql(), params),
-         {:ok, rows} <- with_workers(rows, env, trace, opts) do
-      tree = rows |> Enum.map(&span_map/1) |> subtree(trace.root_span_id)
+    with {:ok, rows} <- query(opts, spans_sql(), params) do
+      tree =
+        rows
+        |> with_workers(env, trace, opts)
+        |> Enum.map(&span_map/1)
+        |> subtree(trace.root_span_id)
+
       t0 = tree |> Enum.map(& &1.start_ns) |> Enum.min(fn -> nil end)
       {:ok, {tree |> offsets() |> Enum.map(&mask_span(&1, opts)), t0}}
     end
@@ -345,12 +351,10 @@ defmodule Ket.Traces.Read do
   # 28 §13.5: by ray id only when no Worker span shares the trace id
   defp with_workers(rows, env, trace, opts) do
     if Enum.any?(rows, &worker_row?/1) do
-      {:ok, rows}
+      rows
     else
       params = %{"env" => env, "max" => @max_spans}
-
-      with {:ok, workers} <- Workers.by_ray(trace, @span_columns, params, &query(opts, &1, &2)),
-           do: {:ok, rows ++ workers}
+      rows ++ Workers.by_ray(trace, @span_columns, params, &query(opts, &1, &2))
     end
   end
 
@@ -417,7 +421,7 @@ defmodule Ket.Traces.Read do
 
     case by_id[root] do
       nil ->
-        spans
+        Enum.sort_by(spans, & &1.start_ns)
 
       r ->
         (Enum.filter(spans, &worker?/1) ++

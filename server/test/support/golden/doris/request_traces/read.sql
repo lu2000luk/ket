@@ -58,7 +58,7 @@ FROM otel_spans
 WHERE env_id = {env:UUID} AND (service_name = 'ket' OR scope_name = 'railway' OR source IN ('cloudflare', 'cloudflare:tail'))
   AND trace_id = {tid:String}
   AND ts >= from_millisecond({s_from:Int64}) AND ts <= from_millisecond({s_to:Int64})
-ORDER BY start_ns LIMIT {max:UInt32};
+ORDER BY CASE WHEN source IN ('cloudflare', 'cloudflare:tail') THEN 1 ELSE 0 END, start_ns LIMIT {max:UInt32};
 
 -- worker_spans
 SELECT span_id, parent_span_id, name, kind, status_code, status_message, start_ns, duration_ns, attrs, events, links, source, service_name
