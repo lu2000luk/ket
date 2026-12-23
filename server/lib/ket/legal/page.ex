@@ -48,7 +48,7 @@ defmodule Ket.Legal.Page do
           ""
       end,
       "<article>",
-      v.markdown |> Markdown.blocks() |> Markdown.html() |> wide_tables(),
+      article(v.markdown),
       "</article><footer>",
       if(v.subscribe,
         do: [
@@ -79,6 +79,9 @@ defmodule Ket.Legal.Page do
     |> String.split("\n")
     |> Enum.map(&String.trim_leading(&1, "- "))
   end
+
+  @doc "Markdown as safe HTML; a wide table scrolls in its own box."
+  def article(markdown), do: markdown |> Markdown.blocks() |> Markdown.html() |> wide_tables()
 
   # a wide table scrolls in its own box, which the keyboard can reach
   defp wide_tables(html) do
@@ -244,7 +247,9 @@ defmodule Ket.Legal.Page do
 
   defp noindex, do: ~s(<meta name="robots" content="noindex">)
 
-  defp shell(title, head, o, body) do
+  @doc "The page around `body`: styles, theme, logo; `head` goes into its `<head>`."
+  @spec shell(String.t(), iodata(), opts(), iodata()) :: iodata()
+  def shell(title, head, o, body) do
     theme = o.page["theme"] || %{}
     logo = theme["logo"]
 

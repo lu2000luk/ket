@@ -1,7 +1,8 @@
 defmodule Ket.Legal.Requests do
   @moduledoc """
-  Requests of counterparties that a member decides (22 §13.2): objections to an announced sub-processor change, sent
-  from the link of the notice mail until the change takes effect, one per link.
+  Requests of counterparties that a member decides: objections to an announced sub-processor change (22 §13.2), sent
+  from the link of the notice mail until the change takes effect, one per link; and documents asked for on a request
+  page (22 §16, `Ket.Legal.RequestFlow`).
   """
   import Ecto.Query, only: [from: 2, where: 3]
 
@@ -14,6 +15,7 @@ defmodule Ket.Legal.Requests do
     Notices,
     Parties,
     Request,
+    RequestFlow,
     Sealed,
     Subscriber,
     Subscribers,
@@ -24,14 +26,14 @@ defmodule Ket.Legal.Requests do
 
   @max_text 5000
 
-  @doc "A page of requests, newest first, opened; filters `status`, `type`, `document_id`."
+  @doc "A page of requests, newest first, opened; filters `status`, `type`, `document_id`, `page_id`."
   @spec list(String.t(), map(), keyword()) ::
           {:ok, {[Request.t()], String.t() | nil}} | {:error, Error.t()}
   def list(project_id, f, page) do
     q = from(r in Request, where: r.project_id == ^project_id)
 
     q =
-      Enum.reduce(~w(status type document_id)a, q, fn k, q ->
+      Enum.reduce(~w(status type document_id page_id)a, q, fn k, q ->
         if f[k], do: where(q, [r], field(r, ^k) == ^f[k]), else: q
       end)
 
@@ -151,15 +153,22 @@ defmodule Ket.Legal.Requests do
 
   @doc "The object of `legal_request.*` webhook events: no text, no people."
   def event(r),
-    do: Map.take(r, ~w(id project_id type status document_id document_version party_id)a)
+    do:
+      Map.take(
+        r,
+        ~w(id project_id type status reason document_id document_version party_id page_id template)a
+      )
 
-  @doc "Decides a request: `approved` or `rejected`; `answer` is mailed to who sent it."
+  @doc """
+  Decides a request: `approved` or `rejected`. `answer` is mailed to who sent it; for a document it is the reason of a
+  rejection (needed) or the message to the signers. An approved document is issued by a job.
+  """
   @spec decide(Request.t(), String.t(), String.t() | nil, String.t() | nil) ::
           {:ok, Request.t()} | {:error, Error.t()}
   def decide(%{status: "needs_review"} = r, status, answer, by) do
     body = if answer, do: Map.put(r.body, "answer", answer), else: r.body
 
-    with :ok <- answerable(r, answer),
+    with :ok <- answerable(r, status, answer),
          {:ok, sealed} <- Sealed.seal(body, r.id) do
       set =
         Map.merge(sealed, %{
@@ -171,27 +180,80 @@ defmodule Ket.Legal.Requests do
 
       # compare-and-set: two members may decide at once
       open = from(x in Request, where: x.id == ^r.id and x.status == "needs_review")
+      set = if r.type == "document", do: Map.merge(set, decided(status)), else: set
       {n, _} = Repo.update_all(open, set: Map.to_list(set))
-      if n == 1 and answer != nil, do: Jobs.Mail.enqueue(%{kind: "answer", id: r.id})
+      if n == 1, do: next(r, status, answer)
 
       if n == 1,
         do: {:ok, r |> struct!(set) |> Map.put(:body, body)},
-        else: {:error, decided(r)}
+        else: {:error, late(r)}
     end
   end
 
-  def decide(r, _status, _answer, _by), do: {:error, decided(r)}
+  def decide(r, _status, _answer, _by), do: {:error, late(r)}
 
-  defp decided(r), do: Error.new(:conflict, "#{r.id} is decided already")
+  defp decided("rejected"), do: %{reason: "member", error: nil}
+  defp decided(_), do: %{reason: nil, error: nil}
 
-  defp answerable(_r, nil), do: :ok
-  defp answerable(%{body: %{"email" => e}}, _) when is_binary(e), do: :ok
+  defp next(%{type: "document"} = r, "approved", _),
+    do: Jobs.enqueue(Jobs.Requests.new(%{id: r.id, issue: true}))
 
-  defp answerable(r, _),
+  defp next(%{type: "document"} = r, _, _),
+    do: Jobs.Mail.enqueue(%{kind: "request_rejected", id: r.id})
+
+  defp next(_r, _status, nil), do: :ok
+  defp next(r, _status, _), do: Jobs.Mail.enqueue(%{kind: "answer", id: r.id})
+
+  defp late(%{status: s} = r) when s in ~w(unverified verified),
+    do:
+      Error.new(
+        :conflict,
+        "#{r.id} is #{s}: the customer has not sent it to you yet, wait until it needs review"
+      )
+
+  defp late(r), do: Error.new(:conflict, "#{r.id} is decided already")
+
+  defp answerable(%{type: "document"}, "rejected", nil),
+    do:
+      {:error,
+       Error.new(
+         :invalid_input,
+         "give the reason in answer: the customer gets it by email and reads it on the status page"
+       )}
+
+  defp answerable(%{type: "document"} = r, "approved", _), do: RequestFlow.ready(r)
+  defp answerable(_r, _status, nil), do: :ok
+  defp answerable(%{body: %{"email" => e}}, _, _) when is_binary(e), do: :ok
+
+  defp answerable(r, _, _),
     do:
       {:error,
        Error.new(
          :conflict,
          "#{r.id} has no email address to answer to: leave answer out and contact them yourself"
        )}
+
+  @doc "Marks a request from a page as spam: it ends, and is erased after the page's `retention_days`."
+  @spec mark_spam(Request.t()) :: {:ok, Request.t()} | {:error, Error.t()}
+  def mark_spam(r) do
+    set = [status: "spam", reason: "member", updated_at: DateTime.utc_now()]
+
+    q =
+      from(x in Request,
+        where: x.id == ^r.id and x.type == "document",
+        where: x.status in ~w(unverified verified needs_review)
+      )
+
+    case Repo.update_all(q, set: set) do
+      {1, _} ->
+        {:ok, struct!(r, set)}
+
+      _ ->
+        {:error,
+         Error.new(
+           :conflict,
+           "#{r.id} is #{r.status}: only a request from a page that is not decided can be spam"
+         )}
+    end
+  end
 end

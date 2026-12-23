@@ -6,6 +6,8 @@ defmodule Ket.DataRequests.Captcha do
   `POST <url>/<site_key>/siteverify {secret, response}`, before anything is stored; a server that does not answer
   refuses the submission (the requester can retry).
 
+  Legal request pages (`Ket.Legal.RequestForm`) use it with a map of `protection`, `org_id`, `project_id`, `env_id`.
+
   The `cap` kind is #242's: its install must have `config.url`, `config.site_key` and the credential `secret`.
   """
   alias Ket.DataRequests.Form
@@ -13,7 +15,8 @@ defmodule Ket.DataRequests.Captcha do
   alias Ket.Ingest.Bots
 
   @doc "Checks `token` for a client `%{ip, user_agent, recent}`: `passed`, `skipped` or an error."
-  @spec check(Form.t(), String.t() | nil, map()) :: {:ok, String.t()} | {:error, Error.t()}
+  @spec check(Form.t() | map(), String.t() | nil, map()) ::
+          {:ok, String.t()} | {:error, Error.t()}
   def check(f, token, client) do
     c = f.protection["captcha"]
 
@@ -47,7 +50,7 @@ defmodule Ket.DataRequests.Captcha do
   defp refused(reason, message), do: Error.new(:forbidden, message, %{reason: reason})
 
   @doc "The usable `cap` install `name` of the form's environment."
-  @spec install(Form.t(), String.t()) :: {:ok, map()} | :error
+  @spec install(Form.t() | map(), String.t()) :: {:ok, map()} | :error
   def install(f, name) do
     target = %{org_id: f.org_id, project_id: f.project_id, env_id: f.env_id}
 
@@ -58,7 +61,7 @@ defmodule Ket.DataRequests.Captcha do
   end
 
   @doc "What the page and the widget need to show the Cap widget, nil when the form has none."
-  @spec public(Form.t()) :: map() | nil
+  @spec public(Form.t() | map()) :: map() | nil
   def public(f) do
     c = f.protection["captcha"]
 

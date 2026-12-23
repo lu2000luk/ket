@@ -1,10 +1,12 @@
 defmodule Ket.Legal.Mail do
   @moduledoc """
   The mails around sub-processor changes (22 §13.2): `confirm` (a new subscriber), `notice` (a subscriber or the
-  contacts of a DPA party), `answer` (to who objected) and `facts` (to the org's owners and admins). Sent by
-  `Jobs.Mail` the way the document's environment sends email (`Ket.DataRequests.Mail`), else through `KET_SMTP_URL`.
+  contacts of a DPA party), `answer` (to who objected), `request_*` (to who asks on a request page, 22 §16) and `facts`
+  (to the org's owners and admins). Sent by `Jobs.Mail` the way the document's environment sends email (`Ket.DataRequests.Mail`), else through `KET_SMTP_URL`.
   Job arguments name rows and hashes, never an address.
   """
+  import Ecto.Query, only: [from: 2]
+
   alias Ket.DataRequests
 
   alias Ket.Legal.{
@@ -16,6 +18,10 @@ defmodule Ket.Legal.Mail do
     Parties,
     Publishing,
     Request,
+    RequestCopy,
+    RequestFlow,
+    RequestForm,
+    RequestPages,
     Sealed,
     Subscriber,
     Subscribers,
@@ -96,6 +102,48 @@ defmodule Ket.Legal.Mail do
     end
   end
 
+  # the link or the code is made now, right before sending
+  def deliver(%{"kind" => "request_verify", "id" => id}) do
+    with %Request{status: "unverified"} = r <- Repo.get(Request, id),
+         {:ok, %{"email" => to}} <- Sealed.open(r) do
+      v = RequestPages.of(r).published["verification"]
+      link? = v["email"] == "link"
+      {code, hash} = Tokens.code(r.id)
+      minutes = if link?, do: v["link_ttl_min"], else: v["code_ttl_min"]
+
+      Repo.update_all(from(x in Request, where: x.id == ^r.id),
+        set: [
+          code_hash: if(link?, do: nil, else: hash),
+          code_expires_at: DateTime.add(DateTime.utc_now(), minutes, :minute),
+          code_attempts: 0
+        ]
+      )
+
+      secret =
+        if link?,
+          do: %{"verify_url" => link("request", "verify", [r.id])},
+          else: %{"code" => code}
+
+      kind = if link?, do: "request_link", else: "request_code"
+      send_request(r, to, kind, Map.put(secret, "valid", RequestForm.valid(minutes)))
+    else
+      other -> gone(other)
+    end
+  end
+
+  def deliver(%{"kind" => kind, "id" => id}) when kind in ~w(request_received request_rejected) do
+    with %Request{} = r <- Repo.get(Request, id),
+         true <- r.status == "rejected" or kind == "request_received",
+         {:ok, %{"email" => to} = body} <- Sealed.open(r) do
+      send_request(r, to, kind, %{
+        "status_url" => link("status", "status", [r.id]),
+        "answer" => body["answer"]
+      })
+    else
+      other -> gone(other)
+    end
+  end
+
   # to staff, so in English and without the owner's texts
   def deliver(%{"kind" => "facts", "document_id" => id, "member_id" => member_id} = args) do
     with %Document{published_version: n} = d when n != nil <- Repo.get(Document, id),
@@ -158,6 +206,26 @@ defmodule Ket.Legal.Mail do
   def company(project_id) do
     project = Tenancy.get_project(project_id)
     Documents.settings(project_id).company["legal_name"] || (project && project.name) || "Ket"
+  end
+
+  # nothing the requester typed is in it: before the check anybody can enter anybody's address
+  defp send_request(r, to, kind, values) do
+    p = RequestPages.of(r)
+    f = p.published
+
+    document =
+      case RequestFlow.offer(r) do
+        {:ok, _, o} -> RequestForm.label(o, f, r.locale)
+        _ -> r.template
+      end
+
+    values = Map.merge(values, %{"document" => document, "company" => company(r.project_id)})
+    text = &RequestCopy.text(f["content"], r.locale, kind <> &1, values)
+
+    DataRequests.Mail.send_text(p.env_id, "#{r.id}-#{kind}", to, %{
+      subject: line(text.("_subject")),
+      text: text.("_mail")
+    })
   end
 
   defp send_copy(env_id, project_id, locale, key, ref, to, values) do

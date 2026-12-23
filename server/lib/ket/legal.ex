@@ -17,17 +17,21 @@ defmodule Ket.Legal do
       version (`Ket.Legal.Page` is their HTML, `KetWeb.Legal` serves them); `Refresh` looks daily for facts that
       changed since; `Notices` announces sub-processor changes to subscribers (`Subscribers`, `sps_`) and DPA parties,
       whose objections become `Requests` (`lrq_`).
+    * **Request pages** (22 §16, #428): `RequestPages` (`lrp_`), public pages where customers ask for an agreement;
+      `RequestForm` is what a page holds, `RequestFlow` the way of a request to its signed document, `RequestHtml` with
+      `RequestCopy` the HTML, `KetWeb.LegalRequests` serves it.
     * **Built-in e-signature** (22 §14, #426): `Ket.Legal.Envelopes` (`lge_`: a document sent to signers `lgs_`),
       `Ket.Legal.Signing` (the signers' side, served by `KetWeb.LegalPages`), `Ket.Legal.Trail` (the hash chain of
       `legal_events`), `Ket.Legal.Completion` (the stamped PDF with its certificate), `Ket.Legal.Seal` (PAdES) and
       `Ket.Legal.Authorities` (who countersigns, stored signatures, the seal key).
 
   The Ops `legal_templates.*`, `legal_parties.*`, `legal_documents.*`, `legal_facts.*`, `legal_settings.*`,
-  `legal_envelopes.*`, `legal.verify_hash`, `legal_requests.*`, `subprocessors.*`, `subprocessor_subscribers.*` and
+  `legal_envelopes.*`, `legal.verify_hash`, `legal_request_pages.*`, `legal_requests.*`, `subprocessors.*`, `subprocessor_subscribers.*` and
   `ropa.*` are in `Ket.Ops.Legal`, scripts reach a few through `utils.legal`.
   """
   use Boundary,
     deps: [
+      Ket.Analytics,
       Ket.Actor,
       Ket.Audit,
       Ket.Compliance,
@@ -39,7 +43,10 @@ defmodule Ket.Legal do
       Ket.Feedback,
       Ket.Flags,
       Ket.Git,
+      Ket.Groups,
       Ket.ID,
+      Ket.Ingest,
+      Ket.Integrations,
       Ket.Messaging,
       Ket.Repo,
       Ket.Scripts,
@@ -62,6 +69,7 @@ defmodule Ket.Legal do
       Jobs.Complete,
       Jobs.Daily,
       Jobs.Mail,
+      Jobs.Requests,
       Jobs.Sweep,
       Mail,
       Markdown,
@@ -74,6 +82,12 @@ defmodule Ket.Legal do
       Render,
       RepoSource,
       Request,
+      RequestCopy,
+      RequestFlow,
+      RequestForm,
+      RequestHtml,
+      RequestPage,
+      RequestPages,
       Requests,
       Ropa,
       Seal,
@@ -90,6 +104,7 @@ defmodule Ket.Legal do
       Subscribers,
       Template,
       Templates,
+      Tokens,
       TemplateVersion,
       Trail
     ]

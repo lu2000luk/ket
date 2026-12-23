@@ -9,16 +9,19 @@ defmodule KetWeb.Legal do
     * `GET, POST <org>/<project>/<slug>/subscribe` on a sub-processor document: sign up for change notices.
     * `GET, POST subscription/<token>`, `unsubscribe/<token>`, `objection/<token>`: the links of the mails. `GET` only
       asks: mail scanners open links.
+    * `<org>/<project>/request/<slug>`, `request/<token>` and `status/<token>` (22 §16): `KetWeb.LegalRequests`.
 
   Documents answer CORS for every origin (they are public) and may be framed by `legal_settings.page.allowed_origins`
   (every site when empty); the forms are never framed. Rate limited per address with the data request pages.
-  Seam: `verify` (#426) and `request`, `status` (#428) are free below this prefix.
+
+  `verify` below this prefix is `KetWeb.LegalPages`.
   """
   import Plug.Conn
 
   alias Ket.DataRequests.Limits
   alias Ket.{Error, Tenancy}
   alias Ket.Legal.{Documents, Mail, Markdown, Page, Publishing, Requests, Subscribers}
+  alias KetWeb.LegalRequests
   alias KetWeb.Plugs.ClientIP
   alias KetWeb.Problem
 
@@ -49,6 +52,25 @@ defmodule KetWeb.Legal do
   defp route(conn, m, ["objection", token]) when m in ["GET", "HEAD", "POST"],
     do: objection(conn, m, token)
 
+  defp route(conn, m, ["request", token]) when m in ["GET", "HEAD", "POST"],
+    do: LegalRequests.request(conn, token)
+
+  defp route(conn, m, ["status", token]) when m in ["GET", "HEAD", "POST"],
+    do: with(:error <- LegalRequests.status(conn, token, nil), do: dead_link(conn, nil))
+
+  # an organization may be called `status` too: then the token is none
+  defp route(conn, m, ["status", token, what])
+       when m in ["GET", "HEAD", "POST"] and what in ["edit", "preview.pdf"],
+       do:
+         with(
+           :error <- LegalRequests.status(conn, token, what),
+           do: published(conn, m, "status", token, what)
+         )
+
+  defp route(conn, m, [org, project, "request", slug])
+       when m in ["GET", "HEAD", "POST"] and slug != "subscribe",
+       do: LegalRequests.page(conn, org, project, slug)
+
   defp route(conn, m, [org, project, slug, "subscribe"]) when m in ["GET", "HEAD", "POST"] do
     case find(org, project, slug) do
       {:ok, [%{type: "subprocessors"} | _] = docs} -> subscribe(conn, m, pick(conn, docs))
@@ -56,14 +78,8 @@ defmodule KetWeb.Legal do
     end
   end
 
-  defp route(conn, m, [org, project, last]) when m in @reads do
-    {slug, format} = split(last)
-
-    case find(org, project, slug) do
-      {:ok, docs} -> show(conn, docs, nil, format)
-      _ -> not_found(conn, format)
-    end
-  end
+  defp route(conn, m, [org, project, last]) when m in @reads,
+    do: published(conn, m, org, project, last)
 
   defp route(conn, m, [org, project, slug, "v", last]) when m in @reads do
     {n, format} = split(last)
@@ -80,6 +96,17 @@ defmodule KetWeb.Legal do
 
   defp route(conn, m, _path),
     do: Problem.send(conn, Error.new(:method_not_allowed, "this path takes no #{m} request"))
+
+  defp published(conn, m, org, project, last) when m in @reads do
+    {slug, format} = split(last)
+
+    case find(org, project, slug) do
+      {:ok, docs} -> show(conn, docs, nil, format)
+      _ -> not_found(conn, format)
+    end
+  end
+
+  defp published(conn, _m, _org, _project, _last), do: dead_link(conn, nil)
 
   # --- documents ----------------------------------------------------------------------------------------------------
 
@@ -364,7 +391,9 @@ defmodule KetWeb.Legal do
     end
   end
 
-  defp params(conn) do
+  @doc false
+  # `{:ok, conn, texts}` of a urlencoded form, or the conn with the refusal sent
+  def params(conn) do
     opts = Plug.Parsers.init(parsers: [:urlencoded], pass: ["*/*"], length: @max_body)
     conn = Plug.Parsers.call(conn, opts)
     # only texts: `text[a]=b` is no answer
