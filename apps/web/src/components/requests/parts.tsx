@@ -373,7 +373,10 @@ export function RequestsGrid({
       onOpen={(r) => void navigate({ to: hrefOf(r) as "/" })}
       rowActions={(r) => {
         const ray = rayOf(r);
-        return ray ? [copyAction("copy-ray", t("reqtrace.cf.copy_ray"), ray)] : [];
+        return [
+          copyAction("copy-trace", t("reqtrace.copy_trace"), r.trace_id),
+          !!ray && copyAction("copy-ray", t("reqtrace.cf.copy_ray"), ray),
+        ];
       }}
       toolbar={toolbar}
       empty={empty}

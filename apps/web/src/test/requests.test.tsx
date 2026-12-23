@@ -7,6 +7,7 @@ import type { CodeEditorProps } from "@/components/editor/monaco";
 import { boxPosition, categoryFill } from "@/components/requests/flamegraph";
 import { ApiError, type OpInput, type OpName } from "@/lib/api";
 import { t } from "@/lib/i18n";
+import type { RequestTraceDetail } from "@/lib/requests";
 import { env, me, mockApi, org, project, signedIn } from "@/test/api";
 import { renderRoute } from "@/test/render";
 import { aiObsOps, REQUESTS } from "../../e2e/ai-obs.fixtures";
@@ -19,6 +20,7 @@ import {
   REQ_CF_NOLOG,
   REQ_WORKER,
   requestOps,
+  workerDetail,
 } from "../../e2e/shots.requests";
 
 // Monaco needs a real browser: the KEX editor is a textarea speaking the same props
@@ -510,6 +512,54 @@ describe("Cloudflare (28 §13-§14, #584)", () => {
       "8f3a1c2d4e5f6071",
       "8f3a1c2b99aa0b1c",
     ]);
+  });
+
+  it("reads the log lines of the parent ray the HTTP row names", async () => {
+    const parent = "8f3a1c2b99aa0b1d";
+    const d = structuredClone(workerDetail) as unknown as RequestTraceDetail;
+    const cf = d.edge?.http_log?.cloudflare;
+    if (cf) cf.parent_ray_id = parent;
+    const r = renderRoute(`${BASE}/requests/${REQ_WORKER}?view=logs`, {
+      api: cfApi({ "request_traces.get": d }),
+    });
+    await r.findByText(/checkout started cart=/);
+    const rays = r.api.calls
+      .filter((c) => c.name === "otel_logs.search")
+      .flatMap((c) => (c.input as { attributes?: { value: string }[] }).attributes ?? []);
+    expect(rays.map((a) => a.value)).toContain(parent);
+  });
+
+  it("offers Open, the trace id and the request id on every row, the ray id on Cloudflare's", async () => {
+    const labels = async (ops: Ops) => {
+      const r = renderRoute(`${BASE}/requests`, { api: cfApi(ops) });
+      const table = await r.findByRole("table", { name: t("reqtrace.title") });
+      const row = await waitFor(() => {
+        const el = table.querySelector("tr[data-row]");
+        if (!el) throw new Error("no row yet");
+        return el;
+      });
+      fireEvent.contextMenu(row);
+      const menu = await r.findByRole("menu");
+      const names = within(menu)
+        .getAllByRole("menuitem")
+        .map((m) => m.textContent ?? "");
+      r.unmount();
+      return names.join("|");
+    };
+    const list = (edge: object) => ({
+      "request_traces.list": { requests: [{ ...workerDetail.trace, ...edge }], next: null },
+    });
+    const cf = await labels(list({}));
+    for (const k of [
+      "menu.open",
+      "reqtrace.copy_trace",
+      "reqtrace.cf.copy_ray",
+      "menu.copy_id",
+    ] as const)
+      expect(cf).toContain(t(k));
+    const direct = await labels(list({ edge_kind: null, edge_request_id: null }));
+    expect(direct).toContain(t("reqtrace.copy_trace"));
+    expect(direct).not.toContain(t("reqtrace.cf.copy_ray"));
   });
 
   it("says what to turn on when no HTTP row arrived", async () => {

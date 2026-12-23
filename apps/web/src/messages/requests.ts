@@ -21,6 +21,7 @@ export const requestsEn = {
   "reqtrace.spans": "Spans",
   "reqtrace.time": "Time",
   "reqtrace.client_id": "Client request id",
+  "reqtrace.copy_trace": "Copy trace id",
   "reqtrace.location": "Location",
   "reqtrace.called_from": "Called from",
   "reqtrace.cache_hits": "Cache hits",

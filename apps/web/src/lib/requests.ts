@@ -560,11 +560,17 @@ export const isRay = (id: string) => /^[0-9a-f]{16}(-[A-Z]{3,4})?$/.test(id.trim
 /** The 16 digits of a ray id: how Cloudflare's own logs and spans name it. */
 export const bareRay = (id: string) => id.trim().split("-")[0];
 
-/** The ray ids of a request's Worker runs: its own, and the one its caller's Worker sent (`ket-edge-ray`). */
-export function raysOf(d: Pick<RequestTraceDetail, "trace" | "links">): string[] {
+/**
+ * The ray ids of a request's Worker runs: its own, the one its caller's Worker sent (`ket-edge-ray`), and the parent
+ * ray its stored HTTP row names (a Worker without the SDK).
+ */
+export function raysOf(d: Pick<RequestTraceDetail, "trace" | "links" | "edge">): string[] {
   const own = d.trace.edge_kind === "cloudflare" ? d.trace.edge_request_id : null;
   const linked = d.links.filter((l) => l.kind === "cloudflare_ray").map((l) => l.id);
-  return [...new Set([own, ...linked].filter((r): r is string => !!r && isRay(r)).map(bareRay))];
+  const parent = d.edge?.http_log?.cloudflare?.parent_ray_id;
+  return [
+    ...new Set([own, ...linked, parent].filter((r): r is string => !!r && isRay(r)).map(bareRay)),
+  ];
 }
 
 /** The script log lines a trace recorded as span events (`capture.script_logs`), in the log grid's shape. */

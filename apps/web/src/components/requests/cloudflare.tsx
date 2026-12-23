@@ -1,6 +1,7 @@
 // Cloudflare's half of the request pages (28 §14, #584): the facts of the Edge section (colo, ray id, edge and origin
 // status, cache, security, the Worker's outcome and times, protocols), and the Logs view: the Worker's log lines and
 // firewall events of the request's ray and trace ids next to Ket's own script logs.
+import { useQueries } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { LogsGrid } from "@/components/otel/parts";
 import { SourceChip } from "@/components/otel/sources";
@@ -8,7 +9,7 @@ import { EmptyState, QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
 import { CopyValue } from "@/components/ui/copy-value";
 import { fmtBytes } from "@/lib/ai-obs";
-import { useOpQuery } from "@/lib/api";
+import { opQuery, useApi } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { fmtDuration, type LogRecord } from "@/lib/otel";
 import {
@@ -29,7 +30,7 @@ const num = (v: ReactNode) => <span className="tabular-nums">{v}</span>;
 
 /** Beside a Worker's span; on narrow screens the logo alone, so the span's name keeps its room. */
 export const CLOUDFLARE_CHIP = (
-  <SourceChip name="Cloudflare" kind="cloudflare" className="max-lg:[&>span]:sr-only" />
+  <SourceChip name="Cloudflare" kind="cloudflare" className="max-xl:[&>span]:sr-only" />
 );
 
 /** The security action and rule that decided about the request: the HTTP row's, else the newest firewall event's. */
@@ -89,7 +90,8 @@ export function CloudflareFacts({
       <Fact label={t("reqtrace.cf.colo")}>{colo || dash}</Fact>
       {/* an edge-only page shows the id in its header */}
       {ray && trace && (
-        <Fact label={t("reqtrace.cf.ray")}>
+        // two columns: the data center is at the end of the id
+        <Fact label={t("reqtrace.cf.ray")} className="sm:col-span-2">
           <CopyValue value={ray} label={t("reqtrace.cf.ray")} />
         </Fact>
       )}
@@ -162,6 +164,7 @@ type LogsPage = { logs: LogRecord[]; next: string | null };
 const AROUND_MS = 5 * 60_000;
 
 export function RequestLogs({ d, envId }: { d: RequestTraceDetail; envId: string | undefined }) {
+  const api = useApi();
   const at = Date.parse(d.trace.ts);
   const range = {
     env_id: envId ?? "",
@@ -169,24 +172,17 @@ export function RequestLogs({ d, envId }: { d: RequestTraceDetail; envId: string
     from: new Date(at - AROUND_MS).toISOString(),
     to: new Date(at + d.trace.duration_us / 1000 + AROUND_MS).toISOString(),
   };
-  const [ray, callerRay] = raysOf(d);
-  const byRay = (r: string | undefined) => ({
-    ...range,
-    attributes: [{ key: "cloudflare.ray_id", value: r ?? "" }],
-  });
-  const o = { staleTime: 60_000, refetchOnWindowFocus: false };
-  const reads = [
-    useOpQuery<LogsPage>(
-      "otel_logs.search",
-      { ...range, trace_id: d.trace.trace_id },
-      { ...o, enabled: !!envId },
-    ),
-    useOpQuery<LogsPage>("otel_logs.search", byRay(ray), { ...o, enabled: !!envId && !!ray }),
-    useOpQuery<LogsPage>("otel_logs.search", byRay(callerRay), {
-      ...o,
-      enabled: !!envId && !!callerRay,
-    }),
+  const filters = [
+    { trace_id: d.trace.trace_id },
+    ...raysOf(d).map((value) => ({ attributes: [{ key: "cloudflare.ray_id", value }] })),
   ];
+  const reads = useQueries({
+    queries: filters.map((f) => ({
+      ...opQuery<LogsPage>(api, "otel_logs.search", { ...range, ...f }),
+      staleTime: 60_000,
+      enabled: !!envId,
+    })),
+  });
   const failedRead = reads.find((r) => r.isError);
   if (failedRead)
     return <QueryError error={failedRead.error} retry={() => reads.map((r) => r.refetch())} />;

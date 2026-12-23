@@ -298,6 +298,13 @@ describe("Cloudflare (28 §14, #584)", () => {
     }));
     const t = { edge_kind: "cloudflare", edge_request_id: "8f3a1c2d4e5f6071-FRA" };
     expect(raysOf({ trace: t, links } as never)).toEqual(["8f3a1c2d4e5f6071", "8f3a1c2b99aa0b1c"]);
+    // a Worker without the SDK: the HTTP row names the ray its lines are stored under
+    const edge = { http_log: { cloudflare: { parent_ray_id: "8f3a1c2b99aa0b1d" } } };
+    expect(raysOf({ trace: t, links, edge } as never)).toEqual([
+      "8f3a1c2d4e5f6071",
+      "8f3a1c2b99aa0b1c",
+      "8f3a1c2b99aa0b1d",
+    ]);
     // another edge's id is no ray
     expect(raysOf({ trace: { ...t, edge_kind: "railway" }, links: [] } as never)).toEqual([]);
   });
