@@ -3,12 +3,12 @@
 // Running ket-setup twice is therefore always safe.
 import { fromBill } from "./bill.ts";
 import type { Docker } from "./docker.ts";
-import { createOwner, type Existing, type InstallOpts, offerBill } from "./install.ts";
+import { createOwner, type Existing, fetchImage, type InstallOpts, offerBill } from "./install.ts";
 import { billInstall, diff, gather, unfinishedRestore, uninstall } from "./manage.ts";
 import { names } from "./model.ts";
 import { planInstall } from "./plan.ts";
 import { askOwner } from "./questions.ts";
-import { RESTORE_MARK, readSaved, SAVED_BILL } from "./saved.ts";
+import { OWNER_MARK, RESTORE_MARK, readSaved, SAVED_BILL } from "./saved.ts";
 import { type Choice, SetupError, type Ui } from "./tui.ts";
 
 const FREE: Existing = { next: "free", code: 0 };
@@ -16,10 +16,15 @@ const FREE: Existing = { next: "free", code: 0 };
 export const existingInstall =
   (docker: Docker, ui: Ui, opts: InstallOpts) =>
   async (name: string, image: string): Promise<Existing> => {
-    const state = await gather(docker, name, image, []);
-    if (state.containers.size + state.networks.size + state.volumes.size === 0) return FREE;
+    const found = await gather(docker, name, "", []);
+    if (found.containers.size + found.networks.size + found.volumes.size === 0) return FREE;
+    // its secrets volume is read through the image it runs: a full or offline host has no other
+    const own = found.containers.get(names(name).ket)?.image ?? "";
+    if (own === "") await fetchImage(docker, ui, image);
+    const reader = own === "" ? image : own;
+    const state = await gather(docker, name, reader, []);
     if (state.secretFiles.has(RESTORE_MARK)) throw unfinishedRestore(name);
-    const bill = state.secretFiles.has(SAVED_BILL) ? await readSaved(docker, name, image) : null;
+    const bill = state.secretFiles.has(SAVED_BILL) ? await readSaved(docker, name, reader) : null;
     const rename: Choice = { value: "rename", label: "Install under another name" };
     const remove: Choice = {
       value: "remove",
@@ -84,10 +89,10 @@ export const existingInstall =
         bill: bill ?? "",
         resume: `ket-setup --name ${name}`,
       });
-      // the questions after the containers were never reached when Ket itself was missing
-      if (code === 0 && !opts.yes && d.create.includes(names(name).ket)) {
-        await createOwner(docker, ui, name, await askOwner(ui));
-        await offerBill(ui, a, opts);
+      // the questions after the containers were never reached: Ket was missing, or cut off in its first boot
+      if (code === 0 && (state.secretFiles.has(OWNER_MARK) || d.create.includes(names(name).ket))) {
+        await createOwner(docker, ui, a, opts.yes ? null : await askOwner(ui));
+        if (!opts.yes) await offerBill(ui, a, opts);
       }
       return { next: "done", code };
     }

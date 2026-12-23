@@ -128,6 +128,8 @@ interface World {
   failRun?: string;
   /** The first docker call this matches fails (a run cut off in the middle). */
   failOn?: (args: string[]) => boolean;
+  /** A container that keeps exiting (a run cut off while it starts). */
+  crash?: string;
   /** The bill kept in the secrets volume. */
   bill: string;
   /** Host ports in use: port → container holding it ("" = another program). */
@@ -210,7 +212,8 @@ function fakeWorld(w: World) {
       }
       return a0 !== "image" && m.has(last) ? ok("[]") : no;
     }
-    if (a0 === "inspect") return ok("running 0 healthy");
+    if (a0 === "inspect") return ok(w.crash === last ? "exited 3 - 1 false" : "running 0 healthy");
+    if (a0 === "logs") return ok();
     if (a0 === "stop") {
       w.stopped.add(last);
       return ok();
@@ -254,6 +257,11 @@ function fakeWorld(w: World) {
     if (a0 === "run" && args.includes("schema")) return ok(w.schema);
     if (a0 === "run" && args.join(" ").includes("CREATE DATABASE")) return ok();
     if (a0 === "run" && args.includes("-i")) {
+      const gone = /rm -f \/s\/(\S+)/.exec(last)?.[1];
+      if (gone !== undefined) w.files.delete(gone);
+      if (last.startsWith("rm ")) return ok();
+      const mark = /: > \/s\/(\S+)/.exec(last)?.[1];
+      if (mark !== undefined) w.files.add(mark);
       const file = (/\/s\/([^\s&]+)/.exec(last)?.[1] ?? "").replace(/\.new$/, "");
       w.files.add(file);
       if (file === "bill.toml") w.bill = opts?.input ?? "";
@@ -888,6 +896,58 @@ test("ket-setup on a complete install checks it; removing it asks for the name",
   const over = await cli(NAME, w, memIo({}), memTerm(["3", "ket"]));
   assert.equal(over.code, 2, "no answers left");
   assert.equal(w.volumes.size, 0);
+});
+
+test("an install that exists is continued on a host too small for a new one", async () => {
+  const w = world();
+  w.failRun = "ket";
+  assert.equal((await cli([...NAME, "--yes"], w, memIo({}))).code, 1);
+  delete w.failRun;
+  w.freeKb = 1024 ** 2;
+  w.info = { MemTotal: 1024 ** 3 };
+  const again = await cli([...NAME, "--yes"], w, memIo({}));
+  assert.equal(again.code, 0, again.out);
+  assert.ok(w.containers.has("ket"));
+  const other = await cli(["--name", "other", "--yes", "--min-memory", "0"], w, memIo({}));
+  assert.equal(other.code, 1);
+  assert.match(other.out, /1\.0 GiB free on Docker's disk/);
+});
+
+test("an install cut off in Ket's first boot still asks for the owner when it is continued", async () => {
+  const cut = async () => {
+    const w = world();
+    w.crash = "ket";
+    assert.equal((await cli([...NAME, "--yes"], w, memIo({}))).code, 1);
+    assert.ok(w.containers.has("ket") && w.files.has(".ket-setup-owner"));
+    delete w.crash;
+    return w;
+  };
+  const w = await cut();
+  const owner = ["1", "y", "me@example.com", "a-long-password!", "n"];
+  const r = await cli(NAME, w, memIo({}), memTerm(owner));
+  assert.equal(r.code, 0, r.out);
+  const exec = r.calls.find((c) => c.args[0] === "exec");
+  assert.ok(exec?.args.includes("me@example.com"));
+  assert.ok(!w.files.has(".ket-setup-owner"));
+  // asked once: a later check of the same install does not ask again
+  const later = await cli(NAME, w, memIo({}), memTerm(["1"]));
+  assert.equal(later.code, 0, later.out);
+  // without questions the command is printed
+  const yes = await cli([...NAME, "--yes"], await cut(), memIo({}));
+  assert.equal(yes.code, 0, yes.out);
+  assert.match(yes.out, /docker exec -it ket \/opt\/ket\/bin\/ket-entry admin create/);
+});
+
+test("a guided run that stops before its bill is kept does not promise to continue", async () => {
+  const w = world();
+  w.failOn = (a) => a[0] === "volume" && a[1] === "create";
+  const r = await cli([...NAME, "--yes"], w, memIo({}));
+  assert.equal(r.code, 1);
+  assert.doesNotMatch(r.out, /To continue from here/);
+  assert.match(r.out, /docker network rm ket\n/);
+  w.failOn = (a) => a[1] === "-d";
+  const later = await cli(["--name", "two", "--yes"], w, memIo({}));
+  assert.match(later.out, /To continue from here: ket-setup --name two/);
 });
 
 test("containers and volumes without a kept bill are never touched under --yes", async () => {

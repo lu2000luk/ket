@@ -6,10 +6,12 @@ import type { Docker } from "./docker.ts";
 import {
   apply,
   checkAnswers,
+  dockerHost,
+  fetchImage,
   type InstallOpts,
+  newDisk,
+  newMemory,
   nodeIo,
-  platformOf,
-  prepareHost,
   printPlan,
   pullDatabases,
   pullDocs,
@@ -19,15 +21,13 @@ import {
 import {
   type Answers,
   DORIS_MAP_COUNT,
-  MIN_DISK_GIB,
-  MIN_MEMORY_GIB,
   names,
   VERSION,
   validKeyBase,
   validKeyring,
 } from "./model.ts";
 import { billHeader, ketOneOff, planInstall, runName, SPEC_LABEL, type Step } from "./plan.ts";
-import { checkDisk, checkMemory, checkStorage, memoryWarning } from "./preflight.ts";
+import { checkStorage, memoryWarning } from "./preflight.ts";
 import {
   afterVolumes,
   RESTORE_MARK,
@@ -277,14 +277,14 @@ export async function resolveSecrets(
 /** Whether the Ket data (volume, existing volume or bind path) holds anything: then its keyring must not change. */
 async function hasData(docker: Docker, a: Answers, state: State): Promise<boolean> {
   if (a.storage.kind === "volume" && !state.volumes.has(a.storage.source)) return false;
-  return holds(
-    docker,
-    a.image,
-    a.storage.kind === "bind"
-      ? ["--mount", `type=bind,source=${a.storage.source},target=/v,readonly`]
-      : ["-v", `${a.storage.source}:/v:ro`],
-  );
+  return holds(docker, a.image, dataMount(a));
 }
+
+/** The storage of Ket's data at /v. */
+export const dataMount = (a: Answers, readonly = true): string[] =>
+  a.storage.kind === "bind"
+    ? ["--mount", `type=bind,source=${a.storage.source},target=/v${readonly ? ",readonly" : ""}`]
+    : ["-v", `${a.storage.source}:/v${readonly ? ":ro" : ""}`];
 
 /** Whether what `mount` puts at /v has any file: the volumes of a run that stopped early are still empty. */
 async function holds(docker: Docker, image: string, mount: string[]): Promise<boolean> {
@@ -361,7 +361,8 @@ export async function billInstall(docker: Docker, ui: Ui, opts: BillOpts): Promi
     );
     return 0;
   }
-  const info = await prepareHost(docker, ui, a.image, opts, false);
+  const info = await dockerHost(docker, ui, opts);
+  await fetchImage(docker, ui, a.image);
   await pullDocs(docker, ui, a);
   const state = await gather(docker, a.name, a.image, planInstall(a, opts.setupVersion));
   if (state.foreign.length > 0) {
@@ -374,8 +375,8 @@ export async function billInstall(docker: Docker, ui: Ui, opts: BillOpts): Promi
   if (state.secretFiles.has(RESTORE_MARK)) throw unfinishedRestore(a.name);
   const fresh = state.containers.size === 0 && state.volumes.size === 0;
   if (fresh) {
-    checkMemory(info, opts.minMemory ?? MIN_MEMORY_GIB, platformOf(opts));
-    await checkDisk(docker, a.image, opts.minDisk ?? MIN_DISK_GIB, platformOf(opts));
+    newMemory(info, opts);
+    await newDisk(docker, a.image, opts);
   }
   // before anything mounts it: docker run creates a volume that is missing
   await checkStorage(docker, a);
@@ -446,7 +447,8 @@ export async function billInstall(docker: Docker, ui: Ui, opts: BillOpts): Promi
           `vm.max_map_count is ${count}, Doris needs ${DORIS_MAP_COUNT}: sudo sysctl -w vm.max_map_count=${DORIS_MAP_COUNT} (Docker Desktop: wsl -d docker-desktop sysctl -w vm.max_map_count=${DORIS_MAP_COUNT})`,
         );
     }
-    await checkAnswers(docker, a, steps, opts, touched);
+    // room is asked of a new install only
+    await checkAnswers(docker, a, steps, fresh ? opts : { ...opts, minDisk: 0 }, touched);
     await pullDatabases(docker, ui, a, steps);
   }
   const text = toBill(a, opts.setupVersion, today());

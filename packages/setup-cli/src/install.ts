@@ -26,7 +26,7 @@ import {
   registryFix,
 } from "./preflight.ts";
 import { type AskCtx, ask, type ConnCheck, summary } from "./questions.ts";
-import { afterVolumes, saveBillStep } from "./saved.ts";
+import { afterVolumes, dropOwnerMark, saveBillStep } from "./saved.ts";
 import { SetupError, type Ui } from "./tui.ts";
 
 export interface InstallOpts {
@@ -54,6 +54,8 @@ export interface InstallOpts {
   existing?: (name: string, image: string) => Promise<Existing>;
   /** The command that continues this run, for the messages of a failure. */
   resume?: string;
+  /** The step after which `resume` can continue (it keeps the bill); before it there is only starting over. */
+  resumeAfter?: Step;
 }
 
 /** free: go on; rename: ask for another name; done: that install was handled, exit with `code`. */
@@ -276,16 +278,9 @@ export async function pullDatabases(
   }
 }
 
-/** Steps 1–3: the Docker host, the image on it, and (`isNew`) memory and disk for another install. */
-export async function prepareHost(
-  docker: Docker,
-  ui: Ui,
-  image: string,
-  opts: InstallOpts,
-  isNew = true,
-): Promise<DockerInfo> {
-  const platform = platformOf(opts);
-  const info = await ui.spin("Checking Docker", () => checkDocker(docker, platform));
+/** Step 1: the Docker host and what it is. */
+export async function dockerHost(docker: Docker, ui: Ui, opts: InstallOpts): Promise<DockerInfo> {
+  const info = await ui.spin("Checking Docker", () => checkDocker(docker, platformOf(opts)));
   ui.info(
     `Docker ${info.server} (client ${info.client}) · ${info.os} · ${info.arch} · ${info.cpus} CPUs · ${(info.memBytes / 1024 ** 3).toFixed(1)} GiB`,
   );
@@ -293,11 +288,27 @@ export async function prepareHost(
     ui.warn(
       "This kernel cannot limit container memory, so ClickHouse may take all of it. Raspberry Pi OS: add cgroup_enable=memory cgroup_memory=1 to cmdline.txt and reboot.",
     );
-  if (isNew) checkMemory(info, opts.minMemory ?? MIN_MEMORY_GIB, platform);
-  if (await checkImage(docker, ui, image)) await pull(docker, ui, image);
-  if (isNew) await checkDisk(docker, image, opts.minDisk ?? MIN_DISK_GIB, platform);
   return info;
 }
+
+/** Steps 2–3: the image on the host. */
+export async function fetchImage(docker: Docker, ui: Ui, image: string): Promise<void> {
+  if (await checkImage(docker, ui, image)) await pull(docker, ui, image);
+}
+
+/** Memory for another install, before its image is pulled. */
+export const newMemory = (info: DockerInfo, opts: InstallOpts): void =>
+  checkMemory(info, opts.minMemory ?? MIN_MEMORY_GIB, platformOf(opts));
+
+/** Disk for another install, read through its image. */
+export const newDisk = (docker: Docker, image: string, opts: InstallOpts): Promise<void> =>
+  checkDisk(docker, image, opts.minDisk ?? MIN_DISK_GIB, platformOf(opts));
+
+export const askName = (ui: Ui): Promise<string> =>
+  ui.text("Install name (prefix of every container, volume and network)", {
+    def: "ket",
+    validate: validName,
+  });
 
 /** The answers against the host, before anything is created: storage, its disk, and the ports (`only`: of these). */
 export async function checkAnswers(
@@ -483,16 +494,17 @@ export async function leftover(
 ): Promise<void> {
   const cmds = cleanupArgs(created);
   if (cmds.length === 0) return;
+  const resume = resumeOf(created, opts);
   const back =
     opts.rollback === true ||
     (!opts.yes &&
       ui.tty &&
       (await ui.confirm(
-        `Remove what this run created?${opts.resume === undefined ? "" : " No keeps it, to continue later"}`,
+        `Remove what this run created?${resume === undefined ? "" : " No keeps it, to continue later"}`,
         false,
       )));
   if (!back) {
-    if (opts.resume !== undefined) ui.info(`To continue from here: ${opts.resume}`);
+    if (resume !== undefined) ui.info(`To continue from here: ${resume}`);
     ui.warn(
       "Nothing was rolled back. To remove this partial install before running ket-setup again:",
     );
@@ -506,6 +518,10 @@ export async function leftover(
   }
   ui.info("Rolled back: this run left nothing behind but the pulled images.");
 }
+
+/** The command that continues after `done`: none before the bill it needs is kept. */
+const resumeOf = (done: Step[], opts: InstallOpts): string | undefined =>
+  opts.resumeAfter === undefined || done.includes(opts.resumeAfter) ? opts.resume : undefined;
 
 /** What Ctrl-C prints while steps run (src/main.ts). */
 export const interrupted = { hint: "" };
@@ -560,12 +576,12 @@ export async function apply(
   const pollMs = opts.pollMs ?? 2000;
   const polls = opts.polls ?? 300;
   const done: Step[] = [];
-  interrupted.hint =
-    opts.resume === undefined
-      ? "Stopped half-way: run the same command again to finish."
-      : `Stopped half-way. To continue: ${opts.resume}`;
   try {
     for (const s of steps) {
+      interrupted.hint =
+        opts.resume === undefined
+          ? "Stopped half-way: run the same command again to finish."
+          : `Stopped half-way. To ${resumeOf(done, opts) === undefined ? "remove it and start over" : "continue"}: ${opts.resume}`;
       await ui.spin(s.label, async () => {
         if (s.kind === "docker") {
           const r = await docker(s.args, s.input === undefined ? undefined : { input: s.input });
@@ -649,24 +665,25 @@ export function defaultsUi(ui: Ui): Ui {
 
 export async function install(docker: Docker, ui: Ui, opts: InstallOpts): Promise<number> {
   ui.say(`ket-setup ${opts.setupVersion}${opts.dryRun ? " (dry run: nothing is changed)" : ""}`);
-  let memBytes = 0;
-  if (opts.dryRun) {
-    ui.info("would check: docker version, docker manifest inspect, docker pull");
-  } else {
-    memBytes = (await prepareHost(docker, ui, opts.image, opts)).memBytes;
-  }
+  let info: DockerInfo | null = null;
+  if (opts.dryRun) ui.info("would check: docker version, docker manifest inspect, docker pull");
+  else info = await dockerHost(docker, ui, opts);
+  const memBytes = info?.memBytes ?? 0;
   const q = opts.yes ? defaultsUi(ui) : ui;
   // the name first: an install that exists is continued or checked, not asked about all over again
   let name = opts.name;
   while (opts.existing && !opts.dryRun) {
-    name ??= await q.text("Install name (prefix of every container, volume and network)", {
-      def: "ket",
-      validate: validName,
-    });
+    name ??= await askName(q);
     const found = await opts.existing(name, opts.image);
     if (found.next === "done") return found.code;
     if (found.next === "free") break;
     name = undefined;
+  }
+  // only now: an install that exists needs neither this image nor room for another one
+  if (info !== null) {
+    newMemory(info, opts);
+    await fetchImage(docker, ui, opts.image);
+    await newDisk(docker, opts.image, opts);
   }
   const ctx: AskCtx = {
     ui: q,
@@ -684,7 +701,8 @@ export async function install(docker: Docker, ui: Ui, opts: InstallOpts): Promis
   for (const l of summary(a)) ui.say(`  ${l}`);
   ui.say("");
   const bill = toBill(a, opts.setupVersion, today());
-  const all = afterVolumes(steps, [saveBillStep(a.name, a.image, bill)]);
+  const save = saveBillStep(a.name, a.image, bill, "owner");
+  const all = afterVolumes(steps, [save]);
   if (opts.dryRun) {
     printPlan(ui, all);
     return 0;
@@ -698,8 +716,12 @@ export async function install(docker: Docker, ui: Ui, opts: InstallOpts): Promis
   await preflight(docker, a, steps);
   await checkAnswers(docker, a, steps, opts);
   await pullDatabases(docker, ui, a, steps);
-  await apply(docker, ui, all, { ...opts, resume: `ket-setup --name ${a.name}` });
-  await createOwner(docker, ui, a.name, a.admin);
+  await apply(docker, ui, all, {
+    ...opts,
+    resume: `ket-setup --name ${a.name}`,
+    resumeAfter: save,
+  });
+  await createOwner(docker, ui, a, a.admin);
   finished(ui, a);
   await offerBill(q, a, opts);
   return 0;
@@ -715,14 +737,14 @@ export const portAsk =
     return p === null ? null : `${p[0]}\n  Fix: ${p[1]}`;
   };
 
-/** The first owner through the running Ket; without one, how to create it. */
+/** The first owner through the running Ket; without one, how to create it. Either way the question is closed. */
 export async function createOwner(
   docker: Docker,
   ui: Ui,
-  name: string,
+  a: Answers,
   admin: Answers["admin"],
 ): Promise<void> {
-  const n = names(name);
+  const n = names(a.name);
   if (admin) {
     await ui.spin(`Owner account ${admin.email}`, async () => {
       const r = await docker(
@@ -749,7 +771,12 @@ export async function createOwner(
           `Ket itself runs. Create the account again: docker exec -it ${n.ket} /opt/ket/bin/ket-entry admin create you@example.com`,
         );
     });
+  } else {
+    ui.info(
+      `To create an owner account: docker exec -it ${n.ket} /opt/ket/bin/ket-entry admin create you@example.com --project app`,
+    );
   }
+  await dropOwnerMark(docker, a.name, a.image);
 }
 
 function finished(ui: Ui, a: Answers): void {
@@ -757,10 +784,6 @@ function finished(ui: Ui, a: Answers): void {
   ui.ok(`Ket is up: ${a.publicUrl}`);
   ui.say(`  logs:    docker logs -f ${n.ket}`);
   ui.say(`  doctor:  docker exec ${n.ket} /opt/ket/bin/ket-entry doctor`);
-  if (!a.admin)
-    ui.say(
-      `  owner:   docker exec -it ${n.ket} /opt/ket/bin/ket-entry admin create you@example.com --project app`,
-    );
   ui.say(`  secrets: in the Docker volume ${n.secrets} (never on the host)`);
 }
 

@@ -26,23 +26,32 @@ const shell = (name: string, image: string, script: string): string[] => [
   script,
 ];
 
-/** Writes the bill; `restored` also lifts the restore mark. Same directory rename: never a half-written bill. */
+/** Present from the kept bill of a guided install until the question of its first owner is answered for good. */
+export const OWNER_MARK = ".ket-setup-owner";
+
+/**
+ * Writes the bill; `restored` also lifts the restore mark, `owner` sets the owner mark. Same directory rename: never a
+ * half-written bill.
+ */
 export const saveBillStep = (
   name: string,
   image: string,
   text: string,
-  restored = false,
+  mark: "restored" | "owner" | null = null,
 ): Step => ({
   kind: "docker",
   label: "Bill kept in the secrets volume",
   args: shell(
     name,
     image,
-    `cat > /s/${SAVED_BILL}.new && mv /s/${SAVED_BILL}.new /s/${SAVED_BILL}${restored ? ` && rm -f /s/${RESTORE_MARK}` : ""}`,
+    `cat > /s/${SAVED_BILL}.new && mv /s/${SAVED_BILL}.new /s/${SAVED_BILL}${mark === "restored" ? ` && rm -f /s/${RESTORE_MARK}` : mark === "owner" ? ` && : > /s/${OWNER_MARK}` : ""}`,
   ),
   input: text,
   note: "this install's bill.toml, no secrets",
 });
+
+export const dropOwnerMark = (docker: Docker, name: string, image: string) =>
+  docker(shell(name, image, `rm -f /s/${OWNER_MARK}`));
 
 export const restoreMarkStep = (name: string, image: string, source: string): Step => ({
   kind: "docker",

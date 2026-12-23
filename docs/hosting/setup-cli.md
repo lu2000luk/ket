@@ -106,6 +106,10 @@ $ ./ket-setup
 
 - A complete install offers "Check and repair it": only what differs from its bill is changed.
 - With `--yes` an existing install is continued or repaired without a question.
+- The checks for memory and free disk are for a new install: an existing one is continued without them.
+- An install that was cut off before its owner account was made asks for it when it is continued (`--yes` prints the
+  command that creates it).
+- A run that stopped before the bill was kept cannot be continued: it prints the commands that remove what it made.
 - When a new install fails, `ket-setup` asks whether to remove what it created (`--rollback`: yes, without asking).
   Without a terminal it leaves everything in place, and prints the command that continues and the commands that remove.
   Objects that were there before are never removed.
@@ -177,7 +181,9 @@ in the bill and running `--bill` does the same, minus the rewrite.
 8. The Ket container starts and is waited for; without `--bill` the bill is offered.
 
 A failed restore leaves Ket stopped. Run the same command again: it recognizes the unfinished restore, asks, removes
-it and starts from empty databases (`--rollback` removes it as soon as it fails). Until then `ket-setup` and `--bill`
+it and starts from empty databases (`--rollback` removes it as soon as it fails). It removes only the volumes it made:
+a host directory or volume of yours, or a database that runs elsewhere, keeps what the failed restore wrote, and
+ket-setup prints the command that empties it. Until then `ket-setup` and `--bill`
 refuse to start Ket on that half of the data. ket-setup exits with
 the restore's code (2 input, 3 verification mismatch, 4 key failure, 5 the backup's schema is newer than the image:
 pass `--version`). `--skip-preverify` skips the verify read of a remote backup; `--dry-run` prints every command,
