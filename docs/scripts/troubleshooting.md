@@ -27,6 +27,7 @@ A failing call throws a `KetError` with `code`, `message` and sometimes `details
 | `<op> is not available in <hook>` | this hook's variant does not allow that call (for example a notification on the request path) | move the work to `.background` or a job |
 | `details.reason: "recursion"` | an AI call from an AI provider hook | do not call the AI gateway from its own provider hooks |
 | `details.reason: "egress_denied"`, `"egress_not_allowed"`, `"egress_blocked"` | the [egress policy](limits.md#network) refused the URL | change the policy, or call another host |
+| `details.peer_scope` is set | the other Ket instance does not share that Op ([Ket to Ket](../guides/ket-to-ket.md#use-it-from-a-script)) | its admin adds the Op to the share; then run `ket_peers.handshake` here |
 | `details.reason: "scratch_read_only"` | a write in a read-only scratch run | run it with **Writes** |
 | `details.reason: "not_scratch"` | `utils.scratchpad` outside the scratchpad | load the data with the bridge (`users.get`, …) |
 | `reading secrets needs secrets:read` | `secrets.get` in a scratch run without that permission | ask for `secrets:read`, or use `secrets.ref` |

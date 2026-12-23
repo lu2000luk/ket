@@ -23,9 +23,9 @@ Bridge calls still in flight fail with `deadline_exceeded`.
 
 ## Bridge calls per invocation
 
-Every call into Ket (`users.get`, `kv.*`, `fetch`, connector queries (`utils.app.db`), effects that write) counts.
+Every call into Ket (`users.get`, `kv.*`, `fetch`, connector queries (`utils.app.db`, calls of `utils.ket`), effects that write) counts.
 
-| Invocation | Bridge calls | `fetch` | connector queries (`utils.app.db`) | Response data |
+| Invocation | Bridge calls | `fetch` | connector queries (`utils.app.db`, calls of `utils.ket`) | Response data |
 |---|---|---|---|---|
 | Sync, on the request path | 10 | 1 | 2 | 1 MiB |
 | Sync | 100 | 10 | 20 | 8 MiB |

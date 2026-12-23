@@ -36,6 +36,8 @@ capabilities({
 | `adSpend`, `annotations` | `"read"`, `"write"` | `utils.adSpend`, `utils.annotations` |
 | `legal` | `"read"`, `"write"` | `utils.legal`: list legal documents and their status; issue one from a template |
 | `metrics` | `"read"` | `utils.metrics` (resource monitor series) |
+| `obs` | `"read"` | [`utils.obs`](../guides/opentelemetry.md#from-a-script): traces, logs and metrics of Ket and its federated sources; includes `metrics` |
+| `ketPeers` | `{ name: "read" \| "write" }` | [`utils.ket.connect(name)`](../guides/ket-to-ket.md#use-it-from-a-script): another Ket instance; `"write"` adds Ops that change something there |
 | `railway` | `"read"`, `"admin"` | `utils.railway` |
 
 Hosts and secrets are not capabilities: a script may call any host and read any secret of its project. The
@@ -78,7 +80,7 @@ The deploy dialog lists the additions ("+ connectors.main: write, + ai: decide")
 When a script calls an operation through the bridge it acts as the script, but the capability maps to the same
 permission a member or key would need: `events` to `events:write`, `connectors` to `connectors:read|write`,
 `ai: ["decide"]` to `ai:read`, `ai: ["complete"]` to `ai:write`, `jobs` to `jobs:write`, `offers` to
-`offers:write`, `journeys` and `messaging` to `messaging:send`, `pii` to `pii:read`. Writes a script makes on a
+`offers:write`, `ketPeers` to `integrations:read|write`, `obs` to `analytics:read`, `journeys` and `messaging` to `messaging:send`, `pii` to `pii:read`. Writes a script makes on a
 member's behalf (flag state, user properties) are audited as the script, on behalf of the member who deployed it.
 
 ## Next

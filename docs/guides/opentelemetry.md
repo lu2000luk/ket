@@ -120,6 +120,33 @@ Grafana: the `grafana` connect snippet provisions Prometheus, Loki and Tempo dat
 source `ket-prometheus-<env>`: delete that data source (or change its uid to `ket-prom-<env>`) after provisioning
 the new snippet, and repoint saved dashboards that still use the old uid.
 
+### From a script
+
+`utils.obs` queries the same data in a [script](../scripts/writing.md), together with every connected backend
+([open source](../admin/integrations/open-source-observability.md), hosted, or [another Ket](ket-to-ket.md)):
+
+```ts
+capabilities({ obs: "read", notify: ["ops"] });
+
+schedules.cron("slow-checkout", "*/15 * * * *").run = async () => {
+  const start = utils.now() - utils.minutes(15);
+  const slow = await utils.obs.traceql('{ resource.service.name = "checkout" && duration > 2s }', { start, limit: 5 });
+  const found = await utils.obs.query({ shape: "log_search", query: { services: ["checkout"], min_severity: "error", from_ms: start } });
+  if (found.partial) console.warn("a source did not answer", { sources: found.sources });
+  await utils.notify("ops", { title: "Checkout", text: JSON.stringify({ slow, logs: found.result }).slice(0, 1500) });
+};
+```
+
+| Function | Answers |
+|---|---|
+| `query({ shape, query, sources, timeoutMs })` | `obs.query`: Ket and every source at once. A source that fails or is slow is named in `sources` and the others still answer |
+| `sources()` | the sources by name, with their signals and health |
+| `promql(query, { start, end, stepMs })` | Ket's metrics; one instant without `start` |
+| `logql(query, { start, end, limit })` | Ket's logs, by default of the last hour |
+| `traceql(query, { start, end, limit, stepMs })` | Ket's traces; with `stepMs` a metrics query such as `{ } \| rate()` |
+
+No query waits longer than the hook has left. Personal data is masked unless the script has the `pii` capability.
+
 ## Storage, privacy and retention
 
 Data lands in `otel_spans`, `otel_traces` (one row per trace, day and user), `otel_logs` and `otel_metrics` on
