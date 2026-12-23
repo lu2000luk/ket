@@ -109,6 +109,8 @@ export const forgesEn = {
   "move.start": "Move",
   "move.use": "Connect",
   "move.again": "Try again",
+  "move.dismiss": "Dismiss",
+  "move.left": "Left to do by hand: {steps}. Settings, Git says why.",
   "move.plan": "What moves",
   "move.plan_objects": "Branches: {branches} · Tags: {tags} · Git objects: {objects}",
   "move.plan_refs": "Branches: {branches} · Tags: {tags}",
@@ -182,6 +184,8 @@ export const forgesEn = {
   "forge.open_pr": "Open pull request",
   "forge.save_pr": "Save as branch and open a pull request",
   "forge.commit_link": "Open commit",
+  "forge.commit_pr": "Change {branch} by a pull request",
+  "forge.copy_error": "Copy error",
 
   // deploy request
   "pr.title": "Pull request",
@@ -208,6 +212,9 @@ export const forgesEn = {
   "pr.how": "How to merge (optional)",
   "pr.merge_title": "Merge pull request #{number}?",
   "pr.merge_body": "The change goes into {target} on the forge, then Ket deploys it.",
+  "pr.merge_checks": "Checks that did not pass: {checks}.",
+  "pr.merge_changes": "Changes requested by {users}.",
+  "pr.merge_unapproved": "No review that counts approves it.",
   "pr.merged": "Merged",
   "pr.close": "Close pull request",
   "pr.close_title": "Close pull request #{number}?",
@@ -296,6 +303,7 @@ export const forgesEn = {
   "rel.commits_more": "Show more",
   "rel.commit_files": "{n} files",
   "rel.commit_files_one": "1 file",
+  "rel.copy_message": "Copy message",
   "rel.open_release": "Open release",
   "rel.suspects": "Suspect commits",
   "rel.suspect_files": "Touched {files}",
@@ -325,6 +333,13 @@ export const forgesEn = {
   "forge.can_push": "Push commits",
   "forge.can_open_pull_requests": "Open pull requests",
   "forge.can_post_statuses": "Report checks",
+  "forge.fix_app":
+    "Set {permission} to Read and write in the GitHub App's permissions, then accept the change on its installation.",
+  "forge.fix_app_push": "Contents",
+  "forge.fix_app_open_pull_requests": "Pull requests",
+  "forge.fix_app_post_statuses": "Commit statuses",
+  "forge.fix_token":
+    "Create a token that also has the scope {scope} and save it on this integration.",
   "forge.reaches": "Repositories",
   "forge.expires": "Token expires",
 };

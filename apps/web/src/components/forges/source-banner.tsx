@@ -7,17 +7,11 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Menu, MenuLinkItem, MenuPopup, MenuTrigger } from "@/components/ui/menu";
 import { useOpQuery } from "@/lib/api";
-import {
-  forgeBranch,
-  forgeCommitUrl,
-  forgeFileUrl,
-  type GitSource,
-  type MoveOutput,
-  moving,
-} from "@/lib/forges";
+import { forgeBranch, forgeCommitUrl, forgeFileUrl, type GitSource } from "@/lib/forges";
 import { formatNumber, t } from "@/lib/i18n";
 import type { Out } from "@/lib/scripts";
 import { can } from "@/lib/session";
+import { useMove } from "./move";
 import { RepoLink, SyncState, useSourceSync } from "./source-card";
 
 /** The project's git source while the forge holds the primary repository, else null. */
@@ -79,13 +73,13 @@ export function SourceBanner() {
   const { project } = useScope();
   const source = useForgeSource();
   const sync = useSourceSync();
-  const move = useOpQuery<MoveOutput>("git_source.migration_status", { project_id: project.id });
+  const { live } = useMove();
   const pulls = useOpQuery<Out<"forge_pull_requests.list">>(
     "forge_pull_requests.list",
     { project_id: project.id, state: "open", limit: 50 },
     { enabled: !!source },
   );
-  if (moving(move.data?.migration))
+  if (live)
     return (
       <Alert variant="info">
         <RefreshCw aria-hidden />

@@ -1,91 +1,156 @@
 // /settings/git -> Source (14 §8): where the project's scripts live, in Ket or on a forge. The forge's state (last
 // sync, branches it could not follow, writes on their way), its settings, and the way there and back (move.tsx).
 import { ArrowLeftRight, Cable, ExternalLink, RefreshCw, Settings2 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { kindIcon } from "@/components/brand-icons";
 import { ErrorFix } from "@/components/error-fix";
+import { kindLabel } from "@/components/kind-label";
 import { useScope } from "@/components/scripts/parts";
 import { Ago, type FieldSpec, SettingsForm } from "@/components/settings/kit";
 import { QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
-import { ActionMenu } from "@/components/ui/action-menu";
+import { type ActionList, ActionMenu, ContextMenu, copyAction } from "@/components/ui/action-menu";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardPanel, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogHeader, DialogPopup, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useOpMutation, useOpQuery } from "@/lib/api";
-import { type GitSource, type MapRow, type MoveOutput, moving } from "@/lib/forges";
+import { forgeCommitUrl, forgeFileUrl, type GitSource, type MapRow } from "@/lib/forges";
 import { t } from "@/lib/i18n";
 import { type Out, shortSha } from "@/lib/scripts";
 import { can } from "@/lib/session";
+import { useDismissed } from "@/lib/sidebar";
 import { toast } from "@/lib/toast";
 import { BranchMap, cleanMap } from "./branch-map";
-import { ConnectDialog, MoveBackDialog, MoveProgress } from "./move";
-
-const POLL_MS = 1500;
+import { ConnectDialog, leftOver, MoveBackDialog, MoveProgress, useMove } from "./move";
 
 export function SourceCard() {
-  const { project } = useScope();
-  const input = { project_id: project.id };
-  const q = useOpQuery<Out<"git_source.get">>("git_source.get", input);
-  const m = useOpQuery<MoveOutput>("git_source.migration_status", input, {
-    refetchInterval: (r) => (moving(r.state.data?.migration) ? POLL_MS : false),
+  const { me, project } = useScope();
+  const q = useOpQuery<Out<"git_source.get">>("git_source.get", {
+    project_id: project.id,
   });
+  const { move, live, isPending: movePending } = useMove();
+  const [isDismissed, dismiss] = useDismissed(me.member.id);
   const [open, setOpen] = useState<"connect" | "back" | "settings" | null>(null);
-  const move = m.data?.migration ?? null;
-  const live = moving(move);
-  // the move just ended: the source it left behind is another one
-  const was = useRef(live);
-  useEffect(() => {
-    if (was.current && !live) void q.refetch();
-    was.current = live;
-  }, [live, q.refetch]);
 
   const source = q.data?.source ?? null;
   const forge = source?.mode === "forge" ? source : null;
   const deploys = project.environments.length > 0 && can(project, "scripts:deploy");
   const connects = deploys && can(project, "integrations:read");
+  // where the move went is where the project is
+  const there = (move?.direction === "to_forge") === !!forge;
+  const failed = move?.status === "failed";
+  // a failed move is over once the project got there another way; one with steps left stays until it is dismissed
+  const shown =
+    !!move &&
+    (live || (((failed && !there) || leftOver(move).length > 0) && !isDismissed(move.id ?? "")));
+  // the move just ended and the source is not read again yet
+  const settling = move?.status === "done" && !there && q.isFetching;
+
+  const sync = useSourceSync();
+  const more: ActionList = forge
+    ? [
+        !!forge.web_url && {
+          id: "open",
+          label: t("forge.open_repo"),
+          icon: <ExternalLink aria-hidden />,
+          href: forge.web_url,
+          newTab: true,
+        },
+        !!forge.web_url && copyAction("copy-url", t("menu.copy_url"), forge.web_url),
+        !live &&
+          deploys && {
+            id: "back",
+            label: t("move.to_ket_menu"),
+            icon: <ArrowLeftRight aria-hidden />,
+            onSelect: () => setOpen("back"),
+          },
+      ]
+    : [];
+  const menu: ActionList = live
+    ? more
+    : [
+        !!forge &&
+          deploys && {
+            id: "sync",
+            label: t("forge.sync"),
+            icon: <RefreshCw aria-hidden />,
+            onSelect: sync.run,
+          },
+        !!forge &&
+          connects && {
+            id: "settings",
+            label: t("forge.settings"),
+            icon: <Settings2 aria-hidden />,
+            onSelect: () => setOpen("settings"),
+          },
+        !forge &&
+          connects && {
+            id: "connect",
+            label: t("forge.connect_repo"),
+            icon: <Cable aria-hidden />,
+            onSelect: () => setOpen("connect"),
+          },
+        "separator",
+        ...more,
+      ];
 
   return (
-    <Card>
+    <ContextMenu actions={menu} render={<Card />}>
       <CardHeader className="flex flex-row flex-wrap items-center gap-2">
         <CardTitle className="me-auto">{t("forge.source")}</CardTitle>
         {forge && !live && deploys && (
-          <SourceActions
-            source={forge}
-            onSettings={connects ? () => setOpen("settings") : undefined}
-            onBack={() => setOpen("back")}
-          />
+          <>
+            <Button size="sm" variant="outline" loading={sync.isPending} onClick={sync.run}>
+              <RefreshCw aria-hidden />
+              {t("forge.sync")}
+            </Button>
+            {connects && (
+              <Button size="sm" variant="outline" onClick={() => setOpen("settings")}>
+                <Settings2 aria-hidden />
+                {t("forge.settings")}
+              </Button>
+            )}
+            <ActionMenu size="icon-sm" label={t("forge.more")} actions={more} />
+          </>
         )}
       </CardHeader>
       <CardPanel className="flex flex-col gap-4">
         {q.isError ? (
           <QueryError error={q.error} retry={() => q.refetch()} className="" />
-        ) : q.isPending || m.isPending ? (
+        ) : q.isPending || movePending || settling ? (
           <Skeleton className="h-14 w-full" />
-        ) : move && (live || move.status === "failed") ? (
+        ) : shown ? (
           <MoveProgress
             move={move}
             action={
-              move.status === "failed" &&
-              connects && (
-                <Button
-                  size="sm"
-                  onClick={() => setOpen(move.direction === "to_ket" ? "back" : "connect")}
-                >
-                  {t("move.again")}
-                </Button>
+              !live && (
+                <>
+                  <Button size="sm" variant="ghost" onClick={() => dismiss(move.id ?? "")}>
+                    {t("move.dismiss")}
+                  </Button>
+                  {failed && connects && (
+                    <Button
+                      size="sm"
+                      onClick={() => setOpen(move.direction === "to_ket" ? "back" : "connect")}
+                    >
+                      {t("move.again")}
+                    </Button>
+                  )}
+                </>
               )
             }
           />
         ) : null}
         {!q.isPending &&
           !q.isError &&
+          !movePending &&
+          !settling &&
           !live &&
           (forge ? (
             <ForgeState source={forge} />
-          ) : move?.status === "failed" ? null : (
+          ) : shown && failed ? null : (
             <div className="flex flex-wrap items-center gap-3">
               <span className="me-auto text-body">{t("forge.in_ket")}</span>
               {connects && (
@@ -102,52 +167,7 @@ export function SourceCard() {
       {open === "settings" && forge && (
         <SettingsDialog source={forge} onClose={() => setOpen(null)} />
       )}
-    </Card>
-  );
-}
-
-function SourceActions({
-  source,
-  onSettings,
-  onBack,
-}: {
-  source: GitSource;
-  onSettings?: () => void;
-  onBack: () => void;
-}) {
-  const sync = useSourceSync();
-  return (
-    <>
-      <Button size="sm" variant="outline" loading={sync.isPending} onClick={sync.run}>
-        <RefreshCw aria-hidden />
-        {t("forge.sync")}
-      </Button>
-      {onSettings && (
-        <Button size="sm" variant="outline" onClick={onSettings}>
-          <Settings2 aria-hidden />
-          {t("forge.settings")}
-        </Button>
-      )}
-      <ActionMenu
-        size="icon-sm"
-        label={t("forge.more")}
-        actions={[
-          !!source.web_url && {
-            id: "open",
-            label: t("forge.open_repo"),
-            icon: <ExternalLink aria-hidden />,
-            href: source.web_url,
-            newTab: true,
-          },
-          {
-            id: "back",
-            label: t("move.to_ket_menu"),
-            icon: <ArrowLeftRight aria-hidden />,
-            onSelect: onBack,
-          },
-        ]}
-      />
-    </>
+    </ContextMenu>
   );
 }
 
@@ -218,6 +238,34 @@ function ForgeState({ source }: { source: GitSource }) {
   );
   const branches = source.branches ?? [];
   const writes = source.writes ?? [];
+  const page = (branch: string | null | undefined): ActionList => {
+    const href = branch ? forgeFileUrl(source, branch, "", true) : null;
+    return [
+      !!href && {
+        id: "open",
+        label: t("forge.view_on", { forge: kindLabel("forge", source.kind ?? "") }),
+        icon: <ExternalLink aria-hidden />,
+        href,
+        newTab: true,
+      },
+      !!branch && copyAction("copy-name", t("menu.copy_name"), branch),
+    ];
+  };
+  const branchActions = (b: (typeof branches)[number]): ActionList => {
+    const commit = b.sha ? forgeCommitUrl(source, b.sha) : null;
+    return [
+      ...page(b.forge),
+      !!commit && {
+        id: "commit",
+        label: t("forge.commit_link"),
+        icon: <ExternalLink aria-hidden />,
+        href: commit,
+        newTab: true,
+      },
+      !!b.sha && copyAction("copy-commit", t("menu.copy_commit"), b.sha),
+      !!b.error && copyAction("copy-error", t("forge.copy_error"), b.error),
+    ];
+  };
   return (
     <>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -235,7 +283,9 @@ function ForgeState({ source }: { source: GitSource }) {
           className="max-h-60 overflow-auto rounded-lg border text-body"
         >
           {branches.map((b) => (
-            <li
+            <ContextMenu
+              actions={branchActions(b)}
+              render={<li />}
               key={b.forge}
               className="flex min-h-9 flex-wrap items-center gap-x-3 gap-y-0.5 border-b px-3 py-1.5 last:border-b-0"
             >
@@ -258,14 +308,22 @@ function ForgeState({ source }: { source: GitSource }) {
                   {b.error}
                 </span>
               )}
-            </li>
+            </ContextMenu>
           ))}
         </ul>
       )}
       {writes.length > 0 && (
         <ul aria-label={t("forge.writes")} className="flex flex-col gap-1.5 text-body">
           {writes.map((w) => (
-            <li key={w.id} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+            <ContextMenu
+              actions={[
+                ...page(w.branch),
+                !!w.error && copyAction("copy-error", t("forge.copy_error"), w.error),
+              ]}
+              render={<li />}
+              key={w.id}
+              className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5"
+            >
               <StatusBadge
                 status={w.status}
                 label={t(w.status === "failed" ? "forge.write_failed" : "forge.write_waiting")}
@@ -277,7 +335,7 @@ function ForgeState({ source }: { source: GitSource }) {
                   {w.error}
                 </span>
               )}
-            </li>
+            </ContextMenu>
           ))}
         </ul>
       )}

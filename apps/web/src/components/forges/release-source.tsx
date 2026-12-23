@@ -11,6 +11,7 @@ import { ChoiceField, useScope } from "@/components/scripts/parts";
 import { Ago, Section } from "@/components/settings/kit";
 import { QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
+import { ContextMenu } from "@/components/ui/action-menu";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -140,7 +141,34 @@ function SourceSection({ type }: { type: "release" | "artifact" }) {
           )}
         </div>
       ) : (
-        <div className="flex flex-col gap-4">
+        <ContextMenu
+          className="flex flex-col gap-4"
+          actions={
+            writes
+              ? [
+                  {
+                    id: "sync",
+                    label: t("rel.sync"),
+                    icon: <RefreshCw aria-hidden />,
+                    disabled: !s.enabled && t("rel.paused"),
+                    onSelect: () => sync.mutate(input),
+                  },
+                  {
+                    id: "edit",
+                    label: t("rel.edit"),
+                    icon: <Pencil aria-hidden />,
+                    onSelect: () => setEditing(true),
+                  },
+                  {
+                    id: "enabled",
+                    label: t("rel.enabled"),
+                    checked: !!s.enabled,
+                    onSelect: () => update.mutate({ ...input, enabled: !s.enabled }),
+                  },
+                ]
+              : []
+          }
+        >
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <span className="inline-flex min-w-0 items-center gap-2 font-medium font-mono text-mono [&_svg]:size-4">
               {kindIcon(kind ?? "")}
@@ -192,7 +220,7 @@ function SourceSection({ type }: { type: "release" | "artifact" }) {
             </Alert>
           )}
           <Stats stats={s.stats} />
-        </div>
+        </ContextMenu>
       )}
       {editing && <Form source={s} onClose={() => setEditing(false)} />}
     </Section>
@@ -332,8 +360,11 @@ function Pairs({
     <fieldset className="flex flex-col gap-2">
       <legend className="mb-2 font-medium text-muted-foreground text-sm/4">{label}</legend>
       {rows.map((r, i) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: positional rows, a key made of the text would lose the focus
-        <div key={i} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] gap-2">
+        <div
+          // biome-ignore lint/suspicious/noArrayIndexKey: positional rows, a key made of the text would lose the focus
+          key={i}
+          className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] gap-2 transition-[opacity,translate] spring-gentle starting:-translate-y-1 starting:opacity-0"
+        >
           <Input
             aria-label={t("rel.row_n", { label: left, n: i + 1 })}
             className="font-mono"
@@ -737,7 +768,7 @@ function RuleRow({
   return (
     <section
       aria-label={t("rel.rule", { n })}
-      className="flex flex-col gap-3 rounded-lg border bg-muted/30 p-3"
+      className="flex flex-col gap-3 rounded-lg border bg-muted/30 p-3 transition-[opacity,translate] spring-gentle starting:-translate-y-1 starting:opacity-0"
     >
       <div className="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]">
         <ChoiceField

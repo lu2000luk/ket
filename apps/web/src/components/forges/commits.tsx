@@ -8,6 +8,7 @@ import { Panel, Section } from "@/components/page";
 import { useScope } from "@/components/scripts/parts";
 import { Ago } from "@/components/settings/kit";
 import { ListSkeleton, QueryError } from "@/components/states";
+import { type ActionList, ContextMenu, copyAction } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
 import { Tip } from "@/components/ui/tooltip";
 import type { IssueDetail, Release } from "@/lib/crashes";
@@ -33,6 +34,19 @@ function Sha({ commit }: { commit: Pick<Commit, "sha" | "url"> }) {
     <span className={cls}>{shortSha(commit.sha)}</span>
   );
 }
+
+const commitActions = (c: Commit): ActionList => [
+  !!c.url && {
+    id: "open",
+    label: t("forge.commit_link"),
+    icon: <ExternalLink aria-hidden />,
+    href: c.url,
+    newTab: true,
+  },
+  !!c.sha && copyAction("copy-commit", t("menu.copy_commit"), c.sha),
+  !!c.url && copyAction("copy-link", t("menu.copy_link"), c.url),
+  !!c.message && copyAction("copy-message", t("rel.copy_message"), c.message),
+];
 
 const firstLine = (c: Commit) => c.message?.split("\n")[0] || shortSha(c.sha);
 
@@ -79,7 +93,12 @@ export function ReleaseCommits({ version }: { version: string }) {
     limit: 20,
   });
   const commits = q.data?.pages.flatMap((p) => p.commits ?? []) ?? [];
-  if (q.isPending) return <ListSkeleton rows={4} />;
+  if (q.isPending)
+    return (
+      <Section title={t("rel.commits")}>
+        <ListSkeleton rows={4} />
+      </Section>
+    );
   if (q.isError && !q.data)
     return <QueryError error={q.error} retry={() => q.refetch()} className="" />;
   return (
@@ -90,7 +109,9 @@ export function ReleaseCommits({ version }: { version: string }) {
         <Panel className="overflow-hidden">
           <ul aria-label={t("rel.commits")}>
             {commits.map((c) => (
-              <li
+              <ContextMenu
+                actions={commitActions(c)}
+                render={<li />}
                 key={c.sha}
                 className="flex min-h-10 min-w-0 items-center gap-3 border-b px-3 py-1.5 text-body last:border-b-0"
               >
@@ -114,7 +135,7 @@ export function ReleaseCommits({ version }: { version: string }) {
                   at={c.authored_at}
                   className="w-20 shrink-0 text-end text-meta text-muted-foreground"
                 />
-              </li>
+              </ContextMenu>
             ))}
           </ul>
           {q.hasNextPage && (
@@ -145,7 +166,12 @@ export function SuspectCommits({ suspects }: { suspects: IssueDetail["suspect_co
     <AsideSection title={t("rel.suspects")}>
       <ul className="flex flex-col gap-3 text-body">
         {commits.map((c) => (
-          <li key={c.sha} className="flex min-w-0 flex-col gap-0.5">
+          <ContextMenu
+            actions={commitActions(c)}
+            render={<li />}
+            key={c.sha}
+            className="flex min-w-0 flex-col gap-0.5"
+          >
             <span className="truncate" title={c.message ?? undefined}>
               {firstLine(c)}
             </span>
@@ -162,7 +188,7 @@ export function SuspectCommits({ suspects }: { suspects: IssueDetail["suspect_co
                 {t("rel.suspect_files", { files: (c.files ?? []).join(", ") })}
               </span>
             )}
-          </li>
+          </ContextMenu>
         ))}
       </ul>
     </AsideSection>

@@ -82,11 +82,15 @@ export function BranchMap({
           { value: BRANCH, label: t("forge.to_branch") },
         ];
         return (
-          // biome-ignore lint/suspicious/noArrayIndexKey: rows are positional, the first match wins
-          <div key={i} className="flex min-w-0 flex-wrap items-center gap-2 sm:flex-nowrap">
+          <div
+            // biome-ignore lint/suspicious/noArrayIndexKey: rows are positional, the first match wins
+            key={i}
+            // the same columns in every row, whatever its last field is
+            className="flex min-w-0 flex-wrap items-center gap-2 transition-[opacity,translate] spring-gentle starting:-translate-y-1 starting:opacity-0 sm:grid sm:grid-cols-[minmax(0,1fr)_1rem_11rem_14rem_2rem]"
+          >
             <Input
               aria-label={t("forge.row_forge", { n: i + 1 })}
-              className="min-w-32 flex-1 font-mono"
+              className="min-w-32 flex-1 font-mono sm:min-w-0"
               placeholder="release/*"
               value={r.forge ?? ""}
               disabled={disabled}
@@ -106,7 +110,10 @@ export function BranchMap({
                 )
               }
             >
-              <SelectTrigger aria-label={t("forge.row_target", { n: i + 1 })} className="w-44">
+              <SelectTrigger
+                aria-label={t("forge.row_target", { n: i + 1 })}
+                className="w-44 min-w-0"
+              >
                 <SelectValue />
               </SelectTrigger>
               <SelectPopup>
@@ -117,47 +124,52 @@ export function BranchMap({
                 ))}
               </SelectPopup>
             </Select>
-            {r.env ? (
-              <Select
-                items={modes}
-                value={r.auto_deploy ?? "stable"}
-                disabled={disabled}
-                onValueChange={(v) => set(i, { auto_deploy: v as MapRow["auto_deploy"] })}
-              >
-                <SelectTrigger aria-label={t("forge.row_deploy", { n: i + 1 })} className="w-40">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectPopup>
-                  {modes.map((o) => (
-                    <SelectItem key={o.value} value={o.value}>
-                      {o.label}
-                    </SelectItem>
-                  ))}
-                </SelectPopup>
-              </Select>
-            ) : (
-              <Input
-                aria-label={t("forge.row_local", { n: i + 1 })}
-                className="w-40 font-mono"
-                placeholder={r.forge?.includes("*") ? "$1" : r.forge || "main"}
-                value={r.local ?? ""}
-                disabled={disabled}
-                onChange={(e) => set(i, { local: e.target.value })}
-              />
-            )}
-            {r.auto_deploy === "canary" && (
-              <Input
-                type="number"
-                min={1}
-                max={100}
-                aria-label={t("forge.row_percent", { n: i + 1 })}
-                className="w-20"
-                placeholder="10"
-                value={r.canary_percent ?? ""}
-                disabled={disabled}
-                onChange={(e) => set(i, { canary_percent: Number(e.target.value) || undefined })}
-              />
-            )}
+            <span className="flex w-56 min-w-0 gap-2">
+              {r.env ? (
+                <Select
+                  items={modes}
+                  value={r.auto_deploy ?? "stable"}
+                  disabled={disabled}
+                  onValueChange={(v) => set(i, { auto_deploy: v as MapRow["auto_deploy"] })}
+                >
+                  <SelectTrigger
+                    aria-label={t("forge.row_deploy", { n: i + 1 })}
+                    className="min-w-0 flex-1"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectPopup>
+                    {modes.map((o) => (
+                      <SelectItem key={o.value} value={o.value}>
+                        {o.label}
+                      </SelectItem>
+                    ))}
+                  </SelectPopup>
+                </Select>
+              ) : (
+                <Input
+                  aria-label={t("forge.row_local", { n: i + 1 })}
+                  className="min-w-0 flex-1 font-mono"
+                  placeholder={r.forge?.includes("*") ? "$1" : r.forge || "main"}
+                  value={r.local ?? ""}
+                  disabled={disabled}
+                  onChange={(e) => set(i, { local: e.target.value })}
+                />
+              )}
+              {r.auto_deploy === "canary" && (
+                <Input
+                  type="number"
+                  min={1}
+                  max={100}
+                  aria-label={t("forge.row_percent", { n: i + 1 })}
+                  className="w-16 shrink-0 transition-[opacity,scale] spring-bouncy starting:scale-90 starting:opacity-0"
+                  placeholder="10"
+                  value={r.canary_percent ?? ""}
+                  disabled={disabled}
+                  onChange={(e) => set(i, { canary_percent: Number(e.target.value) || undefined })}
+                />
+              )}
+            </span>
             {!disabled && (
               <ActionMenu
                 size="icon-sm"

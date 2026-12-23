@@ -181,6 +181,21 @@ const FAILED = {
   finished_at: ago(0),
 };
 
+const DONE = {
+  ...RUNNING,
+  status: "done",
+  steps: [
+    ...["check", "push", "default_branch", "webhook", "switch"].map((k) => step(k, "done")),
+    step(
+      "protection",
+      "warning",
+      "Set these by hand. production: it had a rule already, which was kept. Check on the forge that it forbids force pushes and deletion, and asks for an approved pull request",
+    ),
+  ],
+  refs_done: 86,
+  finished_at: ago(0),
+};
+
 const ref = (name: string, c: string, status = "create", forge: string | null = name) => ({
   ref: name,
   forge,
@@ -532,6 +547,12 @@ export const FORGE_SHOTS: Shot[] = [
     { waitFor: "Push the history" },
   ),
   shot(
+    "move-left",
+    p("/settings/git"),
+    { ...forge, "git_source.migration_status": { migration: DONE, plan: null } },
+    { waitFor: "Protect branches" },
+  ),
+  shot(
     "move-back",
     p("/settings/git"),
     {
@@ -704,10 +725,10 @@ export const FORGE_SHOTS: Shot[] = [
         error: null,
         run_id: "isr_1",
         details: {
+          auth: "app",
           can: ["read_tags", "read_releases", "read_ci_artifacts", "push", "open_pull_requests"],
           cannot: ["post_statuses"],
           sample: ["acme/app-scripts", "acme/web"],
-          expires_at: "2027-03-01",
         },
       },
     },

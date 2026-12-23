@@ -689,6 +689,8 @@ function EditorPage() {
                 size="sm"
                 variant="outline"
                 disabled={!dirty}
+                // its label changes once the branch's rules on the forge are known
+                className={onForge.source ? "min-w-40" : undefined}
                 loading={saving}
                 tooltip={t("editor.save_hint")}
                 shortcut="save"

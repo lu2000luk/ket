@@ -649,7 +649,7 @@ export function CommitDialog({
               className="gap-2"
             >
               <Choice value="direct" disabled={conflict?.head === null && !!conflict}>
-                {t("repo.commit_direct", { branch: refName })}
+                {t(viaPr ? "forge.commit_pr" : "repo.commit_direct", { branch: refName })}
               </Choice>
               <Choice value="branch">{t("repo.commit_new_branch")}</Choice>
             </RadioGroup>
@@ -737,6 +737,8 @@ export function CommitDialog({
             <Button
               type="submit"
               variant={destructive ? "destructive" : "default"}
+              // its label changes once the branch's rules are known
+              className="min-w-40"
               loading={busy}
               disabled={(needsConfirm && !confirmProd) || invalidBranch || !!conflict}
             >

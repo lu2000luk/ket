@@ -1086,22 +1086,32 @@ function TestResult({ r }: { r: Schemas["IntegrationsTestOutput"] }) {
 function ForgeAbilities({ details }: { details: Record<string, unknown> }) {
   const list = (k: string) =>
     Array.isArray(details[k]) ? (details[k] as unknown[]).map(String) : [];
-  const words = (keys: string[]) => keys.map((k) => label(`forge.can_${k}`, k));
+  const word = (k: string) => label(`forge.can_${k}`, k);
+  // GitHub says how it signs in; only GitLab lists its token's scopes
+  const fix = (k: string) =>
+    details.auth === "app"
+      ? t("forge.fix_app", { permission: label(`forge.fix_app_${k}`, k) })
+      : details.auth === "token"
+        ? t("forge.fix_token", { scope: "repo" })
+        : t("forge.fix_token", { scope: k === "push" ? "write_repository" : "api" });
   const expires = typeof details.expires_at === "string" ? details.expires_at : null;
   return (
     <ul className="flex flex-col gap-1.5" aria-label={t("integrations.stats")}>
-      {words(list("can")).map((w) => (
-        <li key={w} className="flex items-center gap-2">
+      {list("can").map((k) => (
+        <li key={k} className="flex items-center gap-2">
           <Check aria-hidden className="size-4 text-success-foreground" />
           <span className="sr-only">{t("forge.can")}:</span>
-          {w}
+          {word(k)}
         </li>
       ))}
-      {words(list("cannot")).map((w) => (
-        <li key={w} className="flex items-center gap-2 text-muted-foreground">
-          <X aria-hidden className="size-4 text-destructive-foreground" />
-          <span className="sr-only">{t("forge.cannot")}:</span>
-          {w}
+      {list("cannot").map((k) => (
+        <li key={k} className="flex items-start gap-2">
+          <X aria-hidden className="mt-0.5 size-4 shrink-0 text-destructive-foreground" />
+          <span className="min-w-0">
+            <span className="sr-only">{t("forge.cannot")}:</span>
+            {word(k)}
+            <span className="block text-meta text-muted-foreground">{fix(k)}</span>
+          </span>
         </li>
       ))}
       {list("sample").length > 0 && (

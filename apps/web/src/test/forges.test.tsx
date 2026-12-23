@@ -310,6 +310,64 @@ describe("moving a repository", () => {
     expect(failed.getByRole("button", { name: "Try again" })).toBeTruthy();
   });
 
+  it("keeps what a finished move left to do, until it is dismissed", async () => {
+    let done = false;
+    const left = move({
+      id: "gmg_left",
+      status: "done",
+      steps: [
+        { key: "switch", status: "done", detail: null },
+        { key: "protection", status: "warning", detail: "set these by hand. env/production: no" },
+      ],
+    });
+    const a = api({
+      "git_source.get": () => ({ source: done ? source : null }),
+      "git_source.migration_status": () => ({ migration: done ? left : move(), plan: null }),
+    });
+    const r = renderRoute(GIT, { api: a });
+    await r.findByText("1 of 4 branches and tags");
+    done = true;
+    expect(await r.findByText(/set these by hand/, {}, { timeout: 5000 })).toBeTruthy();
+    // the toast, and the source it left behind
+    expect(await r.findByText(/Left to do by hand: Protect branches/)).toBeTruthy();
+    expect(await r.findByRole("list", { name: "Followed branches" })).toBeTruthy();
+    await r.user.click(r.getByRole("button", { name: "Dismiss" }));
+    expect(r.queryByText(/set these by hand/)).toBeNull();
+  });
+
+  it("forgets a failed move once the project got there another way, or on request", async () => {
+    const failed = { migration: move({ status: "failed", error: "GH013" }), plan: null };
+    const there = renderRoute(GIT, {
+      api: api({
+        "git_source.get": () => ({ source }),
+        "git_source.migration_status": () => failed,
+      }),
+    });
+    expect(await there.findByRole("list", { name: "Followed branches" })).toBeTruthy();
+    expect(there.queryByText("GH013")).toBeNull();
+    there.unmount();
+
+    const r = renderRoute(GIT, { api: api({ "git_source.migration_status": () => failed }) });
+    await r.user.click(await r.findByRole("button", { name: "Dismiss" }));
+    expect(r.queryByText("GH013")).toBeNull();
+    expect(r.getByRole("button", { name: "Connect a repository" })).toBeTruthy();
+  });
+
+  it("stops saying that deploys wait when the move is over", async () => {
+    let status: Move["status"] = "running";
+    const r = renderRoute("/acme/app/production/git", {
+      api: api({
+        "git_source.migration_status": () => ({ migration: move({ status }), plan: null }),
+      }),
+    });
+    expect(await r.findByText(/Deploys and commits wait until this is done/)).toBeTruthy();
+    status = "done";
+    await waitFor(
+      () => expect(r.queryByText(/Deploys and commits wait until this is done/)).toBeNull(),
+      { timeout: 5000 },
+    );
+  });
+
   it("moves back, keeping a mirror", async () => {
     const a = api({
       "git_source.get": () => ({ source }),
@@ -361,7 +419,10 @@ describe("pull requests", () => {
     approvals: [
       { user: "octo", member_id: null, state: "approved", counts: false, why: "no Ket member" },
     ],
-    checks: [{ name: "build", state: "success", text: "3 scripts built", lines: [] }],
+    checks: [
+      { name: "build", state: "success", text: "3 scripts built", lines: [] },
+      { name: "test", state: "failure", text: "1 of 4 failed", lines: [] },
+    ],
   };
   const ops: Ops = {
     "deploy_requests.get": () => ({
@@ -390,6 +451,8 @@ describe("pull requests", () => {
     expect(inputs(a, "forge_pull_requests.list")[0]).toMatchObject({ deploy_request_id: "dpr_1" });
     await r.user.click(r.getByRole("button", { name: "Merge" }));
     const sure = await r.findByRole("alertdialog");
+    expect(within(sure).getByText("Checks that did not pass: Tests (1 of 4 failed).")).toBeTruthy();
+    expect(within(sure).getByText("No review that counts approves it.")).toBeTruthy();
     await r.user.click(within(sure).getByRole("button", { name: "Squash" }));
     await r.user.click(within(sure).getByRole("button", { name: "Merge" }));
     // what the forge says stays in the question

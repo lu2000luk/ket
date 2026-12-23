@@ -1,5 +1,7 @@
 // A project's repository moving between Ket and a forge, with its history (14 §7.6): what the move would do (a dry run,
 // thrown away when an answer changes), the move itself behind a confirmation, and its steps while it runs.
+
+import { useQueryClient } from "@tanstack/react-query";
 import {
   Check,
   Circle,
@@ -9,7 +11,7 @@ import {
   Minus,
   TriangleAlert,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ErrorFix } from "@/components/error-fix";
 import { OptionalField, OptionalFields } from "@/components/optional-field";
 import { ChoiceField, EnvLink, useScope } from "@/components/scripts/parts";
@@ -30,7 +32,7 @@ import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import { Switch } from "@/components/ui/switch";
-import { useOpMutation } from "@/lib/api";
+import { invalidateOp, useOpMutation, useOpQuery } from "@/lib/api";
 import {
   type GitSource,
   type MapRow,
@@ -50,6 +52,41 @@ import { RepoFields, type RepoRef } from "./pickers";
 // --- progress -----------------------------------------------------------------------------------------------------
 
 type Step = NonNullable<Move["steps"]>[number];
+
+const POLL_MS = 1500;
+
+/** The steps a finished move left to be done by hand. */
+export const leftOver = (m: Move | null | undefined) =>
+  m?.status === "done" ? (m.steps ?? []).filter((s) => s.status === "warning") : [];
+
+const stateLabel = (m: Move) =>
+  t(`move.state_${m.direction}_${m.status}` as MessageKey, { repository: m.repository ?? "" });
+
+/** The project's last move, polled while it runs. When it ends, the source is read again and a toast says how. */
+export function useMove() {
+  const { project } = useScope();
+  const qc = useQueryClient();
+  const q = useOpQuery<MoveOutput>(
+    "git_source.migration_status",
+    { project_id: project.id },
+    { refetchInterval: (r) => (moving(r.state.data?.migration) ? POLL_MS : false) },
+  );
+  const move = q.data?.migration ?? null;
+  const live = moving(move);
+  const was = useRef(live);
+  useEffect(() => {
+    if (was.current && !live && move) {
+      void invalidateOp(qc, "git_source.get");
+      const left = leftOver(move).map((s) => t(`move.step_${s.key}` as MessageKey));
+      if (move.status === "failed") toast.error(new Error(move.error ?? ""), stateLabel(move));
+      else if (left.length)
+        toast.warning(stateLabel(move), t("move.left", { steps: left.join(", ") }));
+      else toast.success(stateLabel(move));
+    }
+    was.current = live;
+  }, [live, move, qc]);
+  return { move, live, isPending: q.isPending };
+}
 
 const STEP_ICON: Record<string, [LucideIcon, string]> = {
   pending: [Circle, "text-gray-600"],
@@ -93,18 +130,13 @@ export function MoveProgress({ move, action }: { move: Move; action?: React.Reac
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <StatusBadge
-          status={move.status}
-          label={t(`move.state_${move.direction}_${move.status}` as MessageKey, {
-            repository: move.repository ?? "",
-          })}
-        />
+        <StatusBadge status={move.status} label={stateLabel(move)} />
         {total > 0 && (
           <span className="text-meta text-muted-foreground tabular-nums">
             {t("move.refs", { done: formatNumber(done), total: formatNumber(total) })}
           </span>
         )}
-        {action && <span className="ms-auto">{action}</span>}
+        {action && <span className="ms-auto flex items-center gap-2">{action}</span>}
       </div>
       <Progress
         value={total ? Math.round((done / total) * 100) : move.status === "done" ? 100 : 0}

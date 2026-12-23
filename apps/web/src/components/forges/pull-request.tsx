@@ -2,7 +2,15 @@
 // in Ket, Ket's checks, and merge or close from here.
 
 import { useQueryClient } from "@tanstack/react-query";
-import { Check, CircleAlert, ExternalLink, GitMerge, GitPullRequest, X } from "lucide-react";
+import {
+  Check,
+  CircleAlert,
+  ExternalLink,
+  GitMerge,
+  GitPullRequest,
+  TriangleAlert,
+  X,
+} from "lucide-react";
 import { useState } from "react";
 import { MemberAvatar } from "@/components/member-avatar";
 import { useScope } from "@/components/scripts/parts";
@@ -65,6 +73,20 @@ export function PullRequest({ pr }: { pr: ForgePull }) {
   const writes = pr.state === "open" && can(project, "scripts:write");
   const number = pr.number ?? 0;
   const target = pr.target_branch ?? "";
+  // what speaks against merging, said again where it is decided
+  const checks = (pr.checks ?? []).filter((c) => c.state !== "success");
+  const reviews = pr.approvals ?? [];
+  const against = reviews.filter((a) => a.state === "changes_requested").map((a) => a.user);
+  const concerns = [
+    checks.length > 0 &&
+      t("pr.merge_checks", {
+        checks: checks
+          .map((c) => `${t(`pr.check_${c.name}` as MessageKey)}${c.text ? ` (${c.text})` : ""}`)
+          .join(", "),
+      }),
+    against.length > 0 && t("pr.merge_changes", { users: against.join(", ") }),
+    !reviews.some((a) => a.state === "approved" && a.counts !== false) && t("pr.merge_unapproved"),
+  ].filter((c): c is string => !!c);
   return (
     <Card>
       <CardHeader className="flex flex-row flex-wrap items-center gap-2">
@@ -76,7 +98,11 @@ export function PullRequest({ pr }: { pr: ForgePull }) {
         <StatusBadge tone={STATE[state]} label={t(`pr.state_${state}` as MessageKey)} />
         <span className="ms-auto flex items-center gap-2">
           {writes && !pr.draft && (
-            <Button size="sm" onClick={() => setAsking(true)}>
+            <Button
+              size="sm"
+              variant={checks.length + against.length > 0 ? "outline" : "default"}
+              onClick={() => setAsking(true)}
+            >
               <GitMerge aria-hidden />
               {t("pr.merge")}
             </Button>
@@ -229,6 +255,16 @@ export function PullRequest({ pr }: { pr: ForgePull }) {
         error={merge.error}
         extra={
           <div className="flex flex-col gap-2 pb-3">
+            {concerns.length > 0 && (
+              <Alert variant="warning" className="mb-2">
+                <TriangleAlert aria-hidden />
+                <AlertDescription className="gap-1 text-foreground">
+                  {concerns.map((c) => (
+                    <span key={c}>{c}</span>
+                  ))}
+                </AlertDescription>
+              </Alert>
+            )}
             <span className="text-meta text-muted-foreground">{t("pr.how")}</span>
             <SegmentedControl role="group" aria-label={t("pr.how")} className="w-fit">
               {(["merge", "squash", "rebase"] as const).map((m) => (

@@ -172,7 +172,7 @@ const isIds = (v: unknown): v is string[] =>
 
 /**
  * The agent change lines a member dismissed (`ket:agent:dismissed:<member>`, by the change's newest audit id, so a
- * later agent change to the same object shows again).
+ * later agent change to the same object shows again), and the ended moves of a repository (`gmg_` ids).
  */
 export function useDismissed(
   member: string,
