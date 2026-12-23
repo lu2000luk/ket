@@ -1,6 +1,9 @@
 packages:
   - apps/*
   - packages/*
+  # installed with npm from their own lockfiles: the nodes of other tools, on those tools' SDKs
+  - "!packages/n8n-nodes-ket"
+  - "!packages/activepieces-piece-ket"
   - runtime/*
   - runtime/spikes/*
 
