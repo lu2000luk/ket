@@ -1,0 +1,71 @@
+name: n8n and Activepieces packages release
+
+# Publishes @ket/n8n-nodes-ket and @ket/piece-ket to npm with provenance (12 §5.5, R-25: manual only). n8n verifies a
+# community node only when GitHub Actions published it with provenance, which needs a public repository.
+# The first publish of a package needs the secret NPM_TOKEN; later ones can use npm trusted publishing (this workflow
+# as the trusted publisher of each package) without a secret.
+on:
+  workflow_dispatch:
+    inputs:
+      package:
+        description: "which package"
+        type: choice
+        options: [both, n8n, activepieces]
+        default: both
+      publish:
+        description: "publish to npm (false: build, test and pack only)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  id-token: write # npm provenance and trusted publishing
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - tool: n8n
+            dir: packages/n8n-nodes-ket
+            pack: packages/n8n-nodes-ket
+            checks: npm run build && npm run lint && npm test && npm run scan
+          - tool: activepieces
+            dir: packages/activepieces-piece-ket
+            pack: packages/activepieces-piece-ket/dist
+            checks: npm run typecheck && npm run build && npm test
+    steps:
+      - id: wanted
+        run: echo "run=${{ inputs.package == 'both' || inputs.package == matrix.tool }}" >> "$GITHUB_OUTPUT"
+      - if: steps.wanted.outputs.run == 'true'
+        uses: actions/checkout@v7.0.1
+      - if: steps.wanted.outputs.run == 'true'
+        uses: jdx/mise-action@v5.2.10
+        with:
+          install_args: node
+      - if: steps.wanted.outputs.run == 'true'
+        run: npm ci && ${{ matrix.checks }}
+        working-directory: ${{ matrix.dir }}
+      - if: steps.wanted.outputs.run == 'true'
+        run: npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP"
+        working-directory: ${{ matrix.pack }}
+      - if: steps.wanted.outputs.run == 'true'
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: ket-${{ matrix.tool }}
+          path: ${{ runner.temp }}/*.tgz
+          if-no-files-found: error
+      - if: steps.wanted.outputs.run == 'true' && inputs.publish
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          spec=$(node -p 'const p = require("./package.json"); `${p.name}@${p.version}`')
+          if npm view "$spec" version > /dev/null 2>&1; then
+            echo "::error::$spec is on npm already. Raise the version in ${{ matrix.dir }}/package.json."
+            exit 1
+          fi
+          if [ -n "$NPM_TOKEN" ]; then npm config set //registry.npmjs.org/:_authToken "$NPM_TOKEN"; fi
+          npm publish --provenance --access public --ignore-scripts
+        working-directory: ${{ matrix.pack }}

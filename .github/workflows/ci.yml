@@ -149,6 +149,8 @@ jobs:
           install_args: node pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
+      # the n8n nodes and the Activepieces piece fit the REST API (#234)
+      - run: node scripts/automation-nodes/generate.mjs --check
       # the docs site prerenders every page of docs/; its own job (docs-site) builds it
       - run: pnpm turbo run lint typecheck test build --filter=!@ket/docs ${{ github.event_name == 'pull_request' && '--affected' || '' }}
       # the hosted data request form without JavaScript and its widget (#275), on the answers Ket's own tests record
@@ -333,6 +335,21 @@ jobs:
           name: ket-grafana-datasource
           path: packages/grafana-datasource/out/*.zip
           if-no-files-found: error
+
+  # #234 (12 §5.5): the n8n nodes and the Activepieces piece, each with npm and its own lockfile; published only by
+  # automation-nodes.yml
+  automation-nodes:
+    if: inputs.jobs == 'all' || contains(format(',{0},', inputs.jobs), ',automation-nodes,')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: jdx/mise-action@v5.2.10
+        with:
+          install_args: node
+      - run: npm ci && npm run build && npm run lint && npm test && npm run scan
+        working-directory: packages/n8n-nodes-ket
+      - run: npm ci && npm run typecheck && npm run build && npm test
+        working-directory: packages/activepieces-piece-ket
 
   # #409, #408: the Kotlin SDK with Android tracing (Robolectric), the dev.ket.tracing plugin and the Java agent
   # extension; then the 21 §6.3 mobile tracing size budgets
