@@ -24,6 +24,10 @@ defmodule Ket.Webhooks.Verify do
   | `tally` | `tally-signature: <base64>` | HMAC-SHA256 over the body, else over its re-serialization (Tally signs `JSON.stringify` of the parsed body) | the webhook's signing secret | none; the signature |
   | `surveymonkey` | `sm-signature: <base64>` | HMAC-SHA1 over the body | `<client_id>&<client_secret>` of the app | none; the signature |
   | `url_secret` | the `key` query parameter of the URL called | equality | the secret | none; none (Jotform, Fillout and Pub/Sub pushes are unsigned: their payloads are re-fetched or only trigger a poll) |
+  | `docusign` | `x-docusign-signature-1` (`-2`, ... one per HMAC key of the account) | base64 HMAC-SHA256 over the body, any of them | a Connect HMAC key | none; the body's hash |
+  | `dropbox_sign` | none: `event.event_hash` in the JSON of the form field `json` | hex HMAC-SHA256 over `event_time ‖ event_type` | the API key | none; the hash and the JSON's (the signature does not cover the rest of the payload, so Ket reads the state from the API) |
+  | `documenso` | `x-documenso-secret: <secret>` | equality | the secret | none; none |
+  | `opensign` | `x-webhook-signature: <hex>` | HMAC-SHA256 over the body, else over its re-serialization (OpenSign signs `JSON.stringify` of the payload) | the webhook security key | none; the signature |
   | `none` | — | — | — | — |
 
   Twilio signs the public URL it was configured with: `check/5` takes it as `opts[:url]` (the edge passes
@@ -213,10 +217,76 @@ defmodule Ket.Webhooks.Verify do
          do: {:ok, nil}
   end
 
+  def check(%{scheme: :docusign} = e, h, body, now, _opts) do
+    sigs = for {"x-docusign-signature-" <> _, s} <- h, s != "", do: s
+
+    with [_ | _] <- sigs,
+         :ok <- match(e, now, sigs, &Base.encode64(mac(&1, body))) do
+      {:ok, "sig:" <> hex(:crypto.hash(:sha256, body))}
+    else
+      [] -> {:error, :missing_signature}
+      error -> error
+    end
+  end
+
+  def check(%{scheme: :dropbox_sign} = e, h, body, now, _opts) do
+    with json when is_binary(json) <- form_field(h["content-type"], body, "json"),
+         {:ok, %{"event" => %{"event_hash" => sig, "event_time" => at, "event_type" => type}}}
+         when is_binary(sig) and is_binary(type) <- Jason.decode(json),
+         :ok <- match(e, now, [String.downcase(sig)], &hex(mac(&1, "#{at}#{type}"))) do
+      {:ok, "sig:#{sig}:" <> hex(:crypto.hash(:sha256, json))}
+    else
+      {:error, :bad_signature} -> {:error, :bad_signature}
+      _ -> {:error, :missing_signature}
+    end
+  end
+
+  def check(%{scheme: :documenso} = e, h, _body, now, _opts) do
+    with {:ok, secret} <- present(h["x-documenso-secret"]),
+         :ok <- match(e, now, [secret], & &1),
+         do: {:ok, nil}
+  end
+
+  def check(%{scheme: :opensign} = e, h, body, now, _opts) do
+    with {:ok, sig} <- sha256_sig(h["x-webhook-signature"]),
+         :ok <- first_match(e, now, sig, [body, reserialized(body)], &hex(mac(&1, &2))),
+         do: {:ok, "sig:" <> sig}
+  end
+
   def check(%{scheme: :hmac} = e, h, body, now, _opts) do
     with {:ok, sig} <- sha256_sig(h[e.signature_header || @default_header]),
          :ok <- match(e, now, [sig], &hex(mac(&1, body))),
          do: {:ok, nil}
+  end
+
+  @doc """
+  The text of field `name` of a form body (`multipart/form-data` or urlencoded), nil without one. For a vendor that
+  sends its JSON in a form (Dropbox Sign).
+  """
+  @spec form_field(String.t() | nil, binary(), String.t()) :: String.t() | nil
+  def form_field("multipart/form-data" <> _ = type, body, name) do
+    with [_, boundary] <- Regex.run(~r/boundary="?([^";,\s]{1,200})"?/i, type) do
+      body
+      |> :binary.split("--" <> boundary, [:global])
+      |> Enum.find_value(&part(&1, name))
+    end
+  end
+
+  def form_field("application/x-www-form-urlencoded" <> _, body, name) do
+    body |> URI.decode_query() |> Map.get(name)
+  rescue
+    ArgumentError -> nil
+  end
+
+  def form_field(_type, _body, _name), do: nil
+
+  defp part(part, name) do
+    with [head, text] <- :binary.split(part, "\r\n\r\n"),
+         true <- head =~ ~r/;\s*name="?#{Regex.escape(name)}"?\s*(;|\r|\n|\z)/i do
+      String.replace_suffix(text, "\r\n", "")
+    else
+      _ -> nil
+    end
   end
 
   @doc "Seconds a replay key is remembered: twice the timestamp tolerance, or a day for schemes without one."
