@@ -4,13 +4,15 @@ Cloudflare can export the traces and logs of your Workers over OTLP. Ket takes t
 they show up in Traces and Logs next to your own services, with the Worker as the service. Logpush adds what a Worker
 does not see: the requests of a zone, firewall events and audit logs.
 
-Three parts, usable on their own:
+Four parts, usable on their own:
 
 - **Destinations**: Ket gives you a URL and a key per signal, you enter them at Cloudflare. No Cloudflare token.
 - **Logpush jobs**: Cloudflare uploads a dataset to Ket every 30 seconds. By hand, or created by Ket.
+- **A Tail Worker**: a small Worker that posts the logs and exceptions of your other Workers to Ket, for accounts with
+  neither of the two above. By hand, or uploaded by Ket.
 - **A connection**: a Cloudflare API token stored in Ket. Ket then makes the destinations at Cloudflare itself, turns
-  the export of your Workers on without a deploy, and watches all of it, and
-  reads the [metrics of your Workers](#worker-metrics).
+  the export of your Workers on without a deploy, watches all of it, and reads the
+  [metrics of your Workers](#worker-metrics).
 
 Requirements: Ket reachable from the internet over https (`KET_PUBLIC_URL`), and a Cloudflare plan with Workers
 Observability export. Cloudflare prices exported events; see its
@@ -84,6 +86,19 @@ Set `user.id` on a span and it links to that user, as with any other
 Cloudflare may send the same request twice. Ket remembers each stored request for 15 minutes
 (`KET_CLOUDFLARE_DEDUPE_S`) and drops the repeat, per node, or across nodes with Valkey.
 
+## Exceptions as crashes
+
+An uncaught exception of a Worker is a [crash](crashes.md) of the platform `cloudflare-worker`, with issues, alerts and
+assignment like any other. It is grouped by Worker, exception type and the top function of the stack; the release is the
+Worker's version id, and the tags have the ray id and the trace id.
+
+Traces, logs, Logpush and the Tail Worker can all report the same exception. Ket keeps the first and drops the others,
+by ray id. A trace may only say that the Worker failed, so for messages and stacks send logs, `workers_trace_events` or
+the Tail Worker too.
+
+These crashes count against the environment's crash rate. `KET_CLOUDFLARE_CRASHES=false` stores none; the logs and the
+[hook](#scripts-and-hooks) stay.
+
 ## Requests that went through Ket
 
 Ket joins Worker spans, Logpush rows and its own [request traces](request-analysis.md#edge-on-cloudflare) by trace id and
@@ -93,6 +108,25 @@ Ket itself needs `KET_TRUSTED_PROXIES=cloudflare` to read the ray id
 with `@ket/js/edge` inside `withRequest(request, ...)`, which sends the ray id along.
 
 A Worker's trace in Traces has a **Request trace** link when Ket kept a request of the same trace.
+
+Paste a ray id (`230b030023ae2822-SJC`, or the 16 digits) into the command palette or the search of Requests to open its
+request with the edge's row and the Worker's spans. In the search of Logs it finds the lines of that Worker run.
+
+### One trace from the edge to Ket
+
+Cloudflare can trace a zone and send the trace on to the origin ("Forward to origin"). A request then is one trace: the
+edge, your Workers, Ket. With a connection whose token may edit **Zone Observability**:
+
+```sh
+curl -X PATCH "https://ket.example.com/api/v1/orgs/$ORG_ID/integrations/cloudflare/cloudflare/zones/example.com/tracing" \
+  -H "Authorization: Bearer $KET_PAT" -H "Content-Type: application/json" \
+  -d '{"forward_context": true}'
+```
+
+This turns the zone's tracing on without storing the traces at Cloudflare; pass `persist: true` to keep them there.
+Leave `propagation_policy` at `reject` for a public site: `accept` lets any caller choose the trace. `dry_run` only shows
+the result, and `cloudflare.remove` puts the zone's settings back. Without a token, change the same settings under
+**Observability > Traces** of the zone at Cloudflare. The API is in beta at Cloudflare.
 
 ## Sampling and limits
 
@@ -120,6 +154,49 @@ API, MCP and the other signal. A leaked key can write that one signal into that 
 - **Revoke**: `cloudflare_destinations.delete` stops the key at once, a key still in its grace period too. One that
   Ket manages is deleted at Cloudflare as well; delete a pasted one there yourself, or it keeps getting 401.
 
+To refuse a destination's or job's key from anywhere but
+[Cloudflare's own addresses](https://www.cloudflare.com/ips/), set `KET_CLOUDFLARE_RESTRICT_IPS=true`. It is off by
+default, because Cloudflare does not document which addresses its deliveries come from: check with one destination first.
+Refused requests get 403, and `last_error` names the address. A Tail Worker is a Worker and comes from Cloudflare too.
+
+## Tail Worker
+
+Cloudflare calls a [Tail Worker](https://developers.cloudflare.com/workers/observability/logs/tail-workers/) after each
+run of the Workers that name it. Ket's sends one log per `console` call, one per uncaught exception with its stack, and
+one for the run with its outcome. It also works for the user Workers of a dispatch namespace. Tail Workers need the
+Workers Paid or Enterprise plan, and Cloudflare bills their CPU time, not their requests.
+
+With a connection Ket uploads it with its own key and adds it to your Workers, without a deploy:
+
+```sh
+curl -X POST "https://ket.example.com/api/v1/environments/$ENV_ID/cloudflare/tail" \
+  -H "Authorization: Bearer $KET_PAT" -H "Content-Type: application/json" \
+  -d '{"integration": "cloudflare", "workers": ["shop-api"]}'
+```
+
+Then add it to the Wrangler config of each of these Workers, or their next deploy detaches it. Ket checks every 5 minutes
+and says which Worker lost it:
+
+```toml
+[[tail_consumers]]
+service = "ket-tail"
+```
+
+`cloudflare_tail.attach` and `cloudflare_tail.detach` change the list later; other Tail Workers of a Worker stay.
+
+Without a connection, leave `integration` out. The answer has the code (`guide.worker_js`), its `wrangler.toml` and the
+key, shown once. Save the first two as `index.js` and `wrangler.toml` in one directory and run:
+
+```sh
+npx wrangler deploy
+npx wrangler secret put KET_KEY
+```
+
+It is a destination of mode `tail`: change its limits with `cloudflare_destinations.update`, its key with `rotate_key`, and
+remove it with `delete`, which also takes it out of the Workers when Ket uploaded it. Its logs have the source
+`cloudflare:tail`. Use it for Workers whose logs do not come over another way: the lines would be stored twice, the
+exceptions once.
+
 ## Logpush
 
 A Logpush job uploads one dataset of an account or a zone to Ket. Cloudflare has Logpush for Workers on its paid plan
@@ -132,6 +209,8 @@ and for the zone and account datasets on Enterprise.
 | `firewall_events` | logs of the service `cloudflare-security`, and an edge request for each blocked request |
 | `audit_logs_v2`, `audit_logs` | logs of the service `cloudflare-audit`, and chart annotations |
 | `nel_reports` | logs of the service `cloudflare-nel`: failed requests as browsers saw them |
+| `ai_gateway_events` | logs of the service `cloudflare-ai-gateway` with provider, model, tokens and cost; see [AI Gateway](#ai-gateway) |
+| `zaraz_events` | product events; see [Zaraz](#zaraz) |
 | 30 others: DNS, Gateway, Access, Spectrum, Page Shield, Turnstile and more | logs of the service `cloudflare-<dataset>`, every field as `cloudflare.<Field>` |
 
 ### Create a job
@@ -188,6 +267,22 @@ key in its destination.
 - **Repeats.** Cloudflare uploads a file again after a failed delivery. Ket recognizes what it stored of it for 15
   minutes (`KET_CLOUDFLARE_DEDUPE_S`).
 
+### AI Gateway
+
+A job for `ai_gateway_events` shows AI calls that go through Cloudflare's AI Gateway instead of Ket's
+[AI proxy](ai-gateway.md). Each call is a log with the usual attributes (`gen_ai.provider.name`, `gen_ai.request.model`,
+`gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`) and its cost in `ket.ai.cost_micros`. Prompts and answers are
+never requested. The dashboard template "Cloudflare AI Gateway" shows requests, cost and tokens per model, and the
+errors.
+
+### Zaraz
+
+A job for `zaraz_events` stores what your site sends with
+[`zaraz.track`](https://developers.cloudflare.com/zaraz/web-api/track/) as events of the environment, with the source
+`import:cloudflare_zaraz`. Turn on the Logpush option in Zaraz's settings first. An event needs a user: `user_id`, or an
+anonymous `client_id`, `clientId` or `distinct_id`, among its properties; one without any is counted in `sampled`. A page
+that also runs Ket's SDK does not count twice: the same event of the same user within 2 seconds is left out.
+
 ### Limits of an upload
 
 | Limit | Default | Setting |
@@ -237,6 +332,10 @@ add:
 | Zone Logpush jobs | Zone · Logs · Read or Edit |
 | Worker metrics | Account · Account Analytics · Read |
 | Zone traffic | Zone · Analytics · Read, and Zone · Zone · Read for its name |
+| Search and import of Workers Logs | Account · Workers Observability · Read |
+| Tail Worker | Account · Workers Scripts · Edit |
+| Backlog of queues | Account · Queues · Read |
+| Trace settings of a zone | Zone · Zone Observability · Read or Edit |
 
 Ket never tests a write by writing, so an Edit permission shows as unknown (`null`) when its read works. User tokens
 and account-owned tokens both work; pass `account_id` for an account-owned token that cannot list its account. The
@@ -316,6 +415,23 @@ curl -X POST "https://ket.example.com/api/v1/orgs/$ORG_ID/cloudflare/connections
 `cloudflare.status` lists what there is to remove. Every change at Cloudflare is in the audit log with Cloudflare's
 request id.
 
+## Workers Logs at Cloudflare
+
+A Worker with `persist = true` keeps its logs at Cloudflare for up to 7 days. With a connection they are a source of the
+Logs page, of boards and of `obs.query`: Ket asks Cloudflare when you search and merges the answer with its own logs,
+without storing it. Choose the sources with the picker on the page.
+
+To store the last days in Ket, for example on the day you connect, start an import. `from` can be at most 7 days back:
+
+```sh
+curl -X POST "https://ket.example.com/api/v1/orgs/$ORG_ID/integrations/cloudflare/backfill" \
+  -H "Authorization: Bearer $KET_PAT" -H "Content-Type: application/json" \
+  -d '{"from": "2027-01-25T00:00:00Z", "to": "2027-02-01T00:00:00Z", "signals": ["logs"]}'
+```
+
+End it (`to`) at the time the export to Ket began, or lines that arrived both ways are stored twice. Imported lines have
+the source `import:cloudflare`.
+
 ## Delivery health
 
 `delivery.state` of a destination:
@@ -330,7 +446,8 @@ request id.
 
 `delivery.reason` says why and what to do. Cloudflare's side (`cloudflare`: last delivery, last error, the Workers that
 name it) needs a connection and is read every 5 minutes. To be told, use the alert metric
-[`cloudflare.delivery`](../admin/alerts.md#cloudflare-delivery).
+[`cloudflare.delivery`](../admin/alerts.md#cloudflare-delivery). Logpush jobs have the same `delivery` and their own
+`silence_after_s`.
 
 ## Worker metrics
 
@@ -373,6 +490,37 @@ End-user requests of a zone per status class are off by default. List the zone i
 connection (`integrations.update`); each zone costs one query per read. When a Logpush job sends the zone's firewall
 events to Ket, they become the metric `cloudflare.security.events`.
 
+### Deploys
+
+Ket lists the deployments of a tracked Worker when it changed, at the latest `KET_CLOUDFLARE_SCRIPTS_EVERY_S` (900)
+seconds after. A new one marks the charts of its environment ("Cloudflare: deployed shop-api v3f2a1b9c"), fires the
+[hook](#scripts-and-hooks) `cloudflare.deployChanged`, and has Ket check that the deploy did not drop the export. An
+`audit_logs_v2` job makes this happen as soon as the audit log arrives.
+
+### Cron Triggers and queues
+
+Ket reads the Cron Triggers of tracked Workers and checks each minute that their runs arrived, from the traces and logs it
+stores. A run that did not come within its minute and 10 more (`KET_CLOUDFLARE_CRON_GRACE_S`) is missed: the Worker's
+monitor turns degraded, `cloudflare_crons.list` shows the time, and the alert metric
+[`cloudflare.cron`](../admin/alerts.md#cloudflare-metrics) fires.
+
+| `status` | Meaning |
+|---|---|
+| `ok` | The last run came. |
+| `missed` | It did not. |
+| `waiting` | Ket has not received a run of this trigger yet, so it cannot tell. |
+| `sampled` | The Worker's traces and logs are sampled, so a missing run proves nothing. Set `head_sampling_rate` to 1, or add a `workers_trace_events` job or the Tail Worker. |
+| `unsupported` | The expression uses `L`, `W` or `#`, or both a day of the month and a weekday. |
+
+A tracked Worker that consumes a queue also gets its backlog and retries as metrics.
+
+### Usage and cost
+
+`cloudflare_usage.get` returns the requests and CPU time of an account's Workers in this month, the traces and logs its
+destinations sent to Ket, and an estimate of the cost. The estimate uses Cloudflare's list prices for Workers Paid on the
+day in `pricing.read_on`. It knows no contract, discount or other product, so expect your bill to differ. The same numbers are
+stored every hour (`KET_CLOUDFLARE_USAGE_EVERY_S`) on the monitor `cf.account.<account id>`, for charts and alerts.
+
 ### Cloudflare's query limit
 
 Cloudflare allows 300 analytics queries per 5 minutes and user. Ket uses at most 30 % of it: one account with up to 100
@@ -382,10 +530,64 @@ One connection tracks up to 200 Workers (`KET_CLOUDFLARE_MAX_WORKERS`) and 50 zo
 (`KET_CLOUDFLARE_MAX_TRAFFIC_ZONES`). Ket lists the account's Workers every 15 minutes
 (`KET_CLOUDFLARE_SCRIPTS_EVERY_S`) to see which ones were removed.
 
+## Scripts and hooks
+
+`utils.cloudflare` needs `capabilities({ cloudflare: "read" })`. It lists the environment's destinations, Workers and
+Logpush jobs, and finds the edge's row of a ray id. `setWorkerExport` changes a Worker at Cloudflare and needs
+`cloudflare: "admin"`, which `capabilities("all")` does not give.
+
+Three hooks fire after Ket stored what happened, once per event ([hook reference](../reference/hooks.md)):
+
+| Hook | When |
+|---|---|
+| `cloudflare.workerException` | a Worker threw an uncaught exception |
+| `cloudflare.deployChanged` | a tracked Worker has a new deployment |
+| `cloudflare.deliveryChanged` | a destination or Logpush job went silent, fails, was dropped by a deploy, or recovered |
+
+This script posts new exceptions with the request they broke, notes each deployment, and turns the export on again when a
+deploy dropped it:
+
+```ts
+capabilities({ cloudflare: "admin", notify: ["ops"] });
+
+cloudflare.workerException.background = async (ctx) => {
+  const edge = ctx.rayId ? await utils.cloudflare.edgeLog(ctx.rayId) : null;
+  await utils.notify("ops", {
+    title: `${ctx.worker}: ${ctx.exception.name}`,
+    text: `${ctx.exception.message}${edge ? ` (${edge.method} ${edge.path}, ${edge.status})` : ""}`,
+  });
+};
+
+cloudflare.deployChanged.background = async (ctx) => {
+  console.log(`${ctx.worker} runs ${ctx.deployment.versionId}: ${ctx.deployment.message ?? "no message"}`);
+};
+
+cloudflare.deliveryChanged.background = async (ctx) => {
+  if (ctx.change !== "export_removed") return;
+  const jobs = await utils.cloudflare.logpushJobs();
+  const destinations = await utils.cloudflare.destinations();
+  const signals = destinations.find((d) => d.id === ctx.id)?.signals ?? [];
+  for (const w of await utils.cloudflare.workers()) {
+    if (!w.tracked || (w.traces && w.logs)) continue;
+    const r = await utils.cloudflare.setWorkerExport(w.name, {
+      traces: signals.includes("traces") || undefined,
+      logs: signals.includes("logs") || undefined,
+    });
+    await utils.notify("ops", {
+      title: `${w.name} exports to Ket again`,
+      text: `Commit this to its Wrangler config:\n${r.wranglerDiff}\n${jobs.length} Logpush jobs are not affected.`,
+    });
+  }
+};
+```
+
 ## Troubleshooting
 
 | Symptom | Cause |
 |---|---|
+| The Tail Worker sends nothing | Look at its own logs at Cloudflare: it writes what Ket answered. 401 means a wrong `KET_KEY`; `cloudflare_destinations.rotate_key` makes a new one. |
+| A cron run shows as missed, but ran | Its trace or log did not reach Ket. Check `delivery.state` of the Worker's destination. |
+| Workers Logs find nothing | The Worker does not store them at Cloudflare. Set `persist = true` for its logs. |
 | `verified_at` stays empty | Cloudflare does not reach Ket. Check that `KET_PUBLIC_URL` is an https address reachable from the internet with a public certificate. |
 | 401 at Cloudflare | The key was rotated and its grace is over, or the destination was deleted in Ket. Issue a key with `cloudflare_destinations.rotate_key`. |
 | 403, "takes traces only" | The endpoint belongs to the other signal. Each destination has its own URL. |
