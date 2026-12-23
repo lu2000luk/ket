@@ -26,6 +26,7 @@ const KET_MODULES = {
   "@ket/js/feedback": "packages/sdk-js/src/feedback-widget.ts",
   "@ket/js/node": "packages/sdk-js/src/node.ts",
   "@ket/js/edge": "packages/sdk-js/src/edge.ts",
+  "@ket/js/tracing": "packages/sdk-js/src/tracing.ts",
   "@ket/js/workers": "packages/sdk-js/src/edge.ts",
   "@ket/react": "packages/sdk-react/src/index.tsx",
   "@ket/next": "packages/next/src/index.ts",

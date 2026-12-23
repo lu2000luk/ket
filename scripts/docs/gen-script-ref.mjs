@@ -159,7 +159,7 @@ export function exampleSources(root) {
       if (f.endsWith(".ts"))
         out.push({
           file: `packages/script-types/examples/${f}`,
-          text: readFileSync(join(exDir, f), "utf8"),
+          text: unplan(readFileSync(join(exDir, f), "utf8")),
         });
   const walk = (dir, rel) => {
     for (const e of readdirSync(dir, { withFileTypes: true }).sort((a, b) =>

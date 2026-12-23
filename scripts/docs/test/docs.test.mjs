@@ -103,14 +103,19 @@ declare global {
 
 test("unplan drops plan citations and keeps the rest", () => {
   assert.equal(
-    unplan("/** 22 §10.5: linear (R-35; planned, #318). */\nx: 1; // 04 §15.3\ny; // (KEX, 05 §3) RFC 6749 §5.2\n"),
+    unplan(
+      "/** 22 §10.5: linear (R-35; planned, #318). */\nx: 1; // 04 §15.3\ny; // (KEX, 05 §3) RFC 6749 §5.2\n",
+    ),
     "/** linear (planned). */\nx: 1;\ny; // (KEX) RFC 6749 §5.2\n",
   );
   assert.equal(unplan("a (02 §9.6, §10.9; 05 §8.6) (OD-61, b) (c, OD-69: d)"), "a (b) (c: d)");
 });
 
 test("gen-krm-ref: cells drop plan references and escape; every config key and metric is on its page", () => {
-  assert.equal(cell("Storage (26 §7.3) (kept, 26 §12.2) `<a>` | <b>"), "Storage (kept) `<a>` \\| &lt;b>");
+  assert.equal(
+    cell("Storage (26 §7.3) (kept, 26 §12.2) `<a>` | <b>"),
+    "Storage (kept) `<a>` \\| &lt;b>",
+  );
   const pages = krmPages(repo);
   const [config, metrics] = Object.values(pages);
   assert.ok(!config.includes("§") && !config.includes("[object"));
