@@ -7,8 +7,8 @@ import { after, before, beforeEach, describe, test } from "node:test";
 import { Api } from "../src/api.ts";
 import { main, parseArgs } from "../src/cli.ts";
 import { credentialsPath } from "../src/config.ts";
-import { findScripts, localScripts } from "../src/scripts.ts";
 import { ApiError, CliError, errorText, networkError } from "../src/errors.ts";
+import { findScripts, localScripts } from "../src/scripts.ts";
 import { fakeKet, problem } from "./fake-server.ts";
 
 const tmp = mkdtempSync(join(tmpdir(), "ket-cli-"));
