@@ -37,6 +37,7 @@ admin; audited.
 | `cloudflare_crashes` | body | boolean \| null |  | KET_CLOUDFLARE_CRASHES; null clears back to the default |
 | `cloudflare_cron_grace_s` | body | integer \| null |  | KET_CLOUDFLARE_CRON_GRACE_S; null clears back to the default |
 | `cloudflare_dedupe_s` | body | integer \| null |  | KET_CLOUDFLARE_DEDUPE_S; null clears back to the default |
+| `cloudflare_exception_wait_s` | body | integer \| null |  | KET_CLOUDFLARE_EXCEPTION_WAIT_S; null clears back to the default |
 | `cloudflare_first_delivery_h` | body | integer \| null |  | KET_CLOUDFLARE_FIRST_DELIVERY_H; null clears back to the default |
 | `cloudflare_flush_s` | body | integer \| null |  | KET_CLOUDFLARE_FLUSH_S; null clears back to the default |
 | `cloudflare_items_per_min` | body | integer \| null |  | KET_CLOUDFLARE_ITEMS_PER_MIN; null clears back to the default |

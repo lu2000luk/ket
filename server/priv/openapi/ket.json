@@ -29519,7 +29519,7 @@
                   "x-validate": null
                 },
                 "missed": {
-                  "description": "the missed runs of the last 24 hours",
+                  "description": "the missed runs of the last 24 hours, and an older one while no run came after it",
                   "items": {
                     "description": "an expected run that did not arrive",
                     "type": "string",
@@ -40715,7 +40715,7 @@
                         "x-validate": null
                       },
                       "missed": {
-                        "description": "the missed runs of the last 24 hours",
+                        "description": "the missed runs of the last 24 hours, and an older one while no run came after it",
                         "items": {
                           "description": "an expected run that did not arrive",
                           "type": "string",
@@ -51324,7 +51324,7 @@
                   "x-validate": null
                 },
                 "missed": {
-                  "description": "the missed runs of the last 24 hours",
+                  "description": "the missed runs of the last 24 hours, and an older one while no run came after it",
                   "items": {
                     "description": "an expected run that did not arrive",
                     "type": "string",
@@ -63718,7 +63718,7 @@
                         "x-validate": null
                       },
                       "missed": {
-                        "description": "the missed runs of the last 24 hours",
+                        "description": "the missed runs of the last 24 hours, and an older one while no run came after it",
                         "items": {
                           "description": "an expected run that did not arrive",
                           "type": "string",
@@ -128456,6 +128456,14 @@
                   "workerd_procs": {
                     "description": "KET_WORKERD_PROCS; null clears back to the default",
                     "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "cloudflare_exception_wait_s": {
+                    "description": "KET_CLOUDFLARE_EXCEPTION_WAIT_S; null clears back to the default",
+                    "minimum": 0,
                     "nullable": true,
                     "type": "integer",
                     "x-struct": null,

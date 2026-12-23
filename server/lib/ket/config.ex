@@ -208,6 +208,7 @@ defmodule Ket.Config do
     cloudflare_scripts_every_s: [type: {:in, 60..21_600}, default: 900],
     cloudflare_max_traffic_zones: [type: {:in, 1..1_000}, default: 50],
     cloudflare_crashes: [type: :boolean, default: true],
+    cloudflare_exception_wait_s: [type: {:in, 0..900}, default: 60],
     cloudflare_cron_grace_s: [type: {:in, 0..3_600}, default: 600],
     cloudflare_usage_every_s: [type: {:in, 600..86_400}, default: 3_600],
     cloudflare_restrict_ips: [type: :boolean, default: false]
@@ -475,8 +476,10 @@ defmodule Ket.Config do
     {:cloudflare_retired_keep_days, "KET_CLOUDFLARE_RETIRED_KEEP_DAYS", :pos_int, false},
     {:cloudflare_scripts_every_s, "KET_CLOUDFLARE_SCRIPTS_EVERY_S", :pos_int, false},
     {:cloudflare_max_traffic_zones, "KET_CLOUDFLARE_MAX_TRAFFIC_ZONES", :pos_int, false},
-    # 28 §19: worker exceptions as crashes; how late a cron run may arrive; how often usage is read
+    # 28 §19: worker exceptions as crashes; how long one without details waits for them;
+    # how late a cron run may arrive; how often usage is read
     {:cloudflare_crashes, "KET_CLOUDFLARE_CRASHES", :bool, false},
+    {:cloudflare_exception_wait_s, "KET_CLOUDFLARE_EXCEPTION_WAIT_S", :non_neg_int, false},
     {:cloudflare_cron_grace_s, "KET_CLOUDFLARE_CRON_GRACE_S", :non_neg_int, false},
     {:cloudflare_usage_every_s, "KET_CLOUDFLARE_USAGE_EVERY_S", :pos_int, false},
     # the keys of destinations and Logpush jobs work only from Cloudflare's published addresses
@@ -565,6 +568,7 @@ defmodule Ket.Config do
     cloudflare_scripts_every_s: :live,
     cloudflare_max_traffic_zones: :live,
     cloudflare_crashes: :live,
+    cloudflare_exception_wait_s: :live,
     cloudflare_cron_grace_s: :live,
     cloudflare_usage_every_s: :live,
     cloudflare_restrict_ips: :live

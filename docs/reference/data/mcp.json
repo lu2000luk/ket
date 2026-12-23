@@ -174552,7 +174552,7 @@
                   ]
                 },
                 "missed": {
-                  "description": "the missed runs of the last 24 hours",
+                  "description": "the missed runs of the last 24 hours, and an older one while no run came after it",
                   "items": {
                     "description": "an expected run that did not arrive",
                     "type": [
@@ -174740,7 +174740,7 @@
                         ]
                       },
                       "missed": {
-                        "description": "the missed runs of the last 24 hours",
+                        "description": "the missed runs of the last 24 hours, and an older one while no run came after it",
                         "items": {
                           "description": "an expected run that did not arrive",
                           "type": [
@@ -175086,7 +175086,7 @@
                         ]
                       },
                       "missed": {
-                        "description": "the missed runs of the last 24 hours",
+                        "description": "the missed runs of the last 24 hours, and an older one while no run came after it",
                         "items": {
                           "description": "an expected run that did not arrive",
                           "type": [
@@ -175411,7 +175411,7 @@
                   ]
                 },
                 "missed": {
-                  "description": "the missed runs of the last 24 hours",
+                  "description": "the missed runs of the last 24 hours, and an older one while no run came after it",
                   "items": {
                     "description": "an expected run that did not arrive",
                     "type": [
@@ -196048,6 +196048,14 @@
           },
           "cloudflare_dedupe_s": {
             "description": "KET_CLOUDFLARE_DEDUPE_S; null clears back to the default",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "cloudflare_exception_wait_s": {
+            "description": "KET_CLOUDFLARE_EXCEPTION_WAIT_S; null clears back to the default",
             "minimum": 0,
             "type": [
               "integer",

@@ -9,10 +9,10 @@ defmodule Ket.Cloudflare.CronsTest do
   # 2026-11-01 00:00 UTC, a Sunday
   @t0 1_793_491_200_000
   @cron "*/5 * * * *"
-  @opts %{grace_ms: 2 * @m, sampled?: false}
+  @opts %{grace_ms: 2 * @m, whole: ["cloudflare"]}
 
   defp check(state, now, runs, changes \\ %{}) do
-    runs = for ts <- runs, do: %{cron: @cron, ts: ts, full?: false}
+    runs = for ts <- runs, do: %{cron: @cron, ts: ts, source: "cloudflare"}
     Crons.check(state, [@cron], runs, @opts |> Map.put(:now, now) |> Map.merge(changes))
   end
 
@@ -40,15 +40,38 @@ defmodule Ket.Cloudflare.CronsTest do
   end
 
   test "sampled runs prove nothing, unless a path that has them all brings them" do
-    state = nil |> check(@t0, [@t0]) |> check(@t0 + 13 * @m, [], %{sampled?: true})
+    tail = %{@opts | whole: ["cloudflare:tail"]}
+    state = nil |> check(@t0, [@t0]) |> check(@t0 + 13 * @m, [], tail)
     assert Crons.late(state) == nil
-    assert status(state, %{@opts | sampled?: true}) == "sampled"
+    assert status(state, tail) == "sampled"
 
-    full = [%{cron: @cron, ts: @t0, full?: true}]
-    opts = Map.merge(@opts, %{sampled?: true, now: @t0})
-    state = Crons.check(nil, [@cron], full, opts)
-    state = check(state, @t0 + 13 * @m, [], %{sampled?: true})
-    assert status(state, %{@opts | sampled?: true}) == "missed"
+    run = [%{cron: @cron, ts: @t0, source: "cloudflare:tail"}]
+    state = nil |> check(@t0, [@t0]) |> Crons.check([@cron], run, Map.put(tail, :now, @t0))
+    assert state |> check(@t0 + 13 * @m, [], tail) |> status(tail) == "missed"
+
+    # the Tail Worker's destination samples now
+    none = %{@opts | whole: []}
+    missed = check(state, @t0 + 13 * @m, [], tail)
+    sampled = check(missed, @t0 + 14 * @m, [], none)
+    assert status(sampled, none) == "sampled" and Crons.late(sampled) == nil
+  end
+
+  test "a missed run of a monthly trigger stays until a run comes, also a late one" do
+    cron = "0 0 1 * *"
+    check = &Crons.check(&1, [cron], &3, Map.put(@opts, :now, &2))
+    run = &%{cron: cron, ts: &1, source: "cloudflare"}
+
+    seen = check.(nil, @t0 - 5 * @m, [run.(@t0 - 31 * 1440 * @m)])
+    missed = check.(seen, @t0 + 5 * @m, [])
+    assert Crons.late(missed) == {cron, @t0}
+
+    # it is still looked for
+    assert Crons.from([missed], @t0 + 30 * @m, @opts.grace_ms) <= @t0
+    assert missed |> check.(@t0 + 30 * @m, [run.(@t0 + 900)]) |> Crons.late() == nil
+
+    days = check.(missed, @t0 + 9 * 1440 * @m, [])
+    assert Crons.late(days) == {cron, @t0}
+    assert Crons.from([days], @t0 + 9 * 1440 * @m, @opts.grace_ms) > @t0 + 8 * 1440 * @m
   end
 
   test "after a pause of Ket the time it did not look is not judged" do

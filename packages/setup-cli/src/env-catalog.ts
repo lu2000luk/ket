@@ -1040,6 +1040,11 @@ export const ENV_GROUPS: { group: string; vars: EnvVar[] }[] = [
         "help": "store uncaught exceptions of Cloudflare Workers as crashes too (true or false)"
       },
       {
+        "name": "KET_CLOUDFLARE_EXCEPTION_WAIT_S",
+        "def": "60",
+        "help": "seconds a Worker exception known only by its outcome waits for its message and stack from another path (0 to 900)"
+      },
+      {
         "name": "KET_CLOUDFLARE_CRON_GRACE_S",
         "def": "600",
         "help": "seconds a run of a Worker's Cron Trigger may take to reach Ket before it counts as missed (0 to 3600)"

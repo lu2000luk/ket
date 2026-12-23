@@ -2620,6 +2620,20 @@
     },
     {
       "compose_only": false,
+      "default": "60",
+      "example": null,
+      "group": "Cloudflare",
+      "key": "cloudflare_exception_wait_s",
+      "meaning": "seconds a Worker exception known only by its outcome waits for its message and stack from another path (0 to 900)",
+      "name": "KET_CLOUDFLARE_EXCEPTION_WAIT_S",
+      "required": false,
+      "secret": false,
+      "setting": "live",
+      "type": "integer ≥ 0",
+      "values": null
+    },
+    {
+      "compose_only": false,
       "default": "600",
       "example": null,
       "group": "Cloudflare",

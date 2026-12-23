@@ -235,7 +235,12 @@ defmodule Ket.Cloudflare.Logpush.Mapper do
         {"cloudflare.dispatch_namespace", r["DispatchNamespace"]},
         {"cloudflare.entrypoint", r["Entrypoint"]},
         {"http.request.method", request["Method"]},
-        {"url.full", no_query(text(request["URL"]))}
+        {"url.full", no_query(text(request["URL"]))},
+        # what names the run on every path when it has no ray id
+        {"cloudflare.event_time", if(present(event["RayID"]) == nil, do: r["EventTimestampMs"])},
+        {"cloudflare.scheduled_time",
+         if(event["Cron"], do: event["ScheduledTimeMs"] || r["EventTimestampMs"])},
+        {"faas.cron", event["Cron"]}
       ])
 
     invocation = %{
@@ -251,7 +256,6 @@ defmodule Ket.Cloudflare.Logpush.Mapper do
             {"cloudflare.wall_time_ms", r["WallTimeMs"]},
             {"cloudflare.script_tags", r["ScriptTags"]},
             {"http.response.status_code", object(event["Response"])["Status"]},
-            {"faas.cron", event["Cron"]},
             {"messaging.destination.name", event["Queue"]},
             {"messaging.batch.message_count", event["BatchSize"]}
           ])

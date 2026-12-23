@@ -89,12 +89,13 @@ Cloudflare may send the same request twice. Ket remembers each stored request fo
 ## Exceptions as crashes
 
 An uncaught exception of a Worker is a [crash](crashes.md) of the platform `cloudflare-worker`, with issues, alerts and
-assignment like any other. It is grouped by Worker, exception type and the top function of the stack; the release is the
-Worker's version id, and the tags have the ray id and the trace id.
+assignment like any other. It is grouped by Worker, exception type and the top function of the stack, or the
+message when there is no stack; the release is the Worker's version id, and the tags have the ray id and the trace id.
 
 Traces, logs, Logpush and the Tail Worker can all report the same exception. Ket keeps the first and drops the others,
-by ray id. A trace may only say that the Worker failed, so for messages and stacks send logs, `workers_trace_events` or
-the Tail Worker too.
+by ray id, or by the start of the run for cron, queue and alarm runs. A trace may only say that the Worker failed, so for
+messages and stacks send logs, `workers_trace_events` or the Tail Worker too. Such a trace waits 60 seconds
+(`KET_CLOUDFLARE_EXCEPTION_WAIT_S`) for the details from another path before it becomes a crash and fires the hook.
 
 These crashes count against the environment's crash rate. `KET_CLOUDFLARE_CRASHES=false` stores none; the logs and the
 [hook](#scripts-and-hooks) stay.
@@ -509,7 +510,7 @@ monitor turns degraded, `cloudflare_crons.list` shows the time, and the alert me
 | `ok` | The last run came. |
 | `missed` | It did not. |
 | `waiting` | Ket has not received a run of this trigger yet, so it cannot tell. |
-| `sampled` | The Worker's traces and logs are sampled, so a missing run proves nothing. Set `head_sampling_rate` to 1, or add a `workers_trace_events` job or the Tail Worker. |
+| `sampled` | Every path its runs come over is sampled, so a missing run proves nothing. Set `head_sampling_rate` at Cloudflare and `sample_ratio` of the destination to 1, or add a `workers_trace_events` job or the Tail Worker without sampling or filter. |
 | `unsupported` | The expression uses `L`, `W` or `#`, or both a day of the month and a weekday. |
 
 A tracked Worker that consumes a queue also gets its backlog and retries as metrics.
@@ -586,7 +587,7 @@ cloudflare.deliveryChanged.background = async (ctx) => {
 | Symptom | Cause |
 |---|---|
 | The Tail Worker sends nothing | Look at its own logs at Cloudflare: it writes what Ket answered. 401 means a wrong `KET_KEY`; `cloudflare_destinations.rotate_key` makes a new one. |
-| A cron run shows as missed, but ran | Its trace or log did not reach Ket. Check `delivery.state` of the Worker's destination. |
+| A cron run shows as missed, but ran | Its trace or log did not reach Ket. Check `delivery.state` of the Worker's destination. Runs that come over a sampled destination or job never count as missed. |
 | Workers Logs find nothing | The Worker does not store them at Cloudflare. Set `persist = true` for its logs. |
 | `verified_at` stays empty | Cloudflare does not reach Ket. Check that `KET_PUBLIC_URL` is an https address reachable from the internet with a public certificate. |
 | 401 at Cloudflare | The key was rotated and its grace is over, or the destination was deleted in Ket. Issue a key with `cloudflare_destinations.rotate_key`. |

@@ -43,6 +43,7 @@ defmodule Ket.Cloudflare.Poller do
   alias Ket.Cloudflare.{Api, Client, Crons, DeliveryWatch, Deploys, Destination, Events, Mapping}
 
   alias Ket.Cloudflare.{
+    LogpushJob,
     Monitors,
     Observability,
     Queries,
@@ -403,7 +404,7 @@ defmodule Ket.Cloudflare.Poller do
 
       case Events.cron_runs(env_id, {from, ctx.now}, ctx.read) do
         {:ok, runs} ->
-          by = Enum.group_by(runs, & &1.script, &Map.put(&1, :full?, &1.source != "cloudflare"))
+          by = Enum.group_by(runs, & &1.script)
           opts = %{now: ctx.now, grace_ms: grace}
           st = Enum.reduce(workers, st, &check_crons(&2, &1, by[&1.script] || [], opts))
           {:ok, states(st, ctx, workers)}
@@ -483,15 +484,34 @@ defmodule Ket.Cloudflare.Poller do
   defp crons(st, w), do: get_in(st, ["workers", w.id, "crons"]) || []
 
   defp check_crons(st, w, runs, opts) do
-    opts = Map.put(opts, :sampled?, sampled?(st, w))
+    opts = Map.put(opts, :whole, whole(st, w))
     new = Crons.check(get_in(st, ["crons", w.id]), crons(st, w), runs, opts)
     put_in(st, [Access.key("crons", %{}), w.id], new)
   end
 
-  # by Cloudflare, or by the destination in Ket
-  defp sampled?(st, w) do
-    get_in(st, ["workers", w.id, "sampled"]) == true or
-      Repo.exists?(from(d in Destination, where: d.env_id == ^w.env_id and d.sample_ratio < 1.0))
+  # the sources that bring every run of the worker: nothing samples them, at Cloudflare or in Ket
+  defp whole(st, w) do
+    below =
+      Repo.all(
+        from d in Destination,
+          where: d.env_id == ^w.env_id and d.sample_ratio < 1.0,
+          distinct: true,
+          select: d.mode
+      )
+
+    logpush =
+      from j in LogpushJob,
+        where: j.env_id == ^w.env_id and j.dataset == "workers_trace_events" and j.enabled,
+        where: j.sample_rate < 1.0 or (not is_nil(j.filter) and j.filter != "")
+
+    sampled = %{
+      "cloudflare" =>
+        get_in(st, ["workers", w.id, "sampled"]) == true or Enum.any?(below, &(&1 != :tail)),
+      "cloudflare:tail" => :tail in below,
+      "cloudflare:logpush" => Repo.exists?(logpush)
+    }
+
+    for {source, false} <- sampled, do: source
   end
 
   defp scripts_of(ctx, st, account, workers) do
@@ -779,7 +799,7 @@ defmodule Ket.Cloudflare.Poller do
   defp cron_views(st, w) do
     case crons(st, w) do
       [] -> []
-      crons -> Crons.view(crons, get_in(st, ["crons", w.id]), %{sampled?: sampled?(st, w)})
+      crons -> Crons.view(crons, get_in(st, ["crons", w.id]), %{whole: whole(st, w)})
     end
   end
 

@@ -357,6 +357,7 @@ Store instance settings. Permission `instance:admin`, risk write (idempotent) ·
 | `cloudflare_crashes` | boolean \| null |  | KET_CLOUDFLARE_CRASHES; null clears back to the default |
 | `cloudflare_cron_grace_s` | integer \| null |  | KET_CLOUDFLARE_CRON_GRACE_S; null clears back to the default |
 | `cloudflare_dedupe_s` | integer \| null |  | KET_CLOUDFLARE_DEDUPE_S; null clears back to the default |
+| `cloudflare_exception_wait_s` | integer \| null |  | KET_CLOUDFLARE_EXCEPTION_WAIT_S; null clears back to the default |
 | `cloudflare_first_delivery_h` | integer \| null |  | KET_CLOUDFLARE_FIRST_DELIVERY_H; null clears back to the default |
 | `cloudflare_flush_s` | integer \| null |  | KET_CLOUDFLARE_FLUSH_S; null clears back to the default |
 | `cloudflare_items_per_min` | integer \| null |  | KET_CLOUDFLARE_ITEMS_PER_MIN; null clears back to the default |

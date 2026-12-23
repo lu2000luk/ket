@@ -608,14 +608,14 @@ Each is **included by default** (owner rule: features default yes) unless marked
 
 **As built (Milestone H, #587).** Ideas 1 to 12; the dashboard page and the usage card are #588.
 1. `packages/cloudflare-tail`, compiled into `server/priv/cloudflare/tail_worker.js`, which the server hands out and uploads (`Ket.Cloudflare.TailWorker`). Ops `cloudflare_tail.create`, `attach`, `detach`, `guide`. The upload is multipart with a `metadata` part, `main_module` and a `secret_text` binding for the key ([metadata](https://developers.cloudflare.com/workers/configuration/multipart-upload-metadata/)). A deploy that drops `tail_consumers` is reported like a dropped export.
-2. `Ket.Cloudflare.Exceptions`. The dedupe key is worker, ray id (invocation or trace id without one) and the place among the invocation's different exceptions. The first path wins, also when a later one has the stack.
+2. `Ket.Cloudflare.Exceptions`. The dedupe key is worker, invocation and the place among the invocation's different exceptions. The invocation is the ray id; without one the cron and its scheduled minute, or the event time (`cloudflare.event_time`, set by the Logpush mapper and the Tail Worker), and the invocation id. An exception known only by its outcome waits `KET_CLOUDFLARE_EXCEPTION_WAIT_S` for a path with details. Without a stack the normalized message is part of the fingerprint.
 3. `Ket.Cloudflare.Deploys`, in the `scripts` stream. An `audit_logs_v2` row about a worker only makes the poller look at once, so there is one annotation per deployment.
 4. `ai_gateway_events` in the dataset table, without its body fields; board template `cloudflare_ai_gateway`. LogQL labels `gen_ai_…` now find the attributes `gen_ai.…`.
 5. `zaraz_events` has event records (`zaraz.track`), so the mapper stays. The event needs a user or client id among its properties. Off unless a job for the dataset is created.
 6. `Ket.Cloudflare.WorkersLogs`: `otel_federated` and `otel_backfill` for logs. Traces are not federated: the telemetry query API answers with events, not with whole traces. A line that came over another path with another text or time is stored twice by the import, so its range must end where the export began.
 7. `cloudflare_zones.tracing` and `set_tracing` (beta API at Cloudflare, permission Zone Observability). The state before is kept and `cloudflare.remove` puts it back.
 8. `cloudflare_usage.get` and the hourly series on the monitor `cf.account.<id>`; prices in `server/priv/cloudflare/pricing.json` with the day they were read.
-9. `Ket.Cloudflare.Crons`: runs are found in the stored traces and logs, not at Cloudflare. A sampled worker is `sampled`, never `missed`; expressions with `L`, `W`, `#` or both a day of the month and a weekday are `unsupported`. `KET_CLOUDFLARE_CRON_GRACE_S` (600). Queues: backlog and retries from the GraphQL queue datasets.
+9. `Ket.Cloudflare.Crons`: runs are found in the stored traces and logs, not at Cloudflare. A worker whose runs come only over sampled paths (head sampling, a destination's `sample_ratio`, a job's `sample_rate` or filter) is `sampled`, never `missed`; the newest missed run stays until a run comes; expressions with `L`, `W`, `#` or both a day of the month and a weekday are `unsupported`. `KET_CLOUDFLARE_CRON_GRACE_S` (600). Queues: backlog and retries from the GraphQL queue datasets.
 10. The palette opens a request by ray, request, AI or trace id; the search of Logs turns a ray id into a filter on `cloudflare.ray_id`; `/requests` took them since #584.
 11. `KET_CLOUDFLARE_RESTRICT_IPS`, off: Cloudflare still does not document the source addresses.
 12. The Ops are in the `integrations` toolset, `cloudflare_crons.list` in `monitors`. Ops that answer with a key are REST only.
@@ -680,6 +680,7 @@ Each is **included by default** (owner rule: features default yes) unless marked
 | `KET_CLOUDFLARE_SCRIPTS_EVERY_S` | 900 | seconds between two reads of an account's worker list (#585) |
 | `KET_CLOUDFLARE_MAX_TRAFFIC_ZONES` | 50 | zones with traffic metrics per install (#585) |
 | `KET_CLOUDFLARE_CRASHES` | true | uncaught worker exceptions become crash occurrences (#587) |
+| `KET_CLOUDFLARE_EXCEPTION_WAIT_S` | 60 | seconds an exception known only by its outcome waits for a path that has its message and stack (#587) |
 | `KET_CLOUDFLARE_CRON_GRACE_S` | 600 | seconds a cron run may take to reach Ket before it counts as missed (#587) |
 | `KET_CLOUDFLARE_USAGE_EVERY_S` | 3600 | seconds between two reads of an account's usage (#587) |
 | `KET_CLOUDFLARE_RESTRICT_IPS` | false | bound keys work only from Cloudflare's published addresses (#587) |

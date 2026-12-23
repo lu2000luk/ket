@@ -6,21 +6,25 @@ defmodule Ket.Cloudflare.Exceptions do
     * its **logs**: `exception` records, else the invocation record with that outcome;
     * **Logpush** `workers_trace_events` and the **Tail Worker**: one `exception` record per entry of `Exceptions[]`.
 
-  One exception seen on two paths is one occurrence: it is known by the worker, its ray id (the invocation or trace id
-  when there is none) and its place among the invocation's different exceptions, and the occurrence's `event_id` is made
-  from those. `Ket.Cloudflare.Dedupe` remembers it for `KET_CLOUDFLARE_DEDUPE_S`, over all nodes with Valkey.
-  shortcut: the first path wins, also when a later one has the stack; keep the first for some seconds and merge once
-  that matters.
+  One exception seen on two paths is one occurrence: it is known by the worker, its invocation and its place among the
+  invocation's different exceptions, and the occurrence's `event_id` is made from those. The invocation is its ray id;
+  without one (cron, queue, alarm) the schedule or the start time, which the paths share, and its invocation id.
+  `Ket.Cloudflare.Dedupe` remembers it for `KET_CLOUDFLARE_DEDUPE_S`, over all nodes with Valkey, once it is stored: what
+  a full WAL or the crash rate refused can still come over the next path.
+
+  A path that only knows the outcome waits `KET_CLOUDFLARE_EXCEPTION_WAIT_S` for one with the type, message and stack.
 
   The occurrence has platform `cloudflare-worker`, the version id as release and a fingerprint of worker, type and top
-  frame (the minified file's line and column change with every deploy). It passes the crash pipeline as an SDK's does:
-  PII rules, the env's crash rate, the storm guard, alerts and hooks. `cloudflare.workerException` fires once for each.
+  frame (the minified file's line and column change with every deploy), or the normalized message without a stack. It
+  passes the crash pipeline as an SDK's does: PII rules, the env's crash rate, the storm guard, alerts and hooks.
+  `cloudflare.workerException` fires once for each.
   `KET_CLOUDFLARE_CRASHES=false` keeps the hook and stores no crashes.
   """
   require Logger
 
   alias Ket.Cloudflare
   alias Ket.Cloudflare.{Dedupe, Hooks}
+  alias Ket.Cloudflare.Logpush.Mapper
   alias Ket.Trace.Edge, as: Header
   alias Ket.Traces.{Read, Store, Workers}
 
@@ -38,31 +42,55 @@ defmodule Ket.Cloudflare.Exceptions do
 
     case mode != :off && collect(entries) do
       found when found in [false, []] -> :ok
-      found when mode == :sync -> record(env_id, found, source)
-      found -> later(env_id, found, source)
+      found -> now_or_later(env_id, found, source, mode)
     end
   end
 
-  # shortcut: a node that stops right now loses these occurrences, their log rows are stored; a queue if that hurts
-  defp later(env_id, found, source) do
-    {:ok, _} = Task.start(fn -> record(env_id, found, source) end)
+  # shortcut: a node that stops loses the occurrences that run or wait, their rows are stored; a queue if that hurts
+  defp now_or_later(env_id, found, source, mode) do
+    wait = wait_ms()
+    {bare, named} = Enum.split_with(found, &(&1.bare? and wait > 0))
+
+    if bare != [],
+      do: {:ok, _} = :timer.apply_after(wait, __MODULE__, :record, [env_id, bare, source])
+
+    cond do
+      named == [] -> :ok
+      mode == :sync -> record(env_id, named, source)
+      true -> {:ok, _} = Task.start(fn -> record(env_id, named, source) end)
+    end
+
     :ok
+  end
+
+  # no longer than the named one is remembered
+  defp wait_ms do
+    min(
+      Cloudflare.setting(:cloudflare_exception_wait_s),
+      Cloudflare.setting(:cloudflare_dedupe_s)
+    ) * 1000
   end
 
   @doc "The exceptions among `entries`, each with the `index` it has within its invocation."
   @spec collect([tuple()]) :: [found()]
   def collect(entries) do
-    entries
-    |> Enum.flat_map(&exceptions/1)
-    |> Enum.group_by(& &1.key)
-    |> Enum.flat_map(fn {_key, found} ->
+    found = Enum.flat_map(entries, &exceptions/1)
+
+    # an item that only has the invocation id belongs to the one that also has the ray id or the start
+    first = for %{keys: [key | others]} <- found, k <- others, into: %{}, do: {k, key}
+
+    found
+    |> Enum.group_by(&Map.get(first, hd(&1.keys), hd(&1.keys)))
+    |> Enum.flat_map(fn {key, found} ->
+      keys = Enum.uniq([key | Enum.flat_map(found, & &1.keys)])
+
       # an outcome without details says nothing when the exception itself is there
       named = Enum.reject(found, & &1.bare?)
 
       if(named == [], do: Enum.take(found, 1), else: named)
       |> Enum.sort_by(& &1.ts)
       |> Enum.uniq_by(&{&1.type, &1.message})
-      |> Enum.with_index(fn e, i -> Map.put(e, :index, i) end)
+      |> Enum.with_index(fn e, i -> Map.merge(e, %{index: i, keys: keys}) end)
     end)
     |> Enum.take(@max_per_batch)
   end
@@ -108,7 +136,7 @@ defmodule Ket.Cloudflare.Exceptions do
     script = str(a["cloudflare.script_name"]) || str(a["faas.name"]) || c.service_name
 
     %{
-      key: {script, invocation(a, c)},
+      keys: for(id <- invocation(a, c), do: {script, id}),
       bare?: bare?,
       ts: c.ts,
       script: script,
@@ -124,9 +152,29 @@ defmodule Ket.Cloudflare.Exceptions do
     }
   end
 
-  # without anything that names the invocation, the moment does
-  defp invocation(a, c),
-    do: ray(a["cloudflare.ray_id"]) || str(a["faas.invocation_id"]) || str(c.trace_id) || c.ts
+  # What names the invocation, first what every path has; without anything the moment does.
+  # shortcut: runs of one worker that start in the same ms without a ray id are one; use more of the event if it matters
+  defp invocation(a, c) do
+    ids = [ray(a["cloudflare.ray_id"]) || run(a, c), str(a["faas.invocation_id"])]
+
+    case Enum.reject(ids, &is_nil/1) do
+      [] -> [str(c.trace_id) || c.ts]
+      ids -> ids
+    end
+  end
+
+  # a cron run by its minute, any other by its start
+  defp run(a, c) do
+    scheduled = Mapper.time_ns(a["cloudflare.scheduled_time"])
+    started = Mapper.time_ns(a["cloudflare.event_time"])
+
+    cond do
+      scheduled -> {:cron, str(a["faas.cron"]), round(scheduled / 60_000_000_000)}
+      started -> {:at, div(started, 1_000_000)}
+      match?(%{parent_span_id: ""}, c) -> {:at, c.ts}
+      true -> nil
+    end
+  end
 
   defp ray(id) do
     case Header.ray(id) do
@@ -141,35 +189,49 @@ defmodule Ket.Cloudflare.Exceptions do
   @spec record(String.t(), [found()], String.t()) :: non_neg_integer()
   def record(env_id, found, source) do
     Enum.count(found, fn e ->
-      digest = digest(env_id, e)
-      new? = not Dedupe.seen?(env_id, digest)
-      if new?, do: new(env_id, digest, e, source)
+      digests = Enum.map(e.keys, &digest(env_id, &1, e.index))
+      new? = not seen_before?(env_id, digests)
+      if new?, do: new(env_id, digests, e, source)
       new?
     end)
   end
 
-  defp new(env_id, digest, e, source) do
-    Dedupe.remember(env_id, digest)
-    if Cloudflare.setting(:cloudflare_crashes), do: crash(env_id, digest, e, source)
-    fire(env_id, digest, e, source)
+  defp new(env_id, [digest | _] = digests, e, source) do
+    # marked apart: a crash that was refused is tried again on the next path, its hook is not
+    hooks = Enum.map(digests, &("hook:" <> &1))
+    fire? = not seen_before?(env_id, hooks)
+    if fire?, do: remember(env_id, hooks)
+
+    stored? =
+      not Cloudflare.setting(:cloudflare_crashes) or crash(env_id, digest, e, source) == :ok
+
+    if stored?, do: remember(env_id, digests)
+    if fire?, do: fire(env_id, digest, e, source)
   end
+
+  defp seen_before?(env_id, digests), do: Enum.any?(digests, &Dedupe.seen?(env_id, &1))
+  defp remember(env_id, digests), do: Enum.each(digests, &Dedupe.remember(env_id, &1))
 
   defp fire(env_id, digest, e, source) do
     id = Base.encode16(digest, case: :lower)
     Hooks.fire(env_id, "cloudflare.workerException", id, fn -> ctx(env_id, e, source) end)
   end
 
-  defp digest(env_id, e) do
+  defp digest(env_id, key, index) do
     :sha256
-    |> :crypto.hash(:erlang.term_to_binary({env_id, e.key, e.index}, [:deterministic]))
+    |> :crypto.hash(:erlang.term_to_binary({env_id, key, index}, [:deterministic]))
     |> binary_part(0, 16)
   end
 
   defp crash(env_id, digest, e, source) do
     case crashes().server_event(env_id, event(digest, e, source), "cloudflare") do
-      {:ok, _} -> :ok
+      {:ok, _} ->
+        :ok
+
       # its log or span is stored; the crash rate of the env or a full WAL keeps the occurrence out
-      {:error, error} -> Logger.warning("Cloudflare exception not stored: #{error.message}")
+      {:error, error} ->
+        Logger.warning("Cloudflare exception not stored: #{error.message}")
+        :error
     end
   end
 
@@ -250,7 +312,8 @@ defmodule Ket.Cloudflare.Exceptions do
   defp number(s) when s in [nil, ""], do: nil
   defp number(s), do: String.to_integer(s)
 
-  defp top([]), do: ""
+  # the level, type and message, its numbers and ids taken out
+  defp top([]), do: "{{ default }}"
 
   defp top(frames) do
     f = List.last(frames)

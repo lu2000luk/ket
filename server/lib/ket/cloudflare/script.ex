@@ -109,14 +109,14 @@ defmodule Ket.Cloudflare.Script do
       {on, off} = Enum.split_with(wanted, &elem(&1, 1))
       base = %{scripts: [script], account_id: w.account_id}
 
+      disable = &WorkerExports.disable(install, Map.put(base, :names, Map.take(names, &1)))
+
+      # each is audited before the next, which may fail
       with {:ok, a} <- turn(on, &enable(install, base, call.env_id, &1)),
-           {:ok, b} <-
-             turn(
-               off,
-               &WorkerExports.disable(install, Map.put(base, :names, Map.take(names, &1)))
-             ) do
+           audit(call, install, script, {"enable", on}, a),
+           {:ok, b} <- turn(off, disable) do
+        audit(call, install, script, {"disable", off}, b)
         results = a ++ b
-        audit(call, install, script, wanted, results)
 
         {:ok,
          %{
@@ -206,14 +206,13 @@ defmodule Ket.Cloudflare.Script do
   defp names(install, env_id, account),
     do: install |> own(env_id, account) |> Enum.group_by(&to_string(&1.signal), & &1.name)
 
-  defp audit(call, install, script, wanted, results) do
+  defp audit(call, install, script, {op, wanted}, results) do
     for r <- results, r.ok and r.changed do
       Ket.Audit.record(%{
         org_id: call.org_id,
         actor_kind: "script",
         actor_id: to_string(call[:scv_id]),
-        op:
-          "cloudflare_workers.#{if List.keymember?(wanted, true, 1), do: "enable", else: "disable"}",
+        op: "cloudflare_workers." <> op,
         resource_type: "integration",
         resource_id: install.id,
         changes: %{

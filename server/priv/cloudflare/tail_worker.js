@@ -44,6 +44,8 @@ function resourceLogs(item) {
     const script = item.scriptName || "cloudflare-worker";
     const [, traceId, spanId] = /^[0-9a-f]{2}-([0-9a-f]{32})-([0-9a-f]{16})-/.exec(request?.headers?.traceparent ?? "") ?? [];
     const at = item.eventTimestamp ?? Date.now();
+    // `<id>-<data center>`: Cloudflare's own logs and spans have the id alone
+    const ray = request?.headers?.["cf-ray"]?.split("-")[0];
     // on each record, where the OTLP export and Logpush rows have them too
     const shared = {
         "cloudflare.script_name": script,
@@ -52,11 +54,14 @@ function resourceLogs(item) {
         "cloudflare.entrypoint": item.entrypoint,
         "cloudflare.event_type": kind(event),
         "cloudflare.outcome": item.outcome,
-        // `<id>-<data center>`: Cloudflare's own logs and spans have the id alone
-        "cloudflare.ray_id": request?.headers?.["cf-ray"]?.split("-")[0],
+        "cloudflare.ray_id": ray,
         "http.request.method": request?.method,
         // a query can hold tokens
         "url.full": request?.url.split(/[?#]/)[0],
+        // what names the run on every path when it has no ray id
+        "cloudflare.event_time": ray ? undefined : item.eventTimestamp,
+        "cloudflare.scheduled_time": event?.scheduledTime,
+        "faas.cron": event?.cron,
     };
     const record = (ms, level, body, more = {}, eventName) => ({
         timeUnixNano: `${Math.round(ms)}000000`,
@@ -88,8 +93,6 @@ function resourceLogs(item) {
                         "cloudflare.cpu_time_ms": item.cpuTime,
                         "cloudflare.wall_time_ms": item.wallTime,
                         "http.response.status_code": event?.response?.status,
-                        "faas.cron": event?.cron,
-                        "cloudflare.scheduled_time": event?.scheduledTime,
                         "messaging.destination.name": event?.queue,
                         "messaging.batch.message_count": event?.batchSize,
                     }, "cloudflare.invocation"),

@@ -139,6 +139,7 @@ export const enSettings = {
   "admin.setting.cloudflare_crashes": "Cloudflare Worker exceptions as crashes",
   "admin.setting.cloudflare_cron_grace_s": "Cloudflare cron run wait (seconds)",
   "admin.setting.cloudflare_dedupe_s": "Cloudflare resend window",
+  "admin.setting.cloudflare_exception_wait_s": "Cloudflare exception details wait (seconds)",
   "admin.setting.cloudflare_first_delivery_h": "Cloudflare first delivery wait",
   "admin.setting.cloudflare_flush_s": "Cloudflare counter interval",
   "admin.setting.cloudflare_join_window_s": "Worker trace match window",

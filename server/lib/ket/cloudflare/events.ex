@@ -49,7 +49,7 @@ defmodule Ket.Cloudflare.Events do
   end
 
   @doc """
-  The Cron Trigger runs of `env_id` in `{from, to}` (ms), each path's own row:
+  The Cron Trigger runs of `env_id` in `{from, to}` (ms), the newest first, one row per path, run and minute:
   `{:ok, [%{script, cron, source, ts}]}` (`ts`: when it was scheduled, else when it started, ms).
   """
   @spec cron_runs(String.t(), {integer(), integer()}, keyword()) ::
@@ -57,7 +57,7 @@ defmodule Ket.Cloudflare.Events do
   def cron_runs(env_id, range, opts \\ []) do
     with {:ok, rows} <- env_id |> uuid() |> cron_statements(range, opts) |> all(opts) do
       {:ok,
-       for [script, service, cron, source, scheduled, ts] <- rows do
+       for [script, service, cron, source, scheduled, _minute, ts] <- rows do
          %{
            script: if(script in [nil, ""], do: service, else: script),
            cron: cron,
@@ -157,11 +157,12 @@ defmodule Ket.Cloudflare.Events do
       SELECT #{attr("cloudflare.script_name")} AS script, service_name, #{attr("faas.cron")} AS cron,
         toString(source) AS path,
         #{Analytics.dialect().json_scalar("attrs", "cloudflare.scheduled_time")} AS scheduled,
-        toUnixTimestamp64Milli(ts) AS started
+        intDiv(toUnixTimestamp64Milli(ts), 60000) AS minute, min(toUnixTimestamp64Milli(ts)) AS started
       FROM #{db(opts)}.#{table}
       WHERE #{where()}
         AND source IN ('cloudflare', 'cloudflare:logpush', 'cloudflare:tail') AND #{attr("faas.cron")} != ''
-      ORDER BY started
+      GROUP BY script, service_name, cron, path, scheduled, minute
+      ORDER BY started DESC
       LIMIT #{@limit}
       """
 

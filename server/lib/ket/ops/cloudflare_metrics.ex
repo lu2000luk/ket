@@ -115,7 +115,8 @@ defmodule Ket.Ops.CloudflareMetrics.Schemas do
       missed: %Schema{
         type: :array,
         items: str("an expected run that did not arrive"),
-        description: "the missed runs of the last 24 hours"
+        description:
+          "the missed runs of the last 24 hours, and an older one while no run came after it"
       }
     }
 

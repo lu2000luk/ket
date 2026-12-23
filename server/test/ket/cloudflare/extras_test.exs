@@ -11,7 +11,18 @@ defmodule Ket.Cloudflare.ExtrasTest do
   alias Ket.{Actor, Error, IngestWALMemory, Integrations, Ops, Tenancy}
   alias Ket.Annotations.Annotation
   alias Ket.Audit.Entry
-  alias Ket.Cloudflare.{Deploys, Destination, Destinations, LogpushJobs, Poller, State}
+
+  alias Ket.Cloudflare.{
+    Deploys,
+    Destination,
+    Destinations,
+    Exceptions,
+    LogpushJobs,
+    Poller,
+    State
+  }
+
+  alias Ket.Crashes.Grouping
   alias Ket.Fixtures.Cloudflare, as: Fixtures
   alias Ket.Ingest.RateLimit
   alias Ket.Integrations.Integration
@@ -57,7 +68,16 @@ defmodule Ket.Cloudflare.ExtrasTest do
     boot = Application.get_env(:ket, :boot, [])
     saved = Application.get_env(:ket, Ket.Cloudflare, [])
     fake = Fake.start()
-    Application.put_env(:ket, :boot, Keyword.put(boot, :public_url, "https://ket.example.com"))
+
+    # a bare exception waits longer than any test runs
+    Application.put_env(
+      :ket,
+      :boot,
+      Keyword.merge(boot,
+        public_url: "https://ket.example.com",
+        cloudflare_exception_wait_s: 900
+      )
+    )
 
     Application.put_env(
       :ket,
@@ -207,6 +227,148 @@ defmodule Ket.Cloudflare.ExtrasTest do
              "exception" => %{"name" => "TypeError", "stack" => "    at cart" <> _}
            } = ctx
 
+    refute_receive {"cloudflare.workerException", _}, 300
+  end
+
+  test "a span that only says it failed waits for the path with the details", c do
+    {:ok, {_, otlp}} = Destinations.create_named(c.target, :traces, "ket-traces", %{})
+    {:ok, {_, tail}} = Destinations.create_named(c.target, :logs, "ket-tail", %{mode: :tail})
+    span = String.replace(Fixtures.body(:traces), "exceededCpu", "exception")
+    assert post!("/otlp/v1/traces", otlp, span).status == 200
+    assert entries(:crash_raw) == []
+    bare = for cols <- entries(:otel_span), do: {:otel_span, cols}
+    assert [%{bare?: true}] = found = Exceptions.collect(bare)
+
+    assert post!("/otlp/v1/logs", tail, File.read!(@tail_logs)).status == 200
+
+    assert_receive {"cloudflare.workerException", %{"exception" => %{"name" => "TypeError"}}},
+                   5_000
+
+    # what runs when the wait is over
+    assert Exceptions.record(c.env, found, "otlp") == 0
+    assert [%{columns: %{exception_type: "TypeError"}}] = entries(:crash_raw)
+    refute_receive {"cloudflare.workerException", _}, 300
+  end
+
+  test "an exception that no path details is stored when the wait is over, grouped by its message",
+       c do
+    now = c.now
+
+    group = fn invocation, message ->
+      attrs = %{
+        "cloudflare.script_name" => "shop-api",
+        "faas.invocation_id" => invocation,
+        "cloudflare.outcome" => "exception",
+        "$cloudflare.$metadata.type" => "cf-worker-event",
+        "$cloudflare.$metadata.error" => message
+      }
+
+      found = Exceptions.collect([log(attrs, now, source: "cloudflare")])
+      assert Exceptions.record(c.env, found, "otlp") == 1
+
+      event =
+        entries(:crash_raw)
+        |> Enum.map(
+          &(&1.payload
+            |> :zstd.decompress()
+            |> IO.iodata_to_binary()
+            |> Jason.decode!())
+        )
+        |> Enum.find(&(outer(&1)["value"] == message))
+
+      Grouping.group(event).fingerprint
+    end
+
+    first = group.("i1", "order 17 not found")
+    assert group.("i2", "order 18 not found") == first
+    refute group.("i3", "connection refused") == first
+  end
+
+  defp outer(%{"exception" => %{"values" => [x | _]}}), do: x
+  defp outer(%{"exception" => [x | _]}), do: x
+
+  defp log(attrs, ts, changes) do
+    {:otel_log,
+     Map.merge(
+       %{
+         attrs: Jason.encode!(attrs),
+         ts: ts,
+         service_name: "shop-api",
+         trace_id: "",
+         span_id: "",
+         event_name: "",
+         source: "cloudflare:tail"
+       },
+       Map.new(changes)
+     )}
+  end
+
+  test "a cron or queue run without a ray id is the same exception on every path", c do
+    line = fn event, type ->
+      %{
+        "ScriptName" => "jobs",
+        "EventType" => type,
+        "Outcome" => "exception",
+        "EventTimestampMs" => c.now,
+        "Event" => event,
+        "Exceptions" => [%{"Name" => "Error", "Message" => type, "TimestampMs" => c.now + 5}]
+      }
+    end
+
+    minute = div(c.now, 60_000) * 60_000
+    cron = %{"Cron" => "* * * * *", "ScheduledTimeMs" => minute}
+    lines = [line.(cron, "scheduled"), line.(%{"Queue" => "mail"}, "queue")]
+    {:ok, _, logpush} = LogpushJobs.create(c.target, %{dataset: "workers_trace_events"})
+    body = Enum.map_join(lines, "\n", &Jason.encode!/1)
+    conn = post!("/logpush/v1/workers_trace_events", logpush, body, "application/x-ndjson")
+    assert conn.status == 200, conn.resp_body
+    assert length(entries(:crash_raw)) == 2
+
+    tail = fn attrs ->
+      base = %{"cloudflare.script_name" => "jobs", "exception.type" => "Error"}
+      log(Map.merge(base, attrs), c.now + 5, event_name: "exception", trace_id: "t1")
+    end
+
+    found =
+      Exceptions.collect([
+        tail.(%{"faas.cron" => "* * * * *", "cloudflare.scheduled_time" => minute}),
+        tail.(%{"cloudflare.event_time" => c.now})
+      ])
+
+    assert length(found) == 2
+    assert Exceptions.record(c.env, found, "tail") == 0
+
+    # an item of the export that has only the invocation id belongs to the run that has both
+    run = %{
+      "faas.cron" => "* * * * *",
+      "cloudflare.scheduled_time" => minute + 60_000,
+      "faas.invocation_id" => "inv-1"
+    }
+
+    assert [%{index: 0, keys: [_, _]} = one] =
+             Exceptions.collect([tail.(run), tail.(%{"faas.invocation_id" => "inv-1"})])
+
+    assert Exceptions.record(c.env, [one], "otlp") == 1
+    later = Exceptions.collect([tail.(%{"faas.invocation_id" => "inv-1"})])
+    assert Exceptions.record(c.env, later, "otlp") == 0
+  end
+
+  test "an exception Ket could not store is taken from the next path; its hook fires once", c do
+    attrs = %{
+      "cloudflare.script_name" => "shop-api",
+      "cloudflare.ray_id" => "8f3a1c2d4e5f6071",
+      "exception.type" => "TypeError"
+    }
+
+    found = Exceptions.collect([log(attrs, c.now, event_name: "exception")])
+    IngestWALMemory.fail(true)
+    Exceptions.record(c.env, found, "tail")
+    IngestWALMemory.fail(false)
+    assert entries(:crash_raw) == []
+    assert_receive {"cloudflare.workerException", _}, 5_000
+
+    assert Exceptions.record(c.env, found, "logpush") == 1
+    assert [_] = entries(:crash_raw)
     refute_receive {"cloudflare.workerException", _}, 300
   end
 
@@ -384,6 +546,24 @@ defmodule Ket.Cloudflare.ExtrasTest do
              Bridge.run(admin, "cloudflare.set_worker_export", %{off | "worker" => "nope"})
 
     assert message =~ "utils.cloudflare.workers()"
+  end
+
+  test "setWorkerExport: a change made is in the audit log when the next one fails", c do
+    {:ok, _} = env_op(c, "cloudflare_destinations.create", %{"integration" => "cf"})
+    admin = call(c, %{"cloudflare" => "admin"})
+    set = &Bridge.run(admin, "cloudflare.set_worker_export", Map.put(&1, "worker", "shop-api"))
+    assert {:ok, %{"ok" => true}} = set.(%{"logs" => true})
+
+    # the traces are written, then Cloudflare stops answering
+    Fake.lose(c.fake, ~r/^PATCH/, break: ~r/shop-api/, answer: true)
+    assert {:error, _, _, _} = set.(%{"traces" => true, "logs" => false})
+    assert inspect(script(c, "shop-api")["observability"]) =~ "ket-live-traces"
+
+    audited =
+      Repo.all(from e in Entry, where: like(e.op, "cloudflare_workers.%"), order_by: e.id)
+
+    assert [_, %{op: "cloudflare_workers.enable", changes: changes}] = audited
+    assert %{"traces" => true} = List.last(changes["export"])
   end
 
   # --- the Tail Worker ----------------------------------------------------------------------------------------------

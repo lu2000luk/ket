@@ -6,7 +6,7 @@ defmodule Ket.Cloudflare.MetricsStorageTest do
 
   alias Ket.{AlertRules, Integrations, Tenancy}
   alias Ket.AlertRules.{Incident, Rule}
-  alias Ket.Cloudflare.{Events, Poller, Workers, WorkersLogs}
+  alias Ket.Cloudflare.{Destinations, Events, Poller, Workers, WorkersLogs}
   alias Ket.Compliance.PII.Policy
   alias Ket.Ingest.Rows
   alias Ket.Integrations.Integration
@@ -345,6 +345,18 @@ defmodule Ket.Cloudflare.MetricsStorageTest do
     assert [%{status: "ok"}] = crons.()
     :ok = eval(c, rule, late + @m)
     assert open(rule) == []
+
+    # the Tail Worker's destination samples: from now on a run that is not there proves nothing
+    {:ok, _} =
+      Destinations.create_named(
+        %{org_id: c.org, project_id: c.prj, env_id: c.env},
+        :logs,
+        "ket-tail",
+        %{mode: :tail, sample_ratio: 0.2}
+      )
+
+    poll!(c, late + 8 * @m)
+    assert [%{status: "sampled"}] = crons.()
   end
 
   defp auth(c) do

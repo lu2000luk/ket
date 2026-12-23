@@ -3678,7 +3678,7 @@ export interface Schemas {
       cron?: string;
       /** the last run Ket received */
       last_run_at?: string | null;
-      /** the missed runs of the last 24 hours */
+      /** the missed runs of the last 24 hours, and an older one while no run came after it */
       missed?: Array<string>;
       /** the Worker's monitor */
       monitor_id?: string;
@@ -4209,7 +4209,7 @@ export interface Schemas {
         cron?: string;
         /** the last run Ket received */
         last_run_at?: string | null;
-        /** the missed runs of the last 24 hours */
+        /** the missed runs of the last 24 hours, and an older one while no run came after it */
         missed?: Array<string>;
         /** missed: the last expected run did not arrive within `KET_CLOUDFLARE_CRON_GRACE_S`; waiting: no run of it has reached Ket yet, so none is missed; sampled: a missing run may just not be sampled; unsupported: an expression Ket does not check */
         status?: "ok" | "missed" | "waiting" | "sampled" | "unsupported";
@@ -4291,7 +4291,7 @@ export interface Schemas {
         cron?: string;
         /** the last run Ket received */
         last_run_at?: string | null;
-        /** the missed runs of the last 24 hours */
+        /** the missed runs of the last 24 hours, and an older one while no run came after it */
         missed?: Array<string>;
         /** missed: the last expected run did not arrive within `KET_CLOUDFLARE_CRON_GRACE_S`; waiting: no run of it has reached Ket yet, so none is missed; sampled: a missing run may just not be sampled; unsupported: an expression Ket does not check */
         status?: "ok" | "missed" | "waiting" | "sampled" | "unsupported";
@@ -4734,7 +4734,7 @@ export interface Schemas {
       cron?: string;
       /** the last run Ket received */
       last_run_at?: string | null;
-      /** the missed runs of the last 24 hours */
+      /** the missed runs of the last 24 hours, and an older one while no run came after it */
       missed?: Array<string>;
       /** missed: the last expected run did not arrive within `KET_CLOUDFLARE_CRON_GRACE_S`; waiting: no run of it has reached Ket yet, so none is missed; sampled: a missing run may just not be sampled; unsupported: an expression Ket does not check */
       status?: "ok" | "missed" | "waiting" | "sampled" | "unsupported";
@@ -28362,6 +28362,8 @@ export interface Ops {
       cloudflare_cron_grace_s?: number | null;
       /** KET_CLOUDFLARE_DEDUPE_S; null clears back to the default */
       cloudflare_dedupe_s?: number | null;
+      /** KET_CLOUDFLARE_EXCEPTION_WAIT_S; null clears back to the default */
+      cloudflare_exception_wait_s?: number | null;
       /** KET_CLOUDFLARE_FIRST_DELIVERY_H; null clears back to the default */
       cloudflare_first_delivery_h?: number | null;
       /** KET_CLOUDFLARE_FLUSH_S; null clears back to the default */

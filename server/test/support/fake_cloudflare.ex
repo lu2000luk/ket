@@ -45,6 +45,7 @@ defmodule Ket.Test.FakeCloudflare do
           hang: nil,
           lose: nil,
           then_break: nil,
+          answer: false,
           used: 0,
           jobs: [],
           next_job: 146,
@@ -167,9 +168,13 @@ defmodule Ket.Test.FakeCloudflare do
   @doc "From now on a new destination needs `token` as its ownership challenge."
   def ownership(%{agent: a}, token), do: Agent.update(a, &%{&1 | ownership: token})
 
-  @doc "The next call whose `METHOD path` matches is carried out and answered with 502; from then on `break` as in `break/2`."
+  @doc "The next call whose `METHOD path` matches is carried out and answered with 502; from then on `break` as in `break/2`. With `answer: true` that call is answered normally."
   def lose(%{agent: a}, regex, opts \\ []),
-    do: Agent.update(a, &%{&1 | lose: regex, then_break: opts[:break]})
+    do:
+      Agent.update(
+        a,
+        &%{&1 | lose: regex, then_break: opts[:break], answer: opts[:answer] == true}
+      )
 
   @doc """
   Answers Workers Logs with `fun.(what, body)`: the events of `"query"` (newest first), the rows of `"keys"` and
@@ -243,7 +248,7 @@ defmodule Ket.Test.FakeCloudflare do
 
     conn =
       conn
-      |> lost(hit?(st.lose, call))
+      |> lost(hit?(st.lose, call) and not st.answer)
       |> put_resp_header("ratelimit", ~s("default";r=#{left};t=300))
       |> put_resp_header("cf-ray", "8f3a1c2d4e5f#{st.used}-AMS")
 

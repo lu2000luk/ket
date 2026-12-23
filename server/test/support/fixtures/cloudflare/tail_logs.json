@@ -331,15 +331,21 @@
                   }
                 },
                 {
-                  "key": "faas.cron",
+                  "key": "cloudflare.event_time",
                   "value": {
-                    "stringValue": "*/5 * * * *"
+                    "intValue": "1793491201000"
                   }
                 },
                 {
                   "key": "cloudflare.scheduled_time",
                   "value": {
                     "intValue": "1793491200000"
+                  }
+                },
+                {
+                  "key": "faas.cron",
+                  "value": {
+                    "stringValue": "*/5 * * * *"
                   }
                 }
               ],

@@ -31,7 +31,7 @@ async function run(answers: (number | Error)[]) {
   return { calls, errors };
 }
 
-// server/test/ket/cloudflare/tail_worker_test.exs posts this file to Ket's OTLP receiver
+// server/test/ket/cloudflare/extras_test.exs posts this file to Ket's OTLP receiver
 test("trace items become the OTLP request that Ket's tests decode", () => {
   const file = "../../../server/test/support/fixtures/cloudflare/tail_logs.json";
   const got = `${JSON.stringify(toOtlp(items), null, 2)}\n`;
