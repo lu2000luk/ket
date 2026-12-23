@@ -18,6 +18,8 @@ Org owners and admins can do everything here; project admins read and write but 
 change the company facts. Other roles have no access. Names, emails and phone numbers of your customers' people read as `•••` without
 `pii:read`.
 
+Customers can ask for a DPA or BAA themselves on a [legal request page](legal-request-page.md).
+
 ## Issue a DPA for a customer
 
 The examples use the REST API with a personal access token; every call is also an MCP tool and a CLI command.

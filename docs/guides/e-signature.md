@@ -9,6 +9,8 @@ ESIGN Act and UETA, and a *simple* electronic signature under the EU eIDAS regul
 qualified one. Some documents need more (in many countries wills, land transfers, some employment and consumer credit
 contracts) or cannot be signed electronically at all. Ask your counsel which of yours do.
 
+Customers can ask for a document themselves on a [legal request page](legal-request-page.md) and sign it there.
+
 ## Before the first document
 
 1. Set `KET_PUBLIC_URL`: signing links start with it.
