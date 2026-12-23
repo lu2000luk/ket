@@ -149,6 +149,8 @@ jobs:
           install_args: node pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
+      # scripts/dev-win and the restore drill over a faked docker
+      - run: node --test scripts/test/dev-win.test.mjs scripts/backup-drill/test/drill.test.mjs
       # the docs site prerenders every page of docs/; its own job (docs-site) builds it
       - run: pnpm turbo run lint typecheck test build --filter=!@ket/docs ${{ github.event_name == 'pull_request' && '--affected' || '' }}
       # the hosted data request form without JavaScript and its widget (#275), on the answers Ket's own tests record

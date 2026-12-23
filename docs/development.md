@@ -30,6 +30,23 @@ scripts/dmix deps.get
 MIX_ENV=test scripts/dmix test
 ```
 
+### The whole system on Windows
+
+`mise x -- just dev-win` starts the dev databases, the server (container `ket-dev-server`, http://127.0.0.1:18090) and the dashboard on Vite (http://localhost:5180); `mise x -- just dev-seed` in a second terminal fills it with demo data. It first checks the tools, Docker, the ports and the disk, and lists every problem with the command that fixes it; `mise x -- just dev-check` runs only the checks. Running it again is safe: a server that is up is reused, finished downloads and builds are kept, and an unfinished one is redone.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `KET_DEV_WEB_PORT`, `KET_DEV_PORT` | 5180, 18090 | the ports of the dashboard and the server |
+| `KET_DEV_WAIT_SECONDS` | 900 | how long the server may take to answer (the first start compiles everything) |
+| `KET_DEV_MIN_DISK_GIB` | 10, then 2 after the first build | free disk space it asks for; 0 turns the check off |
+| `KET_DEV_MIN_MEMORY_GIB` | 4 | memory of Docker below which it warns; 0 turns the check off |
+
+```sh
+KET_DEV_PORT=18091 mise x -- just dev-win     # port 18090 is taken
+mise x -- just dev-stop                       # stop a server left behind
+mise x -- just dev-reset                      # start over with empty data (asks first)
+```
+
 ## Dev dependencies
 
 The tests need Postgres 17 and ClickHouse 25.8:
@@ -60,6 +77,21 @@ These are excluded by default (on Windows: `MIX_ENV=test scripts/dmix test --onl
 | ClickHouse spikes (S-I1..S-I3) | the throwaway ClickHouse on port 19800 from [docs/spikes/S-I1-S-I3.md](spikes/S-I1-S-I3.md) | `cd server && KET_SPIKE_CH_PORT=19800 mix test --only ch_spike` |
 
 Tear down each with `docker compose -f <file> down -v`. The `turso` tag runs only when `KET_TEST_TURSO_URL` is set.
+
+## Restore drill
+
+`node scripts/backup-drill/drill.mjs --build` (or `mise x -- just backup-drill`) builds the image, fills Ket on Postgres and ClickHouse, backs it up to a file and to fake R2 and Hugging Face stores, destroys the volumes and restores each backup, also into SQLite and DuckDB ([what it compares](hosting/backups.md#check-a-restored-instance)). It needs Docker and about 10 GB of disk; it publishes no port and removes its containers and volumes (compose project `ket-drill`) at the end.
+
+| Flag | Default | Meaning |
+|---|---|---|
+| `--events` | 20000 | events in the backed-up instance |
+| `--out` | `.drill` | where `result.json` (recovery time per restore), the report and the file backup go |
+| `--baseline` | | the `result.json` of an earlier run to compare recovery times with; written when it does not exist |
+| `--max-regression` | 20 | percent slower than the baseline that is reported as a warning |
+| `--build` | | build the image first (else `ket:local`, or `KET_DRILL_IMAGE`) |
+| `--keep` | | leave the containers and volumes for a look; the next run removes them |
+
+The manual workflow `backup-drill.yml` runs it in CI against the times of the last good run. `server/test/ket/backups/drill_test.exs` covers the same restores and comparison in the normal test run.
 
 ## Rust NIF
 
@@ -95,7 +127,7 @@ node scripts/ci/ch-row-policy.mjs
 
 ## `just`
 
-Run recipes with `mise x -- just <recipe>`: `dev` (dev deps + IEx), `test`, `bench`, `lint`, `release`. The recipes call `mix` directly, so on Windows run the underlying `scripts/dmix` commands instead.
+Run recipes with `mise x -- just <recipe>`: `dev` (dev deps + IEx), `dev-win` (everything, on Windows), `backup-drill`, `test`, `bench`, `lint`, `release`. The recipes call `mix` directly, so on Windows run the underlying `scripts/dmix` commands instead.
 
 Benchmark harnesses and the micro-benchmark gate are described in [bench/README.md](../bench/README.md).
 
