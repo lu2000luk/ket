@@ -16,6 +16,7 @@ import { ALERT_SHOTS } from "./shots.alerts";
 import { ANNOTATION_SHOTS } from "./shots.annotations";
 import { BACKUP_SHOTS } from "./shots.backups";
 import { BROADCAST_SHOTS } from "./shots.broadcasts";
+import { cloudflareShots } from "./shots.cloudflare";
 import { CRASH_SHOTS } from "./shots.crash";
 import { DOCS_SHOTS } from "./shots.docs";
 import { DSR_FORM_SHOTS } from "./shots.dsr-forms";
@@ -800,6 +801,7 @@ const PAGE_SHOTS: Shot[] = [
   ...GRAFANA_JSON_SHOTS,
   ...NODE_SHOTS,
   ...DOCS_SHOTS,
+  ...cloudflareShots,
   ...railwayShots(overviewOps),
   // DESIGN.md "Opinionated forms": rare fields closed as chips, then one opened
   ...[
