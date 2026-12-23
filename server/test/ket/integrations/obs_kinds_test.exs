@@ -11,7 +11,7 @@ defmodule Ket.Integrations.ObsKindsTest do
   alias Ket.{Integrations, Ops, Repo}
   alias Ket.Integrations.{Integration, Kinds, Obs, Run}
   alias Ket.Integrations.Obs.{Common, Loki, Otlp, Prometheus}
-  alias Ket.Obs.Query
+  alias Ket.Obs.{Federation, Query}
   alias Ket.Test.{ConnectorsFixture, FakeObs}
 
   @kinds %{
@@ -543,6 +543,34 @@ defmodule Ket.Integrations.ObsKindsTest do
 
       assert {:error, %Ket.Error{code: :invalid_input}} =
                Ops.run("obs.push_guide", c.admin, %{env_id: c.env, kind: "slack"})
+    end
+
+    test "federated_signals turns live queries off per signal; a broken pull_filter is refused",
+         c do
+      x = install(c, "loki", %{})
+
+      names = fn ->
+        for %{name: "loki"} = s <- Federation.sources(c.target), do: s.signals
+      end
+
+      assert names.() == [["logs"]]
+
+      set = fn config ->
+        Ops.run("integrations.update", c.admin, %{
+          org_id: c.org,
+          env_id: c.env,
+          id: x.i.id,
+          config: config
+        })
+      end
+
+      assert {:ok, _} = set.(%{"federated_signals" => []})
+      assert names.() == []
+
+      assert {:error, %Ket.Error{code: :invalid_input, message: "pull_filter" <> _}} =
+               set.(%{"pull_filter" => "severity >="})
+
+      assert {:ok, _} = set.(%{"pull_filter" => "severity >= 13"})
     end
 
     test "integrations.backfill takes signals; the pull tick starts due pulls once", c do

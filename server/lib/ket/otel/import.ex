@@ -16,6 +16,9 @@ defmodule Ket.Otel.Import do
   When a forward rule of the env takes pulled telemetry (`include_pulled`, 21 §5.2) the new items also go to the
   WAL for the forwarders (`Ket.Otel.Forward.pulled/2`).
 
+  The install's `pull_filter` (KEX over a forward rule's variables) drops items before the anti-join: they count as
+  `filtered`.
+
   shortcut: the anti-join reads one statement per page with every trace id / metric name of the page as a bound
   array; split it into chunks if pages ever pass 10 000 items.
   """
@@ -23,8 +26,10 @@ defmodule Ket.Otel.Import do
   require Logger
 
   alias Ket.Error
+  alias Ket.Flags.KIR.Eval
   alias Ket.Ingest.{EnvConfig, Rows}
   alias Ket.Otel
+  alias Ket.Otel.Forward.{Item, Rule}
   alias Ket.Otel.{Normalize, Read, Settings}
 
   @signals %{"traces" => :traces, "logs" => :logs, "metrics" => :metrics}
@@ -34,7 +39,7 @@ defmodule Ket.Otel.Import do
 
   @doc """
   Writes one page of `signal` pulled by install `inst` (`id`, `kind`) into `env_id`: `{:ok, %{"read", "written",
-  "deduped", "rejected"}}` or `{:error, message}`. `opts` (after `config :ket, Ket.Otel.Import`): `:conn` (the
+  "deduped", "rejected", "filtered"}}` or `{:error, message}`. `opts` (after `config :ket, Ket.Otel.Import`): `:conn` (the
   insert's, default `:write`), `:read_conn` (the anti-join's, default `:read`), `:database` (default the
   configured analytics database), `:source` (default `import:<kind>`; Railway's log import writes `railway`, #573).
   """
@@ -59,7 +64,8 @@ defmodule Ket.Otel.Import do
         integration_id: Ecto.UUID.dump!(int)
       }
 
-      entries = Enum.map(result.entries, fn {k, c} -> {k, Map.merge(c, marks)} end)
+      marked = Enum.map(result.entries, fn {k, c} -> {k, Map.merge(c, marks)} end)
+      entries = keep(marked, Map.get(inst, :config) || %{})
       fresh = fresh(signal, {env, int}, entries, opts)
 
       with :ok <- insert(signal, env_id, fresh, token, opts) do
@@ -70,7 +76,8 @@ defmodule Ket.Otel.Import do
            "read" => result.items,
            "written" => length(fresh),
            "deduped" => length(entries) - length(fresh),
-           "rejected" => result.rejected
+           "rejected" => result.rejected,
+           "filtered" => length(marked) - length(entries)
          }}
       end
     else
@@ -78,6 +85,31 @@ defmodule Ket.Otel.Import do
       {:error, m} when is_binary(m) -> {:error, m}
     end
   end
+
+  @doc "`:ok`, or why `src` is not a filter of pulled items."
+  @spec check_filter(String.t()) :: :ok | {:error, String.t()}
+  def check_filter(src) do
+    case Rule.compile_filter(src) do
+      {:ok, _} -> :ok
+      {:error, %Error{message: m}} -> {:error, "pull_" <> m}
+    end
+  end
+
+  # a filter that no longer compiles (a language change) keeps nothing, as a forward rule's does
+  defp keep(entries, %{"pull_filter" => src}) when is_binary(src) and src != "" do
+    case Rule.compile_filter(src) do
+      {:ok, kir} ->
+        Enum.filter(entries, fn entry ->
+          item = Item.new(entry, false)
+          Eval.eval_condition(kir, Item.vars(item), unit: item.trace_id) == {:ok, true}
+        end)
+
+      {:error, _} ->
+        []
+    end
+  end
+
+  defp keep(entries, _config), do: entries
 
   defp uuid(id, prefix) do
     with {:ok, bin} <- Ket.ID.decode(id, prefix), {:ok, u} <- Ecto.UUID.load(bin) do

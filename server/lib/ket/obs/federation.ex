@@ -111,7 +111,7 @@ defmodule Ket.Obs.Federation do
         "otel_federated" in (i.provides || []),
         {:ok, mod} <- [Kinds.fetch(i.kind)],
         Obs.kind?(mod),
-        (signals = Obs.signals(mod, "federated")) != [] do
+        (signals = Obs.federated_signals(mod, i)) != [] do
       %{
         name: i.name,
         type: "integration",

@@ -113,12 +113,27 @@ defmodule Ket.Integrations.Obs do
   @spec config_properties(module()) :: map()
   def config_properties(mod) do
     pulled = Enum.uniq(signals(mod, "pull") ++ signals(mod, "backfill"))
+    props = Map.merge(shared_properties(pulled), federated_property(signals(mod, "federated")))
 
     case Integrations.Kinds.Otlp.signals_property(signals(mod, "export")) do
-      nil -> shared_properties(pulled)
-      prop -> Map.put(shared_properties(pulled), "signals", prop)
+      nil -> props
+      prop -> Map.put(props, "signals", prop)
     end
   end
+
+  defp federated_property([]), do: %{}
+
+  defp federated_property(signals),
+    do: %{
+      "federated_signals" => %{
+        "type" => "array",
+        "title" => "Federated signals",
+        "description" => "Asked live by obs.query without copying; empty: none",
+        "items" => %{"type" => "string", "enum" => signals},
+        "maxItems" => 3,
+        "default" => signals
+      }
+    }
 
   defp shared_properties(pulled) do
     %{
@@ -146,6 +161,13 @@ defmodule Ket.Integrations.Obs do
         "title" => "Skip these services",
         "items" => %{"type" => "string", "minLength" => 1, "maxLength" => 256},
         "maxItems" => 100
+      },
+      "pull_filter" => %{
+        "type" => "string",
+        "title" => "Keep only",
+        "maxLength" => 4096,
+        "description" =>
+          "KEX over a pulled or backfilled item, with the variables of a forward rule's filter: severity >= 13"
       },
       "interval_s" => %{
         "type" => "integer",
@@ -203,6 +225,21 @@ defmodule Ket.Integrations.Obs do
     allowed = signals(mod, "pull")
     wanted = inst.config["pull_signals"] || allowed
     Enum.filter(@signals, &(&1 in wanted and &1 in allowed))
+  end
+
+  @doc "The signals install `inst` of `mod` answers live queries for (its `federated_signals` within the matrix)."
+  def federated_signals(mod, inst) do
+    allowed = signals(mod, "federated")
+    Enum.filter(allowed, &(&1 in (inst.config["federated_signals"] || allowed)))
+  end
+
+  @doc "`:ok`, or why the `pull_filter` of `config` cannot run."
+  @spec check_filter(map()) :: :ok | {:error, String.t()}
+  def check_filter(config) do
+    case config["pull_filter"] do
+      f when is_binary(f) and f != "" -> sink().check_filter(f)
+      _ -> :ok
+    end
   end
 
   @doc "Whether a service passes the install's `services` / `exclude_services` filter."
@@ -371,7 +408,16 @@ defmodule Ket.Integrations.Obs do
 
   defp pull(mod, inst, env_id, cursor, c) do
     state = cursor["pull"] || %{}
-    start = %{"read" => 0, "written" => 0, "deduped" => 0, "rejected" => 0, "pages" => 0}
+
+    start = %{
+      "read" => 0,
+      "written" => 0,
+      "deduped" => 0,
+      "rejected" => 0,
+      "filtered" => 0,
+      "pages" => 0
+    }
+
     sigs = pulled_signals(mod, inst)
     # each signal gets its share of the run budget, so a busy one cannot starve the others
     share = div(c.budget, max(length(sigs), 1))
