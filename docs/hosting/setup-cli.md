@@ -2,7 +2,7 @@
 # Installing with `ket-setup`
 
 `ket-setup` is a single native binary for Windows x64, Linux x64/arm64 and macOS arm64 that installs Ket on a
-Docker host (plan 11 §12). It needs Docker Engine 24 or newer (Docker Desktop works) and touches the host only
+Docker host. It needs Docker Engine 24 or newer (Docker Desktop works) and touches the host only
 through Docker: containers, one network and volumes. It never installs Docker or changes host settings.
 
 ```sh
@@ -159,7 +159,7 @@ in the bill and running `--bill` does the same, minus the rewrite.
 ## Restore a backup into a fresh install
 
 `ket-setup restore [--from <url> | <file>] [--bill <file>]` builds a new install from a `.ketbak` backup
-(plan 13 §9; plans, destinations, keys and the other restore paths are in [Backups and restore](backups.md)). The source is an `s3://`, `r2://` or `hf://buckets/…` URL, a `file://` URL or a path on this host
+(plans, destinations, keys and the other restore paths are in [Backups and restore](backups.md)). The source is an `s3://`, `r2://` or `hf://buckets/…` URL, a `file://` URL or a path on this host
 (mounted read-only into the one-off containers). Then:
 
 1. Docker checks, image check and pull, as for an install.

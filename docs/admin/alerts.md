@@ -41,6 +41,8 @@ hour (or day) it begins in. They group and filter by `integration`, `site_key`, 
 
 ### Resource monitor (KRM) metrics
 
+For machines measured by [KRM](../hosting/krm/README.md):
+
 - `krm.metric` watches any metric a monitor sends: filter `metric` (required, one name) and aggregate `avg`,
   `min`, `max`, `p95`, `last`, `sum`, `increase` or `rate` (counters, per second) over the window. Example: disk
   above 90 %: `{metric: "krm.metric", filters: {metric: "system.filesystem.utilization"}, aggregation: "max",

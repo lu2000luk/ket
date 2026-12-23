@@ -30,14 +30,8 @@ Operate:
   verification, restore (API, `ket backup`, `ket-setup restore`), maintenance mode
 - [Moving data with `ket migrate`](migrate.md): between SQLite, Turso and Postgres, or ClickHouse, DuckDB and Doris
 - [Script resource limits](script-limits.md): cgroup limits for workerd and the crash symbolizer
-- [Processes, containers, GPUs and services](krm/collectors.md): what the `krm` agent measures, process watches,
-  command lines, permissions
-- [Custom collection](krm/custom-collection.md): commands, Prometheus scrapes, HTTP, TCP, ping, DNS and TLS checks,
-  log files, journald, Windows events and a local OTLP receiver on a monitored machine
-- [Language runtimes](krm/runtimes.md): JVM, Node.js, Python, Go, .NET, BEAM, Ruby and PHP-FPM metrics from the
-  resource monitor agent
-- [Platform monitors](krm/platform-monitors.md): Railway services and replicas and Cloudflare Workers as resource monitors,
-  states, metric names
+- [Monitoring machines with KRM](krm/README.md): the resource monitor agent for Linux, macOS, Windows, FreeBSD, Docker
+  and Kubernetes, what it measures, its configuration, and Railway and Cloudflare as monitors
 - [Profiling a node and deciding native offloads](profiling.md): harnesses, flame graphs, call counts
 
 Reference:
