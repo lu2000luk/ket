@@ -1,7 +1,8 @@
 // Cloudflare → Zones (28 §15.3, §19, #588): the domains of the connection's accounts; which ones Ket reads traffic
 // metrics of, and Cloudflare's own tracing of each, so a trace starts at the edge.
+import { useQueryClient } from "@tanstack/react-query";
 import { Activity, Waypoints } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { Loaded, Section, SettingsForm, useSave } from "@/components/settings/kit";
 import { EmptyState, QueryError } from "@/components/states";
@@ -11,16 +12,55 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetBody, SheetHeader, SheetPopup, SheetTitle } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
-import { useOpQuery } from "@/lib/api";
+import { useApi, useOpQuery } from "@/lib/api";
+import { invalidateOp } from "@/lib/api/react";
 import type { Zone } from "@/lib/cloudflare";
 import { useOpPages } from "@/lib/data";
 import { t } from "@/lib/i18n";
 import type { Out } from "@/lib/scripts";
+import { toast } from "@/lib/toast";
 import { useDebounced } from "@/lib/use-debounced";
 import { ownScope } from "./metrics";
 import type { CfContext } from "./page";
 
 type ZonesPage = Out<"cloudflare_zones.list">;
+
+/**
+ * The zones Ket reads traffic of. An update takes the whole list, so each switch shows at once and its write waits for
+ * the one before and builds on it: two quick switches never lose the first.
+ */
+function useTraffic(c: CfContext) {
+  const api = useApi();
+  const qc = useQueryClient();
+  const saved =
+    (c.install?.config as { traffic_zones?: string[] } | undefined)?.traffic_zones ?? [];
+  const [asked, setAsked] = useState<Record<string, boolean>>({});
+  const written = useRef<string[]>([]);
+  const waiting = useRef(0);
+  const queue = useRef(Promise.resolve());
+  const has = (id: string) => asked[id] ?? saved.includes(id);
+  const set = (id: string, on: boolean) => {
+    if (waiting.current++ === 0) written.current = saved;
+    setAsked((a) => ({ ...a, [id]: on }));
+    const target = { ...ownScope(c), id: c.install?.id };
+    queue.current = queue.current.then(async () => {
+      const rest = written.current.filter((z) => z !== id);
+      const list = on ? [...rest, id] : rest;
+      try {
+        await api.op("integrations.update", { ...target, config: { traffic_zones: list } });
+        written.current = list;
+        toast.success(t("settings.saved"));
+      } catch (e) {
+        toast.error(e);
+      }
+      // read again before the last switch lets go of what it shows
+      if (waiting.current === 1) await invalidateOp(qc, "integrations.update", target);
+      if (--waiting.current === 0) setAsked({});
+    });
+    return queue.current;
+  };
+  return [has, set] as const;
+}
 
 export function CloudflareZones({ c }: { c: CfContext }) {
   const [text, setText] = useState("");
@@ -33,15 +73,7 @@ export function CloudflareZones({ c }: { c: CfContext }) {
     ...(q ? { q } : {}),
   });
   const rows = list.data?.pages.flatMap((p) => p.zones ?? []);
-  const save = useSave("integrations.update");
-  const traffic =
-    (c.install?.config as { traffic_zones?: string[] } | undefined)?.traffic_zones ?? [];
-  const setTraffic = (id: string, on: boolean) =>
-    save.mutateAsync({
-      ...ownScope(c),
-      id: c.install?.id,
-      config: { traffic_zones: on ? [...traffic, id] : traffic.filter((z) => z !== id) },
-    });
+  const [hasTraffic, setTraffic] = useTraffic(c);
   const columns: Column<Zone>[] = [
     {
       id: "zone",
@@ -58,8 +90,8 @@ export function CloudflareZones({ c }: { c: CfContext }) {
         <Switch
           className="align-middle"
           aria-label={t("cf.traffic_metrics_of", { zone: z.name ?? "" })}
-          checked={traffic.includes(z.id ?? "")}
-          disabled={!c.admin || save.isPending}
+          checked={hasTraffic(z.id ?? "")}
+          disabled={!c.edit}
           onClick={(e) => e.stopPropagation()}
           onCheckedChange={(on) => setTraffic(z.id ?? "", on)}
         />
@@ -100,12 +132,12 @@ export function CloudflareZones({ c }: { c: CfContext }) {
                 icon: <Waypoints aria-hidden />,
                 onSelect: () => setOpen(z),
               },
-              c.admin && {
+              c.edit && {
                 id: "traffic",
                 label: t("cf.traffic_metrics"),
                 icon: <Activity aria-hidden />,
-                checked: traffic.includes(z.id ?? ""),
-                onSelect: () => setTraffic(z.id ?? "", !traffic.includes(z.id ?? "")),
+                checked: hasTraffic(z.id ?? ""),
+                onSelect: () => setTraffic(z.id ?? "", !hasTraffic(z.id ?? "")),
               },
               copyAction("zone-id", t("cf.copy_zone_id"), z.id ?? ""),
             ]}

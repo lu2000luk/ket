@@ -22,7 +22,7 @@ function CloudflareRoute() {
       project={project}
       env={env}
       actions={(c) =>
-        c.write && <AddButton onClick={() => setCreating(true)}>{t("cf.new_job")}</AddButton>
+        c.mint && <AddButton onClick={() => setCreating(true)}>{t("cf.new_job")}</AddButton>
       }
     >
       {(c) => <CloudflareLogpush c={c} creating={creating} onCreating={setCreating} />}

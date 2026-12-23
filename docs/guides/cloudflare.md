@@ -49,6 +49,10 @@ Workers, Metrics and Zones need a connection. Click a destination, Worker or job
 new one: Ket sets it at Cloudflare itself for a managed destination, and shows it once for a pasted one. The old key works
 for one more day, or until the new one delivers.
 
+The page offers what your role may do. Changing a destination or job that a connection manages needs `integrations:admin`
+where the connection lives: an organization's connection needs an organization admin. Tracking a Worker needs
+`monitors:write` in the project; dropping one or reading its history needs it in the organization.
+
 The sections below do the same through the API.
 
 ## Send traces and logs

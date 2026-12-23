@@ -39,6 +39,7 @@ import {
   type DestinationsPage,
   type Format,
   FormatSwitch,
+  Middle,
   useDestinations,
   WranglerLines,
 } from "./parts";
@@ -98,6 +99,7 @@ export function DestinationsStep({ envId, conn, onNext, onBack }: ApiStep) {
   const others = (q.data?.unmanaged ?? []).filter((u) => u.signal && here(u.account_id));
   const inAccount = conn.accounts.length > 1 ? { account_id: account } : {};
   const share = Number(sample);
+  const badShare = missing.length > 0 && sample.trim() !== "" && !(share >= 0 && share <= 100);
   const next = () =>
     missing.length === 0
       ? onNext()
@@ -108,15 +110,21 @@ export function DestinationsStep({ envId, conn, onNext, onBack }: ApiStep) {
             signals: missing,
             ...inAccount,
             ...(name.trim() ? { name: name.trim() } : {}),
-            ...(sample.trim() && share >= 0 && share < 100 ? { sample_ratio: share / 100 } : {}),
+            ...(sample.trim() && share < 100 ? { sample_ratio: share / 100 } : {}),
           },
           { onSuccess: onNext },
         );
   return (
     <StepFrame
       onBack={onBack}
+      busy={create.isPending}
       actions={
-        <Button type="button" onClick={next} loading={create.isPending} disabled={!q.data}>
+        <Button
+          type="button"
+          onClick={next}
+          loading={create.isPending}
+          disabled={!q.data || badShare}
+        >
           {missing.length ? t("cf.create_destinations") : t("cf.next")}
         </Button>
       }
@@ -226,6 +234,7 @@ export function DestinationsStep({ envId, conn, onNext, onBack }: ApiStep) {
                   max={100}
                   step="any"
                   value={sample}
+                  aria-invalid={badShare || undefined}
                   placeholder="100"
                   onChange={(e) => setSample(e.target.value)}
                   className="w-24"
@@ -340,6 +349,7 @@ export function WorkersStep({
           setPreview(null);
           setPicked([]);
         }}
+        busy={busy}
         actions={
           <>
             {failed.length > 0 && (
@@ -387,6 +397,7 @@ export function WorkersStep({
     return (
       <StepFrame
         onBack={() => setPreview(null)}
+        busy={busy}
         actions={
           <Button
             type="button"
@@ -485,9 +496,7 @@ function WorkerLine({
         {done && (
           <RunState run={r.ok ? { state: "done" } : { state: "failed", error: r.error ?? "" }} />
         )}
-        <span className="truncate font-mono text-mono" title={r.script}>
-          {r.script}
-        </span>
+        <Middle title={r.script}>{r.script ?? ""}</Middle>
         {several && (
           <span className="ms-auto truncate text-meta text-muted-foreground">
             {accountLabel(conn, r.account_id)}
@@ -660,12 +669,13 @@ export function CheckList({
                   onPicked(v ? [...picked, r.key] : picked.filter((k) => k !== r.key))
                 }
               />
-              <span
-                className={mono ? "min-w-0 truncate font-mono text-mono" : "min-w-0 truncate"}
-                title={r.label}
-              >
-                {r.label}
-              </span>
+              {mono ? (
+                <Middle title={r.label}>{r.label}</Middle>
+              ) : (
+                <span className="min-w-0 truncate" title={r.label}>
+                  {r.label}
+                </span>
+              )}
               {(r.fixed || r.hint) && (
                 <span className="ms-auto max-w-1/2 shrink-0 truncate text-meta text-muted-foreground">
                   {[r.fixed, r.hint].filter(Boolean).join(" · ")}
@@ -692,7 +702,6 @@ export function MetricsStep({
   const qc = useQueryClient();
   const [search, setSearch] = useState("");
   const [picked, setPicked] = useState<string[] | null>(null);
-  const { runs, run, busy } = useRuns();
   const scope = { org_id: org.id, id: conn.id };
   const workers = useOpAll<WorkersPage>("cloudflare_workers.list", {
     ...scope,
@@ -702,6 +711,10 @@ export function MetricsStep({
   const streams = useOpQuery<Streams>("cloudflare_metrics.streams", scope);
   const tracked = new Set((streams.data?.workers ?? []).map(workerKey));
   const all = (workers.data?.workers ?? []).filter((w: Worker) => w.state !== "gone");
+  const { runs, run, busy } = useRuns(
+    (picked ?? enabled).filter((k) => !tracked.has(k)),
+    onNext,
+  );
   const isDone = (k: string) => tracked.has(k) || runs[k]?.state === "done";
   const chosen = (picked ?? enabled).filter((k) => !isDone(k));
   const find = search.trim().toLowerCase();
@@ -709,7 +722,7 @@ export function MetricsStep({
   const failed = all.filter((w) => runs[workerKey(w)]?.state === "failed");
 
   async function track(keys: readonly string[]) {
-    const ok = await run(keys, (key) => {
+    await run(keys, (key) => {
       const w = all.find((x) => workerKey(x) === key);
       return api.op("cloudflare_workers.track", {
         ...scope,
@@ -719,12 +732,12 @@ export function MetricsStep({
       });
     });
     void invalidateOp(qc, "cloudflare_workers.track", { org_id: org.id });
-    if (ok) onNext();
   }
   const query = workers.isError ? workers : streams.isError ? streams : null;
   return (
     <StepFrame
       onBack={onBack}
+      busy={busy}
       actions={
         <>
           <Button type="button" variant="outline" onClick={onNext} disabled={busy}>

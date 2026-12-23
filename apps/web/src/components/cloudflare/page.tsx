@@ -25,8 +25,20 @@ export interface CfContext {
   base: string;
   install: Install | null;
   conn: Conn | null;
+  /** integrations:admin where the connection lives: what changes Cloudflare through it */
   admin: boolean;
+  /** integrations:write there: the connection's own settings */
+  edit: boolean;
+  /** integrations:write here */
   write: boolean;
+  /** that and keys:write: destinations and jobs, whose keys Ket issues */
+  mint: boolean;
+  remove: boolean;
+  track: boolean;
+  /** monitors:write for the whole org: a connection's tracked Workers are read, dropped and backfilled there */
+  monitors: boolean;
+  /** whether a destination or job of this connection (none: a pasted one) may be changed */
+  manages: (integrationId: string | null | undefined) => boolean;
   connect: (open?: { step?: Step; picked?: string[] }) => void;
 }
 
@@ -69,6 +81,7 @@ export function CloudflarePage({
   const base = `/${org.slug}/${project.slug}/${env.slug}`;
   const root = `${base}/settings/integrations/cloudflare`;
   const accounts = (install?.config as { account_ids?: string[] } | undefined)?.account_ids ?? [];
+  const home = (i: Install | null) => (i?.scope === "org" ? org : project);
   const c: CfContext = {
     org,
     project,
@@ -83,8 +96,18 @@ export function CloudflarePage({
           accounts: accounts.map((id) => ({ id })),
         }
       : null,
-    admin: can(project, "integrations:admin"),
-    write: mayConnect(org, env.id),
+    admin: can(home(install), "integrations:admin"),
+    edit: can(home(install), "integrations:write"),
+    write: can(project, "integrations:write"),
+    mint: mayConnect(org, env.id),
+    remove: can(project, "integrations:delete"),
+    track: can(project, "monitors:write"),
+    monitors: can(org, "monitors:write"),
+    manages: (id) => {
+      const i = installs.find((x) => x.id === id);
+      // a row whose connection is gone is a plain one
+      return !i || can(home(i), "integrations:admin");
+    },
     connect: (o = {}) => {
       setDialog(o);
       setOpen(true);
@@ -129,7 +152,7 @@ export function CloudflarePage({
         <EmptyState
           title={t("cf.needs_token")}
           action={
-            c.write && (
+            c.mint && (
               <Button onClick={() => c.connect()}>
                 <Plus aria-hidden />
                 {t("cf.connect_cloudflare")}

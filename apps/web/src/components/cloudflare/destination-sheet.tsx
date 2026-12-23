@@ -16,18 +16,17 @@ import { Sheet, SheetBody, SheetHeader, SheetPopup, SheetTitle } from "@/compone
 import { fmtBytes } from "@/lib/ai-obs";
 import type { Destination } from "@/lib/cloudflare";
 import { formatNumber, t } from "@/lib/i18n";
+import type { CfContext } from "./page";
 import { DeliveryBadge } from "./parts";
 import { DestinationCard, WranglerConfig } from "./paste-steps";
 
 export function DestinationSheet({
-  envId,
+  c,
   d,
-  write,
   onClose,
 }: {
-  envId: string;
+  c: CfContext;
   d: Destination | null;
-  write: boolean;
   onClose: () => void;
 }) {
   // the last one stays drawn while the sheet slides out
@@ -42,7 +41,7 @@ export function DestinationSheet({
               <SheetTitle className="break-all font-mono">{last.name}</SheetTitle>
             </SheetHeader>
             <SheetBody className="flex flex-col gap-6">
-              <Detail key={last.id} envId={envId} d={last} write={write} />
+              <Detail key={last.id} c={c} d={last} />
             </SheetBody>
           </>
         )}
@@ -51,7 +50,9 @@ export function DestinationSheet({
   );
 }
 
-function Detail({ envId, d, write }: { envId: string; d: Destination; write: boolean }) {
+function Detail({ c, d }: { c: CfContext; d: Destination }) {
+  const envId = c.env.id;
+  const mine = c.manages(d.integration_id);
   const [header, setHeader] = useState<string>();
   const input = { env_id: envId, id: d.id };
   const save = useSave<Destination>("cloudflare_destinations.update");
@@ -71,8 +72,8 @@ function Detail({ envId, d, write }: { envId: string; d: Destination; write: boo
           <AlertTitle>{d.delivery?.reason ?? t("cf.check_these")}</AlertTitle>
           <AlertDescription>
             <ul className="flex list-disc flex-col gap-1 ps-4 text-foreground">
-              {checklist.map((c) => (
-                <li key={c}>{c}</li>
+              {checklist.map((x) => (
+                <li key={x}>{x}</li>
               ))}
             </ul>
           </AlertDescription>
@@ -116,7 +117,7 @@ function Detail({ envId, d, write }: { envId: string; d: Destination; write: boo
       <Section title={t("cf.key")}>
         <div className="flex min-h-7 flex-wrap items-center justify-between gap-3">
           <span className="font-mono text-mono">{d.key_prefix ?? "ket_sk_"}…</span>
-          {write && d.mode !== "paste" && (
+          {c.mint && mine && d.mode !== "paste" && (
             <ConfirmButton
               label={t("cf.new_key")}
               title={t("cf.new_key_title", { name: d.name ?? "" })}
@@ -134,7 +135,7 @@ function Detail({ envId, d, write }: { envId: string; d: Destination; write: boo
           </p>
         )}
       </Section>
-      {d.mode === "paste" && write && (
+      {d.mode === "paste" && c.mint && mine && (
         <>
           <DestinationCard envId={envId} d={d} header={header} onHeader={setHeader} />
           <Disclosure title={t("cf.step_wire")}>
@@ -145,7 +146,7 @@ function Detail({ envId, d, write }: { envId: string; d: Destination; write: boo
       <Section title={t("cf.settings")} variant="flush">
         <SettingsForm
           key={d.updated_at}
-          disabled={!write}
+          disabled={!c.write || !mine}
           fields={[
             {
               name: "sample_ratio",

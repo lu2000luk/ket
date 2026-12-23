@@ -22,7 +22,7 @@ const PERMS = [
 const PAGE = "/acme/app/production/settings/integrations/cloudflare";
 const SCOPE = { org_id: "org_acme", project_id: "prj_app", env_id: "env_production" };
 
-const member = (perms: string[]) =>
+const member = (perms: string[], orgPerms = perms) =>
   me({
     orgs: [
       {
@@ -31,13 +31,13 @@ const member = (perms: string[]) =>
           [project("app", [env("production", "production"), env("staging", "staging")], perms)],
           "owner",
         ),
-        permissions: perms,
+        permissions: orgPerms,
       },
     ],
   });
 
-const api = (ops: Partial<Record<OpName, Handler>>, perms = PERMS) =>
-  mockApi({ requests: signedIn(member(perms)), ops });
+const api = (ops: Partial<Record<OpName, Handler>>, perms = PERMS, orgPerms = perms) =>
+  mockApi({ requests: signedIn(member(perms, orgPerms)), ops });
 const opCalls = (a: ReturnType<typeof api>, name: string) =>
   a.calls.filter((c) => c.kind === "op" && c.name === name).map((c) => c.input);
 
@@ -432,6 +432,177 @@ describe("the integration page", () => {
   });
 });
 
+describe("steps and tabs", () => {
+  const disabled = (e: HTMLElement) => (e as HTMLButtonElement).disabled;
+  const connected = (over: Partial<Record<OpName, Handler>> = {}) => ({
+    "integrations.list": () => ({ integrations: [INSTALL], next: null }),
+    "cloudflare_logpush.list": () => ({ jobs: [], unmanaged: null, next: null }),
+    "cloudflare_logpush.guide": () => ({ notes: [], fields: [], scopes: ["zone", "account"] }),
+    "cloudflare_zones.list": () => ({ zones: CHECK.zones, truncated: false, next: null }),
+    "cloudflare_metrics.streams": () => ({ workers: [], streams: [], zones: [] }),
+    ...over,
+  });
+
+  it("New job stays open until every refused job went through, and leads back from by hand", async () => {
+    const refused = new Set(["workers_trace_events", "audit_logs_v2"]);
+    let release: () => void = () => {};
+    const a = api(
+      connected({
+        "cloudflare_logpush.create": async (i) => {
+          if (refused.delete(String(i.dataset)))
+            throw new ApiError(422, "invalid_input", `Refused ${i.dataset}`);
+          await new Promise<void>((r) => {
+            release = r;
+          });
+          return { job: { id: "cfl_1" }, destination_conf: null, curl: null };
+        },
+      }),
+    );
+    const r = renderRoute(`${PAGE}/logpush`, { api: a });
+    await r.user.click((await r.findAllByRole("button", { name: "New job" }))[0]);
+    const d = within(await r.findByRole("dialog"));
+    await r.user.click(await d.findByRole("button", { name: "Create by hand" }));
+    expect(await d.findByLabelText("Zone ID")).toBeTruthy();
+    await r.user.click(d.getByRole("button", { name: "Back" }));
+    await r.user.click(await d.findByRole("checkbox", { name: /Workers trace events/ }));
+    await r.user.click(d.getByRole("checkbox", { name: /Audit logs/ }));
+    await r.user.click(await d.findByRole("button", { name: "Create 2 jobs" }));
+    expect(await d.findByText("Refused audit_logs_v2")).toBeTruthy();
+
+    await r.user.click(d.getAllByRole("button", { name: "Retry" })[0]);
+    const back = d.getByRole("button", { name: "Create by hand" });
+    await waitFor(() => expect(disabled(back)).toBe(true));
+    release();
+    await waitFor(() => expect(disabled(back)).toBe(false));
+    // the other one is still refused: the dialog stays with its reason
+    expect(d.getByText("Refused audit_logs_v2")).toBeTruthy();
+    await r.user.click(d.getByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(opCalls(a, "cloudflare_logpush.create")).toHaveLength(4));
+    release();
+    await waitFor(() => expect(r.queryByRole("dialog")).toBeNull());
+  });
+
+  it("two quick traffic switches both hold", async () => {
+    let zones: string[] = [];
+    const a = api(
+      connected({
+        "integrations.list": () => ({
+          integrations: [{ ...INSTALL, config: { account_ids: ["acc1"], traffic_zones: zones } }],
+          next: null,
+        }),
+        "cloudflare_zones.list": () => ({
+          zones: ["a", "b"].map((id) => ({ id, name: `${id}.com`, account_id: "acc1" })),
+          truncated: false,
+          next: null,
+        }),
+        "integrations.update": (i) => {
+          zones = (i.config as { traffic_zones: string[] }).traffic_zones;
+          return {};
+        },
+      }),
+    );
+    const r = renderRoute(`${PAGE}/zones`, { api: a });
+    const zone = (n: string) => r.getByRole("switch", { name: `Traffic metrics of ${n}.com` });
+    await r.findByRole("switch", { name: "Traffic metrics of a.com" });
+    await r.user.click(zone("a"));
+    expect(zone("a").getAttribute("aria-checked")).toBe("true");
+    await r.user.click(zone("b"));
+    await waitFor(() => expect(opCalls(a, "integrations.update")).toHaveLength(2));
+    expect(zones).toEqual(["a", "b"]);
+    expect(zone("a").getAttribute("aria-checked")).toBe("true");
+    expect(zone("b").getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("a share out of range blocks the destinations", async () => {
+    const a = api(
+      connected({
+        "cloudflare_destinations.guide": guide,
+        "cloudflare_destinations.list": () => ({ destinations: [], unmanaged: [], next: null }),
+        "cloudflare.status": () => ({ connection: CONNECTION }),
+      }),
+    );
+    const r = renderRoute(PAGE, { api: a });
+    await r.user.click(await r.findByRole("button", { name: "Create destinations" }));
+    const d = within(await r.findByRole("dialog"));
+    await r.user.click(await d.findByRole("button", { name: /Share Ket keeps/ }));
+    const share = d.getByRole("spinbutton");
+    const create = d.getByRole("button", { name: "Create destinations" });
+    await r.user.type(share, "150");
+    expect(share.getAttribute("aria-invalid")).toBe("true");
+    expect(disabled(create)).toBe(true);
+    await r.user.clear(share);
+    await r.user.type(share, "50");
+    expect(disabled(create)).toBe(false);
+  });
+
+  it("a project admin gets no action on what an org connection manages, but on pasted ones", async () => {
+    const a = api(
+      connected({
+        "cloudflare_destinations.list": () => ({
+          destinations: [
+            destination("traces", { mode: "api", integration_id: "int_cf" }),
+            destination("logs", { mode: "tail", integration_id: null }),
+          ],
+          next: null,
+        }),
+        "cloudflare.status": () => ({ connection: CONNECTION }),
+      }),
+      PERMS,
+      [],
+    );
+    const r = renderRoute(PAGE, { api: a });
+    const grid = await r.findByRole("table", { name: "Destinations" });
+    await r.user.click(await within(grid).findByText("ket-production-traces"));
+    expect(
+      within(await r.findByRole("dialog")).queryByRole("button", { name: "New key" }),
+    ).toBeNull();
+    await r.user.keyboard("{Escape}");
+    await waitFor(() => expect(r.queryByRole("dialog")).toBeNull());
+    await r.user.click(within(grid).getByText("ket-production-logs"));
+    expect(
+      await within(await r.findByRole("dialog")).findByRole("button", { name: "New key" }),
+    ).toBeTruthy();
+    // what is at Cloudflare is read through the connection, which this role may not use
+    expect(
+      opCalls(a, "cloudflare_destinations.list").some(
+        (i) => (i as { integration?: string }).integration,
+      ),
+    ).toBe(false);
+  });
+
+  it("a developer can track a Worker, and not set up a Tail Worker", async () => {
+    const a = api(
+      connected({
+        "cloudflare_workers.list": (i) => ({
+          workers: i.state ? [] : [{ account_id: "acc1", script: "shop-api", state: "off" }],
+          next: null,
+        }),
+        "cloudflare_workers.track": () => ({ script: "shop-api" }),
+      }),
+      ["integrations:read", "integrations:write", "monitors:read", "monitors:write"],
+      [],
+    );
+    const r = renderRoute(`${PAGE}/workers`, { api: a });
+    const row = (await r.findByText("shop-api")).closest("tr") as HTMLElement;
+    expect(r.queryByRole("button", { name: "Tail Worker" })).toBeNull();
+    await r.user.pointer({ target: row, keys: "[MouseRight]" });
+    expect(r.queryByRole("menuitem", { name: /export/ })).toBeNull();
+    await r.user.click(await r.findByRole("menuitem", { name: "Track metrics" }));
+    await waitFor(() => expect(opCalls(a, "cloudflare_workers.track")).toHaveLength(1));
+  });
+
+  it("more than 50 Workers for a Tail Worker says how many to remove", async () => {
+    const a = api(connected({ "cloudflare_workers.list": () => ({ workers: [], next: null }) }));
+    const r = renderRoute(`${PAGE}/workers`, { api: a });
+    await r.user.click(await r.findByRole("button", { name: "Tail Worker" }));
+    const d = within(await r.findByRole("dialog"));
+    await r.user.click(d.getByLabelText("Workers"));
+    await r.user.paste(Array.from({ length: 53 }, (_, i) => `w${i}`).join(" "));
+    expect(d.getByText("At most 50 Workers. Remove 3.")).toBeTruthy();
+    expect(disabled(d.getByRole("button", { name: "Create" }))).toBe(true);
+  });
+});
+
 describe("ways in", () => {
   const request = (edge_kind: string | null) => ({
     request_id: "req_1",
@@ -492,6 +663,42 @@ describe("ways in", () => {
     await again.findByRole("region", { name: "Edge" });
     await waitFor(() => expect(opCalls(a, "cloudflare_logpush.list")).toHaveLength(1));
     expect(again.queryByRole("button", { name: "Connect Cloudflare" })).toBeNull();
+  });
+
+  it("an organization without an environment is told so and can make one", async () => {
+    const perms = [...PERMS, "projects:admin"];
+    const a = mockApi({
+      requests: signedIn(
+        me({
+          orgs: [{ ...org("acme", [project("app", [], perms)], "owner"), permissions: perms }],
+        }),
+      ),
+      ops: {
+        "integrations.list": () => ({ integrations: [], next: null }),
+        "integrations.kinds": () => ({
+          kinds: [
+            {
+              kind: "cloudflare",
+              title: "Cloudflare",
+              category: "observability",
+              capabilities: [],
+            },
+          ],
+        }),
+        "environments.create": () => ({ id: "env_production" }),
+      },
+    });
+    const r = renderRoute("/acme/settings/integrations", { api: a });
+    await r.user.click((await r.findAllByRole("button", { name: /^Add/ }))[0]);
+    const sheet = await r.findByRole("dialog");
+    await r.user.click(await within(sheet).findByRole("button", { name: /Cloudflare/ }));
+    expect(await r.findByText("No environment yet")).toBeTruthy();
+    await r.user.click(r.getByRole("button", { name: /^Create Production in / }));
+    await waitFor(() =>
+      expect(opCalls(a, "environments.create")).toEqual([
+        { project_id: "prj_app", name: "Production", slug: "production", kind: "production" },
+      ]),
+    );
   });
 
   it("the kinds catalog opens the dialog in place of the kind's form", async () => {

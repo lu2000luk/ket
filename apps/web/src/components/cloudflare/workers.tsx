@@ -34,7 +34,7 @@ import { useDebounced } from "@/lib/use-debounced";
 import { AccountChoice } from "./api-steps";
 import { WorkerState } from "./overview";
 import type { CfContext } from "./page";
-import { type Format, FormatSwitch, WranglerLines } from "./parts";
+import { type Format, FormatSwitch, Middle, WranglerLines } from "./parts";
 import { RunState } from "./step";
 
 type WorkersPage = Out<"cloudflare_workers.list">;
@@ -80,7 +80,7 @@ export function CloudflareWorkers({ c }: { c: CfContext }) {
         icon: <Power aria-hidden />,
         onSelect: () => c.connect({ step: "workers", picked: [workerKey(w)] }),
       },
-    c.write &&
+    c.track &&
       w.state !== "gone" &&
       !tracked.has(workerKey(w)) && {
         id: "track",
@@ -116,7 +116,7 @@ export function CloudflareWorkers({ c }: { c: CfContext }) {
       header: t("cf.worker"),
       className: "min-w-48",
       title: (w) => w.script,
-      cell: (w) => <span className="font-mono text-mono">{w.script}</span>,
+      cell: (w) => <Middle>{w.script ?? ""}</Middle>,
     },
     { id: "state", header: t("cf.export"), cell: (w) => <WorkerState state={w.state} /> },
     { id: "traces", header: t("cf.signal_traces"), cell: (w) => <Signal s={w.traces} /> },
@@ -197,7 +197,7 @@ export function CloudflareWorkers({ c }: { c: CfContext }) {
                   ]}
                   onChange={setState}
                 />
-                {c.write && (
+                {c.mint && (
                   <Button size="sm" variant="outline" onClick={() => setTail(true)}>
                     {t("cf.tail_worker")}
                   </Button>
@@ -354,6 +354,7 @@ function TailForm({ c, onDone }: { c: CfContext; onDone: () => void }) {
     .split(/[\s,]+/)
     .map((s) => s.trim())
     .filter(Boolean);
+  const over = byKet === "ket" ? workers.length - 50 : 0;
   const r = create.data;
   if (r)
     return (
@@ -446,11 +447,19 @@ function TailForm({ c, onDone }: { c: CfContext; onDone: () => void }) {
             <FieldLabel>{t("cf.workers")}</FieldLabel>
             <Input
               value={names}
+              aria-invalid={over > 0 || undefined}
               onChange={(e) => setNames(e.target.value)}
               placeholder="shop-api, shop-cron"
               className="font-mono"
             />
-            <FieldDescription>{t("cf.tail_workers_hint")}</FieldDescription>
+            <FieldDescription
+              role="status"
+              className={over > 0 ? "text-destructive-foreground" : undefined}
+            >
+              {over > 0
+                ? t("cf.tail_too_many", { n: formatNumber(over) })
+                : t("cf.tail_workers_hint")}
+            </FieldDescription>
           </Field>
         )}
         <p className="text-meta text-muted-foreground">{t("cf.tail_plan")}</p>
@@ -460,7 +469,7 @@ function TailForm({ c, onDone }: { c: CfContext; onDone: () => void }) {
         <Button type="button" variant="outline" onClick={onDone}>
           {t("common.cancel")}
         </Button>
-        <Button type="submit" loading={create.isPending} disabled={workers.length > 50}>
+        <Button type="submit" loading={create.isPending} disabled={over > 0}>
           {t("cf.create")}
         </Button>
       </DialogFooter>

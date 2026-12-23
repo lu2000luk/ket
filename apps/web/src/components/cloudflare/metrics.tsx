@@ -20,6 +20,7 @@ import { formatDateTime, formatNumber, type MessageKey, t } from "@/lib/i18n";
 import { usd } from "@/lib/railway";
 import type { Out } from "@/lib/scripts";
 import type { CfContext } from "./page";
+import { Middle } from "./parts";
 
 type Usage = Out<"cloudflare_usage.get">;
 type Cron = NonNullable<Out<"cloudflare_crons.list">["crons"]>[number];
@@ -113,12 +114,13 @@ function Workers({ c, s }: { c: CfContext; s: Streams }) {
         w.monitor_id ? (
           <Link
             to={`${c.base}/nodes/${w.monitor_id}` as "/"}
-            className="truncate rounded-sm font-mono text-mono outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+            aria-label={w.script}
+            className="block rounded-sm outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
           >
-            {w.script}
+            <Middle>{w.script ?? ""}</Middle>
           </Link>
         ) : (
-          <span className="font-mono text-mono">{w.script}</span>
+          <Middle>{w.script ?? ""}</Middle>
         ),
     },
     {
@@ -173,14 +175,14 @@ function Workers({ c, s }: { c: CfContext; s: Streams }) {
         rowKey={workerKey}
         controls={false}
         rowActions={(w) => [
-          c.write && {
+          c.monitors && {
             id: "backfill",
             label: t("cf.backfill"),
             icon: <History aria-hidden />,
             onSelect: () => setBackfill(w),
           },
           copyAction("name", t("cf.copy_name"), w.script ?? ""),
-          c.write && {
+          c.monitors && {
             id: "untrack",
             label: t("cf.untrack"),
             icon: <Trash2 aria-hidden />,
@@ -198,7 +200,7 @@ function Workers({ c, s }: { c: CfContext; s: Streams }) {
             title={t("cf.none_tracked")}
             level={2}
             action={
-              c.write && (
+              c.monitors && (
                 <Button onClick={() => c.connect({ step: "metrics" })}>
                   {t("cf.track_workers")}
                 </Button>
@@ -265,7 +267,7 @@ function Crons({ c }: { c: CfContext }) {
             header: t("cf.worker"),
             className: "min-w-44",
             title: (r) => r.script,
-            cell: (r) => <span className="font-mono text-mono">{r.script}</span>,
+            cell: (r) => <Middle>{r.script ?? ""}</Middle>,
           },
           {
             id: "cron",
@@ -324,7 +326,7 @@ function Reading({ c, s }: { c: CfContext; s: Streams }) {
       <Section title={t("cf.settings")} variant="flush">
         <SettingsForm
           key={JSON.stringify(cfg)}
-          disabled={!c.admin}
+          disabled={!c.edit}
           fields={[
             {
               name: "budget_share",

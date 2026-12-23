@@ -19,7 +19,7 @@ import type { Out } from "@/lib/scripts";
 import { toast } from "@/lib/toast";
 import { DestinationSheet } from "./destination-sheet";
 import type { CfContext } from "./page";
-import { ConnectionBadge, DeliveryBadge, type DestinationsPage } from "./parts";
+import { ConnectionBadge, DeliveryBadge, type DestinationsPage, Middle } from "./parts";
 import { ReplaceToken } from "./token";
 
 export function CloudflareOverview({ c }: { c: CfContext }) {
@@ -38,16 +38,14 @@ export function CloudflareOverview({ c }: { c: CfContext }) {
       <EmptyState
         title={t("cf.empty")}
         firstRun
-        action={
-          c.write && <Button onClick={() => c.connect()}>{t("cf.connect_cloudflare")}</Button>
-        }
+        action={c.mint && <Button onClick={() => c.connect()}>{t("cf.connect_cloudflare")}</Button>}
       />
     );
   return (
     <>
       {c.install && <Loaded q={status}>{(s) => <ConnectionCard c={c} s={s} />}</Loaded>}
       <Destinations c={c} q={destinations} />
-      {c.install && <Unmanaged c={c} />}
+      {c.install && c.admin && <Unmanaged c={c} />}
       {status.data && <Created c={c} s={status.data} />}
     </>
   );
@@ -214,22 +212,27 @@ function Destinations({
         rowActions={(d) => [
           copyAction("name", t("cf.copy_name"), d.name ?? ""),
           copyAction("endpoint", t("cf.copy_endpoint"), d.endpoint ?? ""),
-          c.write && {
-            id: "delete",
-            label: t("settings.delete"),
-            icon: <Trash2 aria-hidden />,
-            destructive: true,
-            confirm: "dialog",
-            onSelect: () => setDeleting(d),
-          },
+          c.remove &&
+            c.manages(d.integration_id) && {
+              id: "delete",
+              label: t("settings.delete"),
+              icon: <Trash2 aria-hidden />,
+              destructive: true,
+              confirm: "dialog",
+              onSelect: () => setDeleting(d),
+            },
         ]}
         empty={
           <EmptyState
             title={t("cf.no_destinations")}
             level={2}
             action={
-              c.write && (
-                <Button onClick={() => c.connect(c.conn ? { step: "destinations" } : undefined)}>
+              c.mint && (
+                <Button
+                  onClick={() =>
+                    c.connect(c.conn && c.admin ? { step: "destinations" } : undefined)
+                  }
+                >
                   {t("cf.create_destinations")}
                 </Button>
               )
@@ -238,9 +241,8 @@ function Destinations({
         }
       />
       <DestinationSheet
-        envId={c.env.id}
+        c={c}
         d={rows?.find((d) => d.id === open) ?? null}
-        write={c.write}
         onClose={() => setOpen(null)}
       />
       <ConfirmDialog
@@ -301,7 +303,7 @@ function Unmanaged({ c }: { c: CfContext }) {
             hideable: false,
             className: "w-28 text-end",
             cell: (u) =>
-              c.write && (
+              c.mint && (
                 <ConfirmButton
                   label={t("cf.adopt")}
                   ariaLabel={t("cf.adopt_name", { name: u.name ?? "" })}
@@ -423,7 +425,7 @@ function Created({ c, s }: { c: CfContext; s: Status }) {
               header: t("cf.name"),
               className: "min-w-48",
               title: (r) => r.name,
-              cell: (r) => <span className="font-mono text-mono">{r.name}</span>,
+              cell: (r) => <Middle>{r.name}</Middle>,
             },
             { id: "type", header: t("cf.what"), cell: (r) => t(`cf.type_${r.type}`) },
             {

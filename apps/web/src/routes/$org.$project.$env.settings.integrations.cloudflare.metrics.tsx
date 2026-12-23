@@ -21,7 +21,7 @@ function CloudflareRoute() {
       env={env}
       needsConnection
       actions={(c) =>
-        c.write && (
+        c.monitors && (
           <AddButton onClick={() => c.connect({ step: "metrics" })}>
             {t("cf.track_workers")}
           </AddButton>

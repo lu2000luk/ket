@@ -123,6 +123,17 @@ export function ConnectionBadge({ status }: { status: Connection["status"] }) {
   );
 }
 
+/** Names of one account share their start, so a long one is cut in the middle and keeps its end. */
+export function Middle({ children: name, title }: { children: string; title?: string }) {
+  const cut = name.length > 24 ? name.length - 10 : name.length;
+  return (
+    <span className="flex min-w-0 font-mono text-mono" title={title}>
+      <span className="min-w-0 truncate">{name.slice(0, cut)}</span>
+      {cut < name.length && <span className="shrink-0 whitespace-pre">{name.slice(cut)}</span>}
+    </span>
+  );
+}
+
 export type Format = "toml" | "jsonc";
 
 export function FormatSwitch({

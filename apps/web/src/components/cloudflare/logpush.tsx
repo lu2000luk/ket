@@ -116,36 +116,38 @@ export function CloudflareLogpush({
             rowKey={(j) => j.id ?? ""}
             onOpen={(j) => setOpen(j.id ?? null)}
             rowActions={(j) => [
-              c.write && {
-                id: "pause",
-                label: t(j.enabled === false ? "cf.resume" : "cf.pause"),
-                icon: j.enabled === false ? <Play aria-hidden /> : <Pause aria-hidden />,
-                onSelect: () =>
-                  update.mutateAsync({ ...env, id: j.id, enabled: j.enabled === false }),
-              },
+              c.write &&
+                c.manages(j.integration_id) && {
+                  id: "pause",
+                  label: t(j.enabled === false ? "cf.resume" : "cf.pause"),
+                  icon: j.enabled === false ? <Play aria-hidden /> : <Pause aria-hidden />,
+                  onSelect: () =>
+                    update.mutateAsync({ ...env, id: j.id, enabled: j.enabled === false }),
+                },
               copyAction("endpoint", t("cf.copy_endpoint"), j.endpoint ?? ""),
-              c.write && {
-                id: "delete",
-                label: t("settings.delete"),
-                icon: <Trash2 aria-hidden />,
-                destructive: true,
-                confirm: "dialog",
-                onSelect: () => setDeleting(j),
-              },
+              c.remove &&
+                c.manages(j.integration_id) && {
+                  id: "delete",
+                  label: t("settings.delete"),
+                  icon: <Trash2 aria-hidden />,
+                  destructive: true,
+                  confirm: "dialog",
+                  onSelect: () => setDeleting(j),
+                },
             ]}
             empty={
               <EmptyState
                 title={t("cf.no_jobs")}
                 firstRun
                 action={
-                  c.write && <Button onClick={() => onCreating(true)}>{t("cf.new_job")}</Button>
+                  c.mint && <Button onClick={() => onCreating(true)}>{t("cf.new_job")}</Button>
                 }
               />
             }
           />
         )}
       </Section>
-      {c.install && <UnmanagedJobs c={c} />}
+      {c.install && c.admin && <UnmanagedJobs c={c} />}
       <JobSheet
         c={c}
         job={rows?.find((j) => j.id === open) ?? null}
@@ -161,7 +163,6 @@ export function CloudflareLogpush({
         onConfirm={() => remove.mutate({ ...env, id: deleting?.id })}
       />
       <JobDialog
-        key={String(creating)}
         org={c.org}
         envId={c.env.id}
         conn={c.admin ? c.conn : null}
@@ -214,7 +215,7 @@ function UnmanagedJobs({ c }: { c: CfContext }) {
             hideable: false,
             className: "w-28 text-end",
             cell: (u) =>
-              c.write && (
+              c.mint && (
                 <ConfirmButton
                   label={t("cf.adopt")}
                   ariaLabel={t("cf.adopt_name", { name: u.name || datasetLabel(u.dataset ?? "") })}
@@ -270,6 +271,7 @@ function JobSheet({ c, job, onClose }: { c: CfContext; job: Job | null; onClose:
 
 function JobDetail({ c, j }: { c: CfContext; j: Job }) {
   const input = { env_id: c.env.id, id: j.id };
+  const mine = c.manages(j.integration_id);
   const [issued, setIssued] = useState<Issued | null>(null);
   const save = useSave("cloudflare_logpush.update");
   const rotate = useSave<Issued>(
@@ -365,7 +367,7 @@ function JobDetail({ c, j }: { c: CfContext; j: Job }) {
       <Section title={t("cf.key")}>
         <div className="flex min-h-7 flex-wrap items-center justify-between gap-3">
           <span className="font-mono text-mono">{j.key_prefix ?? "ket_sk_"}…</span>
-          {c.write && (
+          {c.mint && mine && (
             <ConfirmButton
               label={t("cf.new_key")}
               title={t("cf.new_key_title", { name: datasetLabel(j.dataset ?? "") })}
@@ -380,7 +382,7 @@ function JobDetail({ c, j }: { c: CfContext; j: Job }) {
       <Section title={t("cf.settings")} variant="flush">
         <SettingsForm
           key={j.updated_at}
-          disabled={!c.write}
+          disabled={!c.write || !mine}
           fields={fields}
           value={{ ...j, enabled: j.enabled !== false }}
           pending={save.isPending}

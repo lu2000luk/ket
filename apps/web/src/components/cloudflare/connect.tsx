@@ -3,12 +3,16 @@
 // With an API token: check it, then destinations, Workers (previewed, with the lines to commit), Logpush jobs and the
 // Workers to read metrics of, each step optional. What exists already is found again, so a closed or half-finished run
 // goes on where it was. Lazy: pages load it when it opens (`launcher.tsx`).
+
+import { useNavigate } from "@tanstack/react-router";
 import { ClipboardPaste, KeyRound } from "lucide-react";
 import { type FormEvent, type ReactNode, useState } from "react";
 import { Choice } from "@/components/data/parts";
 import { ErrorFix } from "@/components/error-fix";
 import { OptionalField, OptionalFields } from "@/components/optional-field";
 import { envChoices } from "@/components/railway/connect";
+import { useSave } from "@/components/settings/kit";
+import { EmptyState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -35,6 +39,7 @@ import { DestinationsStep, FinishStep, MetricsStep, WorkersStep } from "./api-st
 import { LogpushStep } from "./logpush-step";
 import { type Guide, useConnections, useDestinations } from "./parts";
 import { PasteStep, WireStep } from "./paste-steps";
+import { STEP_HEIGHT } from "./step";
 import { CheckResult, PermissionList } from "./token";
 
 type Mode = "api" | "paste";
@@ -67,10 +72,57 @@ export interface ConnectProps {
 export default function ConnectCloudflare({ open, onOpenChange, ...props }: ConnectProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogPopup size="lg">
-        {open && <Flow {...props} onClose={() => onOpenChange(false)} />}
+      <DialogPopup size="lg" className={STEP_HEIGHT}>
+        {/* the popup unmounts once closed, so nothing of it is kept and it stays drawn while it goes */}
+        {envChoices(props.org).length > 0 ? (
+          <Flow {...props} onClose={() => onOpenChange(false)} />
+        ) : (
+          <NoEnvironment org={props.org} />
+        )}
       </DialogPopup>
     </Dialog>
+  );
+}
+
+/** Data goes into an environment: without one, the way to make the first. */
+function NoEnvironment({ org }: { org: MeOrg }) {
+  const navigate = useNavigate();
+  const project = org.projects.find((p) => can(p, "projects:admin"));
+  const create = useSave("environments.create", () =>
+    navigate({
+      href: `/${org.slug}/${project?.slug}/production/settings/integrations/cloudflare`,
+    }),
+  );
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>{t("cf.connect_title")}</DialogTitle>
+      </DialogHeader>
+      <DialogPanel>
+        <EmptyState
+          level={2}
+          title={t("cf.no_env")}
+          description={t(project ? "cf.no_env_body" : "cf.no_env_ask")}
+          action={
+            project && (
+              <Button
+                loading={create.isPending}
+                onClick={() =>
+                  create.mutate({
+                    project_id: project.id,
+                    name: "Production",
+                    slug: "production",
+                    kind: "production",
+                  })
+                }
+              >
+                {t("cf.create_env", { project: project.name })}
+              </Button>
+            )
+          }
+        />
+      </DialogPanel>
+    </>
   );
 }
 
@@ -236,9 +288,12 @@ function StartStep({
   onPasted: (headers: Record<string, string>, ids: string[]) => void;
 }) {
   const admin = can(org, "integrations:admin");
-  const projectId = org.projects.find((p) => p.environments.some((e) => e.id === envId))?.id;
-  const installs = useConnections({ org_id: org.id, project_id: projectId, env_id: envId });
-  const existing = installs.data?.integrations ?? [];
+  const project = org.projects.find((p) => p.environments.some((e) => e.id === envId));
+  const installs = useConnections({ org_id: org.id, project_id: project?.id, env_id: envId });
+  // setting things up through a connection takes an admin of where it lives
+  const existing = (installs.data?.integrations ?? []).filter((i) =>
+    can(i.scope === "org" ? org : project, "integrations:admin"),
+  );
   const guide = useOpQuery<Guide>(
     "cloudflare_destinations.guide",
     { env_id: envId },

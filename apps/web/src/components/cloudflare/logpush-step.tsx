@@ -2,6 +2,7 @@
 // zones and accounts they are read from, and one job per pair, each with its own result. Without a connection
 // (`PasteJob`), one job at a time with the destination to paste.
 import { useQueryClient } from "@tanstack/react-query";
+import { ArrowLeft } from "lucide-react";
 import { useState } from "react";
 import { Choice } from "@/components/data/parts";
 import { ErrorFix } from "@/components/error-fix";
@@ -42,7 +43,7 @@ import type { Out } from "@/lib/scripts";
 import type { MeOrg } from "@/lib/session";
 import type { Conn } from "./connect";
 import { OutLink } from "./parts";
-import { RunError, RunState, StepFrame, type StepProps, useRuns } from "./step";
+import { RunError, RunState, STEP_HEIGHT, StepFrame, type StepProps, useRuns } from "./step";
 
 type JobsPage = Out<"cloudflare_logpush.list">;
 type ZonesPage = Out<"cloudflare_zones.list">;
@@ -78,7 +79,6 @@ export function LogpushStep({
   const [accountIds, setAccountIds] = useState<string[] | null>(null);
   const [hits, setHits] = useState(false);
   const [sample, setSample] = useState("");
-  const { runs, run, busy } = useRuns();
   const jobs = useOpAll<JobsPage>("cloudflare_logpush.list", { env_id: envId, limit: 200 });
   const zones = useOpAll<ZonesPage>("cloudflare_zones.list", {
     org_id: org.id,
@@ -97,6 +97,7 @@ export function LogpushStep({
   );
   // a job made a moment ago stays on the list with its check until the next choice
   const fresh = newPlans(plans, jobs.data?.jobs ?? []);
+  const { runs, run, busy } = useRuns(fresh.map(planKey), onNext);
   const todo = fresh.filter((p) => runs[planKey(p)]?.state !== "done");
   const needsZone = datasets.some((d) => defaultScope(d) === "zone");
   const needsAccount = datasets.some((d) => defaultScope(d) === "account");
@@ -105,7 +106,7 @@ export function LogpushStep({
 
   async function create(list: readonly JobPlan[]) {
     const by = new Map(list.map((p) => [planKey(p), p]));
-    const ok = await run([...by.keys()], (key) => {
+    await run([...by.keys()], (key) => {
       const p = by.get(key);
       return api.op("cloudflare_logpush.create", {
         env_id: envId,
@@ -118,7 +119,6 @@ export function LogpushStep({
       });
     });
     void invalidateOp(qc, "cloudflare_logpush.create", { env_id: envId });
-    if (ok) onNext();
   }
 
   const missingPlace =
@@ -127,6 +127,7 @@ export function LogpushStep({
     <StepFrame
       onBack={onBack}
       backLabel={alone ? t("cf.by_hand") : undefined}
+      busy={busy}
       actions={
         <>
           <Button type="button" variant="outline" disabled={busy} onClick={onNext}>
@@ -300,33 +301,55 @@ export default function JobDialog({
   open: boolean;
   onOpenChange: (o: boolean) => void;
 }) {
-  const close = () => onOpenChange(false);
-  const [manual, setManual] = useState(!conn);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogPopup size="lg">
+      <DialogPopup size="lg" className={STEP_HEIGHT}>
         <DialogHeader>
           <DialogTitle>{t("cf.new_job")}</DialogTitle>
         </DialogHeader>
-        {open &&
-          (conn && !manual ? (
-            <LogpushStep
-              org={org}
-              envId={envId}
-              conn={conn}
-              onNext={close}
-              onBack={() => setManual(true)}
-              alone
-            />
-          ) : (
-            <PasteJob envId={envId} onDone={close} />
-          ))}
+        {/* the popup unmounts once closed, so its choices start over and stay drawn while it goes */}
+        <JobForm org={org} envId={envId} conn={conn} onDone={() => onOpenChange(false)} />
       </DialogPopup>
     </Dialog>
   );
 }
 
-function PasteJob({ envId, onDone }: { envId: string; onDone: () => void }) {
+function JobForm({
+  org,
+  envId,
+  conn,
+  onDone,
+}: {
+  org: MeOrg;
+  envId: string;
+  conn: Conn | null;
+  onDone: () => void;
+}) {
+  const [manual, setManual] = useState(false);
+  return conn && !manual ? (
+    <LogpushStep
+      org={org}
+      envId={envId}
+      conn={conn}
+      onNext={onDone}
+      onBack={() => setManual(true)}
+      alone
+    />
+  ) : (
+    <PasteJob envId={envId} onDone={onDone} onBack={conn ? () => setManual(false) : undefined} />
+  );
+}
+
+function PasteJob({
+  envId,
+  onDone,
+  onBack,
+}: {
+  envId: string;
+  onDone: () => void;
+  /** to the connection's form, when there is one */
+  onBack?: () => void;
+}) {
   const [dataset, setDataset] = useState<string>("http_requests");
   const [scope, setScope] = useState<string>(defaultScope("http_requests"));
   const [scopeId, setScopeId] = useState("");
@@ -393,6 +416,18 @@ function PasteJob({ envId, onDone }: { envId: string; onDone: () => void }) {
         {create.error && <ErrorFix error={create.error} />}
       </DialogPanel>
       <DialogFooter>
+        {onBack && (
+          <Button
+            type="button"
+            variant="ghost"
+            className="sm:me-auto"
+            disabled={create.isPending}
+            onClick={onBack}
+          >
+            <ArrowLeft aria-hidden className="rtl:rotate-180" />
+            {t("cf.back")}
+          </Button>
+        )}
         <Button type="button" variant="outline" onClick={onDone}>
           {t("common.cancel")}
         </Button>

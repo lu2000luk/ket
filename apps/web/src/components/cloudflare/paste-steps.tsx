@@ -183,7 +183,6 @@ export function WireStep({ envId, ids, onNext, onBack }: StepProps & { ids: stri
         </Button>
       }
     >
-      <WranglerConfig envId={envId} destinations={rows} />
       <section aria-label={t("cf.first_delivery")} className="flex flex-col rounded-xl border">
         {rows.map((d) => (
           <div
@@ -195,6 +194,7 @@ export function WireStep({ envId, ids, onNext, onBack }: StepProps & { ids: stri
           </div>
         ))}
       </section>
+      <WranglerConfig envId={envId} destinations={rows} />
     </StepFrame>
   );
 }

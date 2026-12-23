@@ -1,7 +1,7 @@
 // The frame of one step of the Cloudflare dialog (#588): a panel of steady height, Back on the left, the step's own
 // buttons on the right; and the list of things a step does one after another, each with its own result and retry.
 import { ArrowLeft, Check, CircleAlert } from "lucide-react";
-import { type ReactNode, useCallback, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { ErrorFix } from "@/components/error-fix";
 import { Button } from "@/components/ui/button";
 import { DialogFooter, DialogPanel } from "@/components/ui/dialog";
@@ -15,13 +15,19 @@ export interface StepProps {
   onBack: () => void;
 }
 
+/** One height for every step, so the title and the buttons stay where they are; longer ones scroll. */
+export const STEP_HEIGHT = "h-144";
+
 export function StepFrame({
   onBack,
   backLabel,
+  busy,
   actions,
   children,
 }: {
   onBack: () => void;
+  /** the step is changing things: leaving now would hide how that ends */
+  busy?: boolean;
   /** where the button leads, when it is not the step before */
   backLabel?: string;
   actions: ReactNode;
@@ -31,7 +37,13 @@ export function StepFrame({
     <>
       <DialogPanel className="flex min-h-96 flex-col gap-4">{children}</DialogPanel>
       <DialogFooter>
-        <Button type="button" variant="ghost" className="sm:me-auto" onClick={onBack}>
+        <Button
+          type="button"
+          variant="ghost"
+          className="sm:me-auto"
+          disabled={busy}
+          onClick={onBack}
+        >
           {!backLabel && <ArrowLeft aria-hidden className="rtl:rotate-180" />}
           {backLabel ?? t("cf.back")}
         </Button>
@@ -43,23 +55,39 @@ export function StepFrame({
 
 export type Run = { state: "running" | "done" } | { state: "failed"; error: unknown };
 
-/** Runs `fn` for each key in turn: a failure is kept on its row and the rest go on; `run` with the same key retries. */
-export function useRuns() {
+/**
+ * Runs `fn` for each key in turn: a failure is kept on its row and the rest go on; `run` with the same key retries.
+ * `onAllDone` follows once every one of `wanted` (the step's picks now) is done, unless the step was left before.
+ */
+export function useRuns(wanted: readonly string[], onAllDone: () => void) {
   const [runs, setRuns] = useState<Record<string, Run>>({});
+  const done = useRef(new Set<string>());
+  const left = useRef(false);
+  const latest = useRef({ wanted, onAllDone });
+  useEffect(() => {
+    latest.current = { wanted, onAllDone };
+  });
+  useEffect(() => {
+    left.current = false;
+    return () => {
+      left.current = true;
+    };
+  }, []);
   const run = useCallback(
     async (keys: readonly string[], fn: (key: string) => Promise<unknown>) => {
-      let ok = true;
       for (const key of keys) {
         setRuns((r) => ({ ...r, [key]: { state: "running" } }));
         try {
           await fn(key);
+          done.current.add(key);
           setRuns((r) => ({ ...r, [key]: { state: "done" } }));
         } catch (error) {
-          ok = false;
           setRuns((r) => ({ ...r, [key]: { state: "failed", error } }));
         }
       }
-      return ok;
+      if (left.current || !latest.current.wanted.every((k) => done.current.has(k))) return;
+      left.current = true;
+      latest.current.onAllDone();
     },
     [],
   );
