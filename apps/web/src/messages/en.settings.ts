@@ -145,7 +145,8 @@ export const enSettings = {
   "admin.setting.cloudflare_max_installs": "Cloudflare connections per organization",
   "admin.setting.cloudflare_max_services": "Cloudflare service names per destination",
   "admin.setting.cloudflare_silence_after_s": "Cloudflare silence limit",
-  "admin.setting.cloudflare_max_traffic_zones": "Cloudflare zones with traffic metrics per connection",
+  "admin.setting.cloudflare_max_traffic_zones":
+    "Cloudflare zones with traffic metrics per connection",
   "admin.setting.cloudflare_max_workers": "Cloudflare Workers per connection",
   "admin.setting.cloudflare_metrics_catchup_h": "Cloudflare metrics catch-up (hours)",
   "admin.setting.cloudflare_retired_keep_days": "Removed Cloudflare Worker monitors (days)",

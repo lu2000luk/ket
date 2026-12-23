@@ -359,3 +359,10 @@ docker compose exec ket /opt/ket/bin/ket-entry doctor
 | <a id="ket_logpush_max_ratio"></a>`KET_LOGPUSH_MAX_RATIO` | integer ≥ 1, live | `200` | how many times larger than its gzip a Logpush upload may be; above it Ket takes it for a zip bomb (10 to 1032) |
 | <a id="ket_logpush_max_annotations"></a>`KET_LOGPUSH_MAX_ANNOTATIONS` | integer ≥ 1, live | `50` | annotations written for the changes of 2,000 audit log lines; the job's last_error counts the rest (1 to 2000) |
 | <a id="ket_logpush_upload_interval_s"></a>`KET_LOGPUSH_UPLOAD_INTERVAL_S` | integer ≥ 1, live | `30` | seconds Cloudflare collects logs before an upload, set on the jobs Ket creates or updates (30 to 300) |
+| <a id="ket_cloudflare_silence_after_s"></a>`KET_CLOUDFLARE_SILENCE_AFTER_S` | integer ≥ 0, live | `1800` | seconds without a delivery after which a Cloudflare destination counts as silent, unless it sets its own (0 = never) |
+| <a id="ket_cloudflare_first_delivery_h"></a>`KET_CLOUDFLARE_FIRST_DELIVERY_H` | integer ≥ 1, live | `24` | hours after which a Cloudflare destination that never got data shows what to check. |
+| <a id="ket_cloudflare_max_workers"></a>`KET_CLOUDFLARE_MAX_WORKERS` | integer ≥ 1, live | `200` | the most Workers whose metrics one Cloudflare connection reads (1 to 1000) |
+| <a id="ket_cloudflare_metrics_catchup_h"></a>`KET_CLOUDFLARE_METRICS_CATCHUP_H` | integer ≥ 1, live | `24` | how many hours of Cloudflare metrics Ket reads after it was down (1 to 744) |
+| <a id="ket_cloudflare_retired_keep_days"></a>`KET_CLOUDFLARE_RETIRED_KEEP_DAYS` | integer ≥ 1, live | `30` | days before the monitor of a removed or untracked Worker is deleted (1 to 3650) |
+| <a id="ket_cloudflare_scripts_every_s"></a>`KET_CLOUDFLARE_SCRIPTS_EVERY_S` | integer ≥ 1, live | `900` | seconds between two reads of an account's Worker list, which show removed Workers (60 to 21600) |
+| <a id="ket_cloudflare_max_traffic_zones"></a>`KET_CLOUDFLARE_MAX_TRAFFIC_ZONES` | integer ≥ 1, live | `50` | zones with traffic metrics per Cloudflare connection (1 to 1000) |

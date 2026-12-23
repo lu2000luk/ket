@@ -351,6 +351,11 @@ Store instance settings. Permission `instance:admin`, risk write (idempotent) ·
 | `cloudflare_max_destinations` | integer \| null |  | KET_CLOUDFLARE_MAX_DESTINATIONS; null clears back to the default |
 | `cloudflare_max_installs` | integer \| null |  | KET_CLOUDFLARE_MAX_INSTALLS; null clears back to the default |
 | `cloudflare_max_services` | integer \| null |  | KET_CLOUDFLARE_MAX_SERVICES; null clears back to the default |
+| `cloudflare_max_traffic_zones` | integer \| null |  | KET_CLOUDFLARE_MAX_TRAFFIC_ZONES; null clears back to the default |
+| `cloudflare_max_workers` | integer \| null |  | KET_CLOUDFLARE_MAX_WORKERS; null clears back to the default |
+| `cloudflare_metrics_catchup_h` | integer \| null |  | KET_CLOUDFLARE_METRICS_CATCHUP_H; null clears back to the default |
+| `cloudflare_retired_keep_days` | integer \| null |  | KET_CLOUDFLARE_RETIRED_KEEP_DAYS; null clears back to the default |
+| `cloudflare_scripts_every_s` | integer \| null |  | KET_CLOUDFLARE_SCRIPTS_EVERY_S; null clears back to the default |
 | `cloudflare_silence_after_s` | integer \| null |  | KET_CLOUDFLARE_SILENCE_AFTER_S; null clears back to the default |
 | `cloudflare_token_check_timeout_ms` | integer \| null |  | KET_CLOUDFLARE_TOKEN_CHECK_TIMEOUT_MS; null clears back to the default |
 | `cloudflare_token_warn_days` | integer \| null |  | KET_CLOUDFLARE_TOKEN_WARN_DAYS; null clears back to the default |

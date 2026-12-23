@@ -1023,6 +1023,41 @@ export const ENV_GROUPS: { group: string; vars: EnvVar[] }[] = [
         "name": "KET_LOGPUSH_UPLOAD_INTERVAL_S",
         "def": "30",
         "help": "seconds Cloudflare collects logs before an upload, set on the jobs Ket creates or updates (30 to 300)"
+      },
+      {
+        "name": "KET_CLOUDFLARE_SILENCE_AFTER_S",
+        "def": "1800",
+        "help": "seconds without a delivery after which a Cloudflare destination counts as silent, unless it sets its own (0 = never)"
+      },
+      {
+        "name": "KET_CLOUDFLARE_FIRST_DELIVERY_H",
+        "def": "24",
+        "help": "hours after which a Cloudflare destination that never got data shows what to check"
+      },
+      {
+        "name": "KET_CLOUDFLARE_MAX_WORKERS",
+        "def": "200",
+        "help": "the most Workers whose metrics one Cloudflare connection reads (1 to 1000)"
+      },
+      {
+        "name": "KET_CLOUDFLARE_METRICS_CATCHUP_H",
+        "def": "24",
+        "help": "how many hours of Cloudflare metrics Ket reads after it was down (1 to 744)"
+      },
+      {
+        "name": "KET_CLOUDFLARE_RETIRED_KEEP_DAYS",
+        "def": "30",
+        "help": "days before the monitor of a removed or untracked Worker is deleted (1 to 3650)"
+      },
+      {
+        "name": "KET_CLOUDFLARE_SCRIPTS_EVERY_S",
+        "def": "900",
+        "help": "seconds between two reads of an account's Worker list, which show removed Workers (60 to 21600)"
+      },
+      {
+        "name": "KET_CLOUDFLARE_MAX_TRAFFIC_ZONES",
+        "def": "50",
+        "help": "zones with traffic metrics per Cloudflare connection (1 to 1000)"
       }
     ]
   }

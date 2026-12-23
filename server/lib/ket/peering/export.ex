@@ -289,11 +289,13 @@ defmodule Ket.Peering.Export do
   defp with_properties([], _creds, _env_id), do: {:ok, []}
 
   defp with_properties(rows, creds, env_id) do
+    d = Ket.Analytics.dialect()
+
     sql = """
-    SELECT toString(user_id) AS u, key, argMax(value, version)
+    SELECT #{d.str("user_id")} AS u, key, #{d.arg_max("value", "version", nil)}
     FROM #{creds.database}.user_properties
     WHERE env_id = {env:UUID} AND user_id IN {us:Array(UUID)}
-    GROUP BY u, key HAVING argMax(is_deleted, version) = 0
+    GROUP BY u, key HAVING #{d.arg_max("is_deleted", "version", nil)} = 0
     """
 
     params = %{"env" => uuid(env_id), "us" => Enum.map(rows, &Enum.at(&1, 1))}

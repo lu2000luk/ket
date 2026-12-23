@@ -61,6 +61,7 @@ defmodule Ket.AlertRules.Metrics do
     Railway,
     Rule
   }
+
   alias Ket.Backups.Lifecycle
   alias Ket.Error
   alias Ket.Integrations.Imports
@@ -597,7 +598,12 @@ defmodule Ket.AlertRules.Metrics do
   # -- values ---------------------------------------------------------------------------------------------------------
 
   # the sources with their own catalog module
-  @modules %{"krm" => Krm, "railway" => Railway, "imported" => Imported}
+  @modules %{
+    "cloudflare" => Cloudflare,
+    "krm" => Krm,
+    "railway" => Railway,
+    "imported" => Imported
+  }
 
   @doc """
   The rule's value per group at `now` over its window. `envs` are the environments a rule of env scope covers

@@ -7,6 +7,7 @@ allow server/lib/ket/connectors/clickhouse.ex the clickhouse connector talks to 
 allow server/lib/ket/integrations/obs/click_house.ex the hyperdx and otel_clickhouse kinds read the vendor's ClickHouse (21 §3.4)
 allow server/lib/ket/integrations/obs/better_stack.ex the betterstack kind queries Better Stack's ClickHouse endpoint (21 §3.4)
 allow server/lib/ket/integrations/obs/new_relic.ex NRQL for New Relic (uniq is a function of both), no ClickHouse SQL (21 §3.4)
+allow server/lib/ket/peering/filter_sql.ex a clause per dialect: ClickHouse's JSON functions only in the Dialect.CH one (21 §9.1)
 allow server/lib/ket/query/ast.ex OpenAPI description prose ("sampled reads SAMPLE 0.1"), not SQL
 allow server/lib/ket/ops/sql/query.ex OpenAPI description prose about the editor's SETTINGS rule, not SQL
 allow server/lib/ket/query/builder.ex prints KetQL (ClickHouse-flavoured, 15 §7), which Ket.Query translates per backend

@@ -100,8 +100,8 @@ Each Op page names its permission. The Roles column names the built-in roles gra
 
 | Permission | Org-level | Roles | Ops |
 |---|---|---|---|
-| <a id="analytics-read"></a>`analytics:read` |  | `owner`, `admin`, `viewer`, `project_admin`, `developer`, `analyst` | 46 |
-| <a id="analytics-write"></a>`analytics:write` |  | `owner`, `admin`, `project_admin`, `developer` | 6 |
+| <a id="analytics-read"></a>`analytics:read` |  | `owner`, `admin`, `viewer`, `project_admin`, `developer`, `analyst` | 50 |
+| <a id="analytics-write"></a>`analytics:write` |  | `owner`, `admin`, `project_admin`, `developer` | 7 |
 | <a id="analytics-delete"></a>`analytics:delete` |  | `owner`, `admin`, `project_admin` | 0 |
 | <a id="analytics-deploy"></a>`analytics:deploy` |  | `owner`, `admin`, `project_admin`, `developer` | 0 |
 | <a id="analytics-admin"></a>`analytics:admin` |  | `owner`, `admin`, `project_admin` | 0 |
@@ -211,7 +211,7 @@ Each Op page names its permission. The Roles column names the built-in roles gra
 | <a id="audiences-deploy"></a>`audiences:deploy` |  | `owner`, `admin`, `project_admin`, `developer` | 0 |
 | <a id="audiences-admin"></a>`audiences:admin` |  | `owner`, `admin`, `project_admin` | 0 |
 | <a id="alerts-read"></a>`alerts:read` |  | `owner`, `admin`, `viewer`, `project_admin`, `developer`, `analyst` | 10 |
-| <a id="alerts-write"></a>`alerts:write` |  | `owner`, `admin`, `project_admin`, `developer` | 12 |
+| <a id="alerts-write"></a>`alerts:write` |  | `owner`, `admin`, `project_admin`, `developer` | 13 |
 | <a id="alerts-delete"></a>`alerts:delete` |  | `owner`, `admin`, `project_admin` | 0 |
 | <a id="alerts-deploy"></a>`alerts:deploy` |  | `owner`, `admin`, `project_admin`, `developer` | 0 |
 | <a id="alerts-admin"></a>`alerts:admin` |  | `owner`, `admin`, `project_admin` | 0 |
@@ -275,11 +275,11 @@ Each Op page names its permission. The Roles column names the built-in roles gra
 | <a id="dsr-delete"></a>`dsr:delete` |  | `owner`, `admin`, `project_admin` | 0 |
 | <a id="dsr-deploy"></a>`dsr:deploy` |  | `owner`, `admin`, `project_admin` | 0 |
 | <a id="dsr-admin"></a>`dsr:admin` |  | `owner`, `admin`, `project_admin` | 0 |
-| <a id="integrations-read"></a>`integrations:read` |  | `owner`, `admin`, `viewer`, `project_admin`, `developer`, `analyst` | 27 |
-| <a id="integrations-write"></a>`integrations:write` |  | `owner`, `admin`, `project_admin`, `developer` | 32 |
+| <a id="integrations-read"></a>`integrations:read` |  | `owner`, `admin`, `viewer`, `project_admin`, `developer`, `analyst` | 31 |
+| <a id="integrations-write"></a>`integrations:write` |  | `owner`, `admin`, `project_admin`, `developer` | 33 |
 | <a id="integrations-delete"></a>`integrations:delete` |  | `owner`, `admin`, `project_admin` | 3 |
 | <a id="integrations-deploy"></a>`integrations:deploy` |  | `owner`, `admin`, `project_admin`, `developer` | 0 |
-| <a id="integrations-admin"></a>`integrations:admin` |  | `owner`, `admin`, `project_admin` | 5 |
+| <a id="integrations-admin"></a>`integrations:admin` |  | `owner`, `admin`, `project_admin` | 8 |
 | <a id="backups-read"></a>`backups:read` |  | `owner`, `admin`, `project_admin` | 8 |
 | <a id="backups-write"></a>`backups:write` |  | `owner`, `admin`, `project_admin` | 8 |
 | <a id="backups-delete"></a>`backups:delete` |  | `owner`, `admin`, `project_admin` | 2 |
@@ -305,7 +305,7 @@ Each Op page names its permission. The Roles column names the built-in roles gra
 | <a id="monitors-delete"></a>`monitors:delete` |  | `owner`, `admin`, `project_admin` | 1 |
 | <a id="monitors-deploy"></a>`monitors:deploy` |  | `owner`, `admin`, `project_admin`, `developer` | 0 |
 | <a id="monitors-admin"></a>`monitors:admin` |  | `owner`, `admin`, `project_admin` | 6 |
-| <a id="shares-read"></a>`shares:read` | yes | `owner`, `admin` | 7 |
+| <a id="shares-read"></a>`shares:read` | yes | `owner`, `admin` | 8 |
 | <a id="shares-write"></a>`shares:write` | yes | `owner`, `admin` | 0 |
 | <a id="shares-delete"></a>`shares:delete` | yes | `owner`, `admin` | 0 |
 | <a id="shares-deploy"></a>`shares:deploy` | yes | `owner`, `admin` | 0 |

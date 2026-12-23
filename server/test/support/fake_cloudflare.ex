@@ -259,7 +259,9 @@ defmodule Ket.Test.FakeCloudflare do
 
   defp noted(s, call) do
     s = %{s | calls: [call | s.calls], used: s.used + 1, throttle: max(s.throttle - 1, 0)}
-    s = if call.path == ["graphql"], do: %{s | graphql_limit: max(s.graphql_limit - 1, 0)}, else: s
+
+    s =
+      if call.path == ["graphql"], do: %{s | graphql_limit: max(s.graphql_limit - 1, 0)}, else: s
 
     if hit?(s.lose, call),
       do: %{s | lose: nil, then_break: nil, break: s.then_break || s.break},

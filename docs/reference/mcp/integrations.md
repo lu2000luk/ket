@@ -247,6 +247,18 @@ Check a Cap token. Permission `integrations:read`, risk read (read-only, idempot
 | `integration` | string | yes | name or id of a `cap` integration |
 | `token` | string | yes | the visitor's token (the widget's `cap-token` field) |
 
+### `cloudflare_remove`
+
+Remove from Cloudflare what Ket made there. Permission `integrations:admin`, risk destructive (destructive) · REST: [`cloudflare.remove`](../api/integrations/cloudflare.remove.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `env_id` | string |  | an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install |
+| `id` | string | yes | the Cloudflare connection (`int_...` or name) |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+| `project_id` | string |  | Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope |
+
 ### `cloudflare_status`
 
 State of a Cloudflare connection. Permission `integrations:read`, risk read (read-only, idempotent) · REST: [`cloudflare.status`](../api/integrations/cloudflare.status.md).
@@ -267,6 +279,22 @@ Check a Cloudflare API token. Permission `integrations:admin`, risk read (read-o
 | `account_id` | string |  | the account of an account-owned token that cannot list its account |
 | `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
 
+### `cloudflare_destinations_adopt`
+
+Adopt a Cloudflare destination. Permission `integrations:write`, risk write · REST: [`cloudflare_destinations.adopt`](../api/integrations/cloudflare_destinations.adopt.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `account_id` | string |  | the Cloudflare account; needed when the connection uses more than one |
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `integration` | string | yes | the Cloudflare connection (id or name) that will manage it |
+| `items_per_min` | integer \| null |  | spans or logs per minute before Ket answers 429 to Cloudflare; absent: the instance default (`KET_CLOUDFLARE_ITEMS_PER_MIN`, 200000) |
+| `name` | string | yes | the destination's name at Cloudflare |
+| `sample_ratio` | number |  | the share of traces (and of logs outside a trace) Ket keeps, after Cloudflare's own sampling; errors are always kept. 1 keeps everything |
+| `service_map` | object |  | worker (script) name to the service name Ket shows; a worker left out keeps its own `service.name`, else its script name |
+| `silence_after_s` | integer \| null |  | seconds without a delivery after which the destination counts as silent (0 = never, for Workers with little traffic); absent: the instance default (`KET_CLOUDFLARE_SILENCE_AFTER_S`, 1800) |
+
 ### `cloudflare_destinations_delete`
 
 Delete a Cloudflare destination. Permission `integrations:delete`, risk destructive (destructive) · REST: [`cloudflare_destinations.delete`](../api/integrations/cloudflare_destinations.delete.md).
@@ -276,6 +304,7 @@ Delete a Cloudflare destination. Permission `integrations:delete`, risk destruct
 | `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
 | `env_id` | string | yes | Environment id (`env_...`) |
 | `id` | string | yes | destination id (`cfd_...`) |
+| `ket_only` | boolean |  | delete it in Ket only and leave Cloudflare as it is (default false), for one whose token no longer works |
 
 ### `cloudflare_destinations_get`
 
@@ -306,6 +335,7 @@ List Cloudflare destinations. Permission `integrations:read`, risk read (read-on
 |---|---|---|---|
 | `after` | string |  | `next` of the previous page |
 | `env_id` | string | yes | Environment id (`env_...`) |
+| `integration` | string |  | a Cloudflare connection (id or name): only its destinations, and with them (first page) the `unmanaged` ones |
 | `limit` | integer |  | page size (default 50) |
 | `signal` | "traces" \| "logs" |  | only this signal |
 
@@ -321,6 +351,7 @@ Update a Cloudflare destination. Permission `integrations:write`, risk write · 
 | `items_per_min` | integer \| null |  | spans or logs per minute before Ket answers 429 to Cloudflare; null = the instance default (`KET_CLOUDFLARE_ITEMS_PER_MIN`, 200000) |
 | `sample_ratio` | number |  | the share of traces (and of logs outside a trace) Ket keeps, after Cloudflare's own sampling; errors are always kept. 1 keeps everything |
 | `service_map` | object |  | worker (script) name to the service name Ket shows; a worker left out keeps its own `service.name`, else its script name |
+| `silence_after_s` | integer \| null |  | seconds without a delivery after which the destination counts as silent (0 = never, for Workers with little traffic); null = the instance default (`KET_CLOUDFLARE_SILENCE_AFTER_S`, 1800) |
 
 ### `cloudflare_logpush_adopt`
 
@@ -397,6 +428,57 @@ Update a Cloudflare Logpush job. Permission `integrations:write`, risk write · 
 | `id` | string | yes | job id (`cfj_...`) |
 | `name` | string |  | the job's name at Cloudflare |
 | `sample_rate` | number |  | the share of records Cloudflare sends (default 1) |
+
+### `cloudflare_workers_disable`
+
+Turn off the export of Cloudflare Workers to Ket. Permission `integrations:admin`, risk destructive (destructive) · REST: [`cloudflare_workers.disable`](../api/integrations/cloudflare_workers.disable.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `account_id` | string |  | the Cloudflare account; needed when the connection uses more than one |
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `dry_run` | boolean |  | only show what would change (diff_toml, diff_jsonc), write nothing |
+| `env_id` | string |  | an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install |
+| `id` | string | yes | the Cloudflare connection (`int_...` or name) |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+| `project_id` | string |  | Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope |
+| `scripts` | string[] | yes | the Workers to turn off, by name |
+
+### `cloudflare_workers_enable`
+
+Turn on the export of Cloudflare Workers to Ket. Permission `integrations:admin`, risk write · REST: [`cloudflare_workers.enable`](../api/integrations/cloudflare_workers.enable.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `account_id` | string |  | the Cloudflare account; needed when the connection uses more than one |
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `destinations` | string[] |  | these destinations instead of all of the environment's |
+| `dry_run` | boolean |  | only show what would change (diff_toml, diff_jsonc), write nothing |
+| `env_id` | string |  | the environment whose destinations they get (default the connection's, or the only one that has some) |
+| `head_sampling_rate` | number |  | the share of requests Cloudflare records (default: as it is, 1 for a signal that was off) |
+| `id` | string | yes | the Cloudflare connection (`int_...` or name) |
+| `invocation_logs` | boolean |  | Cloudflare adds one log record per request (default: as it is) |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+| `persist` | boolean |  | Cloudflare stores the data too, which counts toward its observability allowance (default: as it is, false for a signal that was off) |
+| `project_id` | string |  | Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope |
+| `propagation_policy` | "authenticated" \| "accept" |  | whether the Worker continues the trace of an incoming `traceparent`: authenticated = only from callers Cloudflare trusts, accept = from anyone (default: as it is). Not every account has this setting |
+| `scripts` | string[] | yes | the Workers to turn on, by name |
+
+### `cloudflare_workers_list`
+
+List Cloudflare Workers and their export. Permission `integrations:read`, risk read (read-only, idempotent) · REST: [`cloudflare_workers.list`](../api/integrations/cloudflare_workers.list.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `account_id` | string |  | the Cloudflare account; needed when the connection uses more than one |
+| `after` | string |  | `next` of the previous page |
+| `env_id` | string |  | an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install |
+| `id` | string | yes | the Cloudflare connection (`int_...` or name) |
+| `limit` | integer |  | page size (default 50) |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+| `project_id` | string |  | Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope |
+| `q` | string |  | search: case-insensitive substring of the Worker name |
+| `state` | "exporting" \| "removed" \| "off" \| "gone" |  | only Workers in this state |
 
 ### `forges_branches`
 

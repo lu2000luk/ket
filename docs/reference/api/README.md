@@ -26,7 +26,7 @@ Ops are MCP tools: see the [MCP reference](../mcp/README.md). The machine-readab
 | [feedback](feedback/README.md) | 30 |  |
 | [flags](flags/README.md) | 42 |  |
 | [insights](insights/README.md) | 108 |  |
-| [integrations](integrations/README.md) | 77 |  |
+| [integrations](integrations/README.md) | 82 |  |
 | [keys](keys/README.md) | 14 |  |
 | [legal](legal/README.md) | 29 |  |
 | [messaging](messaging/README.md) | 117 |  |
