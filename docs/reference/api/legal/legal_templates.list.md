@@ -62,6 +62,7 @@ Response `200`:
       "key": "acme-nda",
       "name": "Mutual NDA",
       "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+      "script_send": false,
       "source": "stored",
       "type": "custom",
       "updated_at": "2026-12-10T09:00:00.000000Z",

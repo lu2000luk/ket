@@ -19,7 +19,7 @@ PATCH /api/v1/projects/{project_id}/legal/settings
 | Idempotent | yes |
 | MCP tool | [`legal_settings_update`](../../mcp/legal.md#legal_settings_update) |
 
-Changes the owner's company facts (merged; null or an empty text removes one), the default locale or the paper size. Documents already rendered keep their text; the next render uses the new facts.
+Changes the owner's company facts (merged; null or an empty text removes one), the default locale, the paper size, e-signature options (signing, merged; null: the default) or signing_authorities (all of them). Documents already rendered keep their text and sent envelopes their dates. The seal has legal_settings.set_seal.
 
 ## Parameters
 
@@ -29,6 +29,8 @@ Changes the owner's company facts (merged; null or an empty text removes one), t
 | `company` | body | object |  | the owner's company facts templates read as owner.* |
 | `default_locale` | body | string |  | locale, e.g. en or pt-BR |
 | `paper` | body | "a4" \| "letter" |  | paper of rendered PDFs |
+| `signing` | body | object |  | the built-in e-signature; null puts an option back to its default |
+| `signing_authorities` | body | string[] |  | members (`mem_...`) who may sign for the owner |
 
 ## Example
 
@@ -68,7 +70,44 @@ Response `200`:
     "website": null
   },
   "default_locale": "en",
-  "paper": "a4"
+  "paper": "a4",
+  "seal": {
+    "issuer": "Acme Ltd",
+    "not_after": "2031-12-10T09:00:00Z",
+    "self_signed": true,
+    "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+    "subject": "Acme Ltd"
+  },
+  "signing": {
+    "accent": "#1d4ed8",
+    "access_attempts": 10,
+    "attach_max_mb": 10,
+    "background": "#ffffff",
+    "code_attempts": 5,
+    "code_ttl_min": 15,
+    "codes_max": 10,
+    "contact": null,
+    "contrast": 30,
+    "disclosure": {},
+    "expiry_days": 14,
+    "max_signers": 10,
+    "reminder_days": 3,
+    "reminder_max": 3,
+    "retention_days": 365,
+    "scheme": "auto",
+    "session_hours": 12,
+    "verification": "link_and_code"
+  },
+  "signing_authorities": [
+    "mem_01h455vb4pex5vsknk084sn02q"
+  ],
+  "stored_signatures": [
+    {
+      "auto_countersign": true,
+      "kind": "drawn",
+      "member_id": "mem_01h455vb4pex5vsknk084sn02q"
+    }
+  ]
 }
 ```
 
