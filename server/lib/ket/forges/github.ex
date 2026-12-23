@@ -374,10 +374,40 @@ defmodule Ket.Forges.GitHub do
   def check(inst) do
     case inst.config["auth"] || "app" do
       "token" ->
-        %{auth: "token", note: "check runs need a GitHub App; commit statuses work with a token"}
+        %{
+          auth: "token",
+          note: "check runs need a GitHub App; commit statuses work with a token",
+          writes: token_writes(inst)
+        }
 
       "app" ->
-        %{auth: "app", app_id: inst.config["app_id"]}
+        %{auth: "app", app_id: inst.config["app_id"], writes: app_writes(inst)}
+    end
+  end
+
+  # GitHub lists a classic token's scopes; a fine-grained one's permissions are nowhere to read
+  defp token_writes(inst) do
+    with {:ok, %{headers: h}} <- get(inst, "/user", tries: 1),
+         scopes when is_binary(scopes) and scopes != "" <- HTTP.header(h, "x-oauth-scopes") do
+      repo? = "repo" in String.split(scopes, ~r/,\s*/)
+      %{"push" => repo?, "open_pull_requests" => repo?, "post_statuses" => repo?}
+    else
+      _ -> %{}
+    end
+  end
+
+  defp app_writes(inst) do
+    with {:ok, id} <- installation_id(inst),
+         {:ok, h} <- app_headers(inst),
+         {:ok, %{body: %{"permissions" => p}}} <-
+           HTTP.request("GET", base(inst), "/app/installations/#{id}", headers: h, tries: 1) do
+      %{
+        "push" => p["contents"] == "write",
+        "open_pull_requests" => p["pull_requests"] == "write",
+        "post_statuses" => p["statuses"] == "write"
+      }
+    else
+      _ -> %{}
     end
   end
 
@@ -423,6 +453,52 @@ defmodule Ket.Forges.GitHub do
          "required_signatures" in types or
            get_in(classic, ["required_signatures", "enabled"]) == true
      }}
+  end
+
+  @impl Ket.Forges.Forge
+  def set_default_branch(inst, repo, branch),
+    do: send_json(inst, "PATCH", "/repos/#{repo}", %{default_branch: branch})
+
+  # a GitHub App hears of every repository it is installed on
+  @impl Ket.Forges.Forge
+  def ensure_webhook(inst, repo, hook) do
+    if (inst.config["auth"] || "app") == "app" do
+      {:ok, :app}
+    else
+      path = "/repos/#{repo}/hooks"
+
+      body = %{
+        name: "web",
+        active: true,
+        events: @events -- ["installation"],
+        config: %{url: hook.url, secret: hook.secret, content_type: "json"}
+      }
+
+      inst
+      |> paged(path, [], 500)
+      |> Forge.hook(hook.url, fn -> send_json(inst, "POST", path, body) end)
+    end
+  end
+
+  # PUT replaces a branch's whole protection, so one that has any is left alone
+  @impl Ket.Forges.Forge
+  def protect_branch(inst, repo, branch, review) do
+    path = "/repos/#{repo}/branches/#{URI.encode(branch, &URI.char_unreserved?/1)}/protection"
+
+    body = %{
+      required_status_checks: nil,
+      enforce_admins: false,
+      required_pull_request_reviews: if(review, do: %{required_approving_review_count: 1}),
+      restrictions: nil,
+      allow_force_pushes: false,
+      allow_deletions: false
+    }
+
+    case get(inst, path, tries: 1) do
+      {:ok, _} -> {:ok, :exists}
+      {:error, "HTTP 404" <> _} -> send_json(inst, "PUT", path, body)
+      error -> error
+    end
   end
 
   # the Git Database API: blobs, a tree on the parent's, a commit, then the ref, moved fast-forward only. A commit of

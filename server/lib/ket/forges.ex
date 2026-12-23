@@ -91,11 +91,18 @@ defmodule Ket.Forges do
   # `integrations.test`: one page of repositories and what the credentials can do
   def test(mod, inst) do
     with {:ok, repos} <- mod.repos(inst, limit: 5) do
+      # what the forge does not say of its credentials is in neither list
+      {writes, check} = Map.pop(mod.check(inst), :writes, %{})
+
+      {yes, no} =
+        Enum.split_with(~w(push open_pull_requests post_statuses), &(writes[&1] == true))
+
       {:ok,
-       Map.merge(mod.check(inst), %{
+       Map.merge(check, %{
          repositories: length(repos),
          sample: Enum.map(repos, & &1.full_name),
-         can: can(mod)
+         can: can(mod) ++ yes,
+         cannot: Enum.filter(no, &(writes[&1] == false))
        })}
     end
   end
