@@ -20,7 +20,6 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
-  rmSync,
   writeFileSync,
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -121,6 +120,12 @@ export async function drill({ docker, out, events, build, keep, log, now, files,
     }
     // what an earlier run that was cut off left behind
     await compose(["down", "-v", "--remove-orphans"], SOURCE);
+    // an earlier run's files belong to the image's user: only a container may delete them on native Linux
+    const fresh = "rm -rf /out/file && mkdir /out/file && chmod 777 /out/file";
+    await compose(
+      ["run", "--rm", "--no-deps", "-T", "--user", "0:0", "--entrypoint", "sh", "ket", "-c", fresh],
+      SOURCE,
+    );
     log("starting Ket on Postgres and ClickHouse");
     await compose(["up", "-d", "--wait", "r2", "hf"], SOURCE);
     await up(SOURCE);
@@ -129,7 +134,9 @@ export async function drill({ docker, out, events, build, keep, log, now, files,
     await step("fixture", SOURCE);
     await compose(["stop", "ket"], SOURCE);
 
-    const report = await ket(["backup", "check", "--json"], SOURCE);
+    // above it a table is only counted: every row of the drill is compared, however many events were asked for
+    const max = ["--checksum-max", String(Math.max(1_000_000, events * 2))];
+    const report = await ket(["backup", "check", "--json", ...max], SOURCE);
     write("expected.json", JSON.stringify(jsonOf(report.out), null, 2));
     for (const leg of LEGS) {
       log(`backup to ${leg.name}`);
@@ -155,7 +162,7 @@ export async function drill({ docker, out, events, build, keep, log, now, files,
         await ket(["backup", "restore", from, "--mode", "empty", "--yes", "--json"], leg);
         r.restore_s = seconds();
         const check = await ket(
-          ["backup", "check", "--against", "/out/expected.json", "--json"],
+          ["backup", "check", "--against", "/out/expected.json", "--json", ...max],
           leg,
           [0, 3],
         );
@@ -218,10 +225,9 @@ async function main() {
     process.exit(2);
   }
   const out = resolve(v.out);
-  rmSync(join(out, "file"), { recursive: true, force: true });
-  mkdirSync(join(out, "file"), { recursive: true });
+  mkdirSync(out, { recursive: true });
   // the image's user is not this one
-  for (const d of [out, join(out, "file")]) chmodSync(d, 0o777);
+  chmodSync(out, 0o777);
 
   const result = await drill({
     docker: realDocker,

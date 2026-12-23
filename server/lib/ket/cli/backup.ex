@@ -506,7 +506,7 @@ defmodule Ket.CLI.Backup do
           closed ++
             Check.problems(report) ++ if(expected, do: Check.compare(expected, report), else: [])
 
-        print_check(report, found, flags, opts)
+        print_check(report, found, expected, flags, opts)
         if found == [], do: 0, else: 3
       after
         if side, do: Migrate.close(side)
@@ -542,7 +542,7 @@ defmodule Ket.CLI.Backup do
     end
   end
 
-  defp print_check(report, found, flags, opts) do
+  defp print_check(report, found, expected, flags, opts) do
     if flags[:json] do
       IO.puts(Jason.encode!(Map.put(report, "problems", found), pretty: true))
     else
@@ -560,6 +560,8 @@ defmodule Ket.CLI.Backup do
         opts
       )
 
+      warn_counted(report, expected || %{}, opts)
+
       for m <- found, do: Prompt.status(:error, m, opts)
 
       ok =
@@ -568,6 +570,21 @@ defmodule Ket.CLI.Backup do
           else: "ready to serve"
 
       if found == [], do: Prompt.status(:ok, ok, opts)
+    end
+  end
+
+  defp warn_counted(report, expected, opts) do
+    case Enum.uniq(Check.only_counted(report) ++ Check.only_counted(expected)) do
+      [] ->
+        :ok
+
+      tables ->
+        Prompt.status(
+          :warn,
+          "only counted, their values were not compared: #{Enum.join(tables, ", ")} " <>
+            "(raise --checksum-max above their rows, for the --against report too)",
+          opts
+        )
     end
   end
 

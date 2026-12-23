@@ -102,6 +102,13 @@ defmodule Ket.Backups.Check do
   defp same_rows?(t, n, m) when t in @grows, do: m >= n
   defp same_rows?(_t, n, m), do: m == n
 
+  @doc "The analytics tables of a report that were counted but not compared by checksum (above `:checksum_max` rows)."
+  @spec only_counted(map) :: [String.t()]
+  def only_counted(report) do
+    for({t, %{"rows" => _, "checksum" => nil}} <- report["analytics"] || %{}, do: t)
+    |> Enum.sort()
+  end
+
   # nil: that part was not checked on one of the sides
   defp differs(_what, nil, _), do: []
   defp differs(_what, _, nil), do: []
@@ -193,7 +200,7 @@ defmodule Ket.Backups.Check do
           "appId" => "ket-check-#{i}",
           "anonymousId" => "ket-check-anon-#{i}",
           "email" => "user#{i}@example.com",
-          "traits" => %{"plan" => Enum.at(@plans, rem(i, 3)), "age" => 15 + i}
+          "props" => %{"plan" => Enum.at(@plans, rem(i, 3)), "age" => 15 + i}
         },
         "geo" => %{"country" => Enum.at(@countries, rem(i, 4))}
       }

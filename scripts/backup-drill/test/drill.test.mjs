@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { drill, jsonOf, LEGS, regressions } from "../drill.mjs";
 
 /** Runs the drill; `answer(line)` may return `{code, out, err}` for a docker command line. */
-async function run(answer = () => undefined) {
+async function run(answer = () => undefined, events = 5) {
   const calls = [];
   const written = {};
   let clock = 0;
@@ -19,7 +19,7 @@ async function run(answer = () => undefined) {
       return { code: 0, out: json, err: "", ...answer(line, env) };
     },
     out: "/out",
-    events: 5,
+    events,
     build: false,
     keep: false,
     log: () => {},
@@ -40,6 +40,8 @@ test("every backup is made before anything is destroyed, and each leg restores i
     lines.filter((l, i) => i < destroyed && /backup create/.test(l)).length,
     LEGS.length,
   );
+  const emptied = at(/run .*--user 0:0 .*rm -rf \/out\/file/);
+  assert.ok(emptied >= 0 && emptied < at(/backup create/), "an earlier run's files are gone");
   assert.ok(at(/stop ket/) < at(/backup check --json/), "nothing writes while the report is taken");
   let from = 0;
   for (const leg of LEGS) {
@@ -64,6 +66,13 @@ test("every backup is made before anything is destroyed, and each leg restores i
   // the leg on SQLite and DuckDB starts no database
   const sqlite = calls.filter((c) => c.env.DRILL_APP_DB_URL.startsWith("file:"));
   assert.ok(sqlite.length > 0 && !sqlite.some((c) => /up .*(postgres|clickhouse)/.test(c.line)));
+});
+
+test("every event is compared by checksum, however many there are", async () => {
+  const { lines } = await run(undefined, 2_000_000);
+  const checks = lines.filter((l) => l.includes("backup check"));
+  assert.equal(checks.length, LEGS.length + 1);
+  assert.ok(checks.every((l) => l.includes("--checksum-max 4000000")));
 });
 
 test("a leg that differs fails the drill, the others still run, and the stack is removed", async () => {

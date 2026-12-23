@@ -298,7 +298,7 @@ The report holds, for the whole instance:
 
 So the two sides may run different databases. The report contains counts and hashes, no data and no secrets. The
 checksum reads every row: tables above `--checksum-max` rows (default 1000000) are only counted, `0` counts all of
-them. With `--against`, a running Ket is refused, because rows it writes would show up as differences.
+them, and the command names the tables it only counted. With `--against`, a running Ket is refused, because rows it writes would show up as differences.
 
 ### Restore drill
 
@@ -309,6 +309,16 @@ Repeat this on a schedule, not only after an incident; once per release or per q
 ./ket-setup restore --from "r2://<account_id>/ket-backups/instance/2026/12/bkp_01jf3….ketbak" --name ket-drill
 docker exec ket-drill /opt/ket/bin/ket-entry backup check
 ./ket-setup uninstall --name ket-drill --volumes
+```
+
+On DuckDB the check needs Ket stopped. Replace the `docker exec` line with a check in a container of its own, with the
+same settings, volumes and network:
+
+```sh
+docker stop ket-drill
+docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' ket-drill > drill.env
+docker run --rm --env-file drill.env --volumes-from ket-drill --network ket-drill \
+  "$(docker inspect -f '{{.Config.Image}}' ket-drill)" backup check
 ```
 
 Write down how long it took: that is your recovery time (RTO). A restored copy has the same plans, webhooks and

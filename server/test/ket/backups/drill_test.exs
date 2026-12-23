@@ -66,7 +66,8 @@ defmodule Ket.Backups.DrillTest do
 
     for {key, rule} <- [
           {"half", %{"expr" => "true", "rollout" => 50_000, "split" => [["on", 100_000]]}},
-          {"italians", %{"expr" => ~s(geo.country == "IT"), "serve" => "on"}}
+          {"italians", %{"expr" => ~s(geo.country == "IT"), "serve" => "on"}},
+          {"grown-ups", %{"expr" => "user.props.age >= 40", "serve" => "on"}}
         ] do
       {:ok, _} = Flags.create(p.id, %{key: key, name: key, value_type: "boolean"}, admin)
       {:ok, _} = Flags.update(env.id, key, %{rules: [rule]}, admin)
@@ -177,12 +178,14 @@ defmodule Ket.Backups.DrillTest do
 
   defp json(report), do: report |> Jason.encode!() |> Jason.decode!()
 
+  # three backups and three whole restores: over a minute on a busy host
+  @tag timeout: 300_000
   test "a file, an R2 and a Hugging Face backup restore cross-kind into the same instance", c do
     {0, out, _} = ket(["backup", "check", "--json"], c)
     expected = Jason.decode!(out)
     assert expected["problems"] == []
     assert %{"rows" => 20, "checksum" => <<_::binary>>} = expected["analytics"]["events"]
-    assert %{"flags" => 2} = expected["flags"][c.env.id]
+    assert %{"flags" => 3} = expected["flags"][c.env.id]
 
     assert %{"bundle" => true, "handlers" => ["events.trigger:signup"], "version" => 1} =
              expected["scripts"]["#{c.env.id}/welcome/stable"]
@@ -224,6 +227,19 @@ defmodule Ket.Backups.DrillTest do
   # what the drill is for: a restore that lost or changed something is seen
   defp assert_noticed(c, target, expected) do
     %{app: app, to: to} = target
+
+    # a rule on a user property with another threshold (what is evaluated is its compiled form)
+    where = "WHERE rules LIKE '%user.props.age >= 40%'"
+
+    assert %{rows: [[rules]]} =
+             Conn.query!(app, "SELECT rules FROM flag_env_states #{where}")
+
+    assert rules =~ ",40]"
+    Conn.query!(app, "UPDATE flag_env_states SET rules = replace(rules, ',40]', ',18]') #{where}")
+    Ket.Repo.impl().put_dynamic_repo(Ket.Repo.impl())
+    assert [changed] = Check.compare(expected, check(target, expected))
+    assert changed =~ "flag evaluations of #{c.env.id}"
+
     Conn.query!(app, "UPDATE flag_env_states SET enabled = 0")
     File.rm_rf!(Path.join(c.dir, "file/script-bundles"))
 
@@ -255,6 +271,9 @@ defmodule Ket.Backups.DrillTest do
     assert out <> err =~ "analytics events"
     {3, out, _} = ket(["backup", "check", "--against", report, "--json"], c)
     assert [_ | _] = Jason.decode!(out)["problems"]
+
+    {0, out, _} = ket(["backup", "check", "--checksum-max", "1"], c)
+    assert out =~ ~r/only counted, their values were not compared: .*events/
 
     {3, out, err} = ket(["backup", "check"], c, %{}, :none)
     assert out <> err =~ "analytics database did not open"
