@@ -18,6 +18,39 @@ Requirements: Ket reachable from the internet over https (`KET_PUBLIC_URL`), and
 Observability export. Cloudflare prices exported events; see its
 [observability pricing](https://developers.cloudflare.com/observability/pricing/).
 
+## In the dashboard
+
+**Settings > Integrations > Add > Cloudflare** opens "Connect Cloudflare". It also opens from the empty Traces and Logs
+pages, and from Requests when requests come through Cloudflare and nothing is connected. Choose the environment and one of
+two ways:
+
+| | API token | Copy and paste |
+|---|---|---|
+| Ket's access to Cloudflare | a token you create for it | none |
+| Destinations | made by Ket | you enter the values, in the order of Cloudflare's form |
+| Workers | turned on after a preview of the Wrangler lines | you add the Wrangler lines and deploy |
+| Logpush, metrics | chosen in the next steps, or skipped | a job by hand under **Logpush** |
+| Who may | organization admins, or whoever manages a connection that exists | members with `integrations:write` and `keys:write` |
+
+The last step waits for the first delivery and marks each destination when it arrives. You can close it: the same state is
+on the Cloudflare page. A step you skipped is there too.
+
+The page, **Settings > Integrations > Cloudflare**, has five tabs:
+
+| Tab | What it has |
+|---|---|
+| Overview | the connection with **Check now** and **Replace token**, the destinations, what already sends here from Cloudflare with **Take over**, and everything Ket created with **Remove from Cloudflare** |
+| Workers | every Worker with where its traces and logs go, the Workers a deploy turned off with **Turn on again**, and the Tail Worker |
+| Logpush | the jobs, their datasets, filters and keys, and jobs that already deliver here |
+| Metrics | usage and estimated cost, tracked Workers, Cron Triggers, and Ket's share of the query limit |
+| Zones | traffic metrics and trace settings per zone |
+
+Workers, Metrics and Zones need a connection. Click a destination, Worker or job for its delivery seen from both sides, its counters, limits and key. **New key** makes a
+new one: Ket sets it at Cloudflare itself for a managed destination, and shows it once for a pasted one. The old key works
+for one more day, or until the new one delivers.
+
+The sections below do the same through the API.
+
 ## Send traces and logs
 
 Create the destinations of an environment. Each signal gets its own, with its own key, and the answer shows each key
@@ -591,6 +624,7 @@ cloudflare.deliveryChanged.background = async (ctx) => {
 | `verified_at` stays empty | Cloudflare does not reach Ket. Check that `KET_PUBLIC_URL` is an https address reachable from the internet with a public certificate. |
 | 401 at Cloudflare | The key was rotated and its grace is over, or the destination was deleted in Ket. Issue a key with `cloudflare_destinations.rotate_key`. |
 | 403, "takes traces only" | The endpoint belongs to the other signal. Each destination has its own URL. |
+| The dialog shows "Waiting" for long | The Workers were not deployed since, or got no request. Close it, and look at the destination on the Cloudflare page later: it says what to check. |
 | Verified, but no data | The Worker does not name the destination in its Wrangler config, or was not deployed since. |
 | The service is `cloudflare-worker` | No item of the invocation in that request named its script, a known gap in Cloudflare's export. The spans keep their other attributes. |
 | "already has a destination" | Another destination in the account has the name. Adopt it, or pass another `name`. |

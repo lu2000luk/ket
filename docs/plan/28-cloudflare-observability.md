@@ -304,12 +304,23 @@ Every write is an audit entry with the Cloudflare request id, and `cloudflare.st
 - Audit entries of these Ops have `cloudflare_request_id` (`cf-ray`), one or a list. Such an Op cannot be part of an atomic batch (`not_in_transaction`).
 - `cloudflare.remove` undoes workers, then destinations, and lists what failed. The Logpush jobs of #582 join its list when both are merged.
 
+**As built (Milestone H, #588): the dialog and the page.** `apps/web/src/components/cloudflare/`: `connect.tsx` (the dialog, both modes in one stepper), `token.tsx`, `paste-steps.tsx`, `api-steps.tsx`, `logpush-step.tsx`, `banner.tsx`, and the page `/settings/integrations/cloudflare` with the tabs Overview, Workers, Logpush, Metrics and Zones (`overview.tsx`, `workers.tsx`, `logpush.tsx`, `metrics.tsx`, `zones.tsx`; `?connection=` when there are several). Differences:
+
+- The entry points of §8.1 open the same dialog. The catalog and a `cloudflare` row in the integrations list lead to it and to the page in place of the generic form. The banner on `/requests` floats over the end of the list, so it moves nothing, and is dismissed per environment.
+- API mode is the default for organization admins, copy-paste for others. An existing connection can be used again, so a second environment needs no token.
+- "Send a test" stays out (§8.2). Both modes end in a list that asks every few seconds until each destination delivered; it can be closed.
+- Each step is idempotent: "Back" shows what was made, a retry repeats only what failed, and closing the dialog keeps it all. A pasted key is shown until the dialog closes; "New key" makes another.
+- The Tail Worker (§19) is set up from the Workers tab, the trace settings of a zone (§13.2) from Zones. The usage card of §19 is on Metrics.
+- New Op `cloudflare_zones.list` (§17): the zones for the Logpush step and the Zones tab.
+
 ## 9. Delivery health
 
 - Per destination and job: Ket's side (last delivery, items per minute, rejects by reason, dedupes) and, in API mode, Cloudflare's side (`jobStatus.last_complete`, `last_error`, `error_message`; Logpush `last_complete`, `last_error`, `error_message`).
 - **Silence.** A binding with no delivery for `silence_after` (default 30 min, per binding; off for workers with little traffic) is `silent`, shown on the integrations page, and fires **cloudflare.deliveryChanged** and the alert metric `cloudflare.delivery` (§15.4); Cloudflare-side errors do too. A binding that never received anything after 24 h shows the checklist (destination name matches, worker redeployed, persist and sampling, the key not revoked).
 
 **As built (Milestone H, #581).** `Ket.Cloudflare.Delivery`: `delivery {state, reason, checklist}` on every destination, with the states `failing`, `export_removed`, `silent`, `waiting` and `ok` (the first that holds). `silence_after_s` per destination, else `KET_CLOUDFLARE_SILENCE_AFTER_S` (1800, 0 = never); the last delivery is written every `KET_CLOUDFLARE_FLUSH_S`, so a silence shorter than that plus a minute is not seen. A destination that never got data is `waiting`, not `silent`, and has the checklist after `KET_CLOUDFLARE_FIRST_DELIVERY_H` (24). Cloudflare's side (`jobStatus`, the workers, and `problem`: deleted, turned off or another URL there) is read by the health check and ignored when it is over an hour old. Rates per minute are not kept: the row has totals. **cloudflare.deliveryChanged** is #586, on these states.
+
+**As built (Milestone H, #588).** The state is a badge on Overview and Logpush; the sheet of a destination or job has both sides, the reason, the checklist, the counters that are not zero, the limits and "New key". A Worker whose export a deploy removed is named above the Workers list with "Turn on again", and its sheet shows the lines to commit.
 
 # Part C — Logpush to Ket
 
@@ -379,6 +390,8 @@ Every dataset passes the env's PII policy at ingest (06 §5.4) like OTLP logs; `
 - **Annotations** use kind `deploy` for workers and the new automatic kind `infra` (22 §19) for the rest; `page_rules` and `logpush` are off unless the job asks. At most `KET_LOGPUSH_MAX_ANNOTATIONS` (50) per chunk; `last_error` counts the rest.
 - **API mode writes outside the Op's transaction** (`prepare/3`), because Cloudflare uploads the test file before it answers: these Ops refuse to run inside an atomic batch. A PUT with `filter: ""` clears a filter **[verify: Cloudflare's reference does not say how a filter is removed]**.
 - Not here: the `cloudflare.delivery` series and the silence alert (#581), the `cloudflare.security` series (#585), crash occurrences of worker exceptions (#587).
+
+**As built (Milestone H, #588): §12 in the dashboard.** The Logpush step picks datasets and zones and lists the jobs it will make; what exists already for a dataset and zone is left out. The Logpush tab lists the jobs with "New job" and "Take over" for the unmanaged ones; a job's sheet edits its filter, share, edge mode, annotations and silence. Without a connection "New job" makes the values to paste (`destination_conf` and the `curl`).
 
 # Part D — Correlation
 
@@ -533,6 +546,7 @@ All are in the Op registry (REST, MCP, the agent's tools, scripts through the Op
 | `cloudflare_logpush.list`, `cloudflare_logpush.get` | `integrations:read` | §12: Logpush jobs Ket created or adopted, with dataset, fields, state and last error |
 | `cloudflare_logpush.create`, `cloudflare_logpush.adopt`, `cloudflare_logpush.rotate_key` | `integrations:write` + `keys:write`; with a connection also `integrations:admin` where it lives | §12: create a job (by hand or at Cloudflare), take over one that already delivers here, replace its key; `create` and `rotate_key` are `rest`-only |
 | `cloudflare_logpush.update`, `cloudflare_logpush.delete` | `integrations:write`, `integrations:delete`; with a connection also `integrations:admin` | §12: change and remove a job, at Cloudflare too when Ket made or adopted it |
+| `cloudflare_zones.list` | `integrations:read` | §12, §13.2: the zones a connection's token reaches, searched by domain |
 | `cloudflare_logpush.guide` | `integrations:read` | §10.4: the `destination_conf` string, body and field list to paste in copy-paste mode |
 | `cloudflare_edge.http_log` | `analytics:read` | one Cloudflare HTTP request row by ray id or Ket request id (§14); masked without `pii:read` |
 | `cloudflare_metrics.streams`, `cloudflare_metrics.backfill` | `monitors:read` / `monitors:write` | §15: stream intervals, watermarks, throttling; history backfill |
