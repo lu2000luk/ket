@@ -35,6 +35,7 @@ import { NODE_SHOTS } from "./shots.nodes";
 import { OBS_TILE_SHOTS } from "./shots.obs-tiles";
 import { OBSERVABILITY_SHOTS } from "./shots.observability";
 import { OTEL_SHOTS } from "./shots.otel";
+import { PEERING_SHOTS } from "./shots.peering";
 import { railwayShots } from "./shots.railway";
 import { reportShots } from "./shots.reports";
 import { REQUEST_SHOTS } from "./shots.requests";
@@ -787,6 +788,7 @@ const PAGE_SHOTS: Shot[] = [
   ...GUARD_SHOTS,
   ...GIT_SHOTS,
   ...ICON_SHOTS,
+  ...PEERING_SHOTS,
   ...OTEL_SHOTS,
   ...REQUEST_SHOTS,
   ...MARKETING_SHOTS,
