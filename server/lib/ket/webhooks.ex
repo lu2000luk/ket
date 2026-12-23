@@ -123,9 +123,25 @@ defmodule Ket.Webhooks do
                       integration.recovered backup.succeeded backup.failed backup.verify_failed
                       restore.started restore.finished restore.failed ad_spend.token_refresh_failed
                       release.created annotation.created annotation.updated annotation.deleted
-                      release.imported legal_document.expiring forge_pr.opened git_source.failing
+                      release.imported legal_document.expiring legal_document.signed
+                      legal_document.declined legal_document.signature_expired forge_pr.opened git_source.failing
                       git_source.recovered git_source.write_failed)
 
+  @legal_document_example %{
+    id: "lgd_01h455vb4pex5vsknk084sn02q",
+    project_id: "prj_01h455vb4pex5vsknk084sn02q",
+    number: "DPA-2026-0001",
+    type: "dpa",
+    title: "Data Processing Agreement",
+    status: "ready",
+    party_id: "lgp_01h455vb4pex5vsknk084sn02q",
+    effective_at: "2026-12-10",
+    expires_at: nil,
+    renewal_days: nil,
+    envelope_id: "lge_01h455vb4pex5vsknk084sn02q",
+    completed_at: nil,
+    sha256: nil
+  }
   @git_source_example %{
     project_id: "prj_01h455vb4pex5vsknk084sn02q",
     integration_id: "int_01h455vb4pex5vsknk084sn02q",
@@ -297,6 +313,27 @@ defmodule Ket.Webhooks do
         expires_at: "2027-01-01",
         renewal_days: 60
       }
+    },
+    "legal_document.signed" => %{
+      description:
+        "Everybody has signed a legal document (22 §14.1): the signed PDF is stored (legal_envelopes.download) and " <>
+          "`sha256` is its hash. Names of signers are not in the event.",
+      example:
+        Map.merge(@legal_document_example, %{
+          status: "signed",
+          completed_at: "2026-12-11T10:00:00.000000Z",
+          sha256: "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+        })
+    },
+    "legal_document.declined" => %{
+      description:
+        "A signer declined, which ends the envelope (22 §14.1). The reason is in legal_envelopes.get.",
+      example: Map.put(@legal_document_example, :status, "declined")
+    },
+    "legal_document.signature_expired" => %{
+      description:
+        "Not everybody signed in time (22 §14.1): the envelope is closed and the document `ready` again.",
+      example: @legal_document_example
     },
     "restore.started" => %{
       description:

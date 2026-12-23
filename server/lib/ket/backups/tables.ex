@@ -44,7 +44,7 @@ defmodule Ket.Backups.Tables do
     ai_satisfaction_models ai_search_providers behavior_spaces clients cohorts computed_definitions config_vars
     connectors dashboards debug_artifact_uploads debug_artifacts digests elixir_hook_versions event_definitions
     flag_code_refs flag_lifecycle_states flags forge_pull_requests forge_sources git_objects git_repos git_sources
-    group_types insights legal_documents legal_parties legal_settings legal_templates message_templates metrics offers
+    group_types insights legal_documents legal_envelopes legal_parties legal_settings legal_templates message_templates metrics offers
     project_counters project_grants property_definitions registries releases script_versions scripts secrets
     subscription_topics surveys ui_items event_permissions)
   @org ~w(alert_deliveries audit_checkpoints audit_sinks ket_shares memberships oauth_codes oauth_grants sso_connections
@@ -86,6 +86,8 @@ defmodule Ket.Backups.Tables do
     # 22 §12: the versions travel with their template or document; the PDFs are objects
     "legal_template_versions" => {:via, "template_id", "legal_templates", "id"},
     "legal_document_versions" => {:via, "document_id", "legal_documents", "id"},
+    "legal_events" => {:via, "envelope_id", "legal_envelopes", "id"},
+    "legal_signers" => {:via, "envelope_id", "legal_envelopes", "id"},
     "policy_models" => {:via, "policy_id", "policies", "id"},
     "revenue_subscriptions" => {:via, "source_id", "revenue_sources", "id"},
     "script_hooks" => {:via, "script_version_id", "script_versions", "id"},

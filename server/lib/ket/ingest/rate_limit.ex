@@ -28,7 +28,8 @@ defmodule Ket.Ingest.RateLimit do
     flags_sk: {20_000, 100_000},
     flags_ip: {200, 1_000},
     webhook_unknown: {5, 20},
-    data_requests: {1, 20}
+    data_requests: {1, 20},
+    legal: {2, 40}
   }
 
   @doc false
@@ -217,9 +218,18 @@ defmodule Ket.Ingest.RateLimit do
   20 (IPv6 per /64); `rates: %{data_requests: ...}` overrides. `{:error, seconds}` is the `Retry-After`.
   """
   @spec check_data_requests(String.t()) :: :ok | {:error, pos_integer()}
-  def check_data_requests(ip) do
-    {rate, burst} = limit(:data_requests)
-    take({:data_requests, ip_bucket(ip)}, 1, rate, burst)
+  def check_data_requests(ip), do: check_public(:data_requests, ip)
+
+  @doc """
+  Takes one call of the public signing and verification pages (22 §14, §25) from the client IP's bucket, 2/s with a
+  burst of 40 (IPv6 per /64); `rates: %{legal: ...}` overrides.
+  """
+  @spec check_legal(String.t()) :: :ok | {:error, pos_integer()}
+  def check_legal(ip), do: check_public(:legal, ip)
+
+  defp check_public(kind, ip) do
+    {rate, burst} = limit(kind)
+    take({kind, ip_bucket(ip)}, 1, rate, burst)
   rescue
     e in ArgumentError ->
       if :ets.whereis(@table) == :undefined, do: :ok, else: reraise(e, __STACKTRACE__)
