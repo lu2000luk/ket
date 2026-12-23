@@ -139,6 +139,7 @@ export const enSettings = {
   "admin.setting.cloudflare_dedupe_s": "Cloudflare resend window",
   "admin.setting.cloudflare_first_delivery_h": "Cloudflare first delivery wait",
   "admin.setting.cloudflare_flush_s": "Cloudflare counter interval",
+  "admin.setting.cloudflare_join_window_s": "Worker trace match window",
   "admin.setting.cloudflare_items_per_min": "Cloudflare items per minute",
   "admin.setting.cloudflare_max_accounts": "Cloudflare accounts per connection",
   "admin.setting.cloudflare_max_destinations": "Cloudflare destinations per environment",

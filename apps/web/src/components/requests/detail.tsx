@@ -1,7 +1,8 @@
 // One kept request (13 §19 `/requests/$requestId`, `/admin/requests/$requestId`): the facts header with one chip per
 // linked record the viewer may open, the flamegraph (or the #237 waterfall) with the critical path, cached and
-// post-response marks and a span drawer, and the follow-up work that ran after the request. A request through Railway's
-// edge gets the Edge section and edge bars in the waterfall; an edge id Ket never saw opens its HTTP log (27 §11).
+// post-response marks and a span drawer, and the follow-up work that ran after the request. A request through an edge
+// (Railway, Cloudflare) gets the Edge section and edge bars in the waterfall, one a Worker made or served the Worker's
+// spans and log lines too; an edge id Ket never saw opens its HTTP log (27 §11, 28 §14).
 import { Link } from "@tanstack/react-router";
 import { ClipboardCopy } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -27,6 +28,7 @@ import {
   criticalPath,
   fmtUs,
   idKind,
+  isRay,
   ketSpans,
   type ReqSpan,
   type RequestTraceDetail,
@@ -34,12 +36,14 @@ import {
   responseEnd,
   rootOf,
   SPAN_CATEGORIES,
+  spanEdge,
   spanLink,
   statusTone,
   type TraceEdge,
   waterfallSpans,
 } from "@/lib/requests";
 import { toast } from "@/lib/toast";
+import { CLOUDFLARE_CHIP, hasLogs, RequestLogs } from "./cloudflare";
 import { EdgeOnlyPage, EdgeSection } from "./edge";
 import { RequestExportMenu } from "./export-menu";
 import { cachedStyle, categoryFill, ERROR_FILL, Flamegraph } from "./flamegraph";
@@ -159,7 +163,7 @@ export function RequestDetailPage({
   );
   // an id no kept request has may be an edge request id Ket never saw (edge only): its HTTP log
   const edgeOnly = useOpQuery<TraceEdge>(
-    op === "request_traces.get" ? "railway_edge.http_log" : "railway_edge.http_log_instance",
+    `${isRay(id) ? "cloudflare_edge" : "railway_edge"}.http_log${op === "request_traces.get" ? "" : "_instance"}`,
     { ...input, id },
     { enabled: notKept(q.error) && idKind(id) === "client", retry: false },
   );
@@ -167,7 +171,10 @@ export function RequestDetailPage({
   const [open, setOpen] = useState<string | null>(null);
   const waterfallView = view === "waterfall";
   const d = q.data;
-  // the flamegraph shows Ket's spans; the waterfall adds the edge (Railway's spans, or bars from its HTTP log)
+  const envId = typeof input.env_id === "string" ? input.env_id : undefined;
+  const logs = !!d && hasLogs(d, envId);
+  const logsView = view === "logs" && logs;
+  // the flamegraph shows Ket's spans; the waterfall adds the edge (its spans, or bars from its HTTP log)
   const own = useMemo(() => (d ? ketSpans(d.spans) : []), [d]);
   const wf = useMemo(() => (d ? waterfallSpans(d) : { spans: [], offsetUs: 0 }), [d]);
   const shown = waterfallView ? wf.spans : own;
@@ -200,7 +207,8 @@ export function RequestDetailPage({
         <Page>
           <EmptyState
             variant="no-results"
-            title={t("reqtrace.missing")}
+            title={t(isRay(id) ? "reqtrace.cf.ray_missing" : "reqtrace.missing")}
+            description={isRay(id) ? t("reqtrace.cf.ray_missing_body") : undefined}
             action={
               <Button variant="outline" render={<Link to={listHref as "/"} />}>
                 {t("reqtrace.all")}
@@ -250,6 +258,7 @@ export function RequestDetailPage({
               {t("reqtrace.cached")}
             </span>
           )}
+          {r && spanEdge(r) === "cloudflare" && CLOUDFLARE_CHIP}
           {r && <NodeChip span={r} own={tr.node} />}
         </>
       );
@@ -420,8 +429,8 @@ export function RequestDetailPage({
       <section className="flex min-w-0 flex-col gap-3" aria-label={t("reqtrace.spans")}>
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <SegmentedControl role="group" aria-label={t("reqtrace.view")}>
-            {(["flame", "waterfall"] as const).map((v) => {
-              const on = (view ?? "flame") === v;
+            {(["flame", "waterfall", ...(logs ? (["logs"] as const) : [])] as const).map((v) => {
+              const on = (logsView ? "logs" : waterfallView ? "waterfall" : "flame") === v;
               return (
                 <SegmentedControlItem
                   key={v}
@@ -429,14 +438,20 @@ export function RequestDetailPage({
                   data-pressed={on ? "" : undefined}
                   onClick={() => setView(v === "flame" ? undefined : v)}
                 >
-                  {v === "flame" ? t("reqtrace.flamegraph") : t("otel.waterfall")}
+                  {v === "flame"
+                    ? t("reqtrace.flamegraph")
+                    : v === "logs"
+                      ? t("reqtrace.logs")
+                      : t("otel.waterfall")}
                 </SegmentedControlItem>
               );
             })}
           </SegmentedControl>
-          <Legend spans={shown} />
+          {!logsView && <Legend spans={shown} />}
         </div>
-        {waterfallView ? (
+        {logsView ? (
+          <RequestLogs d={d} envId={envId} />
+        ) : waterfallView ? (
           <Waterfall trace={otel} decor={decor} />
         ) : (
           <Flamegraph

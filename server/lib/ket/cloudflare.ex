@@ -16,6 +16,8 @@ defmodule Ket.Cloudflare do
   - **Worker metrics** (#585, 28 §15): `Ket.Cloudflare.Poller` reads the tracked workers' and zones' analytics
     (`Workers`, `Queries`) into KRM series (`Mapping`) on platform monitors (`Monitors`); `Events` counts the
     exceptions and security events Cloudflare delivered, for the alert metrics.
+  - **Requests** (#583, 28 §13-§14): `Ket.Cloudflare.Edge` answers Cloudflare's side of one request by ray id (the HTTP
+    row, firewall events, the Worker's run); `Ket.Traces.Workers` joins Worker spans to request traces.
   """
   use Boundary,
     deps: [
@@ -34,6 +36,7 @@ defmodule Ket.Cloudflare do
       Ket.Railway,
       Ket.Repo,
       Ket.Tenancy,
+      Ket.Trace,
       Ket.Traces,
       Ket.Types.JSON,
       Ket.Wire
@@ -43,6 +46,7 @@ defmodule Ket.Cloudflare do
       Delivery,
       Destination,
       Destinations,
+      Edge,
       Events,
       Kind,
       Logpush,

@@ -31,8 +31,9 @@ hours). Needs instance admin. Paged with limit and after.
 | `org_id` | path | string | yes | Organization id (`org_...`) |
 | `after` | query | string |  | `next` of the previous page |
 | `deployment_id` | query | string |  |  |
+| `edge_kind` | query | "railway" \| "cloudflare" |  | only this edge's logs (default both) |
 | `edge_only` | query | boolean |  | true: only requests Ket never saw; false: only requests Ket kept |
-| `edge_region` | query | string |  |  |
+| `edge_region` | query | string |  | a Railway region or a Cloudflare data center (FRA) |
 | `from` | query | string (date-time) |  | default 24 hours ago |
 | `limit` | query | integer |  | page size (default 50) |
 | `replica_id` | query | string |  |  |
@@ -59,8 +60,10 @@ Response `200`:
 {
   "logs": [
     {
+      "cloudflare": null,
       "deployment_id": "9b8c7d6e-5f40-4a1b-9c2d-3e4f5a6b7c8d",
       "downstream_proto": "HTTP/2.0",
+      "edge_kind": "railway",
       "edge_only": true,
       "edge_region": "us-west2",
       "edge_request_id": "Xq1Lz9TpRmKc2bN7wE4dYg",

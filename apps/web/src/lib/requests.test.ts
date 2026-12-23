@@ -6,11 +6,15 @@ import {
   type EdgeHttpLog,
   flame,
   idKind,
+  isRay,
   ketSpans,
   linkHref,
+  mergeLogs,
   normalizeId,
   type ReqSpan,
+  raysOf,
   responseEnd,
+  scriptLogs,
   selfTime,
   spanCategory,
   spanLabel,
@@ -245,5 +249,80 @@ describe("edge spans (27 §11.2, #568)", () => {
 
   it("is Ket's spans alone without an edge log", () => {
     expect(waterfallSpans({ spans: own, trace, edge: null })).toEqual({ spans: own, offsetUs: 0 });
+  });
+});
+
+describe("Cloudflare (28 §14, #584)", () => {
+  const TS = "2026-12-10T10:00:00.000Z";
+  const at = (ms: number) => new Date(Date.parse(TS) + ms).toISOString();
+  const log = (x: Partial<EdgeHttpLog>) =>
+    ({
+      edge_kind: "cloudflare",
+      status: 200,
+      total_ms: 40,
+      upstream_ms: 20,
+      edge_region: "FRA",
+      ...x,
+    }) as EdgeHttpLog;
+  const own = [span("root", null, 0, 8_000)];
+  const trace = { ts: TS, edge_queue_us: 0, edge_region: "FRA" } as never;
+
+  it("draws the edge from its own start, without a queue nobody measured", () => {
+    const { spans, offsetUs } = waterfallSpans({
+      spans: own,
+      trace,
+      edge: { http_log: log({ ts: at(-12) }) } as never,
+    });
+    expect(offsetUs).toBe(12_000);
+    expect(spans.map((s) => [s.name, s.start_us, s.duration_us])).toEqual([
+      ["cloudflare.edge FRA", 0, 40_000],
+      ["edge.upstream", 12_000, 20_000],
+      ["root", 12_000, 8_000],
+    ]);
+  });
+
+  it("starts at Ket's root when the clocks disagree", () => {
+    for (const ts of [at(5), at(-30_000)])
+      expect(
+        waterfallSpans({ spans: own, trace, edge: { http_log: log({ ts }) } as never }).offsetUs,
+      ).toBe(0);
+  });
+
+  it("knows a ray id with and without the data center, and lists the request's rays once", () => {
+    for (const id of ["8f3a1c2d4e5f6071", "8f3a1c2d4e5f6071-FRA"]) expect(isRay(id)).toBe(true);
+    for (const id of ["8F3A1C2D4E5F6071", "8f3a1c2d4e5f6071-fra", "8f3a1c2d4e5f607"])
+      expect(isRay(id)).toBe(false);
+    const links = ["8f3a1c2d4e5f6071", "8f3a1c2b99aa0b1c-AMS"].map((id) => ({
+      kind: "cloudflare_ray",
+      id,
+    }));
+    const t = { edge_kind: "cloudflare", edge_request_id: "8f3a1c2d4e5f6071-FRA" };
+    expect(raysOf({ trace: t, links } as never)).toEqual(["8f3a1c2d4e5f6071", "8f3a1c2b99aa0b1c"]);
+    // a Worker without the SDK: the HTTP row names the ray its lines are stored under
+    const edge = { http_log: { cloudflare: { parent_ray_id: "8f3a1c2b99aa0b1d" } } };
+    expect(raysOf({ trace: t, links, edge } as never)).toEqual([
+      "8f3a1c2d4e5f6071",
+      "8f3a1c2b99aa0b1c",
+      "8f3a1c2b99aa0b1d",
+    ]);
+    // another edge's id is no ray
+    expect(raysOf({ trace: { ...t, edge_kind: "railway" }, links: [] } as never)).toEqual([]);
+  });
+
+  it("puts script lines and Worker lines in one list, at their own time", () => {
+    const line = {
+      name: "log",
+      offset_us: 7_000,
+      attributes: { "log.level": "warn", "log.message": "slow" },
+    };
+    const spans = [
+      span("worker", null, 0, 20_000, { attributes: { "ket.source": "cloudflare" } }),
+      // Ket's root began 5 ms after the Worker
+      span("root", "worker", 5_000, 13_000, { events: [line as never] }),
+    ];
+    const script = scriptLogs(spans, { ts: TS, trace_id: "t" });
+    expect(script).toMatchObject([{ ts: at(2), severity_number: 13, body: "slow", scope: "root" }]);
+    const worker = { ...script[0], ts: at(-3), service: "shop-api", body: "start" };
+    expect(mergeLogs(script, [worker], [worker]).map((l) => l.body)).toEqual(["start", "slow"]);
   });
 });

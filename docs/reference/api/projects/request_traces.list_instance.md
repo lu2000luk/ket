@@ -30,9 +30,9 @@ last 24 hours). Kept per request_trace_settings.get_instance. Needs instance adm
 | `org_id` | path | string | yes | Organization id (`org_...`) |
 | `after` | query | string |  | `next` of the previous page |
 | `deployment_id` | query | string |  | a Railway deployment id |
-| `edge_kind` | query | string |  | railway: came through Railway's edge |
-| `edge_region` | query | string |  | the edge's region, e.g. us-west2 |
-| `edge_request_id` | query | string |  | the edge's request id |
+| `edge_kind` | query | string |  | railway or cloudflare: came through that edge |
+| `edge_region` | query | string |  | the edge's region, e.g. us-west2, or a Cloudflare data center, e.g. FRA |
+| `edge_request_id` | query | string |  | the edge's request id; a Cloudflare ray id with or without its data center |
 | `error_code` | query | string |  |  |
 | `from` | query | string (date-time) |  | default 24 hours ago |
 | `has_error` | query | boolean |  | 5xx, a failed span or an error code |

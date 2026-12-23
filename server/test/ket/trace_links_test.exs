@@ -17,7 +17,7 @@ defmodule Ket.TraceLinksTest do
     assert Links.kinds() ==
              Enum.sort(
                ~w(ai_request script_invocation agent_run crash webhook_delivery flag_explain job
-                          event_batch journey_enrollment message_delivery customer_trace)
+                          event_batch journey_enrollment message_delivery customer_trace cloudflare_ray)
              )
 
     for kind <- Links.kinds() do

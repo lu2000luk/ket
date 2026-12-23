@@ -470,6 +470,8 @@ defmodule Ket.Ops do
     Ket.Ops.CloudflareDestinations.List,
     Ket.Ops.CloudflareDestinations.RotateKey,
     Ket.Ops.CloudflareDestinations.Update,
+    Ket.Ops.CloudflareEdge.HttpLog,
+    Ket.Ops.CloudflareEdge.HttpLogInstance,
     Ket.Ops.CloudflareLogpush.Adopt,
     Ket.Ops.CloudflareLogpush.Create,
     Ket.Ops.CloudflareLogpush.Delete,

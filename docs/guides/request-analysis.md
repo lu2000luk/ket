@@ -217,6 +217,34 @@ replica, region and deployment that served it. The headers are trusted only from
 - **Keep expressions** read `edge.queue_ms`, `edge.region`, `replica.id` and `replica.region`, so "keep requests that
   waited more than 200 ms at the edge" is `edge.queue_ms > 200`.
 
+## Edge on Cloudflare
+
+Behind Cloudflare with `KET_TRUSTED_PROXIES=cloudflare` ([setup](../hosting/reverse-proxy.md#cloudflare)), a request
+records its ray id and data center. Paste a ray id, with or without its `-FRA`, into the id box on `/requests` to open
+the request. What else you see depends on what Cloudflare sends to Ket ([Cloudflare guide](cloudflare.md)):
+
+| Sent to Ket | On the request |
+|---|---|
+| nothing | the ray id and the data center |
+| Logpush `http_requests` | status at the edge and at the origin, cache, bytes, TLS, time at the edge, the Worker and the security rule; a **cloudflare.edge** bar in the waterfall |
+| Logpush `firewall_events` | the security action and the rule, also for requests that never reached Ket |
+| Worker traces | the Worker's spans in the waterfall, in place of the bar, and its outcome, CPU and wall time |
+| Worker logs, or Logpush `workers_trace_events` | the Worker's `console` lines in the **Logs** view, next to your scripts' log lines |
+
+- **How a Worker finds its request.** By trace id when the Worker sent `traceparent`: its span is then the parent of
+  Ket's. Else by ray id, within 120 seconds of the request (`KET_CLOUDFLARE_JOIN_WINDOW_S`). A Worker that calls Ket
+  runs under the ray id of the request that started it, so `@ket/js/edge` sends that one as `ket-edge-ray` and Ket links
+  it. Without the SDK the `http_requests` row of the call names it (`ParentRayID`).
+- **Blocked requests.** Filter `/requests` by **Edge only** and the edge **Cloudflare** for the requests Cloudflare
+  answered without Ket: WAF blocks, 52x errors and Workers that failed. The page of such a request has the edge's facts
+  only.
+- **Open in Cloudflare** opens Security Events when a rule acted, else Workers Observability. Search the ray id there:
+  Cloudflare has no link to a single request.
+- **Ops.** `request_traces.get` takes a ray id and returns the `edge` field with `source` `cloudflare`, `security` and
+  `worker`. `cloudflare_edge.http_log` reads the same by ray id for a request Ket never saw
+  (`cloudflare_edge.http_log_instance` without an environment), and `railway_edge.list` lists the stored rows of both
+  edges with `edge_kind`.
+
 HTTP logs live in `edge_http_logs` on ClickHouse, DuckDB and Doris with the env's request trace retention; the IP
 follows the env's `ip_mode`, and data subject erasure removes the logs of an erased user's requests.
 
@@ -235,6 +263,7 @@ detail, and the record links back to the trace:
 | Flag explain | the flag's explain view for the evaluated context, with a link back | `flags:read` |
 | Job | the background job the request enqueued | `jobs:read` |
 | Event batch | the ingest batch's events (up to 64 event ids on the span) | `events:read` |
+| Worker request | the Cloudflare request whose Worker called Ket | `analytics:read` |
 | Customer trace | your distributed trace in **Traces**, when you sent `traceparent` | `analytics:read` |
 
 You see only the links you may open: for the others the chip is missing and the link attributes are removed from the

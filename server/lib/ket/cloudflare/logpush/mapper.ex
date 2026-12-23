@@ -47,7 +47,7 @@ defmodule Ket.Cloudflare.Logpush.Mapper do
   }
   @edge_fields ~w(RayID ParentRayID ZoneName EdgeStartTimestamp EdgeEndTimestamp EdgeTimeToFirstByteMs EdgeColoCode
     EdgeResponseStatus EdgeResponseBytes ClientRequestMethod ClientRequestHost ClientRequestPath
-    ClientRequestProtocol ClientRequestUserAgent ClientRequestBytes ClientIP OriginIP OriginResponseStatus
+    ClientRequestProtocol ClientSSLProtocol ClientRequestUserAgent ClientRequestBytes ClientIP OriginIP OriginResponseStatus
     OriginResponseDurationMs CacheCacheStatus SecurityAction SecurityRuleID SecurityRuleDescription
     WorkerScriptName WorkerStatus WorkerSubrequest WorkerCPUTime WorkerWallTimeUs)
 
@@ -284,6 +284,7 @@ defmodule Ket.Cloudflare.Logpush.Mapper do
         {"parent_ray_id", if(text(r["ParentRayID"]) =~ @ray, do: r["ParentRayID"])},
         {"origin_status", positive(origin)},
         {"ttfb_ms", r["EdgeTimeToFirstByteMs"]},
+        {"tls_protocol", if(r["ClientSSLProtocol"] != "none", do: r["ClientSSLProtocol"])},
         {"worker_status", known(worker)},
         {"worker_subrequest", if(r["WorkerSubrequest"] == true, do: true)},
         {"worker_cpu_us", positive(r["WorkerCPUTime"])},

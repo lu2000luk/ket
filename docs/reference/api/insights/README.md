@@ -19,6 +19,7 @@
 | [`attribution.paths`](attribution.paths.md) | `POST /api/v1/environments/{env_id}/attribution/paths` | Conversion paths |
 | [`attribution.report`](attribution.report.md) | `POST /api/v1/environments/{env_id}/attribution` | Attribution by model |
 | [`campaigns.report`](campaigns.report.md) | `POST /api/v1/environments/{env_id}/campaigns-report` | Campaigns report |
+| [`cloudflare_edge.http_log`](cloudflare_edge.http_log.md) | `GET /api/v1/environments/{env_id}/cloudflare/edge/{id}` | Get Cloudflare's side of a request |
 | [`dashboards.add_tile`](dashboards.add_tile.md) | `POST /api/v1/projects/{project_id}/dashboards/{id}/tiles` | Add a tile to a dashboard |
 | [`dashboards.create`](dashboards.create.md) | `POST /api/v1/projects/{project_id}/dashboards` | Create a dashboard |
 | [`dashboards.create_from_template`](dashboards.create_from_template.md) | `POST /api/v1/projects/{project_id}/dashboards/templates` | Create a dashboard from a template |
@@ -76,7 +77,7 @@
 | [`insights.web_live`](insights.web_live.md) | `GET /api/v1/environments/{env_id}/web/live` | Current visitors |
 | [`landing_pages.report`](landing_pages.report.md) | `POST /api/v1/environments/{env_id}/landing-pages-report` | Landing pages report |
 | [`railway_edge.http_log`](railway_edge.http_log.md) | `GET /api/v1/environments/{env_id}/railway/edge/{id}` | Get Railway's HTTP log of a request |
-| [`railway_edge.list`](railway_edge.list.md) | `GET /api/v1/environments/{env_id}/railway/edge` | List Railway's HTTP logs of an environment |
+| [`railway_edge.list`](railway_edge.list.md) | `GET /api/v1/environments/{env_id}/railway/edge` | List the edge HTTP logs of an environment |
 | [`report_runs.get`](report_runs.get.md) | `GET /api/v1/environments/{env_id}/reports/{id}/runs/{run_id}` | Get a report run with its frozen results |
 | [`report_runs.list`](report_runs.list.md) | `GET /api/v1/environments/{env_id}/reports/{id}/runs` | List a report's runs |
 | [`report_runs.share`](report_runs.share.md) | `POST /api/v1/environments/{env_id}/reports/{id}/runs/{run_id}/share` | Create a public link to a report run |
