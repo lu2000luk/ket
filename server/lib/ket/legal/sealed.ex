@@ -1,7 +1,7 @@
 defmodule Ket.Legal.Sealed do
   @moduledoc """
   Encryption at rest of legal personal data (22 §14.5, §25). A row's JSON (`sealed` + `kid`: a party's people, a
-  version's text) is a `Ket.Vault` envelope bound to the row id. A version's PDF is AES-256-GCM under the random
+  version's text, a signer, the client facts of a trail event, the seal key and stored signatures) is a `Ket.Vault` envelope bound to the row id. A version's PDF is AES-256-GCM under the random
   `file_key` inside its row's envelope, bound to its object key, so rotating the vault key (`rewrap/1`) never touches
   an object, and a document's files die with its row.
 
@@ -11,9 +11,9 @@ defmodule Ket.Legal.Sealed do
   import Ecto.Query, only: [from: 2]
 
   alias Ket.{Error, Repo, Vault}
-  alias Ket.Legal.{DocumentVersion, Party, Request, Subscriber}
+  alias Ket.Legal.{DocumentVersion, Event, Party, Request, Settings, Signer, Subscriber, Trail}
 
-  @schemas [Party, DocumentVersion, Subscriber, Request]
+  @schemas [Party, DocumentVersion, Signer, Event, Settings, Subscriber, Request]
   @magic "KLF1"
 
   @doc "`%{sealed:, kid:}` of `map` for the row `id`."
@@ -42,8 +42,10 @@ defmodule Ket.Legal.Sealed do
   @spec open(struct()) :: {:ok, map()} | {:error, Error.t()}
   def open(%{sealed: nil}), do: {:ok, %{}}
   def open(%{sealed: json, kid: nil}), do: {:ok, Jason.decode!(json)}
+  def open(%Event{} = x), do: decrypt(x.sealed, Trail.aad(x.envelope_id))
+  def open(%{sealed: envelope, id: id}), do: decrypt(envelope, id)
 
-  def open(%{sealed: envelope, id: id}) do
+  defp decrypt(envelope, id) do
     case Vault.decrypt(envelope, "legal:" <> id) do
       {:ok, json} -> {:ok, Jason.decode!(json)}
       {:error, _} -> {:error, unreadable(id)}
@@ -139,7 +141,7 @@ defmodule Ket.Legal.Sealed do
         {:ok, envelope, kid} ->
           # compare-and-set: an edit meanwhile already sealed the row anew
           Repo.update_all(
-            from(x in schema, where: x.id == ^r.id and x.sealed == ^r.sealed),
+            from(x in schema, where: ^key(r), where: x.sealed == ^r.sealed),
             set: [sealed: envelope, kid: kid]
           )
 
@@ -150,6 +152,9 @@ defmodule Ket.Legal.Sealed do
       end
     end
   end
+
+  defp key(%Event{} = x), do: [envelope_id: x.envelope_id, seq: x.seq]
+  defp key(r), do: [id: r.id]
 
   @doc "Sealed rows per kid, like `Ket.Secrets.kids/0`."
   @spec kids() :: [map()]

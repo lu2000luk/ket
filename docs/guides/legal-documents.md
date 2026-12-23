@@ -56,6 +56,8 @@ The examples use the REST API with a personal access token; every call is also a
 To issue another document for the same customer, pass `party_id` instead of `party`. A PDF drafted elsewhere becomes a
 document with `legal_documents.create_from_pdf`.
 
+To have it signed, see [E-signature](e-signature.md).
+
 ## Change a document
 
 `legal_documents.update` changes variables, dates, the party or the locale; the document is a draft again until
@@ -262,8 +264,9 @@ events.event("company_signed_up").trigger.background = async (ctx) => {
 };
 ```
 
-`utils.legal.documents({ type: "dpa", party })` lists documents and `utils.legal.status(number)` reads one. Scripts
-cannot send, sign or delete.
+`utils.legal.documents({ type: "dpa", party })` lists documents and `utils.legal.status(number)` reads one with its
+newest signing request. `utils.legal.send(number, { signers })` sends a document for signature when a member approved its
+template for it (see [E-signature](e-signature.md#send-from-a-script)). Scripts cannot sign or delete.
 
 ## Storage and fonts
 

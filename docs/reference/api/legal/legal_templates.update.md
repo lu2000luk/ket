@@ -22,7 +22,7 @@ PATCH /api/v1/projects/{project_id}/legal/templates/{id}
 Changes a stored legal template: name, type, audience, or its text in the draft (the published version stays in use
 until legal_templates.publish). Each key sent in content replaces that key (locales as a whole), omitted ones are kept.
 The draft is checked like on create. Built-in templates are read-only (legal_templates.duplicate), repo ones change in
-legal/<key>.md.
+legal/<key>.md. script_send, a member's approval that scripts send its documents by themselves, works on every template.
 
 ## Parameters
 
@@ -33,6 +33,7 @@ legal/<key>.md.
 | `audience` | body | "customer" \| "own" \| "public" |  | customer: signed with a party; own: the owner's records; public: a policy to publish |
 | `content` | body | object |  | the template text. Markdown with Liquid: owner.*, party.*, doc.*, generated.*, vars.*; signature tags {% signature "party" %}, {% initials "party" %}, {% date_signed "party" %} (roles owner, party, witness) |
 | `name` | body | string |  | display name |
+| `script_send` | body | boolean |  | let scripts send its documents for signature without a member (utils.legal.send); any template; a member with legal:admin only |
 | `type` | body | "dpa" \| "baa" \| "subprocessors" \| "ropa" \| "privacy_policy" \| "cookie_policy" \| "terms" \| "custom" |  | what kind of document |
 
 ## Example
@@ -89,6 +90,7 @@ Response `200`:
   "key": "acme-nda",
   "name": "Mutual NDA",
   "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+  "script_send": false,
   "shown_version": 0,
   "source": "stored",
   "type": "custom",

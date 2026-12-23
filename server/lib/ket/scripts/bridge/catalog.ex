@@ -140,10 +140,12 @@ defmodule Ket.Scripts.Bridge.Catalog do
     "annotations.create" => {"annotations:write", {:op, "annotations.create", "insights:write"}},
     "annotations.update" => {"annotations:write", {:op, "annotations.update", "insights:write"}},
     "annotations.delete" => {"annotations:write", {:op, "annotations.delete", "insights:write"}},
-    # utils.legal (22 §18, #424): issue and look up documents; sending and signing stay with members
+    # utils.legal (22 §18, #424): issue and look up documents, and send those of a template a
+    # member approved for it (#426); signing stays with people
     "legal_documents.list" => {"legal:read", {:op, "legal_documents.list", "legal:read"}},
     "legal_documents.get" => {"legal:read", {:op, "legal_documents.get", "legal:read"}},
     "legal_documents.create" => {"legal:write", {:op, "legal_documents.create", "legal:write"}},
+    "legal_envelopes.request" => {"legal:write", {:op, "legal_envelopes.request", "legal:write"}},
     # utils.metrics (26 §15.2, #554): KRM series, PromQL and the monitors; read only (configuration Ops need
     # monitors:write through their own grants)
     # utils.ket.connect(name) (21 §10, #413): the grant of each peer and the risk of its Op are the handler's; Peering

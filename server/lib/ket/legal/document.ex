@@ -6,8 +6,8 @@ defmodule Ket.Legal.Document do
 
   `status`: `draft` (never rendered, or changed since the last render) → `ready` (its current version matches its
   data) → `published` (its current version is what the public address serves), `void` (`void_reason`), or what
-  #426 moves on (`out_for_signature`, `signed`, `declined`, `superseded`); `archived` from any of them. Its data
-  changes only while `draft`, `ready` or `published`.
+  its envelope moves on (`out_for_signature`, `signed`, `declined`: #426), `superseded`; `archived` from any of them.
+  Its data changes only while `draft`, `ready`, `published` or `declined` (agree on another text and send it again).
 
   `published_version` is what `/p/v1/legal/<org>/<project>/<slug>` serves (22 §13.4), nil when nothing is. It stays
   while the document gets newer versions, so a published document that is edited reads `draft` or `ready` and its
@@ -18,7 +18,7 @@ defmodule Ket.Legal.Document do
   @type t :: %__MODULE__{}
 
   @statuses ~w(draft ready out_for_signature signed declined void superseded published archived)
-  @editable ~w(draft ready published)
+  @editable ~w(draft ready published declined)
 
   schema "legal_documents" do
     field :project_id, Ket.ID.Type, prefix: "prj"

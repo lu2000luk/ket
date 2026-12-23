@@ -14,7 +14,7 @@ defmodule KetWeb.Legal do
   (every site when empty); the forms are never framed. Reads and unsubscribing have a rate limit per address of
   their own (`KET_LEGAL_PAGES_PER_SECOND`), so other sites can show a document; the other posts share the strict one of
   the data request forms.
-  Seam: `verify` (#426) and `request`, `status` (#428) are free below this prefix.
+  `verify` below this prefix is `KetWeb.LegalPages`. Seam: `request`, `status` (#428) are free.
   """
   import Plug.Conn
 

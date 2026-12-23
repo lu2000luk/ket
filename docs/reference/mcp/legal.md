@@ -186,6 +186,125 @@ Void a legal document. Permission `legal:admin`, risk destructive (destructive) 
 | `project_id` | string | yes | Project id (`prj_...`) |
 | `reason` | string | yes | why, kept with the document |
 
+### `legal_envelopes_create`
+
+Prepare a document for signature. Permission `legal:admin`, risk write · REST: [`legal_envelopes.create`](../api/legal/legal_envelopes.create.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `document_id` | string | yes | document id (`lgd_...`) or number, e.g. `DPA-2026-0001` |
+| `expiry_days` | integer |  | days the signers have (default: the setting) |
+| `fields` | object[] |  | boxes on an uploaded PDF, in points from the bottom left corner of the page (a rendered document has its signature tags) |
+| `locale` | string |  | locale, e.g. en or pt-BR |
+| `message` | string \| null |  | a note to the signers in the email |
+| `order` | "sequential" \| "parallel" |  | ask one after the other (default) or all at once |
+| `project_id` | string | yes | Project id (`prj_...`) |
+| `reminder_days` | integer |  | days between reminders; 0: none |
+| `reminder_max` | integer |  | most reminders per signer |
+| `signers` | object[] | yes | who signs, in signing order; members who sign automatically come after the others and copies (cc) last |
+
+### `legal_envelopes_download`
+
+Download the signed PDF. Permission `legal:read`, risk read (read-only, idempotent) · REST: [`legal_envelopes.download`](../api/legal/legal_envelopes.download.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `id` | string | yes | envelope id (`lge_...`) |
+| `inline` | boolean |  | return the PDF as base64 in `data` instead of a link |
+| `project_id` | string | yes | Project id (`prj_...`) |
+
+### `legal_envelopes_get`
+
+Get a signing request. Permission `legal:read`, risk read (read-only, idempotent) · REST: [`legal_envelopes.get`](../api/legal/legal_envelopes.get.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `id` | string | yes | envelope id (`lge_...`) |
+| `project_id` | string | yes | Project id (`prj_...`) |
+
+### `legal_envelopes_list`
+
+List signing requests. Permission `legal:read`, risk read (read-only, idempotent) · REST: [`legal_envelopes.list`](../api/legal/legal_envelopes.list.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `after` | string |  | `next` of the previous page |
+| `document_id` | string |  | document id (`lgd_...`) or number, e.g. `DPA-2026-0001` |
+| `limit` | integer |  | page size (default 50) |
+| `project_id` | string | yes | Project id (`prj_...`) |
+| `status` | "draft" \| "sent" \| "in_progress" \| "completed" \| "declined" \| "expired" \| "voided" \| "failed" |  | only envelopes in this state |
+
+### `legal_envelopes_remind`
+
+Remind the signers. Permission `legal:admin`, risk egress (open world) · REST: [`legal_envelopes.remind`](../api/legal/legal_envelopes.remind.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `id` | string | yes | envelope id (`lge_...`) |
+| `project_id` | string | yes | Project id (`prj_...`) |
+| `signer_id` | string |  | only this signer (`lgs_...`); default: everybody who was asked |
+
+### `legal_envelopes_send`
+
+Send a document for signature. Permission `legal:admin`, risk egress (open world) · REST: [`legal_envelopes.send`](../api/legal/legal_envelopes.send.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `id` | string | yes | envelope id (`lge_...`) |
+| `project_id` | string | yes | Project id (`prj_...`) |
+
+### `legal_envelopes_trail`
+
+Read the signing trail of an envelope. Permission `legal:read`, risk read (read-only, idempotent) · REST: [`legal_envelopes.trail`](../api/legal/legal_envelopes.trail.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `after` | string |  | `next` of the previous page |
+| `id` | string | yes | envelope id (`lge_...`) |
+| `limit` | integer |  | page size (default 50) |
+| `project_id` | string | yes | Project id (`prj_...`) |
+
+### `legal_envelopes_update`
+
+Change a draft envelope. Permission `legal:admin`, risk write (idempotent) · REST: [`legal_envelopes.update`](../api/legal/legal_envelopes.update.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `expiry_days` | integer |  | days the signers have (default: the setting) |
+| `fields` | object[] |  | boxes on an uploaded PDF, in points from the bottom left corner of the page (a rendered document has its signature tags) |
+| `id` | string | yes | envelope id (`lge_...`) |
+| `locale` | string |  | locale, e.g. en or pt-BR |
+| `message` | string \| null |  | a note to the signers in the email |
+| `order` | "sequential" \| "parallel" |  | ask one after the other (default) or all at once |
+| `project_id` | string | yes | Project id (`prj_...`) |
+| `reminder_days` | integer |  | days between reminders; 0: none |
+| `reminder_max` | integer |  | most reminders per signer |
+| `signers` | object[] |  | who signs, in signing order; members who sign automatically come after the others and copies (cc) last |
+
+### `legal_envelopes_verify`
+
+Check the evidence of an envelope. Permission `legal:read`, risk read (read-only, idempotent) · REST: [`legal_envelopes.verify`](../api/legal/legal_envelopes.verify.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `id` | string | yes | envelope id (`lge_...`) |
+| `project_id` | string | yes | Project id (`prj_...`) |
+
+### `legal_envelopes_void`
+
+Withdraw a signing request. Permission `legal:admin`, risk irreversible (destructive) · REST: [`legal_envelopes.void`](../api/legal/legal_envelopes.void.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `id` | string | yes | envelope id (`lge_...`) |
+| `project_id` | string | yes | Project id (`prj_...`) |
+| `reason` | string |  | shown to nobody but members |
+
 ### `legal_facts_diff`
 
 Show what changed since a legal document was rendered. Permission `legal:read`, risk read (read-only, idempotent) · REST: [`legal_facts.diff`](../api/legal/legal_facts.diff.md).
@@ -321,6 +440,25 @@ Reject a legal request. Permission `legal:admin`, risk egress (open world) · RE
 | `id` | string | yes | `lrq_` id |
 | `project_id` | string | yes | Project id (`prj_...`) |
 
+### `legal_settings_delete_seal`
+
+Remove the seal of signed PDFs. Permission `legal:admin`, risk destructive (destructive, idempotent) · REST: [`legal_settings.delete_seal`](../api/legal/legal_settings.delete_seal.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `project_id` | string | yes | Project id (`prj_...`) |
+
+### `legal_settings_delete_signature`
+
+Remove a stored signature. Permission `legal:admin`, risk destructive (destructive, idempotent) · REST: [`legal_settings.delete_signature`](../api/legal/legal_settings.delete_signature.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `member_id` | string | yes | whose (`mem_...`) |
+| `project_id` | string | yes | Project id (`prj_...`) |
+
 ### `legal_settings_get`
 
 Get the project's legal settings. Permission `legal:read`, risk read (read-only, idempotent) · REST: [`legal_settings.get`](../api/legal/legal_settings.get.md).
@@ -344,6 +482,8 @@ Change the project's legal settings. Permission `legal:admin`, risk write (idemp
 | `page` | object |  | the public pages and notice mails; the given keys replace the stored ones, null removes one |
 | `paper` | "a4" \| "letter" |  | paper of rendered PDFs |
 | `project_id` | string | yes | Project id (`prj_...`) |
+| `signing` | object |  | the built-in e-signature; null puts an option back to its default |
+| `signing_authorities` | string[] |  | members (`mem_...`) who may sign for the owner |
 
 ### `legal_templates_create`
 
@@ -456,6 +596,7 @@ Change a legal template's draft. Permission `legal:write`, risk write (idempoten
 | `id` | string | yes | template id (`lgt_...`) or key, e.g. `ket-dpa` |
 | `name` | string |  | display name |
 | `project_id` | string | yes | Project id (`prj_...`) |
+| `script_send` | boolean |  | let scripts send its documents for signature without a member (utils.legal.send); any template; a member with legal:admin only |
 | `type` | "dpa" \| "baa" \| "subprocessors" \| "ropa" \| "privacy_policy" \| "cookie_policy" \| "terms" \| "custom" |  | what kind of document |
 
 ### `legal_templates_versions`

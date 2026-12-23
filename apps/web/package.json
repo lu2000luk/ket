@@ -16,6 +16,7 @@
     "e2e:sdk-ui": "playwright test -c e2e/sdk-ui/playwright.config.ts",
     "e2e:dsr": "playwright test -c e2e/dsr/playwright.config.ts",
     "e2e:legal": "playwright test -c e2e/legal/playwright.config.ts",
+    "e2e:sign": "playwright test -c e2e/sign/playwright.config.ts",
     "e2e:sdk-tracing": "playwright test -c e2e/sdk-tracing/playwright.config.ts",
     "shots": "playwright test -c e2e/playwright.config.ts --project shots",
     "shift": "playwright test -c e2e/playwright.config.ts --project shift",

@@ -142,9 +142,9 @@ defmodule Ket.Legal.Publishing do
   def void(%{published_version: n} = d, _reason) when n != nil,
     do: no(d, "is public: take it down with legal_documents.unpublish first")
 
-  # Seam (#426): voiding an envelope that is out ends its signing links first
+  # voiding the envelope ends its signing links first
   def void(%{status: "out_for_signature"} = d, _),
-    do: no(d, "is out for signature: void its envelope")
+    do: no(d, "is out for signature: void its envelope first with legal_envelopes.void")
 
   def void(%{status: s} = d, _) when s in ~w(void archived), do: no(d, "is already #{s}")
 

@@ -24,6 +24,27 @@ interface LegalParty {
 }
 ```
 
+### `LegalSigner`
+
+```ts
+interface LegalSigner {
+  role?: "party" | "owner" | "witness" | "cc";            // default party; cc only gets the signed copy
+  name?: string; email?: string; title?: string;
+  memberId?: string; auto?: boolean;                      // a signing authority instead of name and email; auto: their stored signature
+  verification?: "link_and_code" | "link"; accessCode?: string;
+}
+```
+
+### `LegalEnvelope`
+
+```ts
+interface LegalEnvelope {
+  id: string; status: "sent" | "in_progress" | "completed" | "declined" | "expired" | "voided" | "failed";
+  sentAt: string | null; expiresAt: string | null; signedAt: string | null;
+  sha256: string | null;                                  // of the signed PDF
+}
+```
+
 ### `LegalUtils`
 
 ```ts
@@ -31,12 +52,19 @@ interface LegalUtils {
   /** Documents of the project, newest first (one page, at most 200). party is an lgp_ id. Needs legal: "read". */
   documents(q?: { type?: string; party?: string; status?: string; tag?: string; limit?: number }): Promise<ReadonlyArray<LegalDocument>>;
   /** Issues and renders a document from a template key or id, e.g. "ket-dpa"; party is an lgp_ id or a new counterparty.
-   *  Dates are YYYY-MM-DD. Nothing is sent: sending and signing stay with members. Needs legal: "write". */
+   *  Dates are YYYY-MM-DD. Nothing is sent. Needs legal: "write". */
   issue(template: string, o?: {
     party?: string | LegalParty; vars?: JsonObject; title?: string; locale?: string;
     effectiveAt?: string; expiresAt?: string; renewalDays?: number; tags?: ReadonlyArray<string>;
   }): Promise<LegalDocument & { sha256: string }>;
-  /** One document by id or number, with the SHA-256 of its current PDF (null before the first render). Needs legal: "read". */
-  status(document: string): Promise<LegalDocument & { sha256: string | null }>;
+  /** One document by id or number, with the SHA-256 of its current PDF (null before the first render) and its newest
+   *  signing request. Needs legal: "read". */
+  status(document: string): Promise<LegalDocument & { sha256: string | null; envelope: LegalEnvelope | null }>;
+  /** Sends a ready document for signature by email. Only documents of a template a member approved for it
+   *  (legal_templates.update script_send: true). Needs legal: "write". */
+  send(document: string, o: {
+    signers: ReadonlyArray<LegalSigner>; order?: "sequential" | "parallel"; message?: string; locale?: string;
+    expiryDays?: number; reminderDays?: number; reminderMax?: number;
+  }): Promise<LegalEnvelope>;
 }
 ```

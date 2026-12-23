@@ -138,9 +138,12 @@ Received by org-level endpoints only (`webhooks.create {org_id, ...}` without `e
 | `git_source.write_failed` | yes | A change that is live in Ket already (a rollback, a canary's end, a deleted script) could not be committed to the primary forge repository and is given up: commit it there by hand, or the next push to `branch` undoes it. |
 | `integration.failing` | yes | An integration failed 3 health checks in a row; `error` is the last failure, `project_id`/`env_id` its scope (null for an org integration). |
 | `integration.recovered` | yes | A failing integration passed its health check again. |
+| `legal_document.declined` | yes | A signer declined, which ends the envelope. The reason is in legal_envelopes.get. |
 | `legal_document.expiring` | yes | A legal document's renewal reminder is due: `expires_at` is at most `renewal_days` away. Sent once per document (again after `expires_at` or `renewal_days` changed). |
 | `legal_document.facts_changed` | yes | The install does something else than the published document says, found by the daily check: `changes` lists the entries, `draft_version` the version rendered for a sub-processor document (null: none). Sent once per change. |
 | `legal_document.published` | yes | A version of a policy or record went public at `url`. An earlier version stays readable there under `/v/<n>`. |
+| `legal_document.signature_expired` | yes | Not everybody signed in time: the envelope is closed and the document `ready` again. |
+| `legal_document.signed` | yes | Everybody has signed a legal document: the signed PDF is stored (legal_envelopes.download) and `sha256` is its hash. Names of signers are not in the event. |
 | `legal_request.received` | yes | Somebody objected to an announced sub-processor change. The text and the sender are read with `legal_requests.get`. |
 | `member.added` | yes | Not sent yet (no Op emits it in this version). A member joined the org or one of its projects (invite accepted, SCIM or SSO provisioning); `role` is the granted role, `project_id` null for an org-level membership. |
 | `member.removed` | yes | Not sent yet (no Op emits it in this version). A member left the org or a project (removed, deprovisioned by SCIM); `role` is the role it held. |
@@ -1376,6 +1379,27 @@ Received by org-level endpoints only (`webhooks.create {org_id, ...}` without `e
 }
 ```
 
+### `legal_document.declined`
+
+```json
+{
+  "completed_at": null,
+  "effective_at": "2026-12-10",
+  "envelope_id": "lge_01h455vb4pex5vsknk084sn02q",
+  "expires_at": null,
+  "id": "lgd_01h455vb4pex5vsknk084sn02q",
+  "number": "DPA-2026-0001",
+  "party_id": "lgp_01h455vb4pex5vsknk084sn02q",
+  "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+  "renewal_days": null,
+  "sha256": null,
+  "slug": null,
+  "status": "declined",
+  "title": "Data Processing Agreement",
+  "type": "dpa"
+}
+```
+
 ### `legal_document.expiring`
 
 ```json
@@ -1438,6 +1462,48 @@ Received by org-level endpoints only (`webhooks.create {org_id, ...}` without `e
   "type": "subprocessors",
   "url": "https://ket.example.com/p/v1/legal/acme/app/subprocessors",
   "version": 2
+}
+```
+
+### `legal_document.signature_expired`
+
+```json
+{
+  "completed_at": null,
+  "effective_at": "2026-12-10",
+  "envelope_id": "lge_01h455vb4pex5vsknk084sn02q",
+  "expires_at": null,
+  "id": "lgd_01h455vb4pex5vsknk084sn02q",
+  "number": "DPA-2026-0001",
+  "party_id": "lgp_01h455vb4pex5vsknk084sn02q",
+  "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+  "renewal_days": null,
+  "sha256": null,
+  "slug": null,
+  "status": "ready",
+  "title": "Data Processing Agreement",
+  "type": "dpa"
+}
+```
+
+### `legal_document.signed`
+
+```json
+{
+  "completed_at": "2026-12-11T10:00:00.000000Z",
+  "effective_at": "2026-12-10",
+  "envelope_id": "lge_01h455vb4pex5vsknk084sn02q",
+  "expires_at": null,
+  "id": "lgd_01h455vb4pex5vsknk084sn02q",
+  "number": "DPA-2026-0001",
+  "party_id": "lgp_01h455vb4pex5vsknk084sn02q",
+  "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+  "renewal_days": null,
+  "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+  "slug": null,
+  "status": "signed",
+  "title": "Data Processing Agreement",
+  "type": "dpa"
 }
 ```
 

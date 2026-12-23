@@ -1238,6 +1238,14 @@ var legalDocument = (d) => ({
   expiresAt: d.expires_at ?? null,
   tags: d.tags ?? []
 });
+var legalEnvelope = (e) => ({
+  id: e.id,
+  status: e.status,
+  sentAt: e.sent_at ?? null,
+  expiresAt: e.expires_at ?? null,
+  signedAt: e.completed_at ?? null,
+  sha256: e.sha256 ?? null
+});
 var legal = {
   documents: async (q = {}) => (await cur().call("legal_documents.list", {
     type: q.type,
@@ -1265,10 +1273,24 @@ var legal = {
     return { ...legalDocument(document), sha256: version.sha256 };
   },
   status: async (document) => {
-    const r = await cur().call("legal_documents.get", {
-      id: document
+    const r = await cur().call(
+      "legal_documents.get",
+      { id: document }
+    );
+    return {
+      ...legalDocument(r.document),
+      sha256: r.version?.sha256 ?? null,
+      envelope: r.envelope ? legalEnvelope(r.envelope) : null
+    };
+  },
+  send: async (document, o) => {
+    const { signers, ...rest2 } = o ?? {};
+    const e = await cur().call("legal_envelopes.request", {
+      ...snakeKeys(rest2),
+      document_id: document,
+      signers: signers?.map((s) => snakeKeys(s))
     });
-    return { ...legalDocument(r.document), sha256: r.version?.sha256 ?? null };
+    return legalEnvelope(e);
   }
 };
 var surveys = {

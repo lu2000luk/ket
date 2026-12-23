@@ -19,9 +19,9 @@ GET /api/v1/projects/{project_id}/legal/documents/{id}
 | MCP tool | [`legal_documents_get`](../../mcp/legal.md#legal_documents_get) |
 
 Returns a legal document with one version of it (the current one by default): its text as Markdown and safe HTML,
-the SHA-256 of its PDF and the boxes of its signature tags. version is null before the first render
-(legal_documents.render). facts_changes lists what the install does differently since the published version was
-rendered. Without pii:read the names and emails of the party's people read as •••. The PDF itself
+the SHA-256 of its PDF, the boxes of its signature tags and its newest signing request. version is null before the
+first render (legal_documents.render). facts_changes lists what the install does differently since the published
+version was rendered. Without pii:read the names and emails of the party's people read as •••. The PDF itself
 comes from legal_documents.download.
 
 ## Parameters
@@ -81,6 +81,7 @@ Response `200`:
     },
     "void_reason": null
   },
+  "envelope": null,
   "facts_changes": [],
   "fields": [
     {

@@ -34,7 +34,7 @@ capabilities({
 | `insights` | `"read"` | run saved insights and dashboards |
 | `notify` | a list of integration names, or `"*"` | `utils.notify` through those notification channels |
 | `adSpend`, `annotations` | `"read"`, `"write"` | `utils.adSpend`, `utils.annotations` |
-| `legal` | `"read"`, `"write"` | `utils.legal`: list legal documents and their status; issue one from a template |
+| `legal` | `"read"`, `"write"` | `utils.legal`: list legal documents and their status; issue one from a template, and send it for signature when a member approved that template for it |
 | `metrics` | `"read"` | `utils.metrics` (resource monitor series) |
 | `obs` | `"read"` | [`utils.obs`](../guides/opentelemetry.md#from-a-script): traces, logs and metrics of Ket and its federated sources; includes `metrics` |
 | `ketPeers` | `{ name: "read" \| "write" }` | [`utils.ket.connect(name)`](../guides/ket-to-ket.md#use-it-from-a-script): another Ket instance; `"write"` adds Ops that change something there |
