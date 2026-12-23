@@ -64,7 +64,8 @@ Options (`consent: {…}`): `mode`, `respectGPC` (default true: Global Privacy C
 1+10 → personalization), `googleConsentMode` (mirror decisions to `gtag('consent', 'update', …)`),
 `persistence` (`localStorage`, `cookie` or `memory` for the decision itself), `policyVersion` and
 `repromptDays` (a decision for another policy version, or older than this, asks again; default 365 or the
-banner config's).
+banner config's). Publishing a [privacy or cookie policy](../guides/legal-documents.md#publish-a-policy) can set the
+banner's policy version and link.
 
 Revoking analytics deletes what it allowed at once: held and queued events, the session, the flags cache and the
 identity (a new anonymous id, no app user). `optIn()` / `optOut()` remain as grant-all / deny-all.

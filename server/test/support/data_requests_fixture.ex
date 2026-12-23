@@ -145,14 +145,15 @@ defmodule Ket.Test.DataRequestsFixture do
   @doc "Runs the queued jobs of this feature."
   def drain, do: Oban.drain_queue(queue: :default, with_recursion: true, with_safety: false)
 
-  @doc "The messages sent since the last call: `[%{to, subject, text}]`."
+  @doc "The messages sent since the last call: `[%{to, subject, headers, text}]`."
   def mails do
     receive do
       {:fake_smtp, cmds, data} ->
         [_, subject] = Regex.run(~r/^Subject: =\?UTF-8\?B\?(.*)\?=/m, data)
-        [_, body] = String.split(data, "\r\n\r\n", parts: 2)
+        [headers, body] = String.split(data, "\r\n\r\n", parts: 2)
         to = Enum.find_value(cmds, &(Regex.run(~r/RCPT TO:<(.*)>/i, &1) || nil)) |> List.last()
-        [%{to: to, subject: Base.decode64!(subject), text: body} | mails()]
+        mail = %{to: to, subject: Base.decode64!(subject), headers: headers, text: body}
+        [mail | mails()]
     after
       50 -> []
     end

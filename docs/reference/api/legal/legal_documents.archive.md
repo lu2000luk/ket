@@ -19,7 +19,7 @@ POST /api/v1/projects/{project_id}/legal/documents/{id}/archive
 | Idempotent | yes |
 | MCP tool | [`legal_documents_archive`](../../mcp/legal.md#legal_documents_archive) |
 
-Takes a legal document out of the lists and stops its reminder. Its versions and PDFs are kept and can still be read and downloaded. Refused while it is out for signature.
+Takes a legal document out of the lists and stops its reminder. Its versions and PDFs are kept and can still be read and downloaded. Refused while it is out for signature or public (legal_documents.unpublish).
 
 ## Parameters
 
@@ -50,13 +50,18 @@ Response `200`:
   "effective_at": "2026-12-10",
   "env_id": "env_01h455vb4pex5vsknk084sn02q",
   "expires_at": null,
+  "facts_changed": null,
   "id": "lgd_01h455vb4pex5vsknk084sn02q",
   "locale": "en",
   "number": "DPA-2026-0001",
   "party_id": "lgp_01h455vb4pex5vsknk084sn02q",
   "party_name": "Example GmbH",
   "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+  "public_url": null,
+  "published_at": null,
+  "published_version": null,
   "renewal_days": null,
+  "slug": null,
   "status": "archived",
   "tags": [
     "2026"
@@ -68,7 +73,8 @@ Response `200`:
   "updated_at": "2026-12-10T09:00:00.000000Z",
   "vars": {
     "services": "the Example service"
-  }
+  },
+  "void_reason": null
 }
 ```
 

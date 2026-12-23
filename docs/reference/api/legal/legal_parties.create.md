@@ -34,6 +34,7 @@ group_key link the customer's account in Ket.
 | `group_key` | body | string |  | group key of the linked customer account |
 | `group_type` | body | string |  | group type of the linked customer account |
 | `legal_name` | body | string | yes | registered company name |
+| `notices` | body | boolean |  | tell its contacts about sub-processor changes while it has a DPA (default true) |
 | `registration_number` | body | string |  | company register number |
 | `signatory` | body | object \| null |  | who signs for the party (personal data: null without `pii:read`) |
 | `vat_number` | body | string |  | VAT number |
@@ -83,6 +84,7 @@ Response `200`:
   "id": "lgp_01h455vb4pex5vsknk084sn02q",
   "legal_name": "Example GmbH",
   "masked": false,
+  "notices": true,
   "project_id": "prj_01h455vb4pex5vsknk084sn02q",
   "registration_number": "HRB 12345",
   "signatory": {

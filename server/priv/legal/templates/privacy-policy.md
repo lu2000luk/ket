@@ -52,7 +52,7 @@ We receive this data from the devices you use the service with and from what you
 | Providing the service and support | performance of a contract, Art 6(1)(b) |
 | Keeping the service secure and finding errors | legitimate interest in a safe and working service, Art 6(1)(f) |
 {%- for p in generated.purposes %}
-| {{ p.name }}: {{ p.description }} | consent where it is required, Art 6(1)(a), otherwise legitimate interest, Art 6(1)(f) |
+| {{ p.name }}: {{ p.description }} | {{ p.legal_basis }} |
 {%- endfor %}
 | Meeting legal obligations | legal obligation, Art 6(1)(c) |
 
@@ -78,10 +78,18 @@ We disclose data to authorities only where the law requires it.
 ## Transfers to other countries
 
 {{ vars.transfers }}
+{% if generated.transfers.size > 0 %}
+
+| Provider | Country | Safeguard |
+|---|---|---|
+{%- for t in generated.transfers %}
+| {{ t.name }} | {{ t.country }} | {{ t.safeguard }} |
+{%- endfor %}
+{% endif %}
 
 ## Your rights
 
-Depending on where you live, you can ask us for access to your data, a copy in a portable format, correction, deletion or restriction, object to processing based on legitimate interests, and withdraw consent. Write to {{ owner.privacy_email | default: owner.email }}. We answer within the time the law sets.
+Depending on where you live, you can ask us for access to your data, a copy in a portable format, correction, deletion or restriction, object to processing based on legitimate interests, and withdraw consent. {% if generated.data_request %}Use our [request form]({{ generated.data_request.url }}) or write to{% else %}Write to{% endif %} {{ owner.privacy_email | default: owner.email }}. We answer within the time the law sets.
 
 You can complain to a data protection authority{% if owner.supervisory_authority %}, for example {{ owner.supervisory_authority }}{% endif %}.
 

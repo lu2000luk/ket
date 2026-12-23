@@ -12,9 +12,13 @@
 | [`legal_documents.download`](legal_documents.download.md) | `GET /api/v1/projects/{project_id}/legal/documents/{id}/download` | Download a legal document's PDF |
 | [`legal_documents.get`](legal_documents.get.md) | `GET /api/v1/projects/{project_id}/legal/documents/{id}` | Get a legal document |
 | [`legal_documents.list`](legal_documents.list.md) | `GET /api/v1/projects/{project_id}/legal/documents` | List legal documents |
+| [`legal_documents.public_url`](legal_documents.public_url.md) | `GET /api/v1/projects/{project_id}/legal/documents/{id}/public-url` | Get the public addresses of a legal document |
+| [`legal_documents.publish`](legal_documents.publish.md) | `POST /api/v1/projects/{project_id}/legal/documents/{id}/publish` | Publish a legal document |
 | [`legal_documents.render`](legal_documents.render.md) | `POST /api/v1/projects/{project_id}/legal/documents/{id}/render` | Render the next version of a legal document |
+| [`legal_documents.unpublish`](legal_documents.unpublish.md) | `POST /api/v1/projects/{project_id}/legal/documents/{id}/unpublish` | Take a published legal document down |
 | [`legal_documents.update`](legal_documents.update.md) | `PATCH /api/v1/projects/{project_id}/legal/documents/{id}` | Change a legal document |
 | [`legal_documents.versions`](legal_documents.versions.md) | `GET /api/v1/projects/{project_id}/legal/documents/{id}/versions` | List a legal document's versions |
+| [`legal_documents.void`](legal_documents.void.md) | `POST /api/v1/projects/{project_id}/legal/documents/{id}/void` | Void a legal document |
 | [`legal_facts.diff`](legal_facts.diff.md) | `GET /api/v1/projects/{project_id}/legal/facts/diff` | Show what changed since a legal document was rendered |
 | [`legal_facts.get`](legal_facts.get.md) | `GET /api/v1/projects/{project_id}/legal/facts` | Show the facts legal documents are filled from |
 | [`legal_parties.create`](legal_parties.create.md) | `POST /api/v1/projects/{project_id}/legal/parties` | Add a legal counterparty |
@@ -22,6 +26,10 @@
 | [`legal_parties.get`](legal_parties.get.md) | `GET /api/v1/projects/{project_id}/legal/parties/{id}` | Get a legal counterparty |
 | [`legal_parties.list`](legal_parties.list.md) | `GET /api/v1/projects/{project_id}/legal/parties` | List legal counterparties |
 | [`legal_parties.update`](legal_parties.update.md) | `PATCH /api/v1/projects/{project_id}/legal/parties/{id}` | Change a legal counterparty |
+| [`legal_requests.approve`](legal_requests.approve.md) | `POST /api/v1/projects/{project_id}/legal/requests/{id}/approve` | Accept a legal request |
+| [`legal_requests.get`](legal_requests.get.md) | `GET /api/v1/projects/{project_id}/legal/requests/{id}` | Get a legal request |
+| [`legal_requests.list`](legal_requests.list.md) | `GET /api/v1/projects/{project_id}/legal/requests` | List legal requests |
+| [`legal_requests.reject`](legal_requests.reject.md) | `POST /api/v1/projects/{project_id}/legal/requests/{id}/reject` | Reject a legal request |
 | [`legal_settings.get`](legal_settings.get.md) | `GET /api/v1/projects/{project_id}/legal/settings` | Get the project's legal settings |
 | [`legal_settings.update`](legal_settings.update.md) | `PATCH /api/v1/projects/{project_id}/legal/settings` | Change the project's legal settings |
 | [`legal_templates.create`](legal_templates.create.md) | `POST /api/v1/projects/{project_id}/legal/templates` | Create a legal template |
@@ -34,3 +42,11 @@
 | [`legal_templates.publish`](legal_templates.publish.md) | `POST /api/v1/projects/{project_id}/legal/templates/{id}/publish` | Publish a legal template's draft |
 | [`legal_templates.update`](legal_templates.update.md) | `PATCH /api/v1/projects/{project_id}/legal/templates/{id}` | Change a legal template's draft |
 | [`legal_templates.versions`](legal_templates.versions.md) | `GET /api/v1/projects/{project_id}/legal/templates/{id}/versions` | List a legal template's versions |
+| [`ropa.export`](ropa.export.md) | `GET /api/v1/projects/{project_id}/legal/ropa/export` | Export the record of processing activities |
+| [`ropa.get`](ropa.get.md) | `GET /api/v1/projects/{project_id}/legal/ropa` | Get the record of processing activities |
+| [`ropa.update_manual`](ropa.update_manual.md) | `PATCH /api/v1/projects/{project_id}/legal/ropa` | Add or correct a processing activity |
+| [`subprocessor_subscribers.list`](subprocessor_subscribers.list.md) | `GET /api/v1/projects/{project_id}/legal/subprocessors/subscribers` | List who gets sub-processor notices |
+| [`subprocessor_subscribers.remove`](subprocessor_subscribers.remove.md) | `DELETE /api/v1/projects/{project_id}/legal/subprocessors/subscribers/{id}` | Delete a sub-processor notice subscriber |
+| [`subprocessors.list`](subprocessors.list.md) | `GET /api/v1/projects/{project_id}/legal/subprocessors` | List the sub-processors |
+| [`subprocessors.publish_notice`](subprocessors.publish_notice.md) | `POST /api/v1/projects/{project_id}/legal/subprocessors/notice` | Publish the sub-processor list and tell customers |
+| [`subprocessors.update_entry`](subprocessors.update_entry.md) | `PATCH /api/v1/projects/{project_id}/legal/subprocessors` | Correct, hide or add a sub-processor |

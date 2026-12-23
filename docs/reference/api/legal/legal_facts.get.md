@@ -18,7 +18,7 @@ GET /api/v1/projects/{project_id}/legal/facts
 | Confirmation | never |
 | MCP tool | [`legal_facts_get`](../../mcp/legal.md#legal_facts_get) |
 
-Returns what the install does in one environment, as legal templates read it (generated.*): subprocessors, infrastructure, technical and organisational measures (toms), processing, retention, purposes, consent. Each document version stores the snapshot it was rendered from.
+Returns what the install does in one environment, as legal templates read it (generated.*): subprocessors, infrastructure, transfers outside the EEA, processing activities, technical and organisational measures (toms), processing, retention, purposes, consent, cookies, the data request form. Each document version stores the snapshot it was rendered from.
 
 ## Parameters
 

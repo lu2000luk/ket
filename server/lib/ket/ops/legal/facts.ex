@@ -38,7 +38,8 @@ defmodule Ket.Ops.Legal.FactsGet do
     summary: "Show the facts legal documents are filled from",
     description:
       "Returns what the install does in one environment, as legal templates read it (generated.*): subprocessors, " <>
-        "infrastructure, technical and organisational measures (toms), processing, retention, purposes, consent. Each " <>
+        "infrastructure, transfers outside the EEA, processing activities, technical and organisational measures (toms), " <>
+        "processing, retention, purposes, consent, cookies, the data request form. Each " <>
         "document version stores the snapshot it was rendered from.",
     permission: "legal:read",
     scope: :project,
@@ -189,7 +190,8 @@ defmodule Ket.Ops.Legal.SettingsGet do
     summary: "Get the project's legal settings",
     description:
       "Returns the owner's company facts that legal templates print as owner.* (legal name, address, privacy contact, " <>
-        "signatory, governing law…; null when not set), the default locale of new documents and the paper size of PDFs.",
+        "signatory, governing law…; null when not set), the default locale and paper of documents, the cookies and legal " <>
+        "bases policies name, the days of notice of a sub-processor change and the look of the public pages.",
     permission: "legal:read",
     scope: :project,
     input: Input,
@@ -234,8 +236,9 @@ defmodule Ket.Ops.Legal.SettingsUpdate do
     name: "legal_settings.update",
     summary: "Change the project's legal settings",
     description:
-      "Changes the owner's company facts (merged; null or an empty text removes one), the default locale or the paper " <>
-        "size. Documents already rendered keep their text; the next render uses the new facts.",
+      "Changes the owner's company facts (merged; null or an empty text removes one), default locale, paper, cookies (the " <>
+        "whole list), legal bases, notice days or the public pages (theme, texts, origins; merged). Documents already " <>
+        "rendered keep their text; the next render uses the new facts, the pages change at once.",
     permission: "legal:admin",
     scope: :project,
     input: Input,
@@ -257,11 +260,17 @@ defmodule Ket.Ops.Legal.SettingsUpdate do
 
   @impl true
   def run(_actor, input, opts) do
-    attrs = input |> Op.params() |> Map.take([:company, :default_locale, :paper])
+    keys = [:company, :default_locale, :paper, :cookies, :legal_bases, :notice_days, :page]
+
+    attrs =
+      for {k, v} <- input |> Op.params() |> Map.take(keys), into: %{} do
+        # `company` and `page` keep an explicit null: it removes the key
+        {k, if(k == :cookies, do: Common.json(v), else: strings(v))}
+      end
 
     with {:ok, {old, new}} <- Legal.update_settings(opts[:target].project_id, attrs) do
       changes =
-        for k <- [:company, :default_locale, :paper],
+        for k <- keys,
             Map.get(old, k) != Map.get(new, k),
             into: %{},
             do: {k, [Map.get(old, k), Map.get(new, k)]}
@@ -269,4 +278,8 @@ defmodule Ket.Ops.Legal.SettingsUpdate do
       {:ok, Common.settings(new), changes}
     end
   end
+
+  # a cast object has atom keys; a null in it is one the caller wrote and removes the key
+  defp strings(%{} = m), do: Map.new(m, fn {k, v} -> {to_string(k), strings(v)} end)
+  defp strings(v), do: v
 end

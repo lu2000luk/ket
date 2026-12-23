@@ -4,7 +4,8 @@ defmodule Ket.Integrations.Kind do
 
   - `meta/0`: `%{title, category, description}` plus optional `inbound` (`[scheme: atom, signature_header: s,
     timestamp_header: s, oversize: :trigger]`: the kind receives requests, so an install gets a `Ket.Webhooks.Incoming` endpoint verified
-    under that scheme) and `docs` (a path under `docs/`). `category` groups the dashboard list: `notifications`,
+    under that scheme), `docs` (a path under `docs/`) and `vendor` (the company an install sends data to, for the
+    sub-processor list; shipped kinds have theirs in `Ket.Integrations.Vendors`). `category` groups the dashboard list: `notifications`,
     `automation`, `observability`, `analytics`, `crashes`, `status`, `backups`, `forges`, `forms`, `ai`, `testing`.
   - `config_schema/0`: a JSON Schema object (string keys) of the install's settings; properties with
     `"writeOnly": true` are credentials (stored in the vault, never returned), the rest is `config`. Supported

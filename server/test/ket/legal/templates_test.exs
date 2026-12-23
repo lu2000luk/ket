@@ -145,7 +145,7 @@ defmodule Ket.Legal.TemplatesTest do
     none = %{
       "ket-dpa" => "engages no Sub-processors",
       "ket-privacy-policy" => "do not share this data",
-      "ket-ropa" => "| Recipients | none |",
+      "ket-ropa" => "| Sub-processors | none |",
       "ket-subprocessors" => "no sub-processors"
     }
 

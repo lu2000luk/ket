@@ -158,6 +158,8 @@ jobs:
       # the hosted data request form without JavaScript and its widget (#275), on the answers Ket's own tests record
       # and compare (KetWeb.DataRequestPagesTest); Chrome is on the runner image
       - run: pnpm --filter web e2e:dsr
+      # the public legal pages (#425), recorded by KetWeb.LegalPagesTest
+      - run: pnpm --filter web e2e:legal
       - name: SDK size budgets
         run: node scripts/ci/sdk-size.mjs
 

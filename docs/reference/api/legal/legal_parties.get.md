@@ -57,6 +57,7 @@ Response `200`:
   "id": "lgp_01h455vb4pex5vsknk084sn02q",
   "legal_name": "Example GmbH",
   "masked": false,
+  "notices": true,
   "project_id": "prj_01h455vb4pex5vsknk084sn02q",
   "registration_number": "HRB 12345",
   "signatory": {

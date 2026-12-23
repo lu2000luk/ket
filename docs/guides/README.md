@@ -58,7 +58,7 @@ settings, see the [reference](../reference/README.md).
 ## Legal
 
 - [Legal documents](legal-documents.md): DPAs, BAAs, sub-processor lists, records of processing and policies from
-  templates filled with your install's facts
+  templates filled with your install's facts, public policy pages and sub-processor notices
 
 ## UI Kit
 

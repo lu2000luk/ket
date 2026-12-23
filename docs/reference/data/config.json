@@ -1561,6 +1561,20 @@
     },
     {
       "compose_only": false,
+      "default": "20",
+      "example": null,
+      "group": "Scripts runtime",
+      "key": "legal_pages_per_second",
+      "meaning": "reads of the public legal pages (/p/v1/legal) per second and client address (1..10000), ten times that at once",
+      "name": "KET_LEGAL_PAGES_PER_SECOND",
+      "required": false,
+      "secret": false,
+      "setting": null,
+      "type": "integer ≥ 1",
+      "values": null
+    },
+    {
+      "compose_only": false,
       "default": "262144",
       "example": null,
       "group": "Scripts runtime",

@@ -319,6 +319,17 @@ defmodule Ket.Legal.Documents do
          )}
   end
 
+  @doc "The template content a version (or the document's next one) is filled from; nil for an uploaded PDF."
+  @spec content(Document.t(), integer() | nil) :: map() | nil
+  def content(%{template_id: nil}, _n), do: nil
+
+  def content(d, n) do
+    with {:ok, t} <- template(d),
+         {:ok, v} <- Templates.version(t, n || d.template_version),
+         do: v.content,
+         else: (_ -> nil)
+  end
+
   defp pinned(%{template_id: nil}, _), do: {:ok, nil, nil}
 
   defp pinned(d, true) do
@@ -358,7 +369,7 @@ defmodule Ket.Legal.Documents do
          :ok <- Render.check_vars(content, d.vars),
          {:ok, party} <- if(party, do: {:ok, party}, else: party(d)),
          {:ok, env} <- Facts.env(d.project_id, d.env_id),
-         facts = Facts.snapshot(target.org_id, env),
+         facts = Facts.snapshot(target.org_id, env, settings),
          ctx = %{
            company: settings.company,
            party: party,
@@ -573,13 +584,21 @@ defmodule Ket.Legal.Documents do
     |> Ecto.Changeset.apply_action(:insert)
   end
 
-  @doc "Archives a document that is not out for signature."
+  @doc "Archives a document that is neither out for signature nor public."
   @spec archive(Document.t()) :: {:ok, Document.t()} | {:error, Error.t()}
   def archive(%{status: "out_for_signature"} = d),
     do:
       {:error, Error.new(:conflict, "#{d.number} is out for signature: void it before archiving")}
 
   def archive(%{status: "archived"} = d), do: {:ok, d}
+
+  def archive(%{published_version: n} = d) when n != nil,
+    do:
+      {:error,
+       Error.new(
+         :conflict,
+         "#{d.number} is public at its address: take it down with legal_documents.unpublish before archiving"
+       )}
 
   def archive(d) do
     d

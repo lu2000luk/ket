@@ -44,9 +44,9 @@ defmodule Ket.Backups.Tables do
     ai_satisfaction_models ai_search_providers behavior_spaces clients cohorts computed_definitions config_vars
     connectors dashboards debug_artifact_uploads debug_artifacts digests elixir_hook_versions event_definitions
     flag_code_refs flag_lifecycle_states flags forge_pull_requests forge_sources git_objects git_repos git_sources
-    group_types insights legal_documents legal_parties legal_settings legal_templates message_templates metrics offers
+    group_types insights legal_documents legal_parties legal_requests legal_settings legal_templates message_templates metrics offers
     project_counters project_grants property_definitions registries releases script_versions scripts secrets
-    subscription_topics surveys ui_items event_permissions)
+    subprocessor_subscribers subscription_topics surveys ui_items event_permissions)
   @org ~w(alert_deliveries audit_checkpoints audit_sinks ket_shares member_forge_identities memberships oauth_codes oauth_grants sso_connections
     verified_domains)
 
