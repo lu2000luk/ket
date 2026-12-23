@@ -232,6 +232,85 @@ defmodule Ket.Peering.AbilitiesTest do
     assert {:ok, %{rows: [[1]]}} = sql(c, count)
   end
 
+  test "ket_shares.preview tests a draft filter on the newest rows and says what refuses an Op",
+       _ do
+    c = filtered()
+
+    preview = fn params ->
+      Ops.run("ket_shares.preview", c.remote.actor, Map.put(params, "org_id", c.remote.org))
+    end
+
+    for {kind, filter} <- @filters do
+      assert {:ok, %{sample: s, filter_errors: e, variables: vars}} =
+               preview.(%{
+                 "data_kinds" => [kind],
+                 "row_filters" => %{kind => filter},
+                 "env_id" => c.remote.env,
+                 "sample" => kind
+               })
+
+      assert e == %{} and is_map_key(vars, kind)
+      expected = if kind == "events", do: {4, 2}, else: {2, 1}
+      assert {s.checked, s.passed} == expected, kind
+      for %{passes: true, row: row} <- s.rows, do: refute(inspect(row) =~ @hidden)
+    end
+
+    # a broken filter is a message, not a failed call
+    broken = %{"data_kinds" => ["events"], "row_filters" => %{"events" => "nope =="}}
+
+    assert {:ok, %{sample: nil, filter_errors: %{"events" => _}}} =
+             preview.(Map.merge(broken, %{"env_id" => c.remote.env, "sample" => "events"}))
+
+    ops = fn draft, q ->
+      {:ok, r} = preview.(Map.merge(%{"q" => q, "data_kinds" => ["flags"]}, draft))
+      Map.new(r.ops, &{&1.name, &1.reason})
+    end
+
+    assert %{"flags.list" => nil, "flags.create" => "mode"} = ops.(%{}, "flags.")
+
+    assert %{"flags.archive" => "allow_destructive"} =
+             ops.(%{"mode" => "read_write", "ops" => ["flags.*"]}, "flags.archive")
+
+    assert ops.(%{}, "members.") == %{}
+
+    # another org's environment
+    assert {:error, %{code: :not_found}} =
+             preview.(%{"env_id" => c.local.env, "sample" => "events"})
+  end
+
+  test "a peer's environment is a source of insights, ad hoc and saved", _ do
+    c = filtered()
+    {:ok, %{sources: sources}} = run(c, :local, "insights.sources")
+    source = "peer:#{c.int}/#{c.remote.env}"
+    assert %{name: "partner", kind: "ket"} = Enum.find(sources, &(&1.source == source))
+
+    ast = %{
+      "kind" => "trends",
+      "date_range" => %{"from" => "-2d"},
+      "interval" => "day",
+      "series" => [%{"event" => "buy"}],
+      "source" => source
+    }
+
+    sum = fn %{series: [%{data: points}]} -> points |> Enum.map(& &1.value) |> Enum.sum() end
+    assert {:ok, r} = run(c, :local, "insights.query", ast)
+    assert sum.(r) == 2
+
+    assert {:ok, %{id: id}} =
+             Ops.run("insights.create", c.local.actor, %{
+               "project_id" => c.local.project,
+               "name" => "theirs",
+               "query" => ast
+             })
+
+    assert {:ok, saved} = run(c, :local, "insights.run", %{"id" => id})
+    assert sum.(saved) == 2
+
+    # what cannot ask a peer says so instead of counting nothing
+    assert {:error, %{details: %{reason: "peer_source"}}} =
+             Ket.Insights.run(ast, env_id: c.local.env)
+  end
+
   test "another environment and another share are out of reach", c0 do
     c = filtered(%{"row_filters" => %{}})
     native = to_string(c0.backend)

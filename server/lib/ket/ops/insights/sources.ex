@@ -2,6 +2,7 @@ defmodule Ket.Ops.Insights.Sources do
   @moduledoc "Op `insights.sources` (12 §9.4, §9.5): the analytics sources a query's `source` can name."
 
   alias Ket.Integrations.Imports
+  alias Ket.Peering.Federated
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -34,13 +35,14 @@ defmodule Ket.Ops.Insights.Sources do
             properties: %{
               source: %Schema{
                 type: :string,
-                description: "what a query's `source` takes: sdk, all, import:<kind> or int_..."
+                description:
+                  "what a query's `source` takes: sdk, all, import:<kind>, int_... or peer:int_.../env_..."
               },
               name: %Schema{type: :string},
               kind: %Schema{
                 type: :string,
                 nullable: true,
-                description: "integration kind; null for sdk and all"
+                description: "integration kind (ket: another Ket instance); null for sdk and all"
               },
               aggregate_only: %Schema{
                 type: :boolean,
@@ -70,7 +72,8 @@ defmodule Ket.Ops.Insights.Sources do
     description: """
     The analytics sources of one environment that `insights.query` and `insights.web` take as `source`: Ket's SDK
     (`sdk`), everything (`all`), each analytics import kind (`import:umami`, ...) and each import (`int_...`; a
-    disabled one too, its history stays).
+    disabled one too, its history stays), and each environment a connected Ket instance shares events of
+    (`peer:int_.../env_...`, asked live by `insights.query` and saved insights; not by `insights.web`).
     `aggregate_only` sources (Plausible; Matomo while its Visits Log is off) answer web analytics and trends of the
     imported numbers only; other insights refuse them with `details.reason: "aggregate_only"`. `primary` is the
     environment's primary analytics source (`ingest.update_settings`).
@@ -118,5 +121,8 @@ defmodule Ket.Ops.Insights.Sources do
     ]
 
   @impl true
-  def run(_actor, _input, opts), do: {:ok, %{sources: Imports.sources(opts[:target])}}
+  def run(_actor, _input, opts),
+    do:
+      {:ok,
+       %{sources: Imports.sources(opts[:target]) ++ Federated.insight_sources(opts[:target])}}
 end

@@ -93,6 +93,28 @@ defmodule Ket.Ops.Peering.Calls do
         error
     end
   end
+
+  @doc false
+  # an insight whose `source` is a peer (`Ket.Peering.Federated.insight_sources/1`): the result `insights.query` gives
+  def insight(actor, "peer:" <> ref, ast, opts) do
+    [integration | env] = String.split(ref, "/", parts: 2)
+    input = %{integration: integration, env: List.first(env), timeout_ms: nil}
+    ast = Map.drop(ast, [:source, "source"])
+
+    with {:ok, r, _env} <- query(actor, input, opts[:target], [], %{insight: ast}),
+         do: {:ok, atoms(r)}
+  end
+
+  # the readers of a result (annotations, digests) match on this instance's own keys
+  defp atoms(%{} = m), do: Map.new(m, fn {k, v} -> {atom(k), atoms(v)} end)
+  defp atoms(l) when is_list(l), do: Enum.map(l, &atoms/1)
+  defp atoms(v), do: v
+
+  defp atom(k) do
+    String.to_existing_atom(k)
+  rescue
+    ArgumentError -> k
+  end
 end
 
 defmodule Ket.Ops.Peering.PeersOp do

@@ -385,6 +385,11 @@ defmodule Ket.Ops.PeerGate do
     Ket.Ops.all() |> Enum.filter(&(deny(share, &1) == nil)) |> Enum.sort_by(& &1.name)
   end
 
+  @doc "Every Op some share can allow, by name."
+  @spec candidates() :: [Ket.Op.t()]
+  def candidates,
+    do: Ket.Ops.all() |> Enum.filter(&shareable?/1) |> Enum.sort_by(& &1.name)
+
   @doc "The patterns of `share.ops` that allow nothing under the rest of the share."
   @spec idle_patterns(map()) :: [String.t()]
   def idle_patterns(%{ops: nil}), do: []

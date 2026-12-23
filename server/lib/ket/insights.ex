@@ -92,11 +92,24 @@ defmodule Ket.Insights do
   """
   @spec run(map | Ket.Query.Ast.t(), keyword) :: {:ok, map} | {:error, Error.t()}
   def run(ast, opts) do
-    case Keyword.pop(opts, :aggregate) do
-      {nil, opts} -> run_events(ast, opts)
-      {src, opts} -> run_aggregate(ast, src, opts)
+    case {source(ast), Keyword.pop(opts, :aggregate)} do
+      {"peer:" <> _, _} -> {:error, peer_source()}
+      {_, {nil, opts}} -> run_events(ast, opts)
+      {_, {src, opts}} -> run_aggregate(ast, src, opts)
     end
   end
+
+  defp source(ast) when is_struct(ast), do: Map.get(ast, :source)
+  defp source(ast), do: ast[:source] || ast["source"]
+
+  # `insights.query` and saved insights ask the peer; what runs without them must not count zero events instead
+  defp peer_source,
+    do:
+      Error.new(
+        :invalid_input,
+        "this query's source is another Ket instance, which only insights.query and saved insights can ask: choose a local source here",
+        %{reason: "peer_source"}
+      )
 
   defp run_aggregate(ast, src, opts) do
     {exec, ctx_opts} = Keyword.split(opts, [:conn, :cache, :config_version, :executor])

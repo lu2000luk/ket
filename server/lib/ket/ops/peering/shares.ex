@@ -550,3 +550,228 @@ defmodule Ket.Ops.Peering.SharesUsage do
       errors: rows |> Enum.map(& &1.errors) |> Enum.sum()
     }
 end
+
+defmodule Ket.Ops.Peering.SharesPreview do
+  @moduledoc "Op `ket_shares.preview` (21 §8.1, §16): what a draft share would give."
+  alias Ket.Ops.Insights.Query
+  alias Ket.Ops.{Page, PeerGate}
+  alias Ket.Ops.Peering.{Abilities, Schemas}
+  alias Ket.Peering.{Export, Filters, FilterSQL}
+  alias Ket.Repo
+  alias OpenApiSpex.Schema
+
+  @default_sample 20
+  @max_sample 100
+
+  defmodule Input do
+    @moduledoc false
+    require OpenApiSpex
+
+    OpenApiSpex.schema(
+      Schemas.input(
+        "KetSharesPreviewInput",
+        Schemas.share_input()
+        |> Map.take([:data_kinds, :row_filters, :mode, :ops, :allow_destructive, :sql])
+        |> Map.merge("Op name or summary" |> Page.search_input() |> Map.merge(Schemas.org()))
+        |> Map.merge(%{
+          env_id: %Schema{type: :string, description: "with sample: the environment to read"},
+          sample: %Schema{
+            type: :string,
+            enum: Export.sampled(),
+            description: "test the row filter of this data kind on the newest rows of env_id"
+          },
+          sample_rows: %Schema{
+            type: :integer,
+            minimum: 1,
+            maximum: 100,
+            description: "rows to test (default 20)"
+          }
+        }),
+        [:org_id]
+      )
+    )
+  end
+
+  defmodule Output do
+    @moduledoc false
+    require OpenApiSpex
+
+    OpenApiSpex.schema(
+      Schemas.output("KetSharesPreviewOutput", %{
+        ops: %Schema{
+          type: :array,
+          description: "the Ops that can be shared at all, by name",
+          items: %Schema{
+            type: :object,
+            properties: %{
+              name: %Schema{type: :string},
+              summary: %Schema{type: :string},
+              risk: %Schema{type: :string},
+              data_kinds: Schemas.strings("what it reads or writes"),
+              allowed: %Schema{type: :boolean},
+              reason: Schemas.nstr("what refuses it: mode, data_kinds, ops, row_filter, ..."),
+              fix: Schemas.nstr("what to change to allow it")
+            }
+          }
+        },
+        next: Page.next(),
+        allowed_count: %Schema{type: :integer, description: "Ops the draft allows, on all pages"},
+        variables: %Schema{
+          type: :object,
+          additionalProperties: %Schema{
+            type: :object,
+            additionalProperties: %Schema{type: :string}
+          },
+          description: "per data kind that takes a row filter: its variables and their types"
+        },
+        filter_errors: %Schema{
+          type: :object,
+          additionalProperties: %Schema{type: :string},
+          description: "per data kind why its row filter does not compile"
+        },
+        sample: %Schema{
+          type: :object,
+          nullable: true,
+          properties: %{
+            data_kind: %Schema{type: :string},
+            checked: %Schema{type: :integer},
+            passed: %Schema{type: :integer},
+            rows: %Schema{
+              type: :array,
+              items: %Schema{
+                type: :object,
+                properties: %{
+                  passes: %Schema{type: :boolean},
+                  row: %Schema{type: :object, additionalProperties: true}
+                }
+              }
+            }
+          }
+        }
+      })
+    )
+  end
+
+  use Ket.Op,
+    name: "ket_shares.preview",
+    summary: "Check a Ket share before it is saved",
+    description: """
+    What a share with these data_kinds, row_filters, mode, ops, allow_destructive and sql would allow, without saving
+    it: every Op that can be shared, whether the draft allows it and if not what to change (paged; q searches), the
+    variables each data kind's row filter may use and the errors of the filters given. With sample and env_id it also
+    tests the filter of that data kind on the newest rows there and marks the ones the other instance would get;
+    personal data is masked without pii:read. Other fields are checked by ket_shares.create and ket_shares.update.
+    """,
+    permission: "shares:admin",
+    scope: :org,
+    input: Input,
+    output: Output,
+    http: {:post, "/api/v1/orgs/:org_id/ket_shares/preview"},
+    risk: :read,
+    toolset: :peering,
+    pii_output: true,
+    examples: [
+      %{
+        input: %{
+          org_id: Schemas.ids().org_id,
+          data_kinds: ["flags"],
+          q: "flags.list"
+        },
+        output: %{
+          ops: [
+            %{
+              name: "flags.list",
+              summary: "List flags",
+              risk: "read",
+              data_kinds: ["flags"],
+              allowed: true,
+              reason: nil,
+              fix: nil
+            }
+          ],
+          next: nil,
+          allowed_count: 9,
+          variables: %{},
+          filter_errors: %{},
+          sample: nil
+        },
+        note: "whether a share of flags allows flags.list"
+      }
+    ]
+
+  @impl true
+  def run(_actor, input, opts) do
+    draft = %{
+      data_kinds: input.data_kinds || [],
+      row_filters: input.row_filters || %{},
+      mode: input.mode || "read",
+      ops: input.ops,
+      allow_destructive: input.allow_destructive == true,
+      sql: input.sql != false
+    }
+
+    errors = filter_errors(draft)
+    ops = for op <- PeerGate.candidates(), do: {op, PeerGate.deny(draft, op)}
+    shown = Enum.filter(ops, fn {op, _} -> Repo.Page.matches?(input.q, [op.name, op.summary]) end)
+
+    with {:ok, sample} <- sample(input, draft, opts),
+         {:ok, {page, next}} <-
+           Repo.Page.list(shown, fn {op, _} -> op.name end, input.limit, input.after) do
+      {:ok,
+       %{
+         ops: Enum.map(page, &op/1),
+         next: next,
+         allowed_count: Enum.count(ops, fn {_, denied} -> denied == nil end),
+         variables:
+           for(k <- draft.data_kinds, vars = Filters.variables(k), into: %{}, do: {k, vars}),
+         filter_errors: errors,
+         sample: sample
+       }}
+    end
+  end
+
+  defp op({op, denied}) do
+    {reason, fix} = denied || {nil, nil}
+
+    %{
+      name: op.name,
+      summary: op.summary,
+      risk: to_string(op.risk),
+      data_kinds: PeerGate.kinds(op),
+      allowed: denied == nil,
+      reason: reason,
+      fix: fix
+    }
+  end
+
+  defp filter_errors(draft) do
+    for {kind, src} <- draft.row_filters,
+        {:error, msg} <- [FilterSQL.compile(kind, src)],
+        into: %{},
+        do: {kind, msg}
+  end
+
+  defp sample(%{sample: nil}, _draft, _opts), do: {:ok, nil}
+
+  defp sample(%{env_id: nil}, _draft, _opts),
+    do: {:error, Ket.Error.new(:invalid_input, "sample needs env_id: the environment to read")}
+
+  defp sample(%{sample: kind} = input, draft, opts) do
+    n = min(input.sample_rows || @default_sample, @max_sample)
+    creds = %{database: Query.database(), query: []}
+    ctx = %{mask: Abilities.mask(opts)}
+
+    case Export.sample(creds, input.env_id, kind, draft.row_filters[kind], n, ctx) do
+      {:ok, rows} ->
+        passed = Enum.count(rows, & &1.passes)
+        {:ok, %{data_kind: kind, checked: length(rows), passed: passed, rows: rows}}
+
+      # the filter does not compile: `filter_errors` says why
+      {:error, msg} when is_binary(msg) ->
+        {:ok, nil}
+
+      error ->
+        error
+    end
+  end
+end

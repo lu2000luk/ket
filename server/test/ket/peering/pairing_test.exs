@@ -181,6 +181,10 @@ defmodule Ket.Peering.PairingTest do
       assert p.remote.instance_id == c.peer.id
       assert_enqueued_pair(p.id)
       assert {:snooze, 5} = poll(p.id)
+
+      assert {:ok, %{pairings: [^p], next: nil}} =
+               here(c, "ket_peers.pairings", %{"pending" => true})
+
       # nothing secret in the row or the answer
       row = Repo.get!(Pairing, p.id)
       refute inspect(row) =~ "secrets_enc"
@@ -225,6 +229,9 @@ defmodule Ket.Peering.PairingTest do
 
       assert {:ok, %{status: "connected", integration_id: int, error: nil}} =
                here(c, "ket_peers.pair_status", %{"pairing_id" => p.id})
+
+      assert {:ok, %{pairings: []}} = here(c, "ket_peers.pairings", %{"pending" => true})
+      assert {:ok, %{pairings: [%{id: _}]}} = here(c, "ket_peers.pairings", %{})
 
       {:ok, i} = Integrations.get(target(c), "partner")
       assert i.id == int and i.kind == "ket"
