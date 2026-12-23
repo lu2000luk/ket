@@ -92,7 +92,11 @@ function DeployRequests() {
             header: t("requests.status"),
             cell: (r) => <StatusBadge status={r.status} />,
           },
-          { id: "source", header: t("requests.source"), cell: (r) => r.source },
+          {
+            id: "source",
+            header: t("requests.source"),
+            cell: (r) => (r.source === "forge_pr" ? t("pr.title") : r.source),
+          },
           {
             id: "branch",
             header: t("requests.branch"),

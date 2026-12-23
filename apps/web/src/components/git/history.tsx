@@ -1,8 +1,16 @@
 // History of the repo page (08 §13): the commit list (per ref and per path), a commit with its diff per file
 // (unified or split), and compare (base...head: the commits head adds, the tree diff, "Create deploy request").
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { ArrowLeft, ChevronDown, ChevronRight, Code2, GitPullRequestArrow } from "lucide-react";
+import {
+  ArrowLeft,
+  ChevronDown,
+  ChevronRight,
+  Code2,
+  ExternalLink,
+  GitPullRequestArrow,
+} from "lucide-react";
 import { useState } from "react";
+import { useForgeLinks } from "@/components/forges/source-banner";
 import { Panel } from "@/components/page";
 import { EnvLink, useScope } from "@/components/scripts/parts";
 import { QueryError } from "@/components/states";
@@ -193,6 +201,7 @@ export function CommitView({
   layout?: DiffLayout;
 }) {
   const { project } = useScope();
+  const links = useForgeLinks();
   const q = useOpQuery<Out<"git_commits.get">>(
     "git_commits.get",
     { project_id: project.id, sha, base },
@@ -257,6 +266,17 @@ export function CommitView({
                 ))}
               </span>
             )
+          )}
+          {links.commit(commit?.sha) && (
+            <a
+              href={links.commit(commit?.sha) ?? undefined}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 underline-offset-4 hover:underline"
+            >
+              {t("forge.view_on", { forge: links.forge })}
+              <ExternalLink aria-hidden className="size-3" />
+            </a>
           )}
           <button
             type="button"

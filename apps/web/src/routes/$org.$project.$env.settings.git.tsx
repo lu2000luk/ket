@@ -1,6 +1,7 @@
 // /settings/git (08 §2.5, 03 §21): the project repo (clone URL, credential help), env branches (head vs
 // deployed, ahead, protected, pending request, promote), free branches, protected patterns, history, and linked
-// remotes (GitHub / Gitea / GitLab: URL, token secret, branch map, auto-deploy, sync).
+// remotes (GitHub / Gitea / GitLab: URL, token secret, branch map, auto-deploy, sync). Above them where the scripts
+// live: Ket or a forge (components/forges/source-card.tsx).
 
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
@@ -8,6 +9,8 @@ import { ArrowUpFromLine, Pencil, RefreshCw, Trash2, Unlink } from "lucide-react
 import { type FormEvent, useState } from "react";
 import { AgentChangeLine } from "@/components/agent/change-line";
 import { ErrorFix } from "@/components/error-fix";
+import { useSourceReady } from "@/components/forges/source-banner";
+import { SourceCard } from "@/components/forges/source-card";
 import { KindLabel, kindOptions } from "@/components/kind-label";
 import { OptionalField, OptionalFields } from "@/components/optional-field";
 import {
@@ -61,6 +64,7 @@ type Remote = Out<"git_remotes.get">;
 function GitSettings() {
   const { project } = Route.useRouteContext();
   const repo = useOpQuery<Out<"git_repos.get">>("git_repos.get", { project_id: project.id });
+  const ready = useSourceReady();
   if (repo.isError) return <QueryError error={repo.error} retry={() => repo.refetch()} />;
   return (
     <Page>
@@ -69,10 +73,11 @@ function GitSettings() {
         actions={<EnvLink to="/git">{t("repo.browse")}</EnvLink>}
       />
       <AgentChangeLine type="git_settings" op="git_settings.*" />
-      {!repo.data ? (
+      {!repo.data || !ready ? (
         <Skeleton className="h-40 w-full" />
       ) : (
         <>
+          <SourceCard />
           <RepoCard repo={repo.data} />
           <EnvBranches repo={repo.data} />
           <Branches />

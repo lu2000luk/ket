@@ -29,6 +29,7 @@ import { Choice } from "@/components/data/parts";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { Ago, AsideSection, DetailLayout, Facts, Mono } from "@/components/detail";
 import { OptionMenu } from "@/components/filter-bar";
+import { SuspectCommits } from "@/components/forges/commits";
 import { KpiCard, KpiStrip } from "@/components/kpi";
 import { MemberAvatar } from "@/components/member-avatar";
 import { Page, PageHeader, Panel } from "@/components/page";
@@ -169,6 +170,7 @@ function IssueView() {
                 />
               )}
             </AsideSection>
+            <SuspectCommits suspects={i.suspect_commits} />
             <AsideSection title={t("issues.priority")}>
               {writable ? (
                 <Choice

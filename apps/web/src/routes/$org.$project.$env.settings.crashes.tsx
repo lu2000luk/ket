@@ -8,6 +8,7 @@ import { BellRing, RefreshCw } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { AgentChangeLine } from "@/components/agent/change-line";
 import { GroupingRules, ReportFilterCard } from "@/components/crashes/crash-settings";
+import type { PageTab } from "@/components/page";
 import { Section, SettingsPage } from "@/components/settings/kit";
 import { NoAccess, QueryError } from "@/components/states";
 import { ActionRow, copyAction } from "@/components/ui/action-menu";
@@ -35,6 +36,12 @@ export const Route = createFileRoute("/$org/$project/$env/settings/crashes")({
   component: CrashSettingsPage,
 });
 
+/** Crash settings and where releases and debug files come from. */
+export const crashTabs = (base: string): PageTab[] => [
+  { label: t("rel.tab_crashes"), href: `${base}/settings/crashes`, exact: true },
+  { label: t("rel.tab"), href: `${base}/settings/crashes/releases` },
+];
+
 function CrashSettingsPage() {
   const { org, project, env } = Route.useRouteContext();
   const params = Route.useParams();
@@ -42,6 +49,7 @@ function CrashSettingsPage() {
   return (
     <SettingsPage
       title={t("nav.crash_settings")}
+      tabs={crashTabs(`/${params.org}/${params.project}/${params.env}`)}
       actions={
         can(project, "alerts:read") && (
           <Button

@@ -16,6 +16,7 @@ import { enData } from "./en-data";
 import { exportUiEn } from "./export-ui";
 import { feedbackEn } from "./feedback";
 import { flagsF } from "./flags-f";
+import { forgesEn } from "./forges";
 import { formsEn } from "./forms";
 import { gitBrowser } from "./git";
 import { grafanaJsonEn } from "./grafana-json";
@@ -73,6 +74,7 @@ export const en = {
   ...enSettings,
   ...feedbackEn,
   ...flagsF,
+  ...forgesEn,
   ...formsEn,
   ...gitBrowser,
   ...insightsEn,
