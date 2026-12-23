@@ -19,6 +19,7 @@ import { CRASH_SHOTS } from "./shots.crash";
 import { DOCS_SHOTS } from "./shots.docs";
 import { DSR_FORM_SHOTS } from "./shots.dsr-forms";
 import { EXTERNAL_SHOTS } from "./shots.external";
+import { FORGE_SHOTS } from "./shots.forges";
 import { GIT_SHOTS } from "./shots.git";
 import { GRAFANA_JSON_SHOTS } from "./shots.grafana-json";
 import { GUARD_SHOTS } from "./shots.guards";
@@ -786,6 +787,7 @@ const PAGE_SHOTS: Shot[] = [
   ...HELPER_SHOTS,
   ...GUARD_SHOTS,
   ...GIT_SHOTS,
+  ...FORGE_SHOTS,
   ...ICON_SHOTS,
   ...OTEL_SHOTS,
   ...REQUEST_SHOTS,
