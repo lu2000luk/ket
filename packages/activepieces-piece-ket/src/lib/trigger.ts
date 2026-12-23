@@ -149,6 +149,7 @@ export const hookFired = createTrigger({
     env: "env_01h455vb4pex5vsknk084sn02q",
     script: { slug: "activepieces-1a2b3c4d5e6f", version: 1 },
     trigger_id: "01h455vb4pex5vsknk084sn02q",
+    delivery_id: "inv_01h455vb4pex5vsknk084sn02r",
     test: true,
     ctx: {
       event: { name: "order_paid", props: { total: 42 } },
@@ -168,9 +169,9 @@ export const hookFired = createTrigger({
       await sendTest(send, c, r, versionId, false);
       return;
     }
-    const { scriptId, pending } = await register(send, c, r);
+    const { scriptId, notes } = await register(send, c, r);
     await context.store.put(STORE_KEY, scriptId);
-    if (pending) console.warn(`Ket: ${pending}.`);
+    for (const note of notes) console.warn(`Ket: ${note}.`);
   },
   async onDisable(context) {
     const scriptId = await context.store.get<string>(STORE_KEY);
@@ -185,11 +186,11 @@ export const hookFired = createTrigger({
       throw new KetError("Activepieces passed no raw body, so the signature cannot be checked.");
     }
     const c = connection(context.auth);
-    const body = verify(headers, rawBody, c.signingSecret, context.propsValue.maxAge ?? 300);
+    const hook = verify(headers, rawBody, c.signingSecret, context.propsValue.maxAge ?? 300);
     const get = async (url: string) => {
       const res = await fetch(url, { signal: AbortSignal.timeout(5000) });
       return res.ok ? res.json() : null;
     };
-    return [await output(body, get)];
+    return [await output(hook, get)];
   },
 });

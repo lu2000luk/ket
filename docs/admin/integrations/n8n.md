@@ -37,9 +37,10 @@ Pick the hooks and publish the workflow. The node then
 
 1. adds the integration `n8n` to the project when there is none, with this server's address and the signing secret,
 2. creates an [external script](../../scripts/external-scripts.md) named after the workflow and deploys it to the
-   credential's environment. A published change makes a new version.
+   credential's environment.
 
-Unpublishing deletes the script with its versions; the integration stays. The node checks the signature and age of
+Unpublishing deletes the script with its versions; the integration stays. n8n also does this when you publish a
+change: the script is replaced, and events that fire in between do not start the workflow. The node checks the signature and age of
 every request and answers 401 to anything else.
 
 - **Execute workflow** in the editor sends one request: the latest matching event, or a sample. That test script is
@@ -49,9 +50,17 @@ every request and answers 401 to anything else.
   work with this trigger.
 - In an environment that needs approvals the workflow is published, but starts only when a second member approves the
   deploy request. The n8n log says so.
+  This includes every published change, and the workflow does not start until then. [Connect by hand](#connect-by-hand)
+  to keep the old version running.
+- Ket can send an event again when n8n's answer is lost. Every attempt has the same `delivery_id`: where a repeat does
+  harm, add a **Remove Duplicates** node after the trigger, operation **Remove Items Processed in Previous
+  Executions**, value `{{ $json.delivery_id }}`.
+- An editor test that gets no request failed on the way: the n8n log has the reason.
+- Several n8n servers on one project need an integration each: set **Integration Name** in the trigger's options.
+  When the integration has another server's address, the n8n log warns with both addresses.
 - n8n needs an address Ket can reach (`WEBHOOK_URL`), and the default `N8N_ENDPOINT_WEBHOOK`.
 
-The key needs `scripts:read`, `scripts:write`, `scripts:deploy` and `integrations:read`, plus `integrations:write`
+The key needs `projects:read`, `scripts:read`, `scripts:write`, `scripts:deploy` and `integrations:read`, plus `integrations:write`
 to add the integration, `events:read` to test with a real event and `scripts:grant` for **Include Personal Data**.
 
 To change the signing secret, set the new one in the integration with the old one as the previous secret, change the

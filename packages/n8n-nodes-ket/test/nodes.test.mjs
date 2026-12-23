@@ -265,6 +265,8 @@ describe("Ket Trigger", () => {
     assert.equal(res.status, 200);
     assert.equal(received[0].url, "/webhook/uuid-1/webhook");
     assert.equal(received[0].out.workflowData[0][0].json.ctx.event.props.total, 42);
+    // the signed webhook-id: the same when Ket sends the event again
+    assert.equal(received[0].out.workflowData[0][0].json.delivery_id, "inv_delivery");
 
     // changed settings make a new version of the same script
     const hooks = [EVENT, { hook: "crash.issueCreated.background", durable: false }];
@@ -313,6 +315,18 @@ describe("Ket Trigger", () => {
     );
     install({ kind: "slack" });
     await assert.rejects(create.call(context()), /of the kind slack/);
+  });
+
+  test("an integration with another server's address is a warning", async () => {
+    install({ config: { base_url: `${base()}/` } });
+    const before = errors.length;
+    await create.call(context());
+    assert.equal(errors.length, before);
+    install({ config: { base_url: "https://n8n.example.com" } });
+    assert.equal(await create.call(context()), true);
+    assert.equal(errors.length, before + 1);
+    assert.match(errors.at(-1), /sends to https:\/\/n8n\.example\.com, .*Integration Name/);
+    assert.ok(errors.at(-1).includes(`this server's address is ${base()}.`));
   });
 
   test("a failed deploy leaves no script behind and shows Ket's reason", async () => {

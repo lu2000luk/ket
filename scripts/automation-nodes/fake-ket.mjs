@@ -119,7 +119,7 @@ export async function startFakeKet() {
     if (external.url && external.mode === "reply") url += "/sync";
     const body = envelope(script, hook, ctx, extra);
     const headers = { "content-type": "application/json", "ket-hook": hook };
-    const signed = sign(install.credentials.signing_secret, "inv_1", body);
+    const signed = sign(install.credentials.signing_secret, "inv_delivery", body);
     return fetch(url, { method: "POST", headers: { ...headers, ...signed }, body });
   }
 

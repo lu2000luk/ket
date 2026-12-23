@@ -151,6 +151,7 @@ test("the trigger creates, verifies and deletes an external script", async () =>
   const { payload } = received[0];
   const [out] = await trigger.run(context(EVENT, { payload }));
   assert.equal(out.ctx.event.props.total, 42);
+  assert.equal(out.delivery_id, "inv_delivery");
   await assert.rejects(
     trigger.run(context(EVENT, { payload: { ...payload, rawBody: `${payload.rawBody} ` } })),
     /signature does not match/,

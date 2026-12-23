@@ -87,7 +87,7 @@ key.
 
 | Header | Value |
 |---|---|
-| `webhook-id` | `inv_…`, the same for every attempt of a delivery: use it to drop duplicates |
+| `webhook-id` | `inv_…`, the same for every attempt of a delivery: use it to drop duplicates (`delivery_id` in the output of the Ket Trigger and the Ket piece) |
 | `webhook-timestamp` | unix seconds of this attempt |
 | `webhook-signature` | `v1,<base64 HMAC-SHA256 of "<id>.<timestamp>.<body>">`; two values, separated by a space, while a previous secret is set |
 | `ket-hook`, `ket-env` | the hook id and the environment id |

@@ -121,6 +121,13 @@ export class KetTrigger implements INodeType {
     properties: [
       {
         displayName:
+          "If a test gets no request, the n8n log says why. Ket must reach n8n at the address in WEBHOOK_URL.",
+        name: "testNotice",
+        type: "notice",
+        default: "",
+      },
+      {
+        displayName:
           'The last node of the workflow answers a journey node: it must return one item such as { "port": "next", "data": {} }',
         name: "replyNotice",
         type: "notice",
@@ -297,21 +304,25 @@ export class KetTrigger implements INodeType {
         try {
           const { credentials, send } = await connect(this);
           const wanted = registration(this);
+          const warn = (notes: string[]) => {
+            for (const n of notes) this.logger.warn(`Ket Trigger of ${wanted.name}: ${n}.`);
+          };
           if (this.getMode() === "manual") {
             // the editor listens for one request: a copy of the script, never deployed, sends it a sample
             const test = { ...wanted, slug: `${wanted.slug}-test`, name: `${wanted.name} (test)` };
-            const { scriptId, versionId } = await registerTest(send, credentials, test);
+            const { scriptId, versionId, notes } = await registerTest(send, credentials, test);
             state.testScriptId = scriptId;
+            warn(notes);
             // n8n accepts the call only once this method has returned
             sendTest(send, credentials, test, versionId, true).catch((error: Error) =>
               this.logger.error(`Ket Trigger: ${error.message}`),
             );
             return true;
           }
-          const { scriptId, pending } = await register(send, credentials, wanted);
+          const { scriptId, notes } = await register(send, credentials, wanted);
           state.scriptId = scriptId;
           state.settings = JSON.stringify(wanted);
-          if (pending) this.logger.warn(`Ket Trigger of ${wanted.name}: ${pending}.`);
+          warn(notes);
           return true;
         } catch (error) {
           throw nodeError(this.getNode(), error);
@@ -344,7 +355,7 @@ export class KetTrigger implements INodeType {
     };
     const request = this.getRequestObject();
     try {
-      const body = verify(
+      const hook = verify(
         this.getHeaderData() as IDataObject,
         request.rawBody,
         credentials.signingSecret,
@@ -354,7 +365,7 @@ export class KetTrigger implements INodeType {
         options.fullContext === false
           ? null
           : (url: string) => this.helpers.httpRequest({ url, json: true, timeout: 5000 });
-      const data = await output(body, get);
+      const data = await output(hook, get);
       return { workflowData: [this.helpers.returnJsonArray(data as IDataObject)] };
     } catch (error) {
       if (!(error instanceof KetError)) throw new NodeApiError(this.getNode(), error as JsonObject);

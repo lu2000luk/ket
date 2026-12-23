@@ -167,12 +167,22 @@ export function manifest(r: Registration): string {
   );
 }
 
-async function ensureIntegration(send: Send, c: Credentials, r: Registration) {
+const trimmed = (url: string) => url.replace(/\/+$/, "");
+
+/** Adds the integration when there is none; returns what to warn about. */
+async function ensureIntegration(send: Send, c: Credentials, r: Registration): Promise<string[]> {
   const path = `/orgs/${seg(c.orgId)}/integrations`;
   const scope = `project_id=${seg(c.projectId)}&env_id=${seg(c.envId)}`;
   const found = await find(send, `${path}/${seg(r.integration)}?${scope}`);
   if (found) {
-    if (found.kind === r.kind) return;
+    if (found.kind === r.kind) {
+      // a full URL on another origin is refused by Ket; a path would silently go to the other server
+      const address = trimmed(text(isObject(found.config) ? found.config.base_url : null));
+      if (!("path" in r.target) || !address || address === trimmed(r.baseUrl)) return [];
+      return [
+        `the integration ${r.integration} in Ket sends to ${address}, but this server's address is ${r.baseUrl}. If ${address} is another server, set another Integration Name in the trigger's options; if it is this server's internal address, all is well`,
+      ];
+    }
     throw new KetError(
       `The integration ${r.integration} in Ket is of the kind ${text(found.kind)}, not ${r.kind}. Use another integration name in the trigger.`,
     );
@@ -191,6 +201,7 @@ async function ensureIntegration(send: Send, c: Credentials, r: Registration) {
     config: { base_url: r.baseUrl },
     credentials: { signing_secret: c.signingSecret },
   });
+  return [];
 }
 
 function checkSecret(secret: string | undefined): string {
@@ -217,7 +228,7 @@ async function orDelete<T>(send: Send, c: Credentials, id: string | null, step: 
 async function upload(send: Send, c: Credentials, r: Registration) {
   checkSecret(c.signingSecret);
   const file = manifest(r);
-  await ensureIntegration(send, c, r);
+  const notes = await ensureIntegration(send, c, r);
   const scripts = `/projects/${seg(c.projectId)}/scripts`;
   let script = await find(send, `${scripts}/${seg(r.slug)}`);
   const created = script === null;
@@ -242,20 +253,20 @@ async function upload(send: Send, c: Credentials, r: Registration) {
         .map((d) => text(d.message));
       throw new KetError(`Ket refused the script: ${diagnostics.join("; ") || version.status}`);
     }
-    return { id, created, versionId: text(version.id) };
+    return { id, created, versionId: text(version.id), notes };
   });
 }
 
 /**
- * Creates or updates the script of a trigger and makes it live in the credential's environment. `pending` says why it
- * is not live yet: the environment wants an approval, or the change became a pull request.
+ * Creates or updates the script of a trigger and makes it live in the credential's environment. `notes` are
+ * warnings for the tool's log: why the script is not live yet (an approval, a pull request), another server's address.
  */
 export async function register(
   send: Send,
   c: Credentials,
   r: Registration,
-): Promise<{ scriptId: string; pending: string | null }> {
-  const { id, created, versionId } = await upload(send, c, r);
+): Promise<{ scriptId: string; notes: string[] }> {
+  const { id, created, versionId, notes } = await upload(send, c, r);
   return orDelete(send, c, created ? id : null, async () => {
     const out = await call(
       send,
@@ -268,19 +279,17 @@ export async function register(
     );
     const pr =
       isObject(out.forge) && isObject(out.forge.pull_request) ? out.forge.pull_request : null;
-    const pending = pr
-      ? `it starts when the pull request ${text(pr.url)} is merged`
-      : out.deploy_request
-        ? "it starts when a second member approves the deploy request in Ket"
-        : null;
-    return { scriptId: id, pending };
+    if (pr) notes.push(`it starts when the pull request ${text(pr.url)} is merged`);
+    else if (out.deploy_request)
+      notes.push("it starts when a second member approves the deploy request in Ket");
+    return { scriptId: id, notes };
   });
 }
 
 /** An undeployed copy of the script for a test in the tool's editor: real events do not reach it. */
 export async function registerTest(send: Send, c: Credentials, r: Registration) {
-  const { id, versionId } = await upload(send, c, r);
-  return { scriptId: id, versionId };
+  const { id, versionId, notes } = await upload(send, c, r);
+  return { scriptId: id, versionId, notes };
 }
 
 /** Sends the first hook once to the tool's test address: the latest such event of the environment, else a sample. */
@@ -336,7 +345,10 @@ export async function unregister(send: Send, c: Credentials, scriptId: string): 
 const signingKey = (secret: string) =>
   secret.startsWith("whsec_") ? Buffer.from(secret.slice(6), "base64") : Buffer.from(secret);
 
-/** The request of a hook, once its Standard Webhooks signature and age are checked; throws a KetError otherwise. */
+/**
+ * The `data` of a hook's request, once its Standard Webhooks signature and age are checked; throws a KetError
+ * otherwise. `delivery_id` is the signed `webhook-id`, the same for every attempt (`invocation_id` is not).
+ */
 export function verify(
   headers: Record<string, unknown>,
   rawBody: string | Buffer,
@@ -372,15 +384,14 @@ export function verify(
   }
   const body: unknown = JSON.parse(rawBody.toString());
   if (!isObject(body)) throw new KetError("The request body is not a JSON object.");
-  return body;
+  return { ...(isObject(body.data) ? body.data : body), delivery_id: id };
 }
 
 /**
- * What the trigger hands to the workflow: the request's `data`, with the whole `ctx` when Ket had to cut it (`get`
- * reads its single-use link; the cut one stays when that fails).
+ * What the trigger hands to the workflow: `data` with the whole `ctx` when Ket had to cut it (`get` reads its
+ * single-use link; the cut one stays when that fails).
  */
-export async function output(body: Json, get: ((url: string) => Promise<unknown>) | null) {
-  const data = isObject(body.data) ? body.data : body;
+export async function output(data: Json, get: ((url: string) => Promise<unknown>) | null) {
   if (!get || data.ctx_truncated !== true || typeof data.ctx_url !== "string") return data;
   try {
     const ctx = await get(data.ctx_url);

@@ -15,9 +15,12 @@ The actions are those of [the n8n node](n8n.md#ket).
 
 **Hook Fired** starts a flow. Publishing the flow adds the integration `activepieces` to the project when there is
 none, creates an [external script](../../scripts/external-scripts.md) and deploys it; turning the flow off deletes
-the script. The trigger checks the signature and age of every request, and a refused one shows as a failed run.
+the script. Publishing a change replaces the script, and in an environment that needs approvals the flow does not
+start until the new deploy request is approved. The trigger checks the signature and age of every request, and a refused one shows as a failed run.
 
 - One trigger handles one hook.
+- Ket can send an event again when Activepieces' answer is lost. Every attempt has the same `delivery_id`: where a
+  repeat does harm, keep the ids you handled with the **Storage** piece and stop on a known one.
 - **Test trigger** sends one request, the latest matching event or a sample, from a script that is never deployed.
 - `journeys.node` waits for the flow: end it with **Return Response**, as
   [below](#answer-a-journey-node).
