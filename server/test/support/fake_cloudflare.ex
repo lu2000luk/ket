@@ -325,18 +325,6 @@ defmodule Ket.Test.FakeCloudflare do
     end)
   end
 
-  defp route(conn, "GET", ["zones", id], t, _body) do
-    case List.keyfind(t.zones, id, 0) do
-      {^id, name, acc} ->
-        allowed(conn, t, :zones, fn ->
-          ok(conn, %{id: id, name: name, account: %{id: acc}}, nil)
-        end)
-
-      nil ->
-        denied(conn)
-    end
-  end
-
   defp route(conn, "GET", ["accounts", id, "workers", "observability", "destinations"], t, _body) do
     in_account(conn, t, id, :destinations, fn ->
       per = String.to_integer(conn.query_params["perPage"] || "20")
