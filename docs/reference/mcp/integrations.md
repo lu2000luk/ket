@@ -438,14 +438,14 @@ Forward telemetry to a destination. Permission `integrations:write`, risk write 
 | `destination` | string | yes | `int_` id or name of an integration that receives telemetry |
 | `enabled` | boolean |  | default true |
 | `env_id` | string | yes | Environment id (`env_...`) |
-| `filter` | string \| null |  | KEX, true sends the item (empty: all): attrs.*, body, duration_ms, kind, metric.kind, metric.unit, name, resource.*, sampled, service, severity, severity_text, signal, source, status, trace_id |
+| `filter` | string \| null |  | KEX, true sends the item (empty: all): attrs.*, body, duration_ms, kind, metric.kind, metric.unit, name, resource.*, sampled, service, severity, severity_text, signal, source, status, trace_id, user |
 | `include_pulled` | boolean |  | also what other integrations pulled in (default false) |
 | `keep_errors` | boolean |  | keep error spans and logs from ERROR on whatever sample_pct says (default true) |
 | `name` | string | yes | what it is for |
 | `pii` | object |  | env_policy (default): as stored; raw: as received (needs pii:read); env_policy_plus: also mask, hash or drop keys |
 | `position` | integer |  | 0 first (default last) |
 | `sample_pct` | number |  | share of traces kept whole, with their logs (default 100; metrics need 100) |
-| `signals` | "traces" \| "logs" \| "metrics"[] |  | default: all the destination receives |
+| `signals` | "traces" \| "logs" \| "metrics" \| "events" \| "alerts"[] |  | default: traces, logs and metrics, as far as the destination receives them; events and alerts (incidents) go to a Ket peer whose share takes them |
 
 ### `forward_rules_delete`
 
@@ -521,14 +521,14 @@ Change a telemetry forward rule. Permission `integrations:write`, risk write (id
 | `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
 | `enabled` | boolean |  | default true |
 | `env_id` | string | yes | Environment id (`env_...`) |
-| `filter` | string \| null |  | KEX, true sends the item (empty: all): attrs.*, body, duration_ms, kind, metric.kind, metric.unit, name, resource.*, sampled, service, severity, severity_text, signal, source, status, trace_id |
+| `filter` | string \| null |  | KEX, true sends the item (empty: all): attrs.*, body, duration_ms, kind, metric.kind, metric.unit, name, resource.*, sampled, service, severity, severity_text, signal, source, status, trace_id, user |
 | `id` | string | yes | Forward rule id (`fwr_...`) |
 | `include_pulled` | boolean |  | also what other integrations pulled in (default false) |
 | `keep_errors` | boolean |  | keep error spans and logs from ERROR on whatever sample_pct says (default true) |
 | `name` | string |  | what it is for |
 | `pii` | object |  | env_policy (default): as stored; raw: as received (needs pii:read); env_policy_plus: also mask, hash or drop keys |
 | `sample_pct` | number |  | share of traces kept whole, with their logs (default 100; metrics need 100) |
-| `signals` | "traces" \| "logs" \| "metrics"[] |  | default: all the destination receives |
+| `signals` | "traces" \| "logs" \| "metrics" \| "events" \| "alerts"[] |  | default: traces, logs and metrics, as far as the destination receives them; events and alerts (incidents) go to a Ket peer whose share takes them |
 
 ### `grafana_dashboards_delete`
 
@@ -651,7 +651,7 @@ Backfill an integration's history. Permission `integrations:write`, risk write Â
 | `id` | string | yes | integration id (`int_...`) or name |
 | `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
 | `project_id` | string |  | Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope |
-| `signals` | "traces" \| "logs" \| "metrics"[] |  | observability kinds: the signals to backfill (default: every signal the kind backfills) |
+| `signals` | "events" \| "users" \| "traces" \| "logs" \| "metrics"[] |  | observability kinds and Ket peers: the signals to backfill (default: every signal the kind backfills) |
 | `to` | string (date-time) |  | end (default: now) |
 
 ### `integrations_cancel_run`

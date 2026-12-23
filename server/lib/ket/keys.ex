@@ -750,7 +750,8 @@ defmodule Ket.Keys do
              limits: type(s.limits, Ket.Types.JSON),
              ip_allow: type(s.ip_allow, Ket.Types.JSON),
              expires_at: type(s.expires_at, :utc_datetime_usec),
-             peer_instance_id: s.peer_instance_id
+             peer_instance_id: s.peer_instance_id,
+             peer: type(s.peer, Ket.Types.JSON)
            }}
 
     # the snapshot leaves out expired keys; `issue/1` loads its own key by id

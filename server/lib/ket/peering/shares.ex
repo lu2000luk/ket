@@ -228,12 +228,13 @@ defmodule Ket.Peering.Shares do
         set: [peer_instance_id: instance_id, peer_pinned_at: now]
       )
 
-    if pinned == 1, do: Keys.share_changed(share_id)
-
     case Repo.get(Share, share_id) do
       %Share{revoked_at: nil, peer_instance_id: ^instance_id} = share ->
         info = Map.put(info, "last_hello_at", DateTime.to_iso8601(now))
+        known = share.peer["name"]
         {:ok, share} = share |> C.change(peer: info) |> Repo.update()
+        # the pin and the peer's name are on the cached key
+        if pinned == 1 or info["name"] != known, do: Keys.share_changed(share_id)
         claim(share_id)
         {:ok, share}
 

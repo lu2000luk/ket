@@ -248,7 +248,7 @@ Query traces, logs and metrics across federated sources. Permission `analytics:r
 | `env_id` | string | yes | Environment id (`env_...`) |
 | `query` | object |  | the shape's fields: trace_get {trace_id}; trace_search {service, span_name, status, min_duration_ms, max_duration_ms, attributes, limit, order: latest\|slowest}; log_search {services, min_severity, max_severity, contains, regex, trace_id, attributes, limit, direction}; metric_range {name, matchers, aggregation, by, step_s}; labels {signal, name}; all take from_ms / to_ms (unix ms, default the last hour) |
 | `shape` | "trace_get" \| "trace_search" \| "log_search" \| "metric_range" \| "labels" | yes |  |
-| `sources` | string[] |  | source names from obs.sources (default: all) |
+| `sources` | string[] |  | source names from obs.sources (default: all; another environment of a Ket peer only by name) |
 | `timeout_ms` | integer |  | per-source deadline (default 10000) |
 
 ### `obs_sources`

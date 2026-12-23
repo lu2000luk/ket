@@ -237,7 +237,12 @@ defmodule Ket.OpsTest do
 
         {_method, path} = op.http
         assert String.starts_with?(path, "/api/v1/"), op.name
-        assert public or String.contains?(path, ":#{id}"), "#{op.name}: path must carry :#{id}"
+
+        # the share-key endpoints (21 §9) take the environment in the body, so the path names none
+        assert public or String.starts_with?(path, "/api/v1/peering/") or
+                 String.contains?(path, ":#{id}"),
+               "#{op.name}: path must carry :#{id}"
+
         assert match?(%OpenApiSpex.Schema{}, op.output.schema()), op.name
 
         for %{input: input} <- op.examples,

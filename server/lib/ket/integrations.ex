@@ -853,7 +853,8 @@ defmodule Ket.Integrations do
 
   @doc """
   Starts the due live pulls (the 1-minute `Ket.Integrations.Jobs.Pull`, 21 §4.2): a `sync` run of every enabled,
-  not failing install with `otel_pull` whose `pull_signals` is set and whose last pull is `interval_s` old, with
+  not failing install with `otel_pull` whose `pull_signals` is set (or a `ket` install with a continuous `sync`) and
+  whose last pull is `interval_s` old, with
   `event_source` whose kind polls (`c:Ket.Integrations.Kind.poll_interval_s/2`) and is due, or of a polling
   analytics import (`c:Ket.Integrations.Kind.poll_ms/1`, 12 §9.2) whose last poll is that old. Returns how many
   started (an install with a running import run is skipped). Runs a stopped node left `running` are ended first.
@@ -878,13 +879,19 @@ defmodule Ket.Integrations do
     pulled = (i.cursor || %{})["pulled_at"]
 
     every =
-      if "otel_pull" in (i.provides || []) and (i.config["pull_signals"] || []) != [],
+      if live?(i),
         do: Obs.interval_ms(i),
         else: poll_ms(i)
 
     poll_due?(i, now) or
       (every != nil and (not is_integer(pulled) or now - pulled >= every - 5_000))
   end
+
+  # another Ket instance (21 §9.2) maps its environments itself, the rest pull signals
+  defp live?(%{kind: "ket"} = i),
+    do: Enum.any?(i.config["sync"] || [], &(&1["continuous"] != false))
+
+  defp live?(i), do: "otel_pull" in (i.provides || []) and (i.config["pull_signals"] || []) != []
 
   defp poll_due?(i, now) do
     with {:ok, mod} <- Kinds.fetch(i.kind),

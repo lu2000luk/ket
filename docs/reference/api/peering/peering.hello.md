@@ -74,7 +74,7 @@ Response `200`:
   "ops_hash": "9f2c4b6a81d3e5f70a1b2c3d4e5f6071",
   "peering_protocol": 1,
   "row_schemas": {
-    "events": "1.0"
+    "events": "1.1"
   },
   "share": {
     "allow_destructive": false,

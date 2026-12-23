@@ -67,6 +67,17 @@ defmodule Ket.Integrations.Kind do
   @callback poll_interval_s(map(), [String.t()]) :: pos_integer() | nil
   @callback heartbeat(install(), %{up?: boolean(), text: String.t(), ping_ms: non_neg_integer()}) ::
               :ok | {:error, String.t()}
+  @doc """
+  What this install takes of the forward rules (21 §5.2), for a kind that is neither `otlp` nor an observability
+  kind: `traces`, `logs`, `metrics`, `events`, `alerts`.
+  """
+  @callback forward_signals(%{:id => String.t(), optional(atom()) => term()}) :: [String.t()]
+  @doc """
+  Sends one batch of the forward rules (`Ket.Otel.Forward.Item.request/2`); `credentials["headers"]` holds the hop
+  header. The answers of `Ket.Otel.Export.send_now/4`.
+  """
+  @callback forward(install(), String.t(), map()) ::
+              :ok | :skip | {:retry, non_neg_integer() | nil} | {:error, String.t()}
   @optional_callbacks deliver: 3,
                       receive: 3,
                       sync: 3,
@@ -75,5 +86,7 @@ defmodule Ket.Integrations.Kind do
                       validate: 2,
                       poll_interval_s: 2,
                       heartbeat: 2,
-                      poll_ms: 1
+                      poll_ms: 1,
+                      forward_signals: 1,
+                      forward: 3
 end

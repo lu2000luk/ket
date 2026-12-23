@@ -33,7 +33,7 @@ keeps read tools only and `?profile=docs` serves the docs tools only. Usage: [MC
 | [meta](meta.md) | 5 |
 | [monitors](monitors.md) | 55 |
 | [offers](offers.md) | 10 |
-| [peering](peering.md) | 15 |
+| [peering](peering.md) | 18 |
 | [projects](projects.md) | 89 |
 | [revenue](revenue.md) | 11 |
 | [scripts](scripts.md) | 103 |

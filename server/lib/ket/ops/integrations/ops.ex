@@ -818,9 +818,9 @@ defmodule Ket.Ops.Integrations.Backfill do
           to: %Schema{type: :string, format: :"date-time", description: "end (default: now)"},
           signals: %Schema{
             type: :array,
-            items: %Schema{type: :string, enum: ["traces", "logs", "metrics"]},
+            items: %Schema{type: :string, enum: ~w(events users traces logs metrics)},
             description:
-              "observability kinds: the signals to backfill (default: every signal the kind backfills)"
+              "observability kinds and Ket peers: the signals to backfill (default: every signal the kind backfills)"
           }
         }),
       required: [:org_id, :id, :from],

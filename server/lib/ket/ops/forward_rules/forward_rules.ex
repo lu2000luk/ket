@@ -24,10 +24,11 @@ defmodule Ket.Ops.ForwardRules.Schemas do
 
   @signals %Schema{
     type: :array,
-    items: %Schema{type: :string, enum: ~w(traces logs metrics)},
+    items: %Schema{type: :string, enum: Rule.signals()},
     minItems: 1,
-    maxItems: 3,
-    description: "default: all the destination receives"
+    maxItems: 5,
+    description:
+      "default: traces, logs and metrics, as far as the destination receives them; events and alerts (incidents) go to a Ket peer whose share takes them"
   }
 
   defp batch do
@@ -770,7 +771,7 @@ defmodule Ket.Ops.ForwardRules.Preview do
             properties: %{
               signal: %Schema{
                 type: :string,
-                enum: ~w(traces logs metrics),
+                enum: ~w(traces logs metrics events),
                 description: "what it is"
               },
               service: %Schema{type: :string, description: "its service.name"},
@@ -810,7 +811,7 @@ defmodule Ket.Ops.ForwardRules.Preview do
           items: %Schema{
             type: :object,
             properties: %{
-              signal: %Schema{type: :string, description: "traces, logs or metrics"},
+              signal: %Schema{type: :string, description: "traces, logs, metrics or events"},
               received_per_s: %Schema{type: :number, description: "stored by Ket"},
               items_per_s: %Schema{type: :number, description: "sent"},
               bytes_per_s: %Schema{type: :number, description: "sent, before compression"}

@@ -320,6 +320,12 @@ docker compose exec ket /opt/ket/bin/ket-entry doctor
 | <a id="ket_peering_polls_per_min"></a>`KET_PEERING_POLLS_PER_MIN` | integer ≥ 1 | `60` | pairing requests and polls one address may send per minute, half of them at once. |
 | <a id="ket_peering_keep_days"></a>`KET_PEERING_KEEP_DAYS` | integer ≥ 1 | `90` | how long decided pairing requests are kept, days. |
 | <a id="ket_peering_max_grace_days"></a>`KET_PEERING_MAX_GRACE_DAYS` | integer ≥ 1 | `30` | longest time an old share key may still work after a rotation, days. |
+| <a id="ket_peering_call_timeout_ms"></a>`KET_PEERING_CALL_TIMEOUT_MS` | integer ≥ 1 | `60000` | timeout of a query, export page or Op call to another Ket instance, milliseconds; a ket_peers call may set its own. |
+| <a id="ket_peering_sync_page"></a>`KET_PEERING_SYNC_PAGE` | integer ≥ 1 | `5000` | rows asked for per page while copying data from another instance (the other side gives at most 10000) |
+| <a id="ket_peering_sync_overlap_s"></a>`KET_PEERING_SYNC_OVERLAP_S` | integer ≥ 0 | `600` | how far each copy run reads back before its last position, seconds: rows that arrived late are found this way. |
+| <a id="ket_peering_reconcile_h"></a>`KET_PEERING_RECONCILE_H` | integer ≥ 1 | `24` | how often copied hours are counted against the other instance and pulled again when they differ, hours. |
+| <a id="ket_peering_reconcile_days"></a>`KET_PEERING_RECONCILE_DAYS` | integer ≥ 1 | `7` | how many days back that comparison goes. |
+| <a id="ket_peering_dsr_log_days"></a>`KET_PEERING_DSR_LOG_DAYS` | integer ≥ 1 | `365` | how long the salted hashes of erased people are kept for the instances that copy from this one, days. |
 
 ## Railway
 

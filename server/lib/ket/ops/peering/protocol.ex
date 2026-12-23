@@ -375,7 +375,7 @@ defmodule Ket.Ops.Peering.Hello do
               project_slug: "shop"
             }
           ],
-          row_schemas: %{"events" => "1.0"},
+          row_schemas: %{"events" => "1.1"},
           ops_hash: "9f2c4b6a81d3e5f70a1b2c3d4e5f6071"
         },
         note: "the first contact"

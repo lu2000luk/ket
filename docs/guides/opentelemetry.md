@@ -133,7 +133,8 @@ and `otel_metrics` (90 days).
 Ket can pass the telemetry it receives on to other backends, like a Collector in front of them: filtered, sampled,
 scrubbed and reshaped per destination.
 
-1. Install the destination: an `otlp` integration or an observability one (Tempo, Loki, Datadog, ...).
+1. Install the destination: an `otlp` integration, an observability one (Tempo, Loki, Datadog, ...) or another Ket
+   ([Ket to Ket](ket-to-ket.md#send-data-as-it-comes-in)).
 2. Add a forward rule for it with `forward_rules.create`
    (`POST /api/v1/environments/{env_id}/forward_rules`). A destination without rules receives nothing.
 
@@ -160,11 +161,11 @@ The parts of a rule, in the order they run:
 
 | Field | What it does |
 |---|---|
-| `signals` | `traces`, `logs`, `metrics`; default: all the destination receives |
-| `filter` | a [KEX](../reference/kex.md) expression; only items it is true for go on. Variables: `signal`, `service`, `name`, `kind`, `status`, `duration_ms`, `severity` (number), `severity_text`, `body`, `trace_id`, `sampled`, `source`, `resource.<key>`, `attrs.<key>`, `metric.kind`, `metric.unit` |
-| `include_pulled` | also telemetry other integrations pulled in, never back to the one it came from |
-| `sample_pct`, `keep_errors` | the share of traces to keep. The trace id decides, the same way on every node, so a trace is kept or dropped whole and its logs follow it; logs without a trace are sampled one by one. Error spans and logs from `ERROR` on are kept unless `keep_errors` is false. Metrics are not sampled |
-| `pii` | `env_policy` (default): what Ket stores, after the environment's PII policy. `raw`: as received (needs `pii:read`, audited). `env_policy_plus`: the policy, then `mask`, `hash` or `drop` for the keys you list |
+| `signals` | `traces`, `logs`, `metrics`; default: all three, as far as the destination receives them. Another Ket also takes `events` (the environment's analytics events) and `alerts` (its incidents, when they fire and when they are resolved) |
+| `filter` | a [KEX](../reference/kex.md) expression; only items it is true for go on. Variables: `signal`, `service`, `name`, `kind`, `status`, `duration_ms`, `severity` (number), `severity_text`, `body`, `trace_id`, `sampled`, `source`, `user` (of an event), `resource.<key>`, `attrs.<key>`, `metric.kind`, `metric.unit` |
+| `include_pulled` | also telemetry other integrations pulled in and data another Ket sent here, never back to the one it came from |
+| `sample_pct`, `keep_errors` | the share of traces to keep. The trace id decides, the same way on every node, so a trace is kept or dropped whole and its logs follow it; logs without a trace are sampled one by one. Error spans and logs from `ERROR` on are kept unless `keep_errors` is false. Events are sampled by user. Metrics and alerts are not sampled |
+| `pii` | `env_policy` (default): what Ket stores, after the environment's PII policy. `raw`: as received (needs `pii:read`, audited; not for events and alerts). `env_policy_plus`: the policy, then `mask`, `hash` or `drop` for the keys you list |
 | `attributes` | `drop`, `keep_only`, `rename` and `set`, in order, `on` the item's `attributes` (default) or the `resource`. `*` in a key matches anything |
 | `batch` | `max_items` (512, up to 10 000), `max_bytes` (1 MiB, up to 8 MiB), `max_delay_ms` (1000, up to 30 000), `compression` |
 

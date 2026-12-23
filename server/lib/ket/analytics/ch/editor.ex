@@ -18,6 +18,7 @@ defmodule Ket.Analytics.CH.Editor do
 
   alias Ket.Analytics.CH
   alias Ket.Analytics.CH.Migrator
+  alias Ket.Analytics.Scope
   alias Ket.Error
 
   @dir Path.expand("../../../../priv/ch/sql_views", __DIR__)
@@ -153,7 +154,8 @@ defmodule Ket.Analytics.CH.Editor do
     end
   end
 
-  defp secret(opts) do
+  @doc false
+  def secret(opts) do
     case opts[:secret] do
       s when is_binary(s) and byte_size(s) >= 16 ->
         {:ok, s}
@@ -164,7 +166,8 @@ defmodule Ket.Analytics.CH.Editor do
     end
   end
 
-  defp password(secret, env),
+  @doc false
+  def password(secret, env),
     do: :crypto.mac(:hmac, :sha256, secret, env) |> Base.encode16(case: :lower)
 
   # a view database built from another template version is dropped and rebuilt (S3: DROP + CREATE, not REPLACE);
@@ -195,6 +198,24 @@ defmodule Ket.Analytics.CH.Editor do
      "DROP DATABASE IF EXISTS ket_sql_#{hex} #{cluster_vars("", cluster)["on_cluster"]} SYNC"}
   end
 
+  @doc false
+  # the profiles of shared.sql, one statement each
+  def shared_sql(cluster_vars),
+    do:
+      @shared
+      |> Migrator.render(Map.take(cluster_vars, ["on_cluster"]))
+      |> Scope.statements()
+
+  @doc false
+  def rows(conn, sql, params) do
+    case Ch.query(conn, sql, params) do
+      {:ok, %{rows: rows}} -> {:ok, rows}
+      {:error, e} -> failed(e)
+    end
+  catch
+    :exit, e -> {:error, Error.ch_unavailable(__MODULE__, {:exit, e})}
+  end
+
   defp exec(conn, template, vars) do
     template
     |> Migrator.render(vars)
@@ -203,7 +224,8 @@ defmodule Ket.Analytics.CH.Editor do
     |> then(&run_all(conn, &1))
   end
 
-  defp run_all(conn, sqls) do
+  @doc false
+  def run_all(conn, sqls) do
     Enum.reduce_while(sqls, :ok, fn sql, :ok ->
       case query(conn, sql, %{}) do
         :ok -> {:cont, :ok}

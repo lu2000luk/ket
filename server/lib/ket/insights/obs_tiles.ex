@@ -34,7 +34,7 @@ defmodule Ket.Insights.ObsTiles do
   @max_query 16_384
   @langs ~w(promql logql traceql)
   @legend {:str, 1024}
-  @source {:str, 64}
+  @source {:str, 200}
   @filters %{
     "source" => @source,
     "service" => {:str, 256},

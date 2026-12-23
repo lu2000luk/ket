@@ -6,7 +6,8 @@ defmodule Ket.Otel.Forward.Preview do
 
   Stored items are what the environment's PII policy left, with metric attributes and structured log bodies as text;
   a `raw` rule therefore shows the scrubbed form here (a pasted request shows the real one). Ket's own telemetry and
-  KRM's are not in the sample: they are never forwarded.
+  KRM's are not in the sample: they are never forwarded. A sample for a Ket peer also holds stored events; incidents
+  are not sampled.
 
   For a reader who may not see PII the sample is masked before the rules run (`mask/3`), not the answer after: a
   `rename` would carry a value past a mask that goes by its key, and a filter would answer questions about it. The
@@ -15,7 +16,7 @@ defmodule Ket.Otel.Forward.Preview do
 
   alias Ket.Compliance.PII
   alias Ket.{Error, Otel}
-  alias Ket.Ingest.EnvConfig
+  alias Ket.Ingest.{Enrich, EnvConfig, Portable}
   alias Ket.Otel.{Decode, Normalize, Read, Settings}
   alias Ket.Otel.Forward.{Item, Pipeline, Rule}
 
@@ -27,7 +28,10 @@ defmodule Ket.Otel.Forward.Preview do
     {"metrics", :metrics, "resourceMetrics"}
   ]
 
-  @kinds Map.new(@signals, fn {name, signal, _} -> {name, signal} end)
+  @kinds @signals
+         |> Map.new(fn {name, signal, _} -> {name, signal} end)
+         |> Map.put("events", :events)
+  @event_columns [:country_code | Map.values(Enrich.promoted())]
 
   @doc "The most items a preview runs."
   def max_items, do: @max_items
@@ -156,13 +160,16 @@ defmodule Ket.Otel.Forward.Preview do
         "metrics" ->
           keys = ~w(kind unit value count sum min max bucket_bounds bucket_counts exp_scale)a
           item.c |> Map.take(keys) |> Map.new(fn {k, v} -> {Atom.to_string(k), v} end)
+
+        "events" ->
+          Map.drop(item.c.json, ~w(event ts properties))
       end
 
     Map.merge(base, own)
   end
 
   # an entry's contents, also as received (`fwd`, `fwd.raw`)
-  @contents ~w(attrs resource_attrs resource events links body status_message)a
+  @contents ~w(attrs resource_attrs resource events links body status_message json)a
 
   defp mask(entries, nil, _keys), do: entries
 
@@ -222,7 +229,10 @@ defmodule Ket.Otel.Forward.Preview do
   end
 
   defp sample(sample, env_id, _cfg, rules, opts) do
-    signals = rules |> Enum.flat_map(& &1.signals) |> Enum.uniq()
+    # incidents (`alerts`) are not telemetry with a table of its own
+    signals =
+      rules |> Enum.flat_map(& &1.signals) |> Enum.uniq() |> Enum.filter(&is_map_key(@kinds, &1))
+
     limit = min(sample["limit"] || 200, @max_items)
     to = opts[:now] || DateTime.utc_now()
 
@@ -302,15 +312,28 @@ defmodule Ket.Otel.Forward.Preview do
 
   # --- statements -----------------------------------------------------------------------------------------------------
 
-  @tables %{traces: "otel_spans", logs: "otel_logs", metrics: "otel_metrics"}
+  @tables %{traces: "otel_spans", logs: "otel_logs", metrics: "otel_metrics", events: "events"}
 
   @doc """
   One read (`%{sql, params, settings}`), for `run/5` and the goldens: `:traces`, `:logs`, `:metrics` (the newest
-  `limit` items in `[from, to)`) or `:count` (of `signal`).
+  `limit` items in `[from, to)`), `:events` or `:count` (of `signal`).
   """
   @spec statement(atom(), {String.t(), String.t()}, map()) :: map()
   def statement(:count, {env, db}, %{signal: signal} = args) do
-    stmt("SELECT count() FROM #{db}.#{@tables[signal]} WHERE #{where()}", env, args)
+    stmt("SELECT count() FROM #{db}.#{@tables[signal]} WHERE #{where(signal)}", env, args)
+  end
+
+  def statement(:events, {env, db}, args) do
+    sql = """
+    SELECT event, toUnixTimestamp64Milli(ts), toString(uuid), anonymous_id, app_user_id, toString(session_id),
+           consent, properties, user_set, source, #{Enum.join(@event_columns, ", ")}
+    FROM #{db}.events
+    WHERE #{where(:events)}
+    ORDER BY ts DESC LIMIT {limit:UInt32}
+    """
+
+    s = stmt(sql, env, args)
+    %{s | params: Map.put(s.params, "limit", args.limit)}
   end
 
   def statement(signal, {env, db}, args) do
@@ -318,7 +341,7 @@ defmodule Ket.Otel.Forward.Preview do
     SELECT #{columns(signal)},
            resource_attrs, scope_name, flags, source, toString(integration_id)
     FROM #{db}.#{@tables[signal]}
-    WHERE #{where()}
+    WHERE #{where(signal)}
     ORDER BY ts DESC LIMIT {limit:UInt32}
     """
 
@@ -339,10 +362,13 @@ defmodule Ket.Otel.Forward.Preview do
   end
 
   # Ket's own rows (request traces, product metrics, forwarding health) and KRM's never go through the rules
-  defp where do
+  defp where(signal) do
     "env_id = {env:UUID} AND ts >= fromUnixTimestamp64Milli({from:Int64}, 'UTC')" <>
       " AND ts < fromUnixTimestamp64Milli({to:Int64}, 'UTC')" <>
-      " AND service_name NOT IN ('ket', 'ket.product') AND coalesce(source, '') != 'krm'"
+      if(signal == :events,
+        do: "",
+        else: " AND service_name NOT IN ('ket', 'ket.product') AND coalesce(source, '') != 'krm'"
+      )
   end
 
   defp columns(:traces) do
@@ -369,6 +395,26 @@ defmodule Ket.Otel.Forward.Preview do
   end
 
   # a stored row as the WAL entry it came from
+  defp entry("events", [name, ts, uuid, anon, app, session, consent, props, set, source | columns]) do
+    @event_columns
+    |> Enum.map(&Atom.to_string/1)
+    |> Enum.zip(columns)
+    |> Map.new()
+    |> Map.merge(%{
+      "event" => name,
+      "ts" => int(ts),
+      "uuid" => uuid,
+      "anonymous_id" => anon,
+      "app_user_id" => app,
+      "session_id" => session,
+      "consent" => consent,
+      "properties" => props,
+      "user_set" => set
+    })
+    |> Portable.from_row()
+    |> Item.event(source)
+  end
+
   defp entry("traces", row) do
     [service, start, duration, trace, span, parent, state, name, kind, status, message, attrs] ++
       [events, links, dropped, version | rest] = row

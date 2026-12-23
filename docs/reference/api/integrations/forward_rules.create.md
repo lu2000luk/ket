@@ -35,14 +35,14 @@ forward_rules.preview. Limits per environment: otel_settings max_forward_rules a
 | `batch` | body | object |  | when a batch goes out: at the first bound it reaches |
 | `destination` | body | string | yes | `int_` id or name of an integration that receives telemetry |
 | `enabled` | body | boolean |  | default true |
-| `filter` | body | string \| null |  | KEX, true sends the item (empty: all): attrs.*, body, duration_ms, kind, metric.kind, metric.unit, name, resource.*, sampled, service, severity, severity_text, signal, source, status, trace_id |
+| `filter` | body | string \| null |  | KEX, true sends the item (empty: all): attrs.*, body, duration_ms, kind, metric.kind, metric.unit, name, resource.*, sampled, service, severity, severity_text, signal, source, status, trace_id, user |
 | `include_pulled` | body | boolean |  | also what other integrations pulled in (default false) |
 | `keep_errors` | body | boolean |  | keep error spans and logs from ERROR on whatever sample_pct says (default true) |
 | `name` | body | string | yes | what it is for |
 | `pii` | body | object |  | env_policy (default): as stored; raw: as received (needs pii:read); env_policy_plus: also mask, hash or drop keys |
 | `position` | body | integer |  | 0 first (default last) |
 | `sample_pct` | body | number |  | share of traces kept whole, with their logs (default 100; metrics need 100) |
-| `signals` | body | "traces" \| "logs" \| "metrics"[] |  | default: all the destination receives |
+| `signals` | body | "traces" \| "logs" \| "metrics" \| "events" \| "alerts"[] |  | default: traces, logs and metrics, as far as the destination receives them; events and alerts (incidents) go to a Ket peer whose share takes them |
 
 ## Example
 

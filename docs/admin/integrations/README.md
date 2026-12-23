@@ -55,7 +55,7 @@ what it can provide. Ket ships these today:
 | `plausible` | event source | Site, Stats API key (credential), breakdowns, requests per hour; totals only; see [Plausible](../../guides/ket-as-non-collector.md#setting-up-plausible) |
 | `otlp` | telemetry sink | Endpoint, protocol, compression, headers (credential), signals, sample ratio, bridge spans, AI content, service name; see [OpenTelemetry](../../guides/opentelemetry.md#exporting-to-your-own-backend) |
 | `prometheus`, `loki`, `tempo` | data source (`prometheus`: alert source too) | Base URL, tenant (`X-Scope-OrgID`), bearer token or username/password (credentials); see [Prometheus, Loki and Tempo](prometheus-loki-tempo.md) |
-| `ket` | another Ket instance's data and Ops | Address, share key (credential); see [Ket to Ket](../../guides/ket-to-ket.md) |
+| `ket` | another Ket instance: query or copy its data, call its Ops, send it yours | Address, share key (credential), `sync` (what to copy), `interval_s`, `dsr_forward`; see [Ket to Ket](../../guides/ket-to-ket.md) |
 | `cloudflare` | telemetry source | API token (credential), account IDs; connect with `cloudflare.connect`; see [Cloudflare Workers](../../guides/cloudflare.md) |
 | `jaeger`, `zipkin` | traces: pull, backfill, live queries; telemetry sink | Base URL, bearer token or username/password (credentials), export endpoint; see [OpenTelemetry](../../guides/opentelemetry.md) |
 | `openobserve`, `signoz`, `uptrace`, `hyperdx`, `elastic_apm` | traces, logs and metrics: pull, backfill, live queries; telemetry sink | Base URL and the backend's own credentials, services, metrics to pull, export endpoint; see [OpenObserve, SigNoz, Uptrace, HyperDX, ClickHouse and Elastic](open-source-observability.md) |

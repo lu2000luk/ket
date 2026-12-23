@@ -128,6 +128,7 @@ defmodule Ket.Ops do
 
   alias Ket.{Actor, Error, Op, Repo, Tenancy}
   alias Ket.Ops.{Approvals, PeerGate}
+  alias Ket.Ops.Peering.PeersOp
 
   @ops [
     Ket.Ops.AdCampaignMaps.Create,
@@ -537,10 +538,20 @@ defmodule Ket.Ops do
     Ket.Ops.Peering.RequestStatus,
     Ket.Ops.Peering.Hello,
     Ket.Ops.Peering.PeeringOps,
+    Ket.Ops.Peering.Call,
+    Ket.Ops.Peering.Query,
+    Ket.Ops.Peering.ObsQuery,
+    Ket.Ops.Peering.Export,
+    Ket.Ops.Peering.DsrLog,
+    Ket.Ops.Peering.DsrForward,
+    Ket.Ops.Peering.AlertsPush,
     Ket.Ops.Peering.PeersPair,
     Ket.Ops.Peering.PeersPairStatus,
     Ket.Ops.Peering.PeersHandshake,
     Ket.Ops.Peering.PeersOps,
+    Ket.Ops.Peering.PeersOp,
+    Ket.Ops.Peering.PeersSQL,
+    Ket.Ops.Peering.PeersQuery,
     Ket.Ops.Krm.MonitorsList,
     Ket.Ops.Krm.MonitorsGet,
     Ket.Ops.Krm.MonitorsStatus,
@@ -1441,8 +1452,9 @@ defmodule Ket.Ops do
       PeerGate.note_refusal(result, actor, op, opts)
       ok = match?({:ok, _}, result)
       if ok, do: trace_env(params)
-      # #146 keys.usage: every call over a key, allowed or not
-      Ket.Keys.count_call(actor, op.name, opts[:ip], ok)
+
+      # #146 keys.usage: every call over a key, allowed or not (the Op `peering.call` ran counted itself)
+      if op.name != "peering.call", do: Ket.Keys.count_call(actor, op.name, opts[:ip], ok)
       {result, %{op: op.name, actor_kind: actor.kind, ok: ok}}
     end)
   end
@@ -1712,11 +1724,18 @@ defmodule Ket.Ops do
         do: not op.inert,
         else: Ket.Tenancy.env_behaviour?(target.env, "confirm_changes")
 
-    # a scratch run is a read Op, but with allow_writes its script may change anything the member may (08 §13)
-    (op.name == "scripts.scratch_run" and Map.get(input, :allow_writes) == true) or
-      op.confirm == :always or op.risk in [:destructive, :egress, :irreversible] or
+    writing_read?(op, target, input) or op.confirm == :always or
+      op.risk in [:destructive, :egress, :irreversible] or
       (production and (op.risk == :write or op.confirm == :production))
   end
+
+  # a scratch run is a read Op, but with allow_writes its script may change anything the member may (08 §13)
+  defp writing_read?(%{name: "scripts.scratch_run"}, _target, input),
+    do: Map.get(input, :allow_writes) == true
+
+  # the peer's Op it calls has a risk of its own (21 §9.3)
+  defp writing_read?(%{name: "ket_peers.op"}, target, input), do: PeersOp.writes?(target, input)
+  defp writing_read?(_op, _target, _input), do: false
 
   defp approved?(%{op: name}, name), do: true
   defp approved?(_proposal, _name), do: false
@@ -1782,6 +1801,9 @@ defmodule Ket.Ops do
        )
        when model?(kind, via),
        do: audit(%{op | audit_read: true}, actor, target, result, changes, opts)
+
+  # the Op it ran has its own entry
+  defp audit(%{name: "peering.call"}, _actor, _target, _result, _changes, _opts), do: :ok
 
   # 21 §8.1: every call through a Ket share is an audit entry, reads and no-op writes too
   defp audit(%{risk: :read, audit_read: false} = op, %{kind: :peer} = actor, t, result, ch, opts),

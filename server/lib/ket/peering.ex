@@ -9,19 +9,34 @@ defmodule Ket.Peering do
       `Ket.Peering.Peers`: pairing, the handshake (identity pinning, protocol, row schema versions) and the cached
       Op schemas of the peer.
     * **Rows.** `Ket.Peering.Rows` is the exchanged row format, `Ket.Peering.Filters` the row filter variables.
+    * **Reads (21 §9.1).** `Ket.Peering.Scopes`: a share's own database user (or views) with the row filters
+      (`Ket.Peering.FilterSQL`) applied by the backend. `Ket.Peering.Federated`: peers as sources of `obs.query`.
+    * **Copies (21 §9.2).** `Ket.Peering.Export` gives pages of rows, `Ket.Peering.Sync` writes them here,
+      `Ket.Peering.Erasures` carries erasures after them.
+    * **Calls and pushes (21 §9.3, §9.4).** `Ket.Peering.Remote` calls the peer, `Ket.Peering.Push` checks what a
+      peer sends here; the forward rules (`Ket.Otel.Forward`) send to it through `Ket.Peering.Kind`.
 
-  Not here: `peering.query`, `peering.call`, sync and pushes (#412), the script client (#413).
+  Not here: the script client (#413), the dashboard (#414).
   """
   use Boundary,
     deps: [
+      Ket.Actor,
+      Ket.AlertRules,
       Ket.Analytics,
+      Ket.Compliance,
       Ket.Config,
       Ket.Egress,
       Ket.Error,
       Ket.Flags,
       Ket.ID,
+      Ket.Ingest,
       Ket.Integrations,
       Ket.Keys,
+      Ket.Obs,
+      Ket.Obs.Federation,
+      Ket.Obs.Query,
+      Ket.Otel,
+      Ket.Query,
       Ket.Repo,
       Ket.Tenancy,
       Ket.Types.JSON,
@@ -29,20 +44,28 @@ defmodule Ket.Peering do
     ],
     exports: [
       Client,
+      Erasures,
+      Export,
+      Federated,
       Filters,
+      FilterSQL,
       Instance,
       Kind,
       Pairing,
       Peer,
       PeerSchema,
       Peers,
+      Push,
+      Remote,
       Request,
       Requests,
       Rows,
       Scope,
+      Scopes,
       Seal,
       Share,
       Shares,
+      Sync,
       Jobs.Pair,
       Jobs.Sweep
     ]

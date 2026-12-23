@@ -7,7 +7,7 @@ defmodule Ket.Peering.Share do
   use Ket.ID.Schema, prefix: "ksh"
 
   alias Ket.Keys.Grants
-  alias Ket.Peering.Filters
+  alias Ket.Peering.{Filters, FilterSQL}
 
   @type t :: %__MODULE__{}
 
@@ -171,7 +171,15 @@ defmodule Ket.Peering.Share do
     cond do
       kind not in shared -> "#{kind} is not one of the share's data_kinds"
       not is_binary(src) -> "#{kind}: must be an expression"
-      true -> compile_error(kind, src)
+      true -> compile_error(kind, src) || sql_error(kind, src)
+    end
+  end
+
+  # a row filter runs in the analytics database (`Ket.Peering.Scopes`), a push filter in the edge
+  defp sql_error(kind, src) do
+    case FilterSQL.compile(kind, src) do
+      {:ok, _} -> nil
+      {:error, msg} -> "#{kind}: #{msg}"
     end
   end
 
