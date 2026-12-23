@@ -13,8 +13,25 @@ defmodule KetWeb.LegalRequestsTest do
   import Plug.Conn
   import Plug.Test
 
-  alias Ket.{Audit, Repo}
-  alias Ket.Legal.{Document, Event, Party, Request, RequestCopy, RequestFlow, RequestHtml, Tokens}
+  alias Ket.{Audit, Repo, Storage}
+  alias Ket.Integrations.Integration
+
+  alias Ket.Legal.{
+    Document,
+    Documents,
+    DocumentVersion,
+    Envelope,
+    Envelopes,
+    Event,
+    Party,
+    Request,
+    RequestCopy,
+    RequestFlow,
+    RequestHtml,
+    Signer,
+    Tokens
+  }
+
   alias Ket.Test.DataRequestsFixture, as: Mails
   alias Ket.Test.LegalSigningFixture, as: Sign
 
@@ -554,12 +571,100 @@ defmodule KetWeb.LegalRequestsTest do
 
     # what never led to a signature is erased, with the party it made
     assert Repo.aggregate(Party, :count) == 1
+    keys = Repo.all(from(v in DocumentVersion, select: v.pdf_key))
+    assert [{:ok, _}] = Enum.map(keys, &Storage.get/1)
     RequestFlow.sweep(DateTime.add(DateTime.utc_now(), 89, :day))
     assert Repo.aggregate(Request, :count) == 1
     RequestFlow.sweep(DateTime.add(DateTime.utc_now(), 91, :day))
     assert Repo.aggregate(Request, :count) == 0
+
+    # the text, the PDF and who was asked to sign too
+    for schema <- [Document, DocumentVersion, Envelope, Signer, Event],
+        do: assert(Repo.aggregate(schema, :count) == 0, inspect(schema))
+
+    assert [{:error, _}] = Enum.map(keys, &Storage.get/1)
     assert Repo.get(Party, r.party_id) == nil or Repo.get(Party, r.party_id).deleted_at != nil
     assert go(p.request_path).status == 404
+  end
+
+  test "signed at an e-signature service: its mail has the link, the status page the file", c do
+    store_signature(c)
+    page!(c, auto(%{"signing" => %{"countersign" => "auto"}}))
+    p = proven()
+    sign = p |> send_form() |> to()
+    Mails.cap!(%{admin: c.admin, org_id: c.org, project_id: c.p})
+    %{id: int} = Repo.get_by!(Integration, name: "cap")
+    r = req(c)
+    signer = from(s in Signer, where: s.envelope_id == ^r.envelope_id and s.role == "party")
+    %{token_hash: hash} = Repo.one!(signer)
+
+    # as `Ket.Legal.Envelopes` stores one of a service: no link of Ket's own
+    at = fn provider, hash ->
+      Repo.update_all(from(e in Envelope, where: e.id == ^r.envelope_id),
+        set: [provider: provider]
+      )
+
+      Repo.update_all(signer, set: [token_hash: hash])
+    end
+
+    at.(int, nil)
+    w = go(p.request_path)
+
+    assert w.resp_body =~
+             escaped("signing_service_text", %{
+               "service" => "Cap",
+               "email" => "erika@example.com"
+             })
+
+    refute w.resp_body =~ escaped("signing_button") or w.resp_body =~ "/p/v1/sign/"
+    assert to(go(p.request_path <> "/signed.pdf")) == p.request_path
+
+    at.("ket", hash)
+    Mails.drain()
+    Mails.mails()
+    new_browser()
+    sign = String.replace_prefix(sign, "https://ket.example.com", "")
+    sign |> verified!() |> Sign.post("sign", name: "Erika Muster", consent: "1") |> Sign.follow()
+    Mails.drain()
+    assert %{status: "signed"} = req(c)
+    # signed here: only behind the check of the signature page
+    assert to(go(p.request_path <> "/signed.pdf")) == p.request_path
+
+    at.(int, nil)
+    done = go(p.request_path)
+    [_, file] = Regex.run(~r{href="([^"]+/signed\.pdf)"}, done.resp_body)
+    assert file == p.request_path <> "/signed.pdf"
+    pdf = go(file)
+    assert pdf.status == 200 and String.starts_with?(pdf.resp_body, "%PDF")
+    assert [~s(attachment; filename="DPA-) <> _] = get_resp_header(pdf, "content-disposition")
+  end
+
+  test "the e-signature service refuses the document: a member hears why and can send it again",
+       c do
+    page!(c, auto())
+    p = proven()
+    p |> send_form() |> to()
+    r = req(c)
+    e = Repo.get!(Envelope, r.envelope_id)
+
+    {:ok, _} =
+      Repo.transact_write(fn ->
+        {:ok, _} = Envelopes.close(e, ["sent"], "failed", error: "the plan has no API access")
+        Documents.move(Repo.get!(Document, r.document_id), ["out_for_signature"], "ready")
+      end)
+
+    assert %{status: "needs_review", reason: "failed", error: "the plan has no API access"} =
+             req(c)
+
+    assert [%{"reason" => "failed"}] = events("legal_request.needs_review")
+    s = go(p.request_path)
+    assert h1(s) == text("needs_review")
+    refute s.resp_body =~ "API access"
+
+    run!(c, "legal_requests.approve", %{"id" => r.id})
+    Mails.drain()
+    assert %{status: "signing", error: nil, document_id: same} = req(c)
+    assert same == r.document_id
   end
 
   test "an interrupted or impossible issue: the sweep goes on, a member gets the reason", c do
@@ -674,6 +779,8 @@ defmodule KetWeb.LegalRequestsTest do
   test "links: guessed, of another kind, old, used, after the time; closed and deleted pages",
        c do
     page!(c)
+    # a parameter that is no text
+    assert go(@page <> "?lang[a]=b").status == 200
     go(@page) |> send_form(@answers) |> to()
     Mails.drain()
     [mail] = Mails.mails()

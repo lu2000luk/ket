@@ -7,7 +7,7 @@ defmodule KetWeb.LegalRequests do
     * `GET, POST request/<token>`: the page after sending (enter the code, send again) and the mailed link, which only
       confirms on a `POST`.
     * `GET, POST status/<token>`: the document to check, then how the request stands; `/edit` changes the answers,
-      `/preview.pdf` is the document as a file.
+      `/preview.pdf` is the document as a file, `/signed.pdf` the one signed at an e-signature service.
 
   Every success is a redirect. The pages are never cached or indexed and may be framed by the page's
   `protection.allowed_origins` only.
@@ -152,7 +152,7 @@ defmodule KetWeb.LegalRequests do
 
   # --- the status --------------------------------------------------------------------------------------------------
 
-  @doc "The status page and what is below it (`edit`, `preview.pdf`, nil); `:error` for a token that is none."
+  @doc "The status page and what is below it (`edit`, `preview.pdf`, `signed.pdf`, nil); `:error` for a token that is none."
   def status(conn, token, what) do
     case RequestFlow.by_token("status", token) do
       {:ok, %{status: s} = r} when s in ~w(unverified spam) ->
@@ -188,12 +188,14 @@ defmodule KetWeb.LegalRequests do
       end
 
     sign = RequestFlow.sign_url(r)
+    service = RequestFlow.service(r)
 
     x = %{
       path: status_path(r),
       preview: preview,
       sign: sign,
-      download: r.status == "signed" && RequestFlow.party_url(r) <> "/signed.pdf",
+      service: service,
+      download: r.status == "signed" && signed_url(r, service),
       number: number(r),
       again: if(p.status == "published" and p.deleted_at == nil, do: RequestPages.path(p))
     }
@@ -224,10 +226,21 @@ defmodule KetWeb.LegalRequests do
              paper: d.settings.paper,
              footer: "DRAFT"
            }) do
-      pdf(conn, out.pdf)
+      pdf(conn, out.pdf, ~s(inline; filename="draft.pdf"))
     else
       {:error, e} -> refuse(conn, e, p, r.locale)
       _ -> see(conn, status_path(r))
+    end
+  end
+
+  # signed here, the signature page has the file, after its own check
+  defp status(conn, m, "signed.pdf", %{status: "signed"} = r, p, _o) when m in @reads do
+    with service when service != nil <- RequestFlow.service(r),
+         {:ok, bin} <- RequestFlow.signed_pdf(r) do
+      pdf(conn, bin, ~s(attachment; filename="#{number(r) || "document"}-signed.pdf"))
+    else
+      {:error, e} -> refuse(conn, e, p, r.locale)
+      nil -> see(conn, status_path(r))
     end
   end
 
@@ -238,6 +251,9 @@ defmodule KetWeb.LegalRequests do
     v = view(conn, p, r.locale)
     respond(conn, status, v, RequestHtml.form(v, o, Map.put(x, :email, r.body["email"])))
   end
+
+  defp signed_url(r, nil), do: RequestFlow.party_url(r) <> "/signed.pdf"
+  defp signed_url(r, _service), do: status_path(r) <> "/signed.pdf"
 
   defp signature(r), do: with(:signed <- RequestFlow.sign_url(r), do: nil)
 
@@ -361,10 +377,10 @@ defmodule KetWeb.LegalRequests do
 
   # sobelow_skip ["XSS.SendResp"]
   # a PDF of this install, with nosniff
-  defp pdf(conn, bin) do
+  defp pdf(conn, bin, disposition) do
     conn
     |> put_resp_content_type("application/pdf", nil)
-    |> put_resp_header("content-disposition", ~s(inline; filename="draft.pdf"))
+    |> put_resp_header("content-disposition", disposition)
     |> put_resp_header("content-security-policy", "default-src 'none'; frame-ancestors 'none'")
     |> put_resp_header("referrer-policy", "no-referrer")
     |> send_resp(200, bin)

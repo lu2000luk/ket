@@ -15,13 +15,15 @@ defmodule Ket.Legal.RequestFlow do
   import Ecto.Query, only: [from: 2]
   require Logger
 
-  alias Ket.{Actor, Analytics, Error, Groups, Repo, Tenancy, Webhooks}
+  alias Ket.{Actor, Analytics, Error, Groups, Integrations, Repo, Storage, Tenancy, Webhooks}
   alias Ket.DataRequests.Captcha
   alias Ket.Ingest.RateLimit
 
   alias Ket.Legal.{
     Document,
     Documents,
+    DocumentVersion,
+    Envelope,
     Envelopes,
     Jobs,
     Mail,
@@ -717,7 +719,8 @@ defmodule Ket.Legal.RequestFlow do
 
   @doc """
   The envelope `envelope_id` ended as `status`: its request follows, in the same transaction. Voided, a member decides
-  again: approving sends the same document once more.
+  again: approving sends the same document once more. `failed` (the e-signature service reported an error) does the same
+  with the envelope's error, and tells the members, who did not end it themselves.
   """
   @spec follow(String.t(), String.t()) :: :ok
   def follow(envelope_id, status) do
@@ -728,6 +731,7 @@ defmodule Ket.Legal.RequestFlow do
       "expired" -> move(r, ["signing"], "expired")
       "declined" -> move(r, ["signing"], "rejected", reason: "declined")
       "voided" -> voided(r)
+      "failed" -> refused(r)
       _ -> nil
     end
 
@@ -738,6 +742,43 @@ defmodule Ket.Legal.RequestFlow do
     with {:ok, r} <- move(r, ["signing"], "needs_review", reason: "voided"),
          do: event("legal_request.needs_review", r)
   end
+
+  defp refused(r) do
+    error =
+      Repo.get!(Envelope, r.envelope_id).error || "the e-signature service reported an error"
+
+    with {:ok, r} <- move(r, ["signing"], "needs_review", reason: "failed", error: error),
+         do: tell(r, RequestPages.of(r))
+  end
+
+  @doc "The e-signature service that mails the requester their link, nil when Ket itself does."
+  @spec service(Request.t()) :: String.t() | nil
+  def service(r) do
+    case r.envelope_id && Repo.get(Envelope, r.envelope_id) do
+      %{provider: ref} when ref != "ket" -> service_title(r.project_id, ref)
+      _ -> nil
+    end
+  end
+
+  # the integration may be gone since: then the company stands for it
+  defp service_title(project_id, ref) do
+    target = %{
+      org_id: Tenancy.get_project(project_id).org_id,
+      project_id: project_id,
+      env_id: nil
+    }
+
+    with {:ok, %{kind: kind}} <- Integrations.get(target, ref),
+         %{title: title} <- Enum.find(Integrations.kinds(), &(&1.kind == kind)) do
+      title
+    else
+      _ -> Mail.company(project_id)
+    end
+  end
+
+  @doc "The signed PDF of a request that was signed at a service, whose signers have no signature page here."
+  @spec signed_pdf(Request.t()) :: {:ok, binary()} | {:error, Error.t()}
+  def signed_pdf(r), do: Envelope |> Repo.get!(r.envelope_id) |> Envelopes.final_pdf()
 
   @doc "The signing link of the requester while it is their turn, `:signed` once they have, nil before."
   @spec sign_url(Request.t()) :: String.t() | :signed | nil
@@ -798,19 +839,41 @@ defmodule Ket.Legal.RequestFlow do
     :ok
   end
 
-  # with it goes the party it made, unless that has other documents by now
+  # with it go the document it made, unless that was signed after all, and the party, unless that has other documents
   defp erase_one(r) do
-    {:ok, _} =
+    {:ok, files} =
       Repo.transact_write(fn ->
-        d = r.document_id && Repo.get(Document, r.document_id)
-        if d && d.status in ~w(draft ready declined), do: Documents.archive(d)
+        {:ok, _} = Repo.delete(r)
+        files = erase_document(r.document_id)
 
         with id when is_binary(id) <- r.party_id,
              {:ok, %{created_by: by} = party} when by == r.id <- Parties.get(r.project_id, id),
              do: Parties.delete(party)
 
-        Repo.delete(r)
+        {:ok, files}
       end)
+
+    # their keys went with the versions: a file that stays after a crash or an error cannot be read
+    for key <- files, {:error, why} <- [Storage.delete(key)] do
+      Logger.warning("the PDF of an erased legal request was not deleted: #{inspect(why)}")
+    end
+  end
+
+  # its versions, envelopes and signers go with it
+  defp erase_document(nil), do: []
+
+  defp erase_document(id) do
+    files = Repo.all(from(v in DocumentVersion, where: v.document_id == ^id, select: v.pdf_key))
+    signed = from(e in Envelope, where: e.document_id == ^id and e.status == "completed")
+
+    unsigned =
+      from(d in Document,
+        where: d.id == ^id and d.status in ~w(draft ready declined void archived)
+      )
+
+    if not Repo.exists?(signed) and match?({1, _}, Repo.delete_all(unsigned)),
+      do: files,
+      else: []
   end
 
   # --- news --------------------------------------------------------------------------------------------------------

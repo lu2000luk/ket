@@ -74,7 +74,7 @@ defmodule KetWeb.Legal do
 
   # an organization may be called `status` too: then the token is none
   defp route(conn, m, ["status", token, what])
-       when m in ["GET", "HEAD", "POST"] and what in ["edit", "preview.pdf"],
+       when m in ["GET", "HEAD", "POST"] and what in ["edit", "preview.pdf", "signed.pdf"],
        do:
          with(
            :error <- LegalRequests.status(conn, token, what),

@@ -10,7 +10,7 @@ Status of a request for an agreement.
 GET /p/v1/legal/status/{token}
 ```
 
-The filled document to check, then how the request stands, with the reason of a rejection and the links to sign and to download. `/edit` changes the answers, `/preview.pdf` is the draft.
+The filled document to check, then how the request stands, with the reason of a rejection and the links to sign and to download. `/edit` changes the answers, `/preview.pdf` is the draft, `/signed.pdf` the file signed at an e-signature service.
 
 ## Parameters
 

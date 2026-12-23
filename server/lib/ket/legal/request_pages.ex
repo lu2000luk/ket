@@ -240,7 +240,10 @@ defmodule Ket.Legal.RequestPages do
   def locale(%{"locales" => [default | _] = locales}, wanted) do
     language = &(&1 |> String.split("-") |> hd() |> String.downcase())
 
-    Enum.find_value(wanted, default, fn w ->
+    # a query may hold anything (`?lang[a]=b`)
+    wanted
+    |> Enum.filter(&is_binary/1)
+    |> Enum.find_value(default, fn w ->
       Enum.find(locales, &(String.downcase(&1) == String.downcase(w))) ||
         Enum.find(locales, &(language.(&1) == language.(w)))
     end)

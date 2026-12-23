@@ -328,7 +328,8 @@ defmodule Ket.Legal.RequestHtml do
 
   @doc """
   How the request `r` stands. `x`: `path` (its address), `preview` (`RequestForm.filled/5` or nil), `sign`
-  (`RequestFlow.sign_url/1`), `number` (of the document), `again` (the page to start at, or nil).
+  (`RequestFlow.sign_url/1`), `service` (`RequestFlow.service/1`), `number` (of the document),
+  `again` (the page to start at, or nil).
   """
   def status(v, r, o, x) do
     # the envelope waits for the owner once the customer has signed
@@ -341,11 +342,11 @@ defmodule Ket.Legal.RequestHtml do
         _ -> "expired"
       end
 
-    values = %{"email" => r.body["email"]}
+    values = %{"email" => r.body["email"], "service" => x[:service]}
 
     shell(v, state, [
       h1(v, state, values),
-      md(t(v, state <> "_text", values)),
+      md(t(v, text_key(state, x), values)),
       if(r.status == "rejected" and r.body["answer"],
         do: [~s(<div class="note">), Page.article(r.body["answer"]), "</div>"],
         else: ""
@@ -355,6 +356,9 @@ defmodule Ket.Legal.RequestHtml do
       if(state == "check", do: sheet(v, x), else: "")
     ])
   end
+
+  defp text_key("signing", %{service: name}) when is_binary(name), do: "signing_service_text"
+  defp text_key(state, _x), do: state <> "_text"
 
   # out of a frame: the signature page is never framed
   defp action("check", v, o, x) do
@@ -374,7 +378,6 @@ defmodule Ket.Legal.RequestHtml do
   defp action("signing", v, _o, %{sign: url}) when is_binary(url),
     do: link(url, t(v, "signing_button"))
 
-  # the signature page asks for its own code first
   defp action("signed", v, _o, %{download: url}) when is_binary(url),
     do: link(url, t(v, "signed_button"))
 
