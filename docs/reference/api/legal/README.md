@@ -41,10 +41,21 @@
 | [`legal_parties.get`](legal_parties.get.md) | `GET /api/v1/projects/{project_id}/legal/parties/{id}` | Get a legal counterparty |
 | [`legal_parties.list`](legal_parties.list.md) | `GET /api/v1/projects/{project_id}/legal/parties` | List legal counterparties |
 | [`legal_parties.update`](legal_parties.update.md) | `PATCH /api/v1/projects/{project_id}/legal/parties/{id}` | Change a legal counterparty |
+| [`legal_request_pages.close`](legal_request_pages.close.md) | `POST /api/v1/projects/{project_id}/legal/request_pages/{id}/close` | Close a legal request page |
+| [`legal_request_pages.create`](legal_request_pages.create.md) | `POST /api/v1/projects/{project_id}/legal/request_pages` | Create a legal request page |
+| [`legal_request_pages.delete`](legal_request_pages.delete.md) | `DELETE /api/v1/projects/{project_id}/legal/request_pages/{id}` | Delete a legal request page |
+| [`legal_request_pages.embed_code`](legal_request_pages.embed_code.md) | `GET /api/v1/projects/{project_id}/legal/request_pages/{id}/embed_code` | Get the code that puts a legal request page on a site |
+| [`legal_request_pages.get`](legal_request_pages.get.md) | `GET /api/v1/projects/{project_id}/legal/request_pages/{id}` | Get a legal request page |
+| [`legal_request_pages.list`](legal_request_pages.list.md) | `GET /api/v1/projects/{project_id}/legal/request_pages` | List legal request pages |
+| [`legal_request_pages.preview`](legal_request_pages.preview.md) | `POST /api/v1/projects/{project_id}/legal/request_pages/{id}/preview` | Preview a legal request page |
+| [`legal_request_pages.publish`](legal_request_pages.publish.md) | `POST /api/v1/projects/{project_id}/legal/request_pages/{id}/publish` | Publish a legal request page |
+| [`legal_request_pages.update`](legal_request_pages.update.md) | `PATCH /api/v1/projects/{project_id}/legal/request_pages/{id}` | Change a legal request page |
 | [`legal_requests.approve`](legal_requests.approve.md) | `POST /api/v1/projects/{project_id}/legal/requests/{id}/approve` | Accept a legal request |
 | [`legal_requests.get`](legal_requests.get.md) | `GET /api/v1/projects/{project_id}/legal/requests/{id}` | Get a legal request |
 | [`legal_requests.list`](legal_requests.list.md) | `GET /api/v1/projects/{project_id}/legal/requests` | List legal requests |
+| [`legal_requests.mark_spam`](legal_requests.mark_spam.md) | `POST /api/v1/projects/{project_id}/legal/requests/{id}/mark_spam` | Mark a legal request as spam |
 | [`legal_requests.reject`](legal_requests.reject.md) | `POST /api/v1/projects/{project_id}/legal/requests/{id}/reject` | Reject a legal request |
+| [`legal_requests.resend_verification`](legal_requests.resend_verification.md) | `POST /api/v1/projects/{project_id}/legal/requests/{id}/resend_verification` | Send a legal request's verification again |
 | [`legal_settings.delete_seal`](legal_settings.delete_seal.md) | `DELETE /api/v1/projects/{project_id}/legal/settings/seal` | Remove the seal of signed PDFs |
 | [`legal_settings.delete_signature`](legal_settings.delete_signature.md) | `DELETE /api/v1/projects/{project_id}/legal/settings/signature/{member_id}` | Remove a stored signature |
 | [`legal_settings.get`](legal_settings.get.md) | `GET /api/v1/projects/{project_id}/legal/settings` | Get the project's legal settings |

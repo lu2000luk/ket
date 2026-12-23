@@ -79,6 +79,7 @@ Response `200`:
     }
   ],
   "default_locale": "en",
+  "esign_provider": "ket",
   "legal_bases": {
     "analytics": "legitimate_interests"
   },
@@ -87,6 +88,10 @@ Response `200`:
     "theme": {
       "accent": "#1d4ed8"
     }
+  },
+  "page_texts": {
+    "subscribe": "Get notified about changes",
+    "subscribe_button": "Subscribe"
   },
   "paper": "a4",
   "seal": {

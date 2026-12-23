@@ -4495,14 +4495,70 @@
       "type": "legal_document.signed"
     },
     {
-      "description": "Somebody objected to an announced sub-processor change. The text and the sender are read with `legal_requests.get`.",
+      "description": "A document asked for on a request page waits for `legal_requests.approve` or `.reject`. `reason`: `approval` (the page wants it), `domain`, `party`, `failed` (`legal_requests.get` has the error) or `voided`.",
+      "example": {
+        "document_id": null,
+        "document_version": null,
+        "id": "lrq_01h455vb4pex5vsknk084sn02q",
+        "page_id": "lrp_01h455vb4pex5vsknk084sn02q",
+        "party_id": null,
+        "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+        "reason": "approval",
+        "status": "needs_review",
+        "template": "ket-dpa",
+        "type": "document"
+      },
+      "schema": {
+        "properties": {
+          "document_id": {
+            "type": "null"
+          },
+          "document_version": {
+            "type": "null"
+          },
+          "id": {
+            "type": "string"
+          },
+          "page_id": {
+            "type": "string"
+          },
+          "party_id": {
+            "type": "null"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "template": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "org",
+      "subscribable": true,
+      "type": "legal_request.needs_review"
+    },
+    {
+      "description": "Somebody objected to an announced sub-processor change, or asked for a document on a request page and confirmed the email address. Who it is and what they wrote is read with `legal_requests.get`.",
       "example": {
         "document_id": "lgd_01h455vb4pex5vsknk084sn02q",
         "document_version": 3,
         "id": "lrq_01h455vb4pex5vsknk084sn02q",
+        "page_id": null,
         "party_id": "lgp_01h455vb4pex5vsknk084sn02q",
         "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+        "reason": null,
         "status": "needs_review",
+        "template": null,
         "type": "objection"
       },
       "schema": {
@@ -4516,14 +4572,23 @@
           "id": {
             "type": "string"
           },
+          "page_id": {
+            "type": "null"
+          },
           "party_id": {
             "type": "string"
           },
           "project_id": {
             "type": "string"
           },
+          "reason": {
+            "type": "null"
+          },
           "status": {
             "type": "string"
+          },
+          "template": {
+            "type": "null"
           },
           "type": {
             "type": "string"

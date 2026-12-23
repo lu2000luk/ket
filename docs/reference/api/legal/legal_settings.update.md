@@ -19,7 +19,7 @@ PATCH /api/v1/projects/{project_id}/legal/settings
 | Idempotent | yes |
 | MCP tool | [`legal_settings_update`](../../mcp/legal.md#legal_settings_update) |
 
-Changes the owner's company facts (merged; null or an empty text removes one), default locale, paper, cookies (the whole list), legal bases, notice days, the public pages (theme, texts, origins; merged), e-signature options (signing, merged; null: the default) or signing_authorities (all of them). Documents already rendered keep their text and sent envelopes their dates; the next render uses the new facts, the pages change at once. The seal has legal_settings.set_seal.
+Changes the owner's company facts (merged; null or an empty text removes one), default locale, paper, cookies (the whole list), legal bases, notice days, the public pages (theme, texts, origins; merged), esign_provider (ket or an e-signature integration), e-signature options (signing, merged; null: the default) or signing_authorities (all of them). Documents already rendered keep their text and sent envelopes their dates; the next render uses the new facts, the pages change at once. The seal has legal_settings.set_seal.
 
 ## Parameters
 
@@ -29,6 +29,7 @@ Changes the owner's company facts (merged; null or an empty text removes one), d
 | `company` | body | object |  | the owner's company facts templates read as owner.* |
 | `cookies` | body | object[] |  | cookies and storage of your sites, for the cookie policy (an update replaces the list). What the Ket SDK stores is listed by itself; an entry with the same name replaces it, with hidden: true it goes |
 | `default_locale` | body | string |  | locale, e.g. en or pt-BR |
+| `esign_provider` | body | string |  | who collects signatures when an envelope names no provider: ket, or an integration that provides esign (id or name) |
 | `legal_bases` | body | object |  | the legal basis (GDPR Art 6) of a consent purpose (analytics, marketing, personalization, replay, ai_logging) or processing activity (analytics, crashes, feedback, ai, messaging, privacy, agreements, accounts); merged, null removes one |
 | `notice_days` | body | integer |  | days between a sub-processor notice and its effective date; keep it equal to your DPA |
 | `page` | body | object |  | the public pages and notice mails; the given keys replace the stored ones, null removes one |
@@ -83,6 +84,7 @@ Response `200`:
     }
   ],
   "default_locale": "en",
+  "esign_provider": "ket",
   "legal_bases": {
     "analytics": "legitimate_interests"
   },
@@ -91,6 +93,10 @@ Response `200`:
     "theme": {
       "accent": "#1d4ed8"
     }
+  },
+  "page_texts": {
+    "subscribe": "Get notified about changes",
+    "subscribe_button": "Subscribe"
   },
   "paper": "a4",
   "seal": {
