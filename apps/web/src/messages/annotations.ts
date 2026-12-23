@@ -70,6 +70,8 @@ export const annotationsEn = {
   "ann.open_grafana": "Open in Grafana",
   "ann.open_chart": "Open chart",
   "ann.load_failed": "Annotations did not load: {error} Click to try again.",
+  "ann.truncated":
+    "Only the newest {n} are here. Show fewer kinds or a shorter range to see older ones.",
   "ann.show": "Show annotations",
   "ann.toggle": "Annotations",
   "ann.toggle_off": "Annotations: hidden",

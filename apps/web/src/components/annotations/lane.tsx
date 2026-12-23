@@ -6,7 +6,8 @@
 // Prior art: Grafana draws a region as a band with a handle under the axis; Datadog and Dynatrace group nearby
 // markers and list them in one tooltip; TanStack Charts uses a ranged area for intervals.
 import { useQuery } from "@tanstack/react-query";
-import { MessageSquarePlus, Plus, RotateCw } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { History, MessageSquarePlus, Plus, RotateCw } from "lucide-react";
 import {
   type KeyboardEvent,
   type MouseEvent,
@@ -33,12 +34,13 @@ import {
   placeMarks,
   queryRange,
   shows,
+  snapTo,
 } from "@/lib/annotations";
 import { useApi } from "@/lib/api";
-import { t } from "@/lib/i18n";
+import { formatNumber, t } from "@/lib/i18n";
 import { errorMessage } from "@/lib/toast";
 import { cn, popIn } from "@/lib/utils";
-import { annotationActions, useAnnotationOps } from "./actions";
+import { annotationActions, envBaseOf, useAnnotationOps } from "./actions";
 import { AnnotationCard } from "./card";
 import { type AnnotationsHere, useAnnotationsHere } from "./context";
 import { AnnotationForm } from "./form";
@@ -111,14 +113,15 @@ export function useAnnotationLayer({
   const hasLane = !!here && height >= LANE_MIN_CHART_PX;
   const canWrite = hasLane && here.canWrite && !!g && xs.length > 0;
 
-  /** The time at `px` from the plot's left edge, on a whole minute unless the chart spans only a few. */
-  const timeAt = (px: number, p: PlotGeometry) => {
+  /** The time at `px` from the plot's left edge: a bucket's start, or `exact` to the minute (Alt). */
+  const timeAt = (px: number, p: PlotGeometry, exact = false) => {
     const s = p.min + Math.max(0, Math.min(1, px / p.width)) * (p.max - p.min);
+    if (!exact) return snapTo(xs, s);
     return p.max - p.min > 600 ? Math.round(s / 60) * 60 : s;
   };
   const mark = (x: number | null) => {
     if (!g) return;
-    const at = Math.max(g.min, Math.min(g.max, x ?? g.max));
+    const at = snapTo(xs, x ?? g.max);
     setDraft({ from: at, to: null, done: true });
   };
 
@@ -126,11 +129,11 @@ export function useAnnotationLayer({
   const press = (e: ReactPointerEvent, left: number) => {
     if (!g || e.button !== 0) return;
     const x0 = e.clientX;
-    const from = timeAt(x0 - left, g);
+    const from = timeAt(x0 - left, g, e.altKey);
     let next: Draft = { from, to: null, done: false };
     setDraft(next);
     const move = (ev: PointerEvent) => {
-      const to = timeAt(ev.clientX - left, g);
+      const to = timeAt(ev.clientX - left, g, ev.altKey);
       next =
         Math.abs(ev.clientX - x0) < DRAG_PX || to === from
           ? { from, to: null, done: false }
@@ -231,7 +234,14 @@ export function useAnnotationLayer({
 /** The annotations of a chart from `from` to `to` that its toggle and place let in. */
 function useMarks(here: AnnotationsHere, from: string, to: string) {
   const api = useApi();
-  const input = { project_id: here.project.id, env_id: here.env.id, from, to };
+  const { shown, dashboardId, insightId } = here;
+  const input = {
+    project_id: here.project.id,
+    env_id: here.env.id,
+    from,
+    to,
+    ...(typeof shown === "object" ? { kinds: shown } : {}),
+  };
   const q = useQuery({
     queryKey: ["annotations.list", input, "chart"],
     queryFn: async ({ signal }) => {
@@ -244,21 +254,20 @@ function useMarks(here: AnnotationsHere, from: string, to: string) {
           { signal },
         );
         rows.push(...page.annotations);
-        if (!page.next) break;
-        after = page.next;
+        after = page.next ?? undefined;
+        if (!after) break;
       }
-      return rows;
+      return { rows, more: !!after };
     },
-    enabled: here.shown !== "off",
+    enabled: shown !== "off",
     placeholderData: (prev) => prev,
     staleTime: 30_000,
     // a chart that reaches the present picks up new deploys and incidents by itself
     refetchInterval: Date.parse(to) >= Date.now() ? 60_000 : false,
   });
-  const { shown, dashboardId, insightId } = here;
   const rows = useMemo(
     () =>
-      (shown === "off" ? [] : (q.data ?? [])).filter(
+      (shown === "off" ? [] : (q.data?.rows ?? [])).filter(
         (a) =>
           shows(shown, a.kind) &&
           (a.scope === "project" ||
@@ -266,7 +275,13 @@ function useMarks(here: AnnotationsHere, from: string, to: string) {
       ),
     [q.data, shown, dashboardId, insightId],
   );
-  return { rows, error: q.isError && !q.data ? q.error : null, retry: () => void q.refetch() };
+  const more = shown !== "off" && !!q.data?.more;
+  return {
+    rows,
+    more,
+    error: q.isError && !q.data ? q.error : null,
+    retry: () => void q.refetch(),
+  };
 }
 
 function Lane({
@@ -304,7 +319,7 @@ function Lane({
   const anchor = useRef<HTMLSpanElement>(null);
   const bucket = bucketWidth(xs);
   const { from, to } = queryRange(xs[0] ?? g.min, xs[xs.length - 1] ?? g.max, bucket);
-  const { rows, error, retry } = useMarks(here, from, to);
+  const { rows, more, error, retry } = useMarks(here, from, to);
   const marks = useMemo(() => placeMarks(rows, g, bucket), [rows, g, bucket]);
   const clusters = useMemo(() => clusterMarks(marks, CLUSTER_PX), [marks]);
   const byKey = new Map(clusters.map((c) => [c.key, c]));
@@ -460,6 +475,21 @@ function Lane({
               <Plus className="size-3" />
             </span>
           )}
+          {more && (
+            // in the axis gutter: covers no mark, moves nothing
+            <Tip label={t("ann.truncated", { n: formatNumber(MAX_PAGES * PAGE) })}>
+              <Link
+                to={`${envBaseOf(here)}/annotations` as "/"}
+                aria-label={t("ann.truncated", { n: formatNumber(MAX_PAGES * PAGE) })}
+                className={cn(
+                  "press absolute end-full top-0.5 me-1 flex size-4 items-center justify-center rounded-full text-muted-foreground outline-none after:absolute after:-inset-1 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
+                  popIn,
+                )}
+              >
+                <History aria-hidden className="size-3" />
+              </Link>
+            </Tip>
+          )}
           {error && (
             <Tip label={t("ann.load_failed", { error: errorMessage(error) })}>
               <button
@@ -539,6 +569,8 @@ function Marker({
         left: x,
         width: end === undefined ? 0 : Math.max(1, end - x),
         borderColor: color,
+        // an edge in the card's color: a line over a bar of its own color still shows
+        boxShadow: "-1px 0 var(--card), 1px 0 var(--card)",
         background:
           end === undefined
             ? undefined

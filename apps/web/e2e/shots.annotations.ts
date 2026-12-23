@@ -168,6 +168,15 @@ const getInstall = grafana?.ops?.["integrations.get"] as (i: unknown) => object;
 
 export const ANNOTATION_SHOTS: Shot[] = [
   shot("insight", INSIGHT),
+  shot("insight-truncated", INSIGHT, undefined, {
+    ops: {
+      ...ops,
+      "annotations.list": (i: Record<string, unknown>) => ({
+        annotations: i.after ? [] : ROWS,
+        next: "older",
+      }),
+    },
+  }),
   shot("insight-card", INSIGHT, pin(/A\/B test/)),
   shot("insight-cluster", INSIGHT, pin(/annotations$/)),
   shot("insight-form", INSIGHT, async (page) => {

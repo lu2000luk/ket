@@ -207,6 +207,10 @@ export function clusterMarks(marks: Mark[], gap: number): Cluster[] {
   return out;
 }
 
+/** The bucket start of `xs` (ascending) nearest to `s`, so a mark drawn on a daily chart is on a day. */
+export const snapTo = (xs: number[], s: number) =>
+  xs.reduce((best, x) => (Math.abs(x - s) < Math.abs(best - s) ? x : best), xs[0] ?? s);
+
 const HOUR = 3600;
 
 /**

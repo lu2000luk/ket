@@ -229,6 +229,57 @@ describe("annotations on a chart", () => {
     expect(await screen.findByText("Annotation added")).toBeTruthy();
   });
 
+  it("times snap to the chart's days; Alt keeps the exact one", async () => {
+    const api = setup([]);
+    const { user } = renderRoute(`${BASE}/insights/ins_1`, { api });
+    const bar = await lane();
+    for (const [altKey, text] of [
+      [false, "Snapped"],
+      [true, "Exact"],
+    ] as const) {
+      // 2.5 and 5.4 of 10 days
+      fireEvent.pointerDown(bar, { button: 0, clientX: 234, altKey });
+      fireEvent.pointerMove(window, { clientX: 486, altKey });
+      fireEvent.pointerUp(window, { clientX: 486 });
+      await user.type(await screen.findByRole("textbox", { name: "Text" }), `${text}{Enter}`);
+      await waitFor(() => expect(screen.queryByRole("textbox", { name: "Text" })).toBeNull());
+    }
+    expect(
+      inputs(api, "annotations.create").map((i) => {
+        const a = i as Annotation;
+        return [a.text, a.starts_at, a.ends_at];
+      }),
+    ).toEqual([
+      ["Snapped", at(3), at(5)],
+      ["Exact", at(2.6), at(5.4)],
+    ]);
+  });
+
+  it("asks for the kinds shown, and says when older ones are left out", async () => {
+    const api = setup([], {
+      ops: {
+        "annotations.list": (i) => ({
+          annotations: [ann("a", { kind: "incident", source: "auto" })],
+          next: i.kinds ? null : "more",
+        }),
+      },
+    });
+    const { router } = renderRoute(`${BASE}/insights/ins_1`, { api });
+    const hint = await within(await lane()).findByRole("link", { name: /Only the newest 1,000/ });
+    expect(hint.getAttribute("href")).toBe(`${BASE}/annotations`);
+    expect(inputs(api, "annotations.list")).toHaveLength(5);
+    await act(() =>
+      router.navigate({
+        to: `${BASE}/insights/ins_1`,
+        search: { annotations: "incident" },
+      } as never),
+    );
+    await waitFor(() =>
+      expect(inputs(api, "annotations.list").at(-1)).toMatchObject({ kinds: ["incident"] }),
+    );
+    await waitFor(() => expect(screen.queryByRole("link", { name: /Only the newest/ })).toBeNull());
+  });
+
   it("Shift + drag on the plot writes a range; Escape while dragging drops it", async () => {
     const api = setup([]);
     const { user } = renderRoute(`${BASE}/insights/ins_1`, { api });

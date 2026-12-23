@@ -243,7 +243,8 @@ function Annotations({ here }: { here: AnnotationsHere }) {
     {
       id: "scope",
       header: t("ann.scope"),
-      className: "whitespace-nowrap max-lg:hidden",
+      // nearly always the same: the text gets the room first
+      className: "whitespace-nowrap max-2xl:hidden",
       cell: (a) => t(`ann.scope.${a.scope}`),
     },
     {
@@ -255,7 +256,7 @@ function Annotations({ here }: { here: AnnotationsHere }) {
     {
       id: "author",
       header: t("ann.author"),
-      className: "max-w-40 max-xl:hidden",
+      className: "max-w-40 max-2xl:hidden",
       title: (a) => a.created_by ?? undefined,
       cell: (a) =>
         author(a) ?? <span className="text-muted-foreground">{t("ann.source.auto")}</span>,
