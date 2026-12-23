@@ -1,0 +1,54 @@
+{
+  "description": "Recorded model answers of eval case legal/legal_review_docx (22 §17, #429).",
+  "source": "handwritten, 2026-12-23",
+  "upstream_responses": [
+    {
+      "status": 200,
+      "body": {
+        "id": "chatcmpl-eval-1",
+        "object": "chat.completion",
+        "created": 0,
+        "model": "gpt-mock",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "{\"summary\": \"The cap is removed and a one-sided penalty added.\", \"confidence\": 0.9, \"deviations\": [{\"clause\": \"2. Liability\", \"change\": \"changed\", \"ours\": \"Each party's liability is limited to EUR 100,000.\", \"theirs\": \"The Supplier accepts unlimited liability for all damages.\", \"risk\": \"high\", \"issue\": \"The cap on liability is gone.\", \"suggestion\": \"Restore the cap; offer EUR 250,000.\"}, {\"clause\": \"3. Penalty\", \"change\": \"added\", \"ours\": null, \"theirs\": \"Acme Ltd pays EUR 50,000 for each breach.\", \"risk\": \"medium\", \"issue\": \"A new penalty that only binds us; it was not tracked although other changes were.\", \"suggestion\": \"Delete the clause, or make it mutual.\"}]}"
+            },
+            "finish_reason": "stop"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 1200,
+          "completion_tokens": 80,
+          "total_tokens": 1280
+        }
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "id": "chatcmpl-eval-2",
+        "object": "chat.completion",
+        "created": 0,
+        "model": "gpt-mock",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "{\"summary\": \"The cap is removed and a one-sided penalty added.\", \"confidence\": 0.9, \"deviations\": [{\"clause\": \"3. Penalty\", \"change\": \"added\", \"ours\": null, \"theirs\": \"Acme Ltd pays EUR 50,000 for each breach.\", \"risk\": \"medium\", \"issue\": \"A new penalty that only binds us; it was not tracked although other changes were.\", \"suggestion\": \"Delete the clause, or make it mutual.\"}, {\"clause\": \"2. Liability\", \"change\": \"changed\", \"ours\": \"Each party's liability is limited to EUR 100,000.\", \"theirs\": \"Each party's liability is unlimited.\", \"risk\": \"high\", \"issue\": \"The cap on liability is gone.\", \"suggestion\": \"Restore the cap; offer EUR 250,000.\"}]}"
+            },
+            "finish_reason": "stop"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 1200,
+          "completion_tokens": 80,
+          "total_tokens": 1280
+        }
+      }
+    }
+  ]
+}

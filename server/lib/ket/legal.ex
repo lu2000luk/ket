@@ -27,6 +27,9 @@ defmodule Ket.Legal do
     * **E-sign vendors** (22 §15, #427): `Ket.Legal.Provider` has an envelope signed at DocuSign, Dropbox Sign, Documenso or
       OpenSign (`Ket.Integrations.ESign`) instead.
 
+    * **Helper** (`Ket.Agent.LegalAssist`, #429) uses `Ket.Legal.Consistency` (a text against the facts) and
+      `Ket.Legal.Docx` (a counterparty's redline).
+
   The Ops `legal_templates.*`, `legal_parties.*`, `legal_documents.*`, `legal_facts.*`, `legal_settings.*`,
   `legal_envelopes.*`, `legal.verify_hash`, `legal_request_pages.*`, `legal_requests.*`, `subprocessors.*`, `subprocessor_subscribers.*` and
   `ropa.*` are in `Ket.Ops.Legal`, scripts reach a few through `utils.legal`.
@@ -61,10 +64,12 @@ defmodule Ket.Legal do
     exports: [
       Authorities,
       Builtin,
+      Consistency,
       Copy,
       Document,
       Documents,
       DocumentVersion,
+      Docx,
       Envelope,
       Envelopes,
       Facts,

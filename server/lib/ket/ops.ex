@@ -791,6 +791,7 @@ defmodule Ket.Ops do
     Ket.Ops.Digests.SettingsGet,
     Ket.Ops.Digests.SettingsUpdate,
     # 22 §18 (#424): legal documents
+    Ket.Ops.Legal.AssistRun,
     Ket.Ops.Legal.TemplatesList,
     Ket.Ops.Legal.TemplatesGet,
     Ket.Ops.Legal.TemplatesVersions,
@@ -1794,6 +1795,10 @@ defmodule Ket.Ops do
   # a scratch run is a read Op, but with allow_writes its script may change anything the member may (08 §13)
   defp writing_read?(%{name: "scripts.scratch_run"}, _target, input),
     do: Map.get(input, :allow_writes) == true
+
+  # the legal helper only reads, unless it saves its draft (22 §17)
+  defp writing_read?(%{name: "legal_assist.run"}, _target, input),
+    do: Map.get(input, :save) == true
 
   # the peer's Op it calls has a risk of its own (21 §9.3)
   defp writing_read?(%{name: "ket_peers.op"}, target, input), do: PeersOp.writes?(target, input)

@@ -34,6 +34,7 @@ problem is in details.errors. To start from a built-in template use legal_templa
 | `content` | body | object | yes | the template text. Markdown with Liquid: owner.*, party.*, doc.*, generated.*, vars.*; signature tags {% signature "party" %}, {% initials "party" %}, {% date_signed "party" %} (roles owner, party, witness) |
 | `key` | body | string | yes | lower-case name, e.g. acme-nda; `ket-` is reserved |
 | `name` | body | string |  | display name (default: the key) |
+| `note` | body | string |  | what changes in the draft; the default note of the version it becomes |
 | `type` | body | "dpa" \| "baa" \| "subprocessors" \| "ropa" \| "privacy_policy" \| "cookie_policy" \| "terms" \| "custom" |  | what kind of document |
 
 ## Example
@@ -99,6 +100,7 @@ Response `200`:
   },
   "created_at": "2026-12-10T09:00:00.000000Z",
   "created_by": "mem_01h455vb4pex5vsknk084sn02q",
+  "draft_note": null,
   "envs": [],
   "has_draft": true,
   "id": "lgt_01h455vb4pex5vsknk084sn02q",

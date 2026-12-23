@@ -98,6 +98,7 @@ defmodule Ket.Legal.Templates do
         audience: audience,
         source: "stored",
         draft: content,
+        draft_note: attrs[:note],
         created_by: by
       })
       |> Repo.insert()
@@ -121,7 +122,10 @@ defmodule Ket.Legal.Templates do
 
   defp content(_), do: %{}
 
-  @doc "Changes the name or the draft of a stored template; `content` keys are merged over the draft (or last version)."
+  @doc """
+  Changes the name or the draft of a stored template; `content` keys are merged over the draft (or last version).
+  `note` says what changed in the draft: `publish/3` uses it when it gets none.
+  """
   @spec update(Template.t(), map()) ::
           {:ok, Template.t()} | {:error, Error.t() | Ecto.Changeset.t()}
   def update(t, attrs) do
@@ -136,7 +140,12 @@ defmodule Ket.Legal.Templates do
       draft = if t.version == 0 or content != published(t), do: content
 
       t
-      |> Template.changeset(%{name: attrs[:name] || t.name, type: type, audience: audience})
+      |> Template.changeset(%{
+        name: attrs[:name] || t.name,
+        type: type,
+        audience: audience,
+        draft_note: if(draft, do: attrs[:note] || t.draft_note)
+      })
       |> Ecto.Changeset.change(draft: draft)
       |> Repo.update()
     end
@@ -188,8 +197,16 @@ defmodule Ket.Legal.Templates do
          %{} = content <-
            t.draft || {:error, Error.new(:conflict, "#{t.key} has no unpublished changes")},
          :ok <- Render.check(content, t.type, t.audience) do
-      v = insert_version!(t, content, Source.digest(content), %{note: note, created_by: by})
-      {:ok, {t |> Ecto.Changeset.change(draft: nil, version: v.version) |> Repo.update!(), v}}
+      v =
+        insert_version!(t, content, Source.digest(content), %{
+          note: note || t.draft_note,
+          created_by: by
+        })
+
+      {:ok,
+       {t
+        |> Ecto.Changeset.change(draft: nil, draft_note: nil, version: v.version)
+        |> Repo.update!(), v}}
     end
   end
 

@@ -713,6 +713,16 @@ Agent tools in a new `legal` toolset (07 §3, available in the dashboard agent a
 
 Rules: the agent never sends envelopes, signs, approves requests or publishes; those Ops are `confirm: :always` for `:agent`/`:mcp` actors and signing Ops are not exposed to them at all. It reads signer personal data only with an explicit `pii:read` scope on the run (06 §7 agent rules).
 
+As built (Milestone H, #429):
+
+- One Op, `legal_assist.run` (`Ket.Agent.LegalAssist`), with `task` `draft`, `explain`, `review`, `check`, `fill`, `summarize`, in the toolset `legal` for the agent, MCP and REST; not a core tool, so a run finds it with `ops_search`. Every answer has `disclaimer`. One model call in the environment of the document, a second one when the answer does not check out.
+- **Checks of the answer.** Drafts pass `Ket.Legal.Render.check/3`; a change to a template comes as find-and-replace edits, so untouched clauses stay byte for byte. Quotes are looked up in the text they name (`verified`), because a review with an invented quote is worse than none. `fill` values pass `vars_schema`; `summarize` must name every changed entry within the 500 characters of the notice's note.
+- **`check` compares first without a model** (`Ket.Legal.Consistency`): recipients not named or gone, retention, transfers without a safeguard, missing locations and legal bases. The model only adds statements that contradict the facts, and its failure leaves the first part.
+- **Redlines.** `Ket.Legal.Docx` reads DOCX with tracked insertions, deletions, moves and comments marked in the text. PDFs go through the engine of the `file-parser` plugin (`FileParser.extract/2`) without its cache: a counterparty's contract is not kept. An agent run has no file upload, so a member pastes the text there; REST and MCP take the file.
+- **`save`** runs `legal_templates.create`/`.update` or `legal_documents.update` as the caller. For the agent it is a card in propose and auto, refused in ask and dry run; for MCP `confirmation_required`. `legal_templates` has `draft_note`: the change summary becomes the note of the version the draft is published as.
+- **Personal data** is hidden from the model unless `include_personal` is set and the caller holds `pii:read`; the dashboard agent never does (07 §5.14).
+- The refusals are the gate of 07 §4.7: publishing, voiding, announcing, approving and rejecting answer `confirmation_required`. A test over the registry holds the same for the send and signing Ops of #426 and #428.
+
 ## 18. Ops (legal)
 
 | Op | Permission | Notes |

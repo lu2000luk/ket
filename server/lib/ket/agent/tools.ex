@@ -19,7 +19,7 @@ defmodule Ket.Agent.Tools do
   | `dry_run` | runs | runs with `dry_run: true` (refused if the Op cannot simulate) | same |
 
   A `scripts.scratch_run` with `allow_writes` counts as a change (08 §13 agent helpers): a card in propose and auto,
-  refused in ask and dry run.
+  refused in ask and dry run. So does a `legal_assist.run` with `save` (22 §17).
 
   A pending call is an approval card the member decides (#111; the run goes `awaiting_approval`); in auto mode a
   write the Ops gate still guards (a project-wide Op counts as production) becomes one too. A call the model makes
@@ -742,7 +742,7 @@ defmodule Ket.Agent.Tools do
     case Guards.check(ctx, op, args) do
       :ok ->
         cond do
-          scratch_writes?(op, args) -> propose_or_refuse(ctx, op, args)
+          writing_read?(op, args) -> propose_or_refuse(ctx, op, args)
           op.name == "ket_peers.op" -> peer_op(ctx, op, args)
           op.risk == :read or (op.dry_run and args["dry_run"] == true) -> run_op(ctx, op, args)
           true -> write(ctx.run.mode, ctx, op, args)
@@ -771,26 +771,33 @@ defmodule Ket.Agent.Tools do
     end
   end
 
-  # a scratch run is a read Op, but with `allow_writes` its script may change anything the member may (08 §13):
-  # never without the member, so it is a card in every mode that can hold one
-  defp scratch_writes?(%{name: "scripts.scratch_run"}, %{"allow_writes" => true}), do: true
-  defp scratch_writes?(_op, _args), do: false
+  # a scratch run is a read Op, but with `allow_writes` its script may change anything the member may (08 §13), and
+  # the legal helper saves its draft with `save` (22 §17): never without the member, so they are a card in every mode
+  # that can hold one
+  defp writing_read?(%{name: "scripts.scratch_run"}, %{"allow_writes" => true}), do: true
+  defp writing_read?(%{name: "legal_assist.run"}, %{"save" => true}), do: true
+  defp writing_read?(_op, _args), do: false
 
   defp propose_or_refuse(%{run: %{mode: mode}}, op, _args) when mode in [:ask, :dry_run],
     do:
       refused(
         :forbidden,
-        "this run is in #{mode} mode: #{op.name} with allow_writes would change something; run it read-only"
+        "this run is in #{mode} mode: #{op.name} with #{write_flag(op)} would change something; run it without"
       )
 
   # the member's approval of the card is the production confirmation the scratch needs (03 §22); the card reads as
   # the write it is, not as the read Op it runs
   defp propose_or_refuse(ctx, op, args) do
-    case propose(ctx, op, Map.put(args, "confirm", true)) do
+    args = if op.name == "scripts.scratch_run", do: Map.put(args, "confirm", true), else: args
+
+    case propose(ctx, op, args) do
       {:pending, p} -> {:pending, Map.put(p, "risk", "write")}
       done -> done
     end
   end
+
+  defp write_flag(%{name: "scripts.scratch_run"}), do: "allow_writes"
+  defp write_flag(_op), do: "save"
 
   defp write(:ask, _ctx, op, _args),
     do: refused(:forbidden, "this run is in ask mode: #{op.name} would change something")

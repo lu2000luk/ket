@@ -168,6 +168,23 @@ defmodule Ket.AI.Plugins.FileParser do
     end)
   end
 
+  @doc "The text of a PDF without the cache, for a file that must not be kept (22 §17)."
+  @spec extract(binary(), pos_integer()) :: {:ok, String.t()} | {:error, Error.t()}
+  def extract(bytes, max_pages) do
+    case native_pdf_text(bytes, max_pages) do
+      {:ok, text, _pages, _read, _truncated} ->
+        {:ok, text}
+
+      {:error, _} ->
+        {:error,
+         Error.new(
+           :invalid_input,
+           "the PDF could not be read: it is damaged or password-protected; export it again",
+           %{reason: "file_unparseable"}
+         )}
+    end
+  end
+
   # a NIF panic (lopdf on a hostile file) is raised as an ErlangError: that file is unparseable, not a 500.
   # shortcut: no inflate-size or time bound inside lopdf; move the parse to a bounded Port if bombs become an issue
   defp native_pdf_text(bytes, max_pages) do

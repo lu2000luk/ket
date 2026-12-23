@@ -176,6 +176,7 @@ defmodule Ket.AI do
       ParamCorrections,
       Playground,
       Plugins,
+      Plugins.FileParser,
       Plugins.Healing,
       Plugins.Web,
       Presets,

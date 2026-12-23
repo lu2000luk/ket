@@ -1,0 +1,30 @@
+{
+  "description": "Recorded model answers of eval case legal/legal_draft_clause (22 §17, #429).",
+  "source": "handwritten, 2026-12-23",
+  "upstream_responses": [
+    {
+      "status": 200,
+      "body": {
+        "id": "chatcmpl-eval-1",
+        "object": "chat.completion",
+        "created": 0,
+        "model": "gpt-mock",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "{\"title\": null, \"body\": \"## Notice of a breach\\n\\nA party that learns of a breach of confidentiality tells the other within {{ vars.breach_days }} days.\", \"edits\": [], \"vars_schema\": {\"properties\": {\"breach_days\": {\"type\": \"integer\", \"title\": \"Days to report a breach\", \"default\": 2}}}, \"filled_by\": {\"breach_days\": \"owner\"}, \"change_summary\": \"Both sides report a breach within a set number of days.\", \"confidence\": 0.9}"
+            },
+            "finish_reason": "stop"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 1200,
+          "completion_tokens": 80,
+          "total_tokens": 1280
+        }
+      }
+    }
+  ]
+}
