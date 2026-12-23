@@ -371,11 +371,16 @@ defmodule Ket.Legal.Signing do
       rows = [
         {"consented", Map.merge(details, consent)},
         {"signed", Map.put(details, "signature", sig["kind"])}
+        | if(s.auto, do: [{"countersigned_auto", by_setting(s)}], else: [])
       ]
 
       Repo.transact_write(fn -> signed(v, set, rows, facts) end)
     end
   end
+
+  # who allowed the machine to sign, and where (22 §16.4)
+  defp by_setting(s),
+    do: %{"member" => s.member_id, "setting" => "legal_settings.set_signature auto_countersign"}
 
   # the envelope row first: of two last signers the second one sees the first one's signature
   defp signed(%{signer: s, envelope: e} = v, set, rows, facts) do

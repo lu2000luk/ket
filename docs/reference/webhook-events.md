@@ -140,8 +140,12 @@ Received by org-level endpoints only (`webhooks.create {org_id, ...}` without `e
 | `integration.recovered` | yes | A failing integration passed its health check again. |
 | `legal_document.declined` | yes | A signer declined, which ends the envelope. The reason is in legal_envelopes.get. |
 | `legal_document.expiring` | yes | A legal document's renewal reminder is due: `expires_at` is at most `renewal_days` away. Sent once per document (again after `expires_at` or `renewal_days` changed). |
+| `legal_document.facts_changed` | yes | The install does something else than the published document says, found by the daily check: `changes` lists the entries, `draft_version` the version rendered for a sub-processor document (null: none). Sent once per change. |
+| `legal_document.published` | yes | A version of a policy or record went public at `url`. An earlier version stays readable there under `/v/<n>`. |
 | `legal_document.signature_expired` | yes | Not everybody signed in time: the envelope is closed and the document `ready` again. |
 | `legal_document.signed` | yes | Everybody has signed a legal document: the signed PDF is stored (legal_envelopes.download) and `sha256` is its hash. Names of signers are not in the event. |
+| `legal_request.needs_review` | yes | A document asked for on a request page waits for `legal_requests.approve` or `.reject`. `reason`: `approval` (the page wants it), `domain`, `party`, `failed` (`legal_requests.get` has the error) or `voided`. |
+| `legal_request.received` | yes | Somebody objected to an announced sub-processor change, or asked for a document on a request page and confirmed the email address. Who it is and what they wrote is read with `legal_requests.get`. |
 | `member.added` | yes | Not sent yet (no Op emits it in this version). A member joined the org or one of its projects (invite accepted, SCIM or SSO provisioning); `role` is the granted role, `project_id` null for an org-level membership. |
 | `member.removed` | yes | Not sent yet (no Op emits it in this version). A member left the org or a project (removed, deprovisioned by SCIM); `role` is the role it held. |
 | `member.role_changed` | yes | Not sent yet (no Op emits it in this version). A member's role changed; `data.changes.role` is `[old, new]`, `role` in the object is the new one. |
@@ -153,6 +157,7 @@ Received by org-level endpoints only (`webhooks.create {org_id, ...}` without `e
 | `restore.finished` | yes | A restore finished: its rows were loaded and verified against the backup's manifest, caches invalidated and maintenance mode left. |
 | `restore.started` | yes | A restore began writing: validation and the pre_restore backup are done and its scope is in maintenance mode. Dry runs send no events. |
 | `sso.connection_changed` | yes | Not sent yet (no Op emits it in this version). An SSO (OIDC or SAML) connection of the org was created, updated, enabled, disabled or deleted; `change` names which. Secrets and certificates are never included. |
+| `subprocessors.changed` | yes | A change of the sub-processors was published and announced; it takes effect on `effective_at`. |
 
 ## Examples (`data.object`)
 
@@ -1406,9 +1411,57 @@ Received by org-level endpoints only (`webhooks.create {org_id, ...}` without `e
   "party_id": "lgp_01h455vb4pex5vsknk084sn02q",
   "project_id": "prj_01h455vb4pex5vsknk084sn02q",
   "renewal_days": 60,
+  "slug": null,
   "status": "ready",
   "title": "Data Processing Agreement",
   "type": "dpa"
+}
+```
+
+### `legal_document.facts_changed`
+
+```json
+{
+  "changes": [
+    {
+      "change": "added",
+      "item": "ai_provider: OpenAI (api.openai.com)",
+      "section": "subprocessors"
+    }
+  ],
+  "draft_version": 3,
+  "effective_at": null,
+  "expires_at": null,
+  "id": "lgd_01h455vb4pex5vsknk084sn02q",
+  "number": "SUB-2026-0001",
+  "party_id": null,
+  "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+  "published_version": 2,
+  "renewal_days": null,
+  "slug": "subprocessors",
+  "status": "published",
+  "title": "Sub-processors",
+  "type": "subprocessors"
+}
+```
+
+### `legal_document.published`
+
+```json
+{
+  "effective_at": null,
+  "expires_at": null,
+  "id": "lgd_01h455vb4pex5vsknk084sn02q",
+  "number": "SUB-2026-0001",
+  "party_id": null,
+  "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+  "renewal_days": null,
+  "slug": "subprocessors",
+  "status": "published",
+  "title": "Sub-processors",
+  "type": "subprocessors",
+  "url": "https://ket.example.com/p/v1/legal/acme/app/subprocessors",
+  "version": 2
 }
 ```
 
@@ -1449,6 +1502,40 @@ Received by org-level endpoints only (`webhooks.create {org_id, ...}` without `e
   "status": "signed",
   "title": "Data Processing Agreement",
   "type": "dpa"
+}
+```
+
+### `legal_request.needs_review`
+
+```json
+{
+  "document_id": null,
+  "document_version": null,
+  "id": "lrq_01h455vb4pex5vsknk084sn02q",
+  "page_id": "lrp_01h455vb4pex5vsknk084sn02q",
+  "party_id": null,
+  "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+  "reason": "approval",
+  "status": "needs_review",
+  "template": "ket-dpa",
+  "type": "document"
+}
+```
+
+### `legal_request.received`
+
+```json
+{
+  "document_id": "lgd_01h455vb4pex5vsknk084sn02q",
+  "document_version": 3,
+  "id": "lrq_01h455vb4pex5vsknk084sn02q",
+  "page_id": null,
+  "party_id": "lgp_01h455vb4pex5vsknk084sn02q",
+  "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+  "reason": null,
+  "status": "needs_review",
+  "template": null,
+  "type": "objection"
 }
 ```
 
@@ -1777,6 +1864,25 @@ Received by org-level endpoints only (`webhooks.create {org_id, ...}` without `e
   "enabled": true,
   "id": "sso_01h455vb4pex5vsknk084sn02q",
   "kind": "oidc"
+}
+```
+
+### `subprocessors.changed`
+
+```json
+{
+  "changes": [
+    {
+      "change": "added",
+      "name": "OpenAI"
+    }
+  ],
+  "document_id": "lgd_01h455vb4pex5vsknk084sn02q",
+  "effective_at": "2027-01-22",
+  "number": "SUB-2026-0001",
+  "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+  "url": "https://ket.example.com/p/v1/legal/acme/app/subprocessors",
+  "version": 3
 }
 ```
 

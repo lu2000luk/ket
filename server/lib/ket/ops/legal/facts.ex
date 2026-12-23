@@ -38,7 +38,8 @@ defmodule Ket.Ops.Legal.FactsGet do
     summary: "Show the facts legal documents are filled from",
     description:
       "Returns what the install does in one environment, as legal templates read it (generated.*): subprocessors, " <>
-        "infrastructure, technical and organisational measures (toms), processing, retention, purposes, consent. Each " <>
+        "infrastructure, transfers outside the EEA, processing activities, technical and organisational measures (toms), " <>
+        "processing, retention, purposes, consent, cookies, the data request form. Each " <>
         "document version stores the snapshot it was rendered from.",
     permission: "legal:read",
     scope: :project,
@@ -189,8 +190,9 @@ defmodule Ket.Ops.Legal.SettingsGet do
     summary: "Get the project's legal settings",
     description:
       "Returns the owner's company facts that legal templates print as owner.* (legal name, address, privacy contact, " <>
-        "signatory, governing law…; null when not set), the default locale of new documents, the paper size of PDFs, the " <>
-        "options of the built-in e-signature (defaults filled in), who may sign for the owner and the seal's certificate.",
+        "signatory, governing law…; null when not set), the default locale and paper of documents, the cookies and legal " <>
+        "bases policies name, the days of notice of a sub-processor change, the look of the public pages, the options of " <>
+        "the built-in e-signature (defaults filled in), who may sign for the owner and the seal's certificate.",
     permission: "legal:read",
     scope: :project,
     input: Input,
@@ -235,9 +237,11 @@ defmodule Ket.Ops.Legal.SettingsUpdate do
     name: "legal_settings.update",
     summary: "Change the project's legal settings",
     description:
-      "Changes the owner's company facts (merged; null or an empty text removes one), the default locale, the paper " <>
-        "size, esign_provider (ket or an e-signature integration), e-signature options (signing, merged; null: the default) or signing_authorities (all of them). Documents " <>
-        "already rendered keep their text and sent envelopes their dates. The seal has legal_settings.set_seal.",
+      "Changes the owner's company facts (merged; null or an empty text removes one), default locale, paper, cookies (the " <>
+        "whole list), legal bases, notice days, the public pages (theme, texts, origins; merged), esign_provider (ket or " <>
+        "an e-signature integration), e-signature options (signing, merged; null: the default) or signing_authorities " <>
+        "(all of them). Documents already rendered keep their text and sent envelopes their dates; the pages change at " <>
+        "once. The seal has legal_settings.set_seal.",
     permission: "legal:admin",
     scope: :project,
     input: Input,
@@ -259,8 +263,14 @@ defmodule Ket.Ops.Legal.SettingsUpdate do
 
   @impl true
   def run(_actor, input, opts) do
-    keys = [:company, :default_locale, :paper, :esign_provider, :signing, :signing_authorities]
-    attrs = input |> Op.params() |> Map.take(keys)
+    keys =
+      ~w(company default_locale paper cookies legal_bases notice_days page esign_provider signing signing_authorities)a
+
+    attrs =
+      for {k, v} <- input |> Op.params() |> Map.take(keys), into: %{} do
+        # `company`, `page` and `signing` keep an explicit null: it removes the key
+        {k, if(k == :cookies, do: Common.json(v), else: strings(v))}
+      end
 
     with {:ok, {old, new}} <- Legal.update_settings(opts[:target].project_id, attrs),
          {:ok, view} <- Common.settings_detail(new) do
@@ -273,6 +283,10 @@ defmodule Ket.Ops.Legal.SettingsUpdate do
       {:ok, view, changes}
     end
   end
+
+  # a cast object has atom keys; a null in it is one the caller wrote and removes the key
+  defp strings(%{} = m), do: Map.new(m, fn {k, v} -> {to_string(k), strings(v)} end)
+  defp strings(v), do: v
 end
 
 defmodule Ket.Ops.Legal.SettingsSetSignature do

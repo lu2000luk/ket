@@ -189,6 +189,17 @@ defmodule Ket.Legal.Render do
   defp known(k, keys, what),
     do: if(k not in keys, do: "is not #{what} (known: #{Enum.join(keys, ", ")})")
 
+  @doc "The `generated.*` sections a body reads: a change of any other leaves its text as it is."
+  @spec sections(String.t()) :: [String.t()]
+  def sections(body) do
+    {src, _, _} = tags(body)
+
+    case Liquid.parse(src, :markdown) do
+      {:ok, _tpl, info} -> for ["generated", k | _] <- info.vars, uniq: true, do: k
+      _ -> []
+    end
+  end
+
   # a value somebody outside filled in is never markup
   defp unescaped(info, content) do
     outside = for {k, who} <- content["filled_by"] || %{}, who != "owner", do: k

@@ -58,9 +58,11 @@ settings, see the [reference](../reference/README.md).
 ## Legal
 
 - [Legal documents](legal-documents.md): DPAs, BAAs, sub-processor lists, records of processing and policies from
-  templates filled with your install's facts
+  templates filled with your install's facts, public policy pages and sub-processor notices
 - [E-signature](e-signature.md): send a document for signature, how signers are verified, the signing trail, the seal
   and the verification page
+- [Legal request page](legal-request-page.md): customers ask for a DPA or another agreement on a public page, prove their
+  email address and sign; approved by you or at once
 
 ## UI Kit
 

@@ -64,8 +64,9 @@ Guide: [UI Kit](../guides/ui-kit/README.md).
 
 - **User rights:** consent and cookies, plus data subject requests with export and deletion.
 - **Data controls:** retention rules, PII detection and masking, and field encryption.
+- **Legal documents:** DPAs, sub-processor lists with change notices, records of processing, and public policy pages.
 
-Guide: [consent and cookies](../admin/consent.md).
+Guides: [consent and cookies](../admin/consent.md), [legal documents](../guides/legal-documents.md).
 
 ## Observability
 

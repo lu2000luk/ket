@@ -19,8 +19,8 @@ GET /api/v1/orgs/{org_id}/compliance/subprocessors
 | MCP tool | [`compliance_subprocessors`](../../mcp/compliance.md#compliance_subprocessors) |
 
 Generates the subprocessor list from the install's configuration, so it cannot drift: the app database,
-ClickHouse, Valkey and object storage hosts, the KMS, AI providers and web search providers, webhook
-endpoints, export destinations and audit sinks of the org. Each entry has its host (never a credential or
+ClickHouse, Valkey and object storage hosts, the KMS, the mail server, AI and web search providers,
+integrations, message channels, CRMs, webhook endpoints, export destinations and audit sinks of the org. Each entry has its host (never a credential or
 path), region when configured, purpose, the personal data that reaches it and where it is configured;
 entries with the same category, name and host are merged. markdown is the same list as a page for your own
 notice or DPA annex. Hosts you run yourself are infrastructure, not subprocessors.
@@ -49,12 +49,17 @@ Response `200`:
     {
       "category": "ai_provider",
       "count": 1,
-      "data": "prompts, completions and files sent through the AI proxy",
+      "country": "US",
+      "data": "prompts, answers and files of AI features",
+      "dpa_url": "https://www.anthropic.com/legal/data-processing-addendum",
       "host": "api.anthropic.com",
+      "mechanism": "sccs",
       "name": "Anthropic",
-      "purpose": "AI proxy upstream (claude)",
+      "personal": true,
+      "purpose": "AI features",
       "region": "us",
-      "scope": "org"
+      "scope": "org",
+      "since": "2026-03-01"
     }
   ],
   "markdown": "# Subprocessors\n\n| Category | Name | Host | ..."

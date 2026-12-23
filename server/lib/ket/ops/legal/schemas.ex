@@ -2,13 +2,19 @@ defmodule Ket.Ops.Legal.Common do
   @moduledoc false
   # shared inputs, checks and views of the legal Ops (22 §18)
   alias Ket.{Actor, Error}
+  alias Ket.Compliance.Banner
 
   alias Ket.Legal.{
+    Copy,
     Document,
+    Documents,
     Facts,
+    Notices,
     Parties,
+    Publishing,
     Render,
     RepoSource,
+    Ropa,
     Sealed,
     Settings,
     Template,
@@ -151,7 +157,12 @@ defmodule Ket.Ops.Legal.Common do
       group_type: f.("group type of the linked customer account", %{maxLength: 64}),
       group_key: f.("group key of the linked customer account", %{maxLength: 200}),
       signatory: signatory(),
-      contacts: contacts()
+      contacts: contacts(),
+      notices: %Schema{
+        type: :boolean,
+        description:
+          "tell its contacts about sub-processor changes while it has a DPA (default true)"
+      }
     }
   end
 
@@ -385,6 +396,7 @@ defmodule Ket.Ops.Legal.Common do
       group_key: p.group_key,
       signatory: people["signatory"],
       contacts: people["contacts"] || [],
+      notices: p.notices,
       masked: mask? and p.people != %{},
       created_by: p.created_by,
       created_at: p.inserted_at,
@@ -408,6 +420,7 @@ defmodule Ket.Ops.Legal.Common do
         group_key: nil,
         signatory: %{name: "Erika Muster", title: "CEO", email: "erika@example.com"},
         contacts: [%{name: "Privacy team", email: "privacy@example.com"}],
+        notices: true,
         masked: false,
         created_by: @ids.member,
         created_at: @now,
@@ -430,7 +443,7 @@ defmodule Ket.Ops.Legal.Common do
       title: string(""),
       status:
         string(
-          "draft: changed since its last render; ready: its current version matches its data",
+          "draft: changed since its last render; ready: its current version matches its data; published: that version is public",
           %{
             enum: Document.statuses()
           }
@@ -446,6 +459,22 @@ defmodule Ket.Ops.Legal.Common do
       effective_at: date(""),
       expires_at: date(""),
       renewal_days: %Schema{type: :integer, nullable: true},
+      slug: nullable("the last part of its public address"),
+      published_version: %Schema{
+        type: :integer,
+        nullable: true,
+        description: "the version its public address shows; null: not public"
+      },
+      published_at: at_or_null(""),
+      public_url: nullable("its public address while it is published"),
+      facts_changed: %Schema{
+        type: :boolean,
+        nullable: true,
+        description:
+          "the install changed since the published version, in something its text prints (legal_facts.diff); only " <>
+            "legal_documents.list and .get check it, null elsewhere"
+      },
+      void_reason: nullable("why it is void"),
       created_by: nullable(""),
       created_at: at(""),
       updated_at: at("")
@@ -453,7 +482,7 @@ defmodule Ket.Ops.Legal.Common do
   end
 
   @doc false
-  def document(d, party_name) do
+  def document(d, party_name, facts_changed \\ nil) do
     d
     |> Map.take([
       :id,
@@ -474,10 +503,19 @@ defmodule Ket.Ops.Legal.Common do
       :effective_at,
       :expires_at,
       :renewal_days,
+      :slug,
+      :published_version,
+      :published_at,
+      :void_reason,
       :created_by,
       :updated_at
     ])
-    |> Map.merge(%{party_name: party_name, created_at: d.inserted_at})
+    |> Map.merge(%{
+      party_name: party_name,
+      public_url: if(d.published_version, do: Publishing.url(d)),
+      facts_changed: facts_changed,
+      created_at: d.inserted_at
+    })
   end
 
   @doc false
@@ -503,6 +541,12 @@ defmodule Ket.Ops.Legal.Common do
         effective_at: "2026-12-10",
         expires_at: nil,
         renewal_days: nil,
+        slug: nil,
+        published_version: nil,
+        published_at: nil,
+        public_url: nil,
+        facts_changed: nil,
+        void_reason: nil,
         created_by: @ids.member,
         created_at: @now,
         updated_at: @now
@@ -510,6 +554,44 @@ defmodule Ket.Ops.Legal.Common do
       over
     )
   end
+
+  @doc false
+  # a published privacy policy
+  def policy_example(over \\ %{}) do
+    %{
+      number: "PRIV-2026-0001",
+      type: "privacy_policy",
+      audience: "public",
+      title: "Privacy Policy",
+      status: "published",
+      party_id: nil,
+      party_name: nil,
+      vars: %{},
+      tags: [],
+      effective_at: nil,
+      slug: "privacy",
+      published_version: 1,
+      published_at: @now,
+      public_url: "https://ket.example.com/p/v1/legal/acme/app/privacy"
+    }
+    |> Map.merge(over)
+    |> document_example()
+  end
+
+  @doc false
+  # what a plain publish of the current version would leave customers without
+  def unannounced(%{type: "subprocessors"} = d) do
+    with %{} = old <- Notices.before(d),
+         {:ok, %{notice: nil} = v} <- Documents.version(d, nil),
+         [_ | _] = changes <- Notices.changes(old.facts, v.facts) do
+      "#{length(changes)} sub-processor change#{if length(changes) > 1, do: "s are", else: " is"} public now, and no " <>
+        "customer was told: send the notice with subprocessors.publish_notice"
+    else
+      _ -> nil
+    end
+  end
+
+  def unannounced(_d), do: nil
 
   def version_properties do
     %{
@@ -522,6 +604,14 @@ defmodule Ket.Ops.Legal.Common do
       bytes: number("size of the PDF"),
       pages: %Schema{type: :integer, nullable: true, description: "null for an uploaded PDF"},
       note: nullable("what changed"),
+      published_at: at_or_null("when it first went public"),
+      notice: %Schema{
+        type: :object,
+        nullable: true,
+        additionalProperties: true,
+        description:
+          "the sub-processor notice sent with it: changes, effective_at, note, recipients, sent_at"
+      },
       created_by: nullable(""),
       created_at: at("")
     }
@@ -532,7 +622,10 @@ defmodule Ket.Ops.Legal.Common do
 
   def version(v) do
     v
-    |> Map.take(~w(id version source template_version locale sha256 bytes pages note created_by)a)
+    |> Map.take(
+      ~w(id version source template_version locale sha256 bytes pages note published_at notice
+      created_by)a
+    )
     |> Map.put(:created_at, v.inserted_at)
   end
 
@@ -549,6 +642,8 @@ defmodule Ket.Ops.Legal.Common do
         bytes: 184_320,
         pages: 9,
         note: nil,
+        published_at: nil,
+        notice: nil,
         created_by: @ids.member,
         created_at: @now
       },
@@ -581,6 +676,50 @@ defmodule Ket.Ops.Legal.Common do
           "who collects signatures when an envelope names no provider: ket, or an integration that provides esign (id or name)",
           %{maxLength: 100}
         ),
+      cookies: %Schema{
+        type: :array,
+        maxItems: 500,
+        description:
+          "cookies and storage of your sites, for the cookie policy (an update replaces the list). What the Ket SDK " <>
+            "stores is listed by itself; an entry with the same name replaces it, with hidden: true it goes",
+        items: %Schema{
+          type: :object,
+          properties: %{
+            name: string("", %{minLength: 1, maxLength: 200}),
+            provider: nullable("default: you", %{maxLength: 200}),
+            purpose: string("", %{minLength: 1, maxLength: 500}),
+            lifetime: nullable("e.g. 30 days", %{maxLength: 100}),
+            type:
+              string("default cookie", %{
+                enum: ~w(cookie localStorage sessionStorage IndexedDB pixel other)
+              }),
+            necessary: %Schema{
+              type: :boolean,
+              description: "works without consent (default false)"
+            },
+            hidden: %Schema{type: :boolean, description: "leave the SDK entry of this name out"}
+          },
+          required: [:name, :purpose],
+          additionalProperties: false
+        }
+      },
+      legal_bases: %Schema{
+        type: :object,
+        additionalProperties: %Schema{
+          type: :string,
+          nullable: true,
+          enum: Settings.legal_bases() ++ [nil]
+        },
+        description:
+          "the legal basis (GDPR Art 6) of a consent purpose (#{Enum.join(Banner.purposes(), ", ")}) or processing " <>
+            "activity (#{Enum.join(Ropa.keys(), ", ")}); merged, null removes one"
+      },
+      notice_days:
+        number(
+          "days between a sub-processor notice and its effective date; keep it equal to your DPA",
+          %{minimum: 1, maximum: 365}
+        ),
+      page: page(),
       signing: %Schema{
         type: :object,
         description: "the built-in e-signature; null puts an option back to its default",
@@ -595,6 +734,66 @@ defmodule Ket.Ops.Legal.Common do
       }
     }
   end
+
+  @doc false
+  def theme,
+    do: %Schema{
+      type: :object,
+      nullable: true,
+      description: "every color of the pages comes from accent, background and contrast",
+      properties: %{
+        accent: string("e.g. #1d4ed8"),
+        background: string("e.g. #ffffff"),
+        contrast: number("0..100, default 30", %{minimum: 0, maximum: 100}),
+        radius: number("corner radius in px", %{minimum: 0, maximum: 24}),
+        font: string("font names", %{maxLength: 200}),
+        scheme: string("default auto: as the visitor's device", %{enum: ~w(auto light dark)}),
+        logo: string("an uploaded icon (/api/v1/icons/…)", %{maxLength: 200})
+      },
+      additionalProperties: false
+    }
+
+  defp page,
+    do: %Schema{
+      type: :object,
+      description:
+        "the public pages and notice mails; the given keys replace the stored ones, null removes one",
+      properties: %{
+        theme: theme(),
+        texts: %Schema{
+          type: :object,
+          nullable: true,
+          description:
+            "locale → text key → text, in place of the English default. Keys: " <>
+              Enum.join(Copy.keys(), ", "),
+          additionalProperties: %Schema{
+            type: :object,
+            additionalProperties: %Schema{type: :string}
+          }
+        },
+        allowed_origins: %Schema{
+          type: :array,
+          nullable: true,
+          maxItems: 50,
+          items: %Schema{type: :string},
+          description:
+            "sites that may show a document in a frame, e.g. https://example.com; empty: any"
+        },
+        subscriptions: %Schema{
+          type: :boolean,
+          nullable: true,
+          description: "anybody can sign up for change notices (default true)"
+        },
+        confirmations_per_hour: %Schema{
+          type: :integer,
+          nullable: true,
+          minimum: 1,
+          maximum: 10_000,
+          description: "most confirmation mails per hour (default 100)"
+        }
+      },
+      additionalProperties: false
+    }
 
   @doc false
   # what only `legal_settings.get` and the answers show
@@ -713,7 +912,11 @@ defmodule Ket.Ops.Legal.Common do
     do: %{
       company: Map.merge(Map.new(Settings.keys(), &{&1, nil}), s.company),
       default_locale: s.default_locale,
-      paper: s.paper
+      paper: s.paper,
+      cookies: s.cookies,
+      legal_bases: s.legal_bases,
+      notice_days: s.notice_days,
+      page: s.page
     }
 
   @doc false
@@ -733,6 +936,18 @@ defmodule Ket.Ops.Legal.Common do
       default_locale: "en",
       paper: "a4",
       esign_provider: "ket",
+      cookies: [
+        %{
+          name: "session_id",
+          purpose: "keeps you signed in",
+          lifetime: "30 days",
+          type: "cookie",
+          necessary: true
+        }
+      ],
+      legal_bases: %{analytics: "legitimate_interests"},
+      notice_days: 30,
+      page: %{theme: %{accent: "#1d4ed8"}},
       signing: %Settings{} |> Settings.signing() |> Map.put("expiry_days", 14),
       signing_authorities: [@ids.member],
       seal: %{

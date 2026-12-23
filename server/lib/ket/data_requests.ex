@@ -52,6 +52,7 @@ defmodule Ket.DataRequests do
       Form,
       Forms,
       Jobs.Sweep,
+      Limits,
       Mail,
       Markdown,
       Page,

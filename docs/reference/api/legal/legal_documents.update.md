@@ -19,9 +19,10 @@ PATCH /api/v1/projects/{project_id}/legal/documents/{id}
 | Idempotent | yes |
 | MCP tool | [`legal_documents_update`](../../mcp/legal.md#legal_documents_update) |
 
-Changes a document that is still draft or ready: title, party, vars (merged), locale, dates, reminder, tags, or
+Changes a document that is draft, ready or published: title, party, vars (merged), locale, dates, reminder, tags, or
 update_template to move it to the template's current version (compare with legal_templates.diff). A change that
-touches the text makes it a draft again: render it to get the next version. Earlier versions stay.
+touches the text makes it a draft again: render it to get the next version. Earlier versions stay, and a
+published document's address keeps showing the published version.
 
 ## Parameters
 
@@ -63,13 +64,18 @@ Response `200`:
   "effective_at": "2026-12-10",
   "env_id": "env_01h455vb4pex5vsknk084sn02q",
   "expires_at": "2027-12-10",
+  "facts_changed": null,
   "id": "lgd_01h455vb4pex5vsknk084sn02q",
   "locale": "en",
   "number": "DPA-2026-0001",
   "party_id": "lgp_01h455vb4pex5vsknk084sn02q",
   "party_name": "Example GmbH",
   "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+  "public_url": null,
+  "published_at": null,
+  "published_version": null,
   "renewal_days": 60,
+  "slug": null,
   "status": "draft",
   "tags": [
     "2026"
@@ -81,7 +87,8 @@ Response `200`:
   "updated_at": "2026-12-10T09:00:00.000000Z",
   "vars": {
     "services": "the Example service"
-  }
+  },
+  "void_reason": null
 }
 ```
 

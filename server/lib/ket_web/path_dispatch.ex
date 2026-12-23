@@ -174,8 +174,15 @@ defmodule KetWeb.PathDispatch do
     do: serve(conn, roles, :edge, fn -> DataRequests.call(conn, rest) end)
 
   # signing pages and the check of a signed file (22 §14): the signer's link token and codes are the authority
-  defp route(%{path_info: ["p", "v1", kind | rest]} = conn, roles) when kind in ["sign", "legal"],
-    do: serve(conn, roles, :edge, fn -> LegalPages.call(conn, [kind | rest]) end)
+  defp route(%{path_info: ["p", "v1", "sign" | rest]} = conn, roles),
+    do: serve(conn, roles, :edge, fn -> LegalPages.call(conn, ["sign" | rest]) end)
+
+  defp route(%{path_info: ["p", "v1", "legal", "verify" | rest]} = conn, roles),
+    do: serve(conn, roles, :edge, fn -> LegalPages.call(conn, ["legal", "verify" | rest]) end)
+
+  # published legal documents and the links of notice mails (22 §13): public, or a signed link token
+  defp route(%{path_info: ["p", "v1", "legal" | rest]} = conn, roles),
+    do: serve(conn, roles, :edge, fn -> KetWeb.Legal.call(conn, rest) end)
 
   # the preference center and unsubscribe pages (05 §11.8): no session, the signed user token is the authority
   defp route(%{path_info: ["p", "v1", kind, token]} = conn, roles) when kind in ["prefs", "u"],

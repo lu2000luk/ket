@@ -155,6 +155,15 @@ defmodule Ket.DataRequests.Mail do
     end)
   end
 
+  @doc """
+  Sends the text `m` (`%{subject, text}`) to one address the way this environment sends email; `ref` names the
+  message to the provider. The answers of `deliver/5`.
+  """
+  @spec send_text(String.t(), String.t(), String.t(), map()) ::
+          :ok | {:cancel, String.t()} | {:error, String.t()}
+  def send_text(env_id, ref, to, m),
+    do: send_mail(env_id, ref, to, Map.put(m, :html, html(m.text)))
+
   @doc "Whether what sends the environment's email takes attachments (a script provider gets JSON)."
   @spec attachments?(String.t() | nil) :: boolean()
   def attachments?(env_id) do

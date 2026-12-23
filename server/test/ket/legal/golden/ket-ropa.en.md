@@ -16,15 +16,31 @@ Kept under Article 30 GDPR. Status: 2026-12-10. Environment: Production.
 
 ## 2. Processing as controller (Art 30(1))
 
+### Product analytics
+
 | Item | Description |
 |---|---|
-| Processing | operation and improvement of our apps and websites |
-| Purposes | Analytics: to measure how the product is used and improve it<br>security and support of the services |
-| Data subjects | end users of the apps and websites that use the services |
-| Categories of data | product usage events and sessions, feedback sent by users |
-| Consent | nothing beyond strictly necessary data is collected before you consent |
-| Recipients | Example \| AI \*Inc\* (api.ai.example), Mail Relay GmbH (smtp.relay.example), Object storage (s3.eu-central-1.example) |
-| Transfers to third countries | none other than those of the recipients listed here, under an adequacy decision or the EU Standard Contractual Clauses |
+| Purpose | to measure how the product is used and improve it |
+| Legal basis | consent, Art 6(1)(a) |
+| Data subjects | end users of our apps and websites |
+| Categories of data | usage events, sessions, device and approximate location; personal properties: email (stored as a hash) |
+| Recipients | Object storage |
+| Transfers to third countries | none |
+| Kept for | 365 days |
+
+### Payroll
+
+| Item | Description |
+|---|---|
+| Purpose | to pay our staff |
+| Legal basis | legal obligation, Art 6(1)(c) |
+| Data subjects | employees |
+| Categories of data | bank details, salaries |
+| Recipients | none |
+| Transfers to third countries | none |
+| Kept for | 10 years |
+
+Consent: what applies depends on where you are.
 
 ## 3. Processing as processor (Art 30(2))
 
@@ -32,8 +48,16 @@ Kept under Article 30 GDPR. Status: 2026-12-10. Environment: Production.
 |---|---|
 | Controllers | the customers with a data processing agreement, listed in the register of agreements |
 | Categories of processing | collection, storage, analysis, display and deletion of data about the use of the services |
-| Transfers to third countries | none other than those of the recipients listed here, under an adequacy decision or the EU Standard Contractual Clauses |
+| Transfers to third countries | Example \| AI \*Inc\* (US): EU-US Data Privacy Framework (Art 45 GDPR) |
 | Sub-processors | Example \| AI \*Inc\* (api.ai.example), Mail Relay GmbH (smtp.relay.example), Object storage (s3.eu-central-1.example) |
+
+## Recipients
+
+| Recipient | Purpose | Personal data | Location | Transfer safeguard |
+|---|---|---|---|---|
+| Example \| AI \*Inc\* (api.ai.example) | AI features | prompts and answers | US | EU-US Data Privacy Framework (Art 45 GDPR) |
+| Mail Relay GmbH (smtp.relay.example) | message delivery | email addresses and message text | not recorded | not needed |
+| Object storage (s3.eu-central-1.example) | attachments and exports | content and attachments | eu-central-1 | not needed |
 
 ## Time limits for erasure
 

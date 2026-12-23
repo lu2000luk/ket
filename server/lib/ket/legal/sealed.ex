@@ -11,9 +11,9 @@ defmodule Ket.Legal.Sealed do
   import Ecto.Query, only: [from: 2]
 
   alias Ket.{Error, Repo, Vault}
-  alias Ket.Legal.{DocumentVersion, Event, Party, Settings, Signer, Trail}
+  alias Ket.Legal.{DocumentVersion, Event, Party, Request, Settings, Signer, Subscriber, Trail}
 
-  @schemas [Party, DocumentVersion, Signer, Event, Settings]
+  @schemas [Party, DocumentVersion, Signer, Event, Settings, Subscriber, Request]
   @magic "KLF1"
 
   @doc "`%{sealed:, kid:}` of `map` for the row `id`."

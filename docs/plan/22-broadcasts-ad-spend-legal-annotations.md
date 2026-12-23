@@ -584,6 +584,15 @@ Generated per project (Art 30(1) as controller for the owner's own end users and
 - **Publishing.** `legal_documents.publish` freezes a version and serves it at `GET /p/v1/legal/<org>/<project>/<slug>` (server-rendered HTML, no JavaScript, three-input theme like the DSR form, `?lang=`), with `.md`, `.json` and `.pdf` variants, `/v/<n>` for every past version and a changelog. Publishing the privacy or cookie policy can bump the banner's `policyVersion` (06 §5.3.5, "Re-ask visitors for consent", off by default for wording-only changes) and sets the banner's policy link. An embed snippet (`<iframe>` or a fetch of the `.json`) and the `legal_documents.public_url` Op serve apps that host policies themselves.
 - **Staleness.** When the facts a published document used change (a new sub-processor, a new purpose, a retention change), the document shows "Facts changed" with the diff and a one-click new draft; nothing republishes by itself.
 
+As built (Milestone H, #425):
+
+- **Sources.** `Ket.Compliance.Subprocessors` has plugin sources for integration installs (`vendor` metadata in the kind's `meta/0`, else `Ket.Integrations.Vendors`), message channels, CRM destinations and the mail server; `compliance.subprocessors` shows them too. A new kind (e-sign, §15) only adds `vendor` to its `meta/0`. An install of a vendor's kind on a host that is not the vendor's (a self-hosted Sentry) is named by its host. `Ket.Legal.Subprocessors` keeps the entries of one environment, its project and the org. DPF is a mechanism the owner can pick; no vendor claims it by default: the General Court upheld it (T-553/23), and the appeal C-703/25 P had no judgment on 2026-12-23. Vendors under SCCs say `sccs`.
+- **Overrides and manual entries** are one map per kind in `legal_settings` (`subprocessors`, `activities`), keyed by the generated entry or `manual:<n>`, instead of a `manual_subprocessors` list, and are written by `subprocessors.update_entry` and `ropa.update_manual` only.
+- **Notices.** The daily job renders the draft version, fires `legal_document.facts_changed` and mails the org's owners and admins once per change. `subprocessors.publish_notice` publishes and queues one mail per address: confirmed subscribers and the contacts (else the signatory) of every party with a ready, sent or signed DPA whose `notices` are on. `effective_at` defaults to `legal_settings.notice_days` (30). Objection links are signed (HMAC), name the version and who got the mail, work once and until the effective date. `legal_requests.list`, `.get`, `.approve` and `.reject` decide objections; #428 adds its `dpa` type to the same table and Ops.
+- **RoPA.** Activities `analytics`, `crashes`, `feedback`, `ai`, `messaging`, `privacy`, `agreements`, `accounts`, listed when the environment uses them. Replay (R-42) adds one entry to `Ket.Legal.Ropa`.
+- **Policies.** `legal_settings.legal_bases` holds the basis per purpose and activity, `cookies` the owner's cookies, `page` the theme, texts per language, `allowed_origins`, `subscriptions` and `confirmations_per_hour`. SDK storage names are exported by `@ket/js/storage-keys`; a test keeps them equal to `server/priv/legal/sdk-storage.json` and to the names in the source.
+- **Publishing.** Documents with one slug are the languages of one page. Every published version keeps its text in clear (`public_markdown`), so pages need no vault key. `/v/<n>` is `noindex`. Staleness compares only the sections a text prints.
+
 ## 14. Built-in e-signature
 
 ### 14.1 Flow
@@ -679,6 +688,18 @@ As built (Milestone H, #427): `Ket.Integrations.ESign` with `Ket.Integrations.Ki
 
 `legal_requests` (`lrq_`): page, document type, requester fields (encrypted), status (`unverified`, `verified`, `needs_review`, `approved`, `signing`, `signed`, `rejected`, `expired`, `spam`), party (created or matched by registration number or domain), document and envelope ids, client facts (IP hash, country), reason. `auto` approval issues the document at once and sends it for signature; `review` waits for a member (`legal_requests.approve` / `reject` with a reason shown to the requester). With auto-countersign the signing authority's stored signature is applied after the requester signs and the trail records `countersigned_auto` with the member and the setting that allowed it. Webhook events `legal_request.received`, `legal_request.needs_review`, `legal_document.signed`; notification routes as in 14 §21.
 
+As built (Milestone H, #428): `Ket.Legal.RequestPages` (drafts, publishing), `RequestForm` (the parts, their checks, the questions of a document), `RequestCopy` (texts), `RequestFlow` (the life of a request), `RequestHtml` and `KetWeb.LegalRequests`; migration `20270201330001` adds `legal_request_pages` and the columns of documents to `legal_requests`. Decisions the plan left open or changed:
+
+- The paths are `…/request/<slug>` (the form), `/p/v1/legal/request/<token>` (the page after sending and the mailed link) and `/p/v1/legal/status/<token>` (`/edit`, `/preview.pdf`). Tokens are the HMAC links of #425, nothing is stored for them, and the three kinds do not stand in for each other: the page after sending holds none that proves the mailbox. A `GET` never confirms.
+- Company, signatory and `public` variables are one page with sections, then the check page: a form of ten fields does not need a step for each group, and GOV.UK's check-answers pattern is the filled document itself.
+- Sub-processor subscriptions and objections stay the pages of #425.
+- The domain match compares what was typed on the form; `allowed_domains` and groups are applied after the mailbox is proven and answer with `needs_review` (`domain`), so the page does not tell who is a customer. Free mail domains never match.
+- A party is matched by registration number or name together with the email domain. The number alone gives `needs_review` (`party`). The document prints what was typed; a stored party is neither shown nor changed.
+- `reason` says why a request waits (`approval`, `domain`, `party`, `failed` with `error`, `voided`) or ended (`member`, `declined`, `honeypot`, `too_fast`, `address_limit`). Spam is stored and answered like any other request.
+- `legal_requests.approve` runs the same checks as publishing and issues in a job; an interrupted issue is continued by the hourly sweep. A voided envelope brings the request back, and approving sends the same document again.
+- `signing.provider` is `ket` or `default` (the project's e-signature, #427). The built-in signature page asks for its own code, also after a request verified by code: its evidence is its own.
+- The signed PDF is behind the signature page, which has its own check; the status page links there.
+
 ## 17. Agent legal helper
 
 Agent tools in a new `legal` toolset (07 §3, available in the dashboard agent and over MCP), each answer labelled "not legal advice":
@@ -718,9 +739,13 @@ The public signing, request and policy endpoints are not member Ops; they are ra
 
 As built (Milestone H, #424): `legal_templates.*`, `legal_parties.*`, `legal_documents.*` without publish, unpublish, void and public_url (#425, #426), `legal_documents.diff` in addition, `legal_facts.*`, and `legal_settings.get`/`.update` for the company facts, locale and paper. Documents are addressed by id or number, templates by id or key. `legal_parties.delete` and `legal_templates.delete` need `legal:delete` (org owner and admin). Without `pii:read`, people read as `•••` in the text and the PDF is refused; `legal_documents.download` is audited, and so is each use of its link. `utils.legal.issue` renders at once and returns the document with its `sha256`; `utils.legal.send` and `script_send` come with #426.
 
+As built (Milestone H, #425): `legal_documents.publish`, `.unpublish`, `.void`, `.public_url`, `subprocessors.list`, `.update_entry`, `.publish_notice` (with `dry_run`), `subprocessor_subscribers.list`, `.remove`, `ropa.get`, `.export`, `.update_manual` and `legal_requests.list`, `.get`, `.approve`, `.reject`. `reprompt` and `set_banner_link` of a publish change the consent banner, so they also need `compliance:admin`. `legal_documents.get` returns `facts_changes`, and the list marks `facts_changed`. Webhooks: `legal_document.published`, `legal_document.facts_changed`, `legal_request.received`, `subprocessors.changed`.
+
 As built (Milestone H, #426): the `legal_envelopes.*` Ops above plus `.download` (audited, a step of the trail) and `.request` (`legal:write`, REST and scripts: create and send in one, only for templates with `script_send`; `utils.legal.send`). `legal_settings.set_signature` and `.set_seal` are REST only and need the password again; `.delete_signature` and `.delete_seal` in addition. `script_send` is set by a member with `legal:admin`, on any template. A model cannot pass a signer's `access_code`. `legal.verify_hash` is `GET /api/v1/legal/verify/:sha256`. Webhook events `legal_document.signed`, `.declined`, `.signature_expired`. Publishing and `legal_documents.void` are #425; the dashboard is #430.
 
 As built (Milestone H, #427): `legal_envelopes.signing_url` (`legal:write`, REST only, audited) for embedded signing at a vendor; `provider`, `embedded` and `return_url` in `.create`, `.update` and `.request`; `file: certificate` in `.download`; `esign_provider` in `legal_settings.update`.
+
+As built (Milestone H, #428): `legal_request_pages.*` and `legal_requests.mark_spam`, `.resend_verification`; publishing, approving and rejecting are always confirmed for agents. `legal_requests.approve` takes the message of the signing email in `answer`, `.reject` needs a reason there for documents. `legal_request_pages.preview` lists what stops publishing. Webhook event `legal_request.needs_review`; `legal_request.received` of a document is sent once the address is proven. The dashboard builder and inbox are #430.
 
 # Part D — Annotations (H, feature 12)
 
@@ -912,7 +937,11 @@ As built (Milestone H, #424): plus `legal_template_versions` (§12); all legal t
 
 As built (Milestone H, #424): DSR requests name a user, distinct or device id, never an email address, so `app:legal_parties` is not registered as a DSR store: `legal_parties.delete` erases the people of a counterparty. #426 and #428 register their stores once requests can name an email.
 
+As built (Milestone H, #425): the same holds for `app:subprocessor_subscribers` and objections in `app:legal_requests`. Unsubscribing erases the address, `subprocessor_subscribers.remove` the row, and an address nobody confirmed goes after 7 days. Both tables hold the address sealed, plus a keyed hash to find it again.
+
 As built (Milestone H, #426): `app:legal_signers` is not registered for the same reason. Signers' names, emails, signatures, IPs and user agents are sealed values of their rows; voided, declined and expired envelopes are deleted after `signing.retention_days` (365), completed ones stay with their document.
+
+As built (Milestone H, #428): the answers of a request are one sealed value; the address has a keyed hash (limits), the client address too, never the address itself. Rejected, expired and spam requests are erased by the hourly sweep `protection.retention_days` (90) after they ended, with the party they made unless it has other documents, and an unsigned document is archived.
 
 ## 26. Limits (defaults; env or project settings)
 
@@ -923,6 +952,7 @@ As built (Milestone H, #426): `app:legal_signers` is not registered for the same
 | Ad spend | ≤ 50 sources per env, upload ≤ 50 MiB, object-store file ≤ 200 MiB, `upsert` ≤ 10 000 rows per call, restatement ≤ 28 days, sync interval ≥ 1 h, `script_state` ≤ 16 KiB, ≤ 10 goals per report, ≤ 50 aliases per platform, test mapping previews 20 rows; attribution ≤ 500 touchpoints and 500 conversions per user, top 100 paths |
 | Legal | template ≤ 256 KiB Markdown, uploaded PDF ≤ 25 MiB, ≤ 10 signers per envelope, envelope expiry ≤ 180 days, request page 5 requests per IP per hour |
 | Signing (#426) | `legal_settings.signing`: expiry 30 days (1–180), reminders every 3 days, 3 at most, code 15 min, 5 tries, 10 codes per signer, 10 access-code tries, verified 12 h, 10 signers (≤ 50), attachment ≤ 10 MiB, retention 365 days; pages 2 requests/s per address, burst 40; 200 strokes and 8 000 points per signature |
+| Request page (#428) | `protection`: 5 requests per IP and hour, 20 a day, 200 per page and hour, 3 open per address, 3 emails per request, 5 per address and day; form valid 24 h, link 24 h, code 15 min and 5 tries, 7 days to finish, 90 days retention; ≤ 20 documents, ≤ 30 custom fields |
 | Annotations | ≤ 200 per chart range (then clustered by day), text ≤ 1 000 characters, Grafana poll ≥ 15 s |
 
 ## 27. Dashboard (08, `apps/web/DESIGN.md`)
