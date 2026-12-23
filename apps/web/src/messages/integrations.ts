@@ -85,7 +85,6 @@ export const integrationsEn = {
   "integrations.stat.duplicates": "Duplicates",
   "integrations.stat.updated": "Updated",
   "integrations.stat.skipped": "Skipped",
-  "integrations.stat.read": "Read",
   "integrations.stat.created": "Created",
   "integrations.stat.deleted": "Deleted",
   "integrations.stat.hidden": "Hidden",

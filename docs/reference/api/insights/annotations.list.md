@@ -21,7 +21,8 @@ GET /api/v1/projects/{project_id}/annotations
 
 Lists the project's chart annotations newest first: notes members, API keys, SDKs, the CLI and scripts wrote
 (kind manual or api) and automatic ones (deploy, release, flag, experiment, incident, broadcast,
-script_deploy, ai_routing, infra; source auto). Filters: env_id (that env and project-wide ones), scope/scope_id,
+script_deploy, ai_routing, infra; source auto) and those pulled from Grafana (kind grafana). Filters: env_id
+(that env and project-wide ones), scope/scope_id,
 kinds, from/to (overlapping), tags (any), q (text). Hidden ones and kinds turned off in the settings are left
 out unless include_hidden. Paged with limit/after.
 
@@ -65,6 +66,7 @@ Response `200`:
       "created_by": "key_01h455vb4pex5vsknk084sn02q",
       "ends_at": null,
       "env_id": "env_01h455vb4pex5vsknk084sn02q",
+      "grafana": [],
       "hidden": false,
       "hidden_at": null,
       "id": "ann_01h455vb4pex5vsknk084sn02q",

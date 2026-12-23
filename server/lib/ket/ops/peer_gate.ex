@@ -43,10 +43,11 @@ defmodule Ket.Ops.PeerGate do
   # they call an AI provider on this instance's bill: only when a pattern names them
   @costly ~w(insights.ask insights.summarize sql.assist)
 
-  # ways around the gate, other credentials, and decisions a person of this instance takes
+  # ways around the gate, other credentials, a member's own accounts, and decisions a person of this instance takes
   @never ~w(ops.call shares.view shares.export report_runs.view approval_requests.approve
     approval_requests.reject deploy_requests.approve deploy_requests.reject proposals.approve
-    proposals.reject agent.proposals_decide agent.proposals_undo)
+    proposals.reject agent.proposals_decide agent.proposals_undo
+    members.forge_identities_get members.forge_identities_update)
 
   # Ops that can answer from any table: a definition or a script picks what they read
   @every Share.kinds()
@@ -78,6 +79,8 @@ defmodule Ket.Ops.PeerGate do
     "request_traces" => ["request_traces"],
     "request_trace_settings" => ["request_traces"],
     "railway_edge" => ["request_traces"],
+    # the HTTP row, the Worker's spans, firewall events and Workers Trace Events
+    "cloudflare_edge" => ["request_traces", "traces", "logs"],
     "ai_requests" => ["ai_requests"],
     "ai_spend" => ["ai_requests"],
     "ai_conversations" => ["ai_requests"],
@@ -182,7 +185,7 @@ defmodule Ket.Ops.PeerGate do
     alert_settings approval_requests artifact_sources artifacts cap channels config_vars connector_settings connectors deploy_requests
     cloudflare cloudflare_destinations cloudflare_logpush cloudflare_workers environments forge_pull_requests forges forward_rules git git_blobs git_branches git_commits git_refs git_remotes git_repos git_source git_trees
     grafana_dashboards incoming_webhooks integration_runs integrations krm krm_config krm_profiles krm_runtimes
-    krm_settings layers links mcp_settings members.forge_identities_get members.forge_identities_update messaging_settings metrics orgs projects railway_deployments railway_edge_settings
+    krm_settings layers links mcp_settings messaging_settings metrics orgs projects railway_deployments railway_edge_settings
     railway_replicas railway_services railway_tracing railway_usage registries release_sources revenue_settings revenue_sources
     script_breakers script_cache script_deployments script_egress script_handlers script_runtime script_schedules
     script_settings script_types script_versions scripts.get scripts.hooks_catalog scripts.list scripts.typecheck

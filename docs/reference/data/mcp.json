@@ -66672,12 +66672,14 @@
                   ]
                 },
                 "created_at": {
+                  "description": "when the row was written",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "created_by": {
+                  "description": "the member, key or script id, or the Grafana login; null: automatic",
                   "type": [
                     "string",
                     "null"
@@ -66697,6 +66699,42 @@
                     "null"
                   ]
                 },
+                "grafana": {
+                  "description": "its copies in Grafana, one per `grafana` integration that syncs it",
+                  "items": {
+                    "properties": {
+                      "deleted": {
+                        "description": "deleted in Grafana, so hidden here (annotations.unhide creates it again)",
+                        "type": [
+                          "boolean",
+                          "null"
+                        ]
+                      },
+                      "integration_id": {
+                        "description": "`int_` id",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "url": {
+                        "description": "where it shows in Grafana",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "type": [
+                      "object",
+                      "null"
+                    ]
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
                 "hidden": {
                   "description": "hidden by a member (annotations.hide)",
                   "type": [
@@ -66705,6 +66743,7 @@
                   ]
                 },
                 "hidden_at": {
+                  "description": "when it was hidden",
                   "type": [
                     "string",
                     "null"
@@ -66718,6 +66757,7 @@
                   ]
                 },
                 "kind": {
+                  "description": "what it marks: manual (a member's note), api, grafana or an automatic kind",
                   "type": [
                     "string",
                     "null"
@@ -66731,12 +66771,14 @@
                   ]
                 },
                 "project_id": {
+                  "description": "`prj_` id",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "scope": {
+                  "description": "where it shows: every time chart, one dashboard's tiles or one insight",
                   "type": [
                     "string",
                     "null"
@@ -66750,6 +66792,7 @@
                   ]
                 },
                 "source": {
+                  "description": "what wrote it",
                   "type": [
                     "string",
                     "null"
@@ -66763,12 +66806,14 @@
                   ]
                 },
                 "starts_at": {
+                  "description": "the moment, or the start of the range",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "tags": {
+                  "description": "labels to filter by, here and in Grafana",
                   "items": {
                     "type": [
                       "string",
@@ -66788,12 +66833,14 @@
                   ]
                 },
                 "updated_at": {
+                  "description": "when the row last changed",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "url": {
+                  "description": "a link to what it marks",
                   "type": [
                     "string",
                     "null"
@@ -99850,6 +99897,7 @@
             "type": "string"
           },
           "tags": {
+            "description": "labels to filter by",
             "items": {
               "maxLength": 64,
               "type": "string"
@@ -99864,9 +99912,12 @@
             "type": "string"
           },
           "url": {
-            "description": "an http(s) link to what it marks",
+            "description": "an http(s) link to what it marks; null: none",
             "maxLength": 2000,
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -99886,12 +99937,14 @@
             ]
           },
           "created_at": {
+            "description": "when the row was written",
             "type": [
               "string",
               "null"
             ]
           },
           "created_by": {
+            "description": "the member, key or script id, or the Grafana login; null: automatic",
             "type": [
               "string",
               "null"
@@ -99911,6 +99964,42 @@
               "null"
             ]
           },
+          "grafana": {
+            "description": "its copies in Grafana, one per `grafana` integration that syncs it",
+            "items": {
+              "properties": {
+                "deleted": {
+                  "description": "deleted in Grafana, so hidden here (annotations.unhide creates it again)",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "integration_id": {
+                  "description": "`int_` id",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "url": {
+                  "description": "where it shows in Grafana",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "hidden": {
             "description": "hidden by a member (annotations.hide)",
             "type": [
@@ -99919,6 +100008,7 @@
             ]
           },
           "hidden_at": {
+            "description": "when it was hidden",
             "type": [
               "string",
               "null"
@@ -99932,6 +100022,7 @@
             ]
           },
           "kind": {
+            "description": "what it marks: manual (a member's note), api, grafana or an automatic kind",
             "type": [
               "string",
               "null"
@@ -99945,12 +100036,14 @@
             ]
           },
           "project_id": {
+            "description": "`prj_` id",
             "type": [
               "string",
               "null"
             ]
           },
           "scope": {
+            "description": "where it shows: every time chart, one dashboard's tiles or one insight",
             "type": [
               "string",
               "null"
@@ -99964,6 +100057,7 @@
             ]
           },
           "source": {
+            "description": "what wrote it",
             "type": [
               "string",
               "null"
@@ -99977,12 +100071,14 @@
             ]
           },
           "starts_at": {
+            "description": "the moment, or the start of the range",
             "type": [
               "string",
               "null"
             ]
           },
           "tags": {
+            "description": "labels to filter by, here and in Grafana",
             "items": {
               "type": [
                 "string",
@@ -100002,12 +100098,14 @@
             ]
           },
           "updated_at": {
+            "description": "when the row last changed",
             "type": [
               "string",
               "null"
             ]
           },
           "url": {
+            "description": "a link to what it marks",
             "type": [
               "string",
               "null"
@@ -100040,7 +100138,7 @@
         "readOnlyHint": false,
         "title": "Delete a chart annotation"
       },
-      "description": "Delete a chart annotation.\n\nDeletes a manual or API annotation (undo: annotations.create with its fields). Automatic annotations are hidden instead (annotations.hide). Sends annotation.deleted.\n\nRisk: destructive. Permission: insights:write.\nExample input: {\"id\":\"ann_01h455vb4pex5vsknk084sn02q\",\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\"}",
+      "description": "Delete a chart annotation.\n\nDeletes a manual or API annotation, also in Grafana when it is synced (undo: annotations.create with its fields). Automatic annotations and those Grafana owns are hidden instead (annotations.hide). Sends annotation.deleted.\n\nRisk: destructive. Permission: insights:write.\nExample input: {\"id\":\"ann_01h455vb4pex5vsknk084sn02q\",\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\"}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -100074,12 +100172,14 @@
             ]
           },
           "created_at": {
+            "description": "when the row was written",
             "type": [
               "string",
               "null"
             ]
           },
           "created_by": {
+            "description": "the member, key or script id, or the Grafana login; null: automatic",
             "type": [
               "string",
               "null"
@@ -100099,6 +100199,42 @@
               "null"
             ]
           },
+          "grafana": {
+            "description": "its copies in Grafana, one per `grafana` integration that syncs it",
+            "items": {
+              "properties": {
+                "deleted": {
+                  "description": "deleted in Grafana, so hidden here (annotations.unhide creates it again)",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "integration_id": {
+                  "description": "`int_` id",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "url": {
+                  "description": "where it shows in Grafana",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "hidden": {
             "description": "hidden by a member (annotations.hide)",
             "type": [
@@ -100107,6 +100243,7 @@
             ]
           },
           "hidden_at": {
+            "description": "when it was hidden",
             "type": [
               "string",
               "null"
@@ -100120,6 +100257,7 @@
             ]
           },
           "kind": {
+            "description": "what it marks: manual (a member's note), api, grafana or an automatic kind",
             "type": [
               "string",
               "null"
@@ -100133,12 +100271,14 @@
             ]
           },
           "project_id": {
+            "description": "`prj_` id",
             "type": [
               "string",
               "null"
             ]
           },
           "scope": {
+            "description": "where it shows: every time chart, one dashboard's tiles or one insight",
             "type": [
               "string",
               "null"
@@ -100152,6 +100292,7 @@
             ]
           },
           "source": {
+            "description": "what wrote it",
             "type": [
               "string",
               "null"
@@ -100165,12 +100306,14 @@
             ]
           },
           "starts_at": {
+            "description": "the moment, or the start of the range",
             "type": [
               "string",
               "null"
             ]
           },
           "tags": {
+            "description": "labels to filter by, here and in Grafana",
             "items": {
               "type": [
                 "string",
@@ -100190,12 +100333,14 @@
             ]
           },
           "updated_at": {
+            "description": "when the row last changed",
             "type": [
               "string",
               "null"
             ]
           },
           "url": {
+            "description": "a link to what it marks",
             "type": [
               "string",
               "null"
@@ -100258,12 +100403,14 @@
             ]
           },
           "created_at": {
+            "description": "when the row was written",
             "type": [
               "string",
               "null"
             ]
           },
           "created_by": {
+            "description": "the member, key or script id, or the Grafana login; null: automatic",
             "type": [
               "string",
               "null"
@@ -100283,6 +100430,42 @@
               "null"
             ]
           },
+          "grafana": {
+            "description": "its copies in Grafana, one per `grafana` integration that syncs it",
+            "items": {
+              "properties": {
+                "deleted": {
+                  "description": "deleted in Grafana, so hidden here (annotations.unhide creates it again)",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "integration_id": {
+                  "description": "`int_` id",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "url": {
+                  "description": "where it shows in Grafana",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "hidden": {
             "description": "hidden by a member (annotations.hide)",
             "type": [
@@ -100291,6 +100474,7 @@
             ]
           },
           "hidden_at": {
+            "description": "when it was hidden",
             "type": [
               "string",
               "null"
@@ -100304,6 +100488,7 @@
             ]
           },
           "kind": {
+            "description": "what it marks: manual (a member's note), api, grafana or an automatic kind",
             "type": [
               "string",
               "null"
@@ -100317,12 +100502,14 @@
             ]
           },
           "project_id": {
+            "description": "`prj_` id",
             "type": [
               "string",
               "null"
             ]
           },
           "scope": {
+            "description": "where it shows: every time chart, one dashboard's tiles or one insight",
             "type": [
               "string",
               "null"
@@ -100336,6 +100523,7 @@
             ]
           },
           "source": {
+            "description": "what wrote it",
             "type": [
               "string",
               "null"
@@ -100349,12 +100537,14 @@
             ]
           },
           "starts_at": {
+            "description": "the moment, or the start of the range",
             "type": [
               "string",
               "null"
             ]
           },
           "tags": {
+            "description": "labels to filter by, here and in Grafana",
             "items": {
               "type": [
                 "string",
@@ -100374,12 +100564,14 @@
             ]
           },
           "updated_at": {
+            "description": "when the row last changed",
             "type": [
               "string",
               "null"
             ]
           },
           "url": {
+            "description": "a link to what it marks",
             "type": [
               "string",
               "null"
@@ -100446,12 +100638,14 @@
             ]
           },
           "created_at": {
+            "description": "when the row was written",
             "type": [
               "string",
               "null"
             ]
           },
           "created_by": {
+            "description": "the member, key or script id, or the Grafana login; null: automatic",
             "type": [
               "string",
               "null"
@@ -100471,6 +100665,42 @@
               "null"
             ]
           },
+          "grafana": {
+            "description": "its copies in Grafana, one per `grafana` integration that syncs it",
+            "items": {
+              "properties": {
+                "deleted": {
+                  "description": "deleted in Grafana, so hidden here (annotations.unhide creates it again)",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "integration_id": {
+                  "description": "`int_` id",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "url": {
+                  "description": "where it shows in Grafana",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "hidden": {
             "description": "hidden by a member (annotations.hide)",
             "type": [
@@ -100479,6 +100709,7 @@
             ]
           },
           "hidden_at": {
+            "description": "when it was hidden",
             "type": [
               "string",
               "null"
@@ -100492,6 +100723,7 @@
             ]
           },
           "kind": {
+            "description": "what it marks: manual (a member's note), api, grafana or an automatic kind",
             "type": [
               "string",
               "null"
@@ -100505,12 +100737,14 @@
             ]
           },
           "project_id": {
+            "description": "`prj_` id",
             "type": [
               "string",
               "null"
             ]
           },
           "scope": {
+            "description": "where it shows: every time chart, one dashboard's tiles or one insight",
             "type": [
               "string",
               "null"
@@ -100524,6 +100758,7 @@
             ]
           },
           "source": {
+            "description": "what wrote it",
             "type": [
               "string",
               "null"
@@ -100537,12 +100772,14 @@
             ]
           },
           "starts_at": {
+            "description": "the moment, or the start of the range",
             "type": [
               "string",
               "null"
             ]
           },
           "tags": {
+            "description": "labels to filter by, here and in Grafana",
             "items": {
               "type": [
                 "string",
@@ -100562,12 +100799,14 @@
             ]
           },
           "updated_at": {
+            "description": "when the row last changed",
             "type": [
               "string",
               "null"
             ]
           },
           "url": {
+            "description": "a link to what it marks",
             "type": [
               "string",
               "null"
@@ -100600,7 +100839,7 @@
         "readOnlyHint": true,
         "title": "List chart annotations"
       },
-      "description": "List chart annotations.\n\nLists the project's chart annotations newest first: notes members, API keys, SDKs, the CLI and scripts wrote\n(kind manual or api) and automatic ones (deploy, release, flag, experiment, incident, broadcast,\nscript_deploy, ai_routing, infra; source auto). Filters: env_id (that env and project-wide ones), scope/scope_id,\nkinds, from/to (overlapping), tags (any), q (text). Hidden ones and kinds turned off in the settings are left\nout unless include_hidden. Paged with limit/after.\n\nRisk: read. Permission: insights:read.\nExample input: {\"from\":\"2026-12-01T00:00:00Z\",\"limit\":20,\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\"}",
+      "description": "List chart annotations.\n\nLists the project's chart annotations newest first: notes members, API keys, SDKs, the CLI and scripts wrote\n(kind manual or api) and automatic ones (deploy, release, flag, experiment, incident, broadcast,\nscript_deploy, ai_routing, infra; source auto) and those pulled from Grafana (kind grafana). Filters: env_id\n(that env and project-wide ones), scope/scope_id,\nkinds, from/to (overlapping), tags (any), q (text). Hidden ones and kinds turned off in the settings are left\nout unless include_hidden. Paged with limit/after.\n\nRisk: read. Permission: insights:read.\nExample input: {\"from\":\"2026-12-01T00:00:00Z\",\"limit\":20,\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\"}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -100701,12 +100940,14 @@
                   ]
                 },
                 "created_at": {
+                  "description": "when the row was written",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "created_by": {
+                  "description": "the member, key or script id, or the Grafana login; null: automatic",
                   "type": [
                     "string",
                     "null"
@@ -100726,6 +100967,42 @@
                     "null"
                   ]
                 },
+                "grafana": {
+                  "description": "its copies in Grafana, one per `grafana` integration that syncs it",
+                  "items": {
+                    "properties": {
+                      "deleted": {
+                        "description": "deleted in Grafana, so hidden here (annotations.unhide creates it again)",
+                        "type": [
+                          "boolean",
+                          "null"
+                        ]
+                      },
+                      "integration_id": {
+                        "description": "`int_` id",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "url": {
+                        "description": "where it shows in Grafana",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "type": [
+                      "object",
+                      "null"
+                    ]
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
                 "hidden": {
                   "description": "hidden by a member (annotations.hide)",
                   "type": [
@@ -100734,6 +101011,7 @@
                   ]
                 },
                 "hidden_at": {
+                  "description": "when it was hidden",
                   "type": [
                     "string",
                     "null"
@@ -100747,6 +101025,7 @@
                   ]
                 },
                 "kind": {
+                  "description": "what it marks: manual (a member's note), api, grafana or an automatic kind",
                   "type": [
                     "string",
                     "null"
@@ -100760,12 +101039,14 @@
                   ]
                 },
                 "project_id": {
+                  "description": "`prj_` id",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "scope": {
+                  "description": "where it shows: every time chart, one dashboard's tiles or one insight",
                   "type": [
                     "string",
                     "null"
@@ -100779,6 +101060,7 @@
                   ]
                 },
                 "source": {
+                  "description": "what wrote it",
                   "type": [
                     "string",
                     "null"
@@ -100792,12 +101074,14 @@
                   ]
                 },
                 "starts_at": {
+                  "description": "the moment, or the start of the range",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "tags": {
+                  "description": "labels to filter by, here and in Grafana",
                   "items": {
                     "type": [
                       "string",
@@ -100817,12 +101101,14 @@
                   ]
                 },
                 "updated_at": {
+                  "description": "when the row last changed",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "url": {
+                  "description": "a link to what it marks",
                   "type": [
                     "string",
                     "null"
@@ -101023,12 +101309,14 @@
             ]
           },
           "created_at": {
+            "description": "when the row was written",
             "type": [
               "string",
               "null"
             ]
           },
           "created_by": {
+            "description": "the member, key or script id, or the Grafana login; null: automatic",
             "type": [
               "string",
               "null"
@@ -101048,6 +101336,42 @@
               "null"
             ]
           },
+          "grafana": {
+            "description": "its copies in Grafana, one per `grafana` integration that syncs it",
+            "items": {
+              "properties": {
+                "deleted": {
+                  "description": "deleted in Grafana, so hidden here (annotations.unhide creates it again)",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "integration_id": {
+                  "description": "`int_` id",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "url": {
+                  "description": "where it shows in Grafana",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "hidden": {
             "description": "hidden by a member (annotations.hide)",
             "type": [
@@ -101056,6 +101380,7 @@
             ]
           },
           "hidden_at": {
+            "description": "when it was hidden",
             "type": [
               "string",
               "null"
@@ -101069,6 +101394,7 @@
             ]
           },
           "kind": {
+            "description": "what it marks: manual (a member's note), api, grafana or an automatic kind",
             "type": [
               "string",
               "null"
@@ -101082,12 +101408,14 @@
             ]
           },
           "project_id": {
+            "description": "`prj_` id",
             "type": [
               "string",
               "null"
             ]
           },
           "scope": {
+            "description": "where it shows: every time chart, one dashboard's tiles or one insight",
             "type": [
               "string",
               "null"
@@ -101101,6 +101429,7 @@
             ]
           },
           "source": {
+            "description": "what wrote it",
             "type": [
               "string",
               "null"
@@ -101114,12 +101443,14 @@
             ]
           },
           "starts_at": {
+            "description": "the moment, or the start of the range",
             "type": [
               "string",
               "null"
             ]
           },
           "tags": {
+            "description": "labels to filter by, here and in Grafana",
             "items": {
               "type": [
                 "string",
@@ -101139,12 +101470,14 @@
             ]
           },
           "updated_at": {
+            "description": "when the row last changed",
             "type": [
               "string",
               "null"
             ]
           },
           "url": {
+            "description": "a link to what it marks",
             "type": [
               "string",
               "null"
@@ -101177,7 +101510,7 @@
         "readOnlyHint": false,
         "title": "Change a chart annotation"
       },
-      "description": "Change a chart annotation.\n\nChanges an annotation's text, time (starts_at, ends_at; null ends_at makes it a moment), tags, color, url,\nscope or env (null: every env). Omitted fields are kept. Automatic annotations cannot be edited (hide them\nwith annotations.hide). Sends annotation.updated for manual and API ones.\n\nRisk: write. Permission: insights:write.\nExample input: {\"id\":\"ann_01h455vb4pex5vsknk084sn02q\",\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\",\"text\":\"Launched checkout v2\"}",
+      "description": "Change a chart annotation.\n\nChanges an annotation's text, time (starts_at, ends_at; null ends_at makes it a moment), tags, color, url,\nscope or env (null: every env). Omitted fields are kept. Automatic annotations cannot be edited (hide them\nwith annotations.hide). Sends annotation.updated for manual and API ones; synced ones change in Grafana too.\n\nRisk: write. Permission: insights:write.\nExample input: {\"id\":\"ann_01h455vb4pex5vsknk084sn02q\",\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\",\"text\":\"Launched checkout v2\"}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -101241,6 +101574,7 @@
             "type": "string"
           },
           "tags": {
+            "description": "labels to filter by",
             "items": {
               "maxLength": 64,
               "type": "string"
@@ -101255,9 +101589,12 @@
             "type": "string"
           },
           "url": {
-            "description": "an http(s) link to what it marks",
+            "description": "an http(s) link to what it marks; null: none",
             "maxLength": 2000,
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -101277,12 +101614,14 @@
             ]
           },
           "created_at": {
+            "description": "when the row was written",
             "type": [
               "string",
               "null"
             ]
           },
           "created_by": {
+            "description": "the member, key or script id, or the Grafana login; null: automatic",
             "type": [
               "string",
               "null"
@@ -101302,6 +101641,42 @@
               "null"
             ]
           },
+          "grafana": {
+            "description": "its copies in Grafana, one per `grafana` integration that syncs it",
+            "items": {
+              "properties": {
+                "deleted": {
+                  "description": "deleted in Grafana, so hidden here (annotations.unhide creates it again)",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "integration_id": {
+                  "description": "`int_` id",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "url": {
+                  "description": "where it shows in Grafana",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "hidden": {
             "description": "hidden by a member (annotations.hide)",
             "type": [
@@ -101310,6 +101685,7 @@
             ]
           },
           "hidden_at": {
+            "description": "when it was hidden",
             "type": [
               "string",
               "null"
@@ -101323,6 +101699,7 @@
             ]
           },
           "kind": {
+            "description": "what it marks: manual (a member's note), api, grafana or an automatic kind",
             "type": [
               "string",
               "null"
@@ -101336,12 +101713,14 @@
             ]
           },
           "project_id": {
+            "description": "`prj_` id",
             "type": [
               "string",
               "null"
             ]
           },
           "scope": {
+            "description": "where it shows: every time chart, one dashboard's tiles or one insight",
             "type": [
               "string",
               "null"
@@ -101355,6 +101734,7 @@
             ]
           },
           "source": {
+            "description": "what wrote it",
             "type": [
               "string",
               "null"
@@ -101368,12 +101748,14 @@
             ]
           },
           "starts_at": {
+            "description": "the moment, or the start of the range",
             "type": [
               "string",
               "null"
             ]
           },
           "tags": {
+            "description": "labels to filter by, here and in Grafana",
             "items": {
               "type": [
                 "string",
@@ -101393,12 +101775,14 @@
             ]
           },
           "updated_at": {
+            "description": "when the row last changed",
             "type": [
               "string",
               "null"
             ]
           },
           "url": {
+            "description": "a link to what it marks",
             "type": [
               "string",
               "null"
@@ -102625,6 +103009,438 @@
     {
       "_meta": {
         "io.ket/core": false,
+        "io.ket/op": "cloudflare_edge.http_log",
+        "io.ket/permission": "analytics:read",
+        "io.ket/risk": "read",
+        "io.ket/toolset": "insights"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Get Cloudflare's side of a request"
+      },
+      "description": "Get Cloudflare's side of a request.\n\nWhat Cloudflare did with one request, by its ray id (the CF-Ray header, with or without -FRA) or Ket's req_ id: in\nhttp_log the status the client got, time at the edge and at the origin, data center (edge_region), bytes and, under\ncloudflare, the cache status, origin status, TLS, security action and rule and the Worker; security lists the\nfirewall events of the ray id and worker is the Worker's run (script, outcome, CPU and wall time). Requests\nCloudflare answered without Ket (a WAF block, a 52x) are found by ray id with edge_only true. The rows come from\nLogpush jobs (http_requests, firewall_events, workers_trace_events) or Worker traces: available false means no HTTP\nrow arrived. List such requests with railway_edge.list and edge_kind cloudflare. IP and user agent need pii:read.\n\nRisk: read. Permission: analytics:read.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"id\":\"8f3a1c2d4e5f6071-FRA\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "env_id": {
+            "description": "Environment id (`env_...`)",
+            "type": "string"
+          },
+          "from": {
+            "description": "for a ray id without an HTTP row: default 24 hours ago",
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "description": "a ray id (`cf-ray`, with or without the data center) or Ket's `req_...`",
+            "maxLength": 128,
+            "type": "string"
+          },
+          "to": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "env_id",
+          "id"
+        ],
+        "type": "object"
+      },
+      "name": "cloudflare_edge_http_log",
+      "outputSchema": {
+        "description": "the edge the request came through (null: none)",
+        "properties": {
+          "available": {
+            "description": "false: no HTTP log (Railway: not indexed yet or past its retention; Cloudflare: no Logpush row arrived)",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "console_url": {
+            "description": "the service in Railway's dashboard, or the page of Cloudflare's to look at",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fetched_at": {
+            "description": "set when this call fetched the log from Railway",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "http_log": {
+            "description": "the edge's HTTP log of the request",
+            "properties": {
+              "cloudflare": {
+                "description": "what only Cloudflare says (null on Railway)",
+                "properties": {
+                  "cache_status": {
+                    "description": "hit, miss, dynamic, bypass, ...",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "origin_status": {
+                    "description": "what the origin answered (null: no answer, or not asked)",
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "parent_ray_id": {
+                    "description": "the ray id of the request whose Worker made this one",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "security_action": {
+                    "description": "block, managedChallenge, log, ...",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "security_rule": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "security_rule_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "security_source": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "tls_protocol": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "ttfb_ms": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "worker_cpu_ms": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "worker_script": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "worker_status": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "worker_subrequest": {
+                    "description": "a Worker made the request",
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "worker_wall_ms": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "zone": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "deployment_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "downstream_proto": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "edge_kind": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "edge_only": {
+                "description": "Ket never saw the request",
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "edge_region": {
+                "description": "Railway's region, or Cloudflare's data center (FRA)",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "edge_request_id": {
+                "description": "Railway's request id, or Cloudflare's ray id without the data center",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "host": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "ip": {
+                "description": "per the env's ip_mode; null without pii:read",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "method": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "path": {
+                "description": "query string stripped",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "replica_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "request_id": {
+                "description": "Ket's `req_` (null: edge only)",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "response_details": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "rx_bytes": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "service_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "status": {
+                "description": "the status the client got from the edge",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "total_ms": {
+                "description": "total time at the edge",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "ts": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "tx_bytes": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "upstream_address": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "upstream_errors": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "upstream_ms": {
+                "description": "time upstream (Ket)",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "upstream_proto": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "user_agent": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "security": {
+            "description": "Cloudflare only: the firewall events of the ray id, newest first",
+            "items": {
+              "properties": {
+                "action": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "rule": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "rule_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "source": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "ts": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "source": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "spans_imported": {
+            "description": "edge spans imported by this call",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "worker": {
+            "description": "Cloudflare only: the Worker's run",
+            "properties": {
+              "cpu_ms": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "outcome": {
+                "description": "ok, exception, exceededCpu, canceled, ...",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "script": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "wall_ms": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Get Cloudflare's side of a request"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
         "io.ket/op": "dashboards.add_tile",
         "io.ket/permission": "insights:write",
         "io.ket/risk": "write",
@@ -102686,12 +103502,14 @@
                   ]
                 },
                 "created_at": {
+                  "description": "when the row was written",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "created_by": {
+                  "description": "the member, key or script id, or the Grafana login; null: automatic",
                   "type": [
                     "string",
                     "null"
@@ -102711,6 +103529,42 @@
                     "null"
                   ]
                 },
+                "grafana": {
+                  "description": "its copies in Grafana, one per `grafana` integration that syncs it",
+                  "items": {
+                    "properties": {
+                      "deleted": {
+                        "description": "deleted in Grafana, so hidden here (annotations.unhide creates it again)",
+                        "type": [
+                          "boolean",
+                          "null"
+                        ]
+                      },
+                      "integration_id": {
+                        "description": "`int_` id",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "url": {
+                        "description": "where it shows in Grafana",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "type": [
+                      "object",
+                      "null"
+                    ]
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
                 "hidden": {
                   "description": "hidden by a member (annotations.hide)",
                   "type": [
@@ -102719,6 +103573,7 @@
                   ]
                 },
                 "hidden_at": {
+                  "description": "when it was hidden",
                   "type": [
                     "string",
                     "null"
@@ -102732,6 +103587,7 @@
                   ]
                 },
                 "kind": {
+                  "description": "what it marks: manual (a member's note), api, grafana or an automatic kind",
                   "type": [
                     "string",
                     "null"
@@ -102745,12 +103601,14 @@
                   ]
                 },
                 "project_id": {
+                  "description": "`prj_` id",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "scope": {
+                  "description": "where it shows: every time chart, one dashboard's tiles or one insight",
                   "type": [
                     "string",
                     "null"
@@ -102764,6 +103622,7 @@
                   ]
                 },
                 "source": {
+                  "description": "what wrote it",
                   "type": [
                     "string",
                     "null"
@@ -102777,12 +103636,14 @@
                   ]
                 },
                 "starts_at": {
+                  "description": "the moment, or the start of the range",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "tags": {
+                  "description": "labels to filter by, here and in Grafana",
                   "items": {
                     "type": [
                       "string",
@@ -102802,12 +103663,14 @@
                   ]
                 },
                 "updated_at": {
+                  "description": "when the row last changed",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "url": {
+                  "description": "a link to what it marks",
                   "type": [
                     "string",
                     "null"
@@ -103114,12 +103977,14 @@
                   ]
                 },
                 "created_at": {
+                  "description": "when the row was written",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "created_by": {
+                  "description": "the member, key or script id, or the Grafana login; null: automatic",
                   "type": [
                     "string",
                     "null"
@@ -103139,6 +104004,42 @@
                     "null"
                   ]
                 },
+                "grafana": {
+                  "description": "its copies in Grafana, one per `grafana` integration that syncs it",
+                  "items": {
+                    "properties": {
+                      "deleted": {
+                        "description": "deleted in Grafana, so hidden here (annotations.unhide creates it again)",
+                        "type": [
+                          "boolean",
+                          "null"
+                        ]
+                      },
+                      "integration_id": {
+                        "description": "`int_` id",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "url": {
+                        "description": "where it shows in Grafana",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "type": [
+                      "object",
+                      "null"
+                    ]
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
                 "hidden": {
                   "description": "hidden by a member (annotations.hide)",
                   "type": [
@@ -103147,6 +104048,7 @@
                   ]
                 },
                 "hidden_at": {
+                  "description": "when it was hidden",
                   "type": [
                     "string",
                     "null"
@@ -103160,6 +104062,7 @@
                   ]
                 },
                 "kind": {
+                  "description": "what it marks: manual (a member's note), api, grafana or an automatic kind",
                   "type": [
                     "string",
                     "null"
@@ -103173,12 +104076,14 @@
                   ]
                 },
                 "project_id": {
+                  "description": "`prj_` id",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "scope": {
+                  "description": "where it shows: every time chart, one dashboard's tiles or one insight",
                   "type": [
                     "string",
                     "null"
@@ -103192,6 +104097,7 @@
                   ]
                 },
                 "source": {
+                  "description": "what wrote it",
                   "type": [
                     "string",
                     "null"
@@ -103205,12 +104111,14 @@
                   ]
                 },
                 "starts_at": {
+                  "description": "the moment, or the start of the range",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "tags": {
+                  "description": "labels to filter by, here and in Grafana",
                   "items": {
                     "type": [
                       "string",
@@ -103230,12 +104138,14 @@
                   ]
                 },
                 "updated_at": {
+                  "description": "when the row last changed",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "url": {
+                  "description": "a link to what it marks",
                   "type": [
                     "string",
                     "null"
@@ -103514,12 +104424,14 @@
                   ]
                 },
                 "created_at": {
+                  "description": "when the row was written",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "created_by": {
+                  "description": "the member, key or script id, or the Grafana login; null: automatic",
                   "type": [
                     "string",
                     "null"
@@ -103539,6 +104451,42 @@
                     "null"
                   ]
                 },
+                "grafana": {
+                  "description": "its copies in Grafana, one per `grafana` integration that syncs it",
+                  "items": {
+                    "properties": {
+                      "deleted": {
+                        "description": "deleted in Grafana, so hidden here (annotations.unhide creates it again)",
+                        "type": [
+                          "boolean",
+                          "null"
+                        ]
+                      },
+                      "integration_id": {
+                        "description": "`int_` id",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "url": {
+                        "description": "where it shows in Grafana",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "type": [
+                      "object",
+                      "null"
+                    ]
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
                 "hidden": {
                   "description": "hidden by a member (annotations.hide)",
                   "type": [
@@ -103547,6 +104495,7 @@
                   ]
                 },
                 "hidden_at": {
+                  "description": "when it was hidden",
                   "type": [
                     "string",
                     "null"
@@ -103560,6 +104509,7 @@
                   ]
                 },
                 "kind": {
+                  "description": "what it marks: manual (a member's note), api, grafana or an automatic kind",
                   "type": [
                     "string",
                     "null"
@@ -103573,12 +104523,14 @@
                   ]
                 },
                 "project_id": {
+                  "description": "`prj_` id",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "scope": {
+                  "description": "where it shows: every time chart, one dashboard's tiles or one insight",
                   "type": [
                     "string",
                     "null"
@@ -103592,6 +104544,7 @@
                   ]
                 },
                 "source": {
+                  "description": "what wrote it",
                   "type": [
                     "string",
                     "null"
@@ -103605,12 +104558,14 @@
                   ]
                 },
                 "starts_at": {
+                  "description": "the moment, or the start of the range",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "tags": {
+                  "description": "labels to filter by, here and in Grafana",
                   "items": {
                     "type": [
                       "string",
@@ -103630,12 +104585,14 @@
                   ]
                 },
                 "updated_at": {
+                  "description": "when the row last changed",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "url": {
+                  "description": "a link to what it marks",
                   "type": [
                     "string",
                     "null"
@@ -103847,12 +104804,14 @@
                   ]
                 },
                 "created_at": {
+                  "description": "when the row was written",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "created_by": {
+                  "description": "the member, key or script id, or the Grafana login; null: automatic",
                   "type": [
                     "string",
                     "null"
@@ -103872,6 +104831,42 @@
                     "null"
                   ]
                 },
+                "grafana": {
+                  "description": "its copies in Grafana, one per `grafana` integration that syncs it",
+                  "items": {
+                    "properties": {
+                      "deleted": {
+                        "description": "deleted in Grafana, so hidden here (annotations.unhide creates it again)",
+                        "type": [
+                          "boolean",
+                          "null"
+                        ]
+                      },
+                      "integration_id": {
+                        "description": "`int_` id",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "url": {
+                        "description": "where it shows in Grafana",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "type": [
+                      "object",
+                      "null"
+                    ]
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
                 "hidden": {
                   "description": "hidden by a member (annotations.hide)",
                   "type": [
@@ -103880,6 +104875,7 @@
                   ]
                 },
                 "hidden_at": {
+                  "description": "when it was hidden",
                   "type": [
                     "string",
                     "null"
@@ -103893,6 +104889,7 @@
                   ]
                 },
                 "kind": {
+                  "description": "what it marks: manual (a member's note), api, grafana or an automatic kind",
                   "type": [
                     "string",
                     "null"
@@ -103906,12 +104903,14 @@
                   ]
                 },
                 "project_id": {
+                  "description": "`prj_` id",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "scope": {
+                  "description": "where it shows: every time chart, one dashboard's tiles or one insight",
                   "type": [
                     "string",
                     "null"
@@ -103925,6 +104924,7 @@
                   ]
                 },
                 "source": {
+                  "description": "what wrote it",
                   "type": [
                     "string",
                     "null"
@@ -103938,12 +104938,14 @@
                   ]
                 },
                 "starts_at": {
+                  "description": "the moment, or the start of the range",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "tags": {
+                  "description": "labels to filter by, here and in Grafana",
                   "items": {
                     "type": [
                       "string",
@@ -103963,12 +104965,14 @@
                   ]
                 },
                 "updated_at": {
+                  "description": "when the row last changed",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "url": {
+                  "description": "a link to what it marks",
                   "type": [
                     "string",
                     "null"
@@ -104492,12 +105496,14 @@
                   ]
                 },
                 "created_at": {
+                  "description": "when the row was written",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "created_by": {
+                  "description": "the member, key or script id, or the Grafana login; null: automatic",
                   "type": [
                     "string",
                     "null"
@@ -104517,6 +105523,42 @@
                     "null"
                   ]
                 },
+                "grafana": {
+                  "description": "its copies in Grafana, one per `grafana` integration that syncs it",
+                  "items": {
+                    "properties": {
+                      "deleted": {
+                        "description": "deleted in Grafana, so hidden here (annotations.unhide creates it again)",
+                        "type": [
+                          "boolean",
+                          "null"
+                        ]
+                      },
+                      "integration_id": {
+                        "description": "`int_` id",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "url": {
+                        "description": "where it shows in Grafana",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "type": [
+                      "object",
+                      "null"
+                    ]
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
                 "hidden": {
                   "description": "hidden by a member (annotations.hide)",
                   "type": [
@@ -104525,6 +105567,7 @@
                   ]
                 },
                 "hidden_at": {
+                  "description": "when it was hidden",
                   "type": [
                     "string",
                     "null"
@@ -104538,6 +105581,7 @@
                   ]
                 },
                 "kind": {
+                  "description": "what it marks: manual (a member's note), api, grafana or an automatic kind",
                   "type": [
                     "string",
                     "null"
@@ -104551,12 +105595,14 @@
                   ]
                 },
                 "project_id": {
+                  "description": "`prj_` id",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "scope": {
+                  "description": "where it shows: every time chart, one dashboard's tiles or one insight",
                   "type": [
                     "string",
                     "null"
@@ -104570,6 +105616,7 @@
                   ]
                 },
                 "source": {
+                  "description": "what wrote it",
                   "type": [
                     "string",
                     "null"
@@ -104583,12 +105630,14 @@
                   ]
                 },
                 "starts_at": {
+                  "description": "the moment, or the start of the range",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "tags": {
+                  "description": "labels to filter by, here and in Grafana",
                   "items": {
                     "type": [
                       "string",
@@ -104608,12 +105657,14 @@
                   ]
                 },
                 "updated_at": {
+                  "description": "when the row last changed",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "url": {
+                  "description": "a link to what it marks",
                   "type": [
                     "string",
                     "null"
@@ -104916,12 +105967,14 @@
                   ]
                 },
                 "created_at": {
+                  "description": "when the row was written",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "created_by": {
+                  "description": "the member, key or script id, or the Grafana login; null: automatic",
                   "type": [
                     "string",
                     "null"
@@ -104941,6 +105994,42 @@
                     "null"
                   ]
                 },
+                "grafana": {
+                  "description": "its copies in Grafana, one per `grafana` integration that syncs it",
+                  "items": {
+                    "properties": {
+                      "deleted": {
+                        "description": "deleted in Grafana, so hidden here (annotations.unhide creates it again)",
+                        "type": [
+                          "boolean",
+                          "null"
+                        ]
+                      },
+                      "integration_id": {
+                        "description": "`int_` id",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "url": {
+                        "description": "where it shows in Grafana",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "type": [
+                      "object",
+                      "null"
+                    ]
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
                 "hidden": {
                   "description": "hidden by a member (annotations.hide)",
                   "type": [
@@ -104949,6 +106038,7 @@
                   ]
                 },
                 "hidden_at": {
+                  "description": "when it was hidden",
                   "type": [
                     "string",
                     "null"
@@ -104962,6 +106052,7 @@
                   ]
                 },
                 "kind": {
+                  "description": "what it marks: manual (a member's note), api, grafana or an automatic kind",
                   "type": [
                     "string",
                     "null"
@@ -104975,12 +106066,14 @@
                   ]
                 },
                 "project_id": {
+                  "description": "`prj_` id",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "scope": {
+                  "description": "where it shows: every time chart, one dashboard's tiles or one insight",
                   "type": [
                     "string",
                     "null"
@@ -104994,6 +106087,7 @@
                   ]
                 },
                 "source": {
+                  "description": "what wrote it",
                   "type": [
                     "string",
                     "null"
@@ -105007,12 +106101,14 @@
                   ]
                 },
                 "starts_at": {
+                  "description": "the moment, or the start of the range",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "tags": {
+                  "description": "labels to filter by, here and in Grafana",
                   "items": {
                     "type": [
                       "string",
@@ -105032,12 +106128,14 @@
                   ]
                 },
                 "updated_at": {
+                  "description": "when the row last changed",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "url": {
+                  "description": "a link to what it marks",
                   "type": [
                     "string",
                     "null"
@@ -105492,12 +106590,14 @@
                   ]
                 },
                 "created_at": {
+                  "description": "when the row was written",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "created_by": {
+                  "description": "the member, key or script id, or the Grafana login; null: automatic",
                   "type": [
                     "string",
                     "null"
@@ -105517,6 +106617,42 @@
                     "null"
                   ]
                 },
+                "grafana": {
+                  "description": "its copies in Grafana, one per `grafana` integration that syncs it",
+                  "items": {
+                    "properties": {
+                      "deleted": {
+                        "description": "deleted in Grafana, so hidden here (annotations.unhide creates it again)",
+                        "type": [
+                          "boolean",
+                          "null"
+                        ]
+                      },
+                      "integration_id": {
+                        "description": "`int_` id",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "url": {
+                        "description": "where it shows in Grafana",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "type": [
+                      "object",
+                      "null"
+                    ]
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
                 "hidden": {
                   "description": "hidden by a member (annotations.hide)",
                   "type": [
@@ -105525,6 +106661,7 @@
                   ]
                 },
                 "hidden_at": {
+                  "description": "when it was hidden",
                   "type": [
                     "string",
                     "null"
@@ -105538,6 +106675,7 @@
                   ]
                 },
                 "kind": {
+                  "description": "what it marks: manual (a member's note), api, grafana or an automatic kind",
                   "type": [
                     "string",
                     "null"
@@ -105551,12 +106689,14 @@
                   ]
                 },
                 "project_id": {
+                  "description": "`prj_` id",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "scope": {
+                  "description": "where it shows: every time chart, one dashboard's tiles or one insight",
                   "type": [
                     "string",
                     "null"
@@ -105570,6 +106710,7 @@
                   ]
                 },
                 "source": {
+                  "description": "what wrote it",
                   "type": [
                     "string",
                     "null"
@@ -105583,12 +106724,14 @@
                   ]
                 },
                 "starts_at": {
+                  "description": "the moment, or the start of the range",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "tags": {
+                  "description": "labels to filter by, here and in Grafana",
                   "items": {
                     "type": [
                       "string",
@@ -105608,12 +106751,14 @@
                   ]
                 },
                 "updated_at": {
+                  "description": "when the row last changed",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "url": {
+                  "description": "a link to what it marks",
                   "type": [
                     "string",
                     "null"
@@ -105838,12 +106983,14 @@
                         ]
                       },
                       "created_at": {
+                        "description": "when the row was written",
                         "type": [
                           "string",
                           "null"
                         ]
                       },
                       "created_by": {
+                        "description": "the member, key or script id, or the Grafana login; null: automatic",
                         "type": [
                           "string",
                           "null"
@@ -105863,6 +107010,42 @@
                           "null"
                         ]
                       },
+                      "grafana": {
+                        "description": "its copies in Grafana, one per `grafana` integration that syncs it",
+                        "items": {
+                          "properties": {
+                            "deleted": {
+                              "description": "deleted in Grafana, so hidden here (annotations.unhide creates it again)",
+                              "type": [
+                                "boolean",
+                                "null"
+                              ]
+                            },
+                            "integration_id": {
+                              "description": "`int_` id",
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "url": {
+                              "description": "where it shows in Grafana",
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "type": [
+                            "object",
+                            "null"
+                          ]
+                        },
+                        "type": [
+                          "array",
+                          "null"
+                        ]
+                      },
                       "hidden": {
                         "description": "hidden by a member (annotations.hide)",
                         "type": [
@@ -105871,6 +107054,7 @@
                         ]
                       },
                       "hidden_at": {
+                        "description": "when it was hidden",
                         "type": [
                           "string",
                           "null"
@@ -105884,6 +107068,7 @@
                         ]
                       },
                       "kind": {
+                        "description": "what it marks: manual (a member's note), api, grafana or an automatic kind",
                         "type": [
                           "string",
                           "null"
@@ -105897,12 +107082,14 @@
                         ]
                       },
                       "project_id": {
+                        "description": "`prj_` id",
                         "type": [
                           "string",
                           "null"
                         ]
                       },
                       "scope": {
+                        "description": "where it shows: every time chart, one dashboard's tiles or one insight",
                         "type": [
                           "string",
                           "null"
@@ -105916,6 +107103,7 @@
                         ]
                       },
                       "source": {
+                        "description": "what wrote it",
                         "type": [
                           "string",
                           "null"
@@ -105929,12 +107117,14 @@
                         ]
                       },
                       "starts_at": {
+                        "description": "the moment, or the start of the range",
                         "type": [
                           "string",
                           "null"
                         ]
                       },
                       "tags": {
+                        "description": "labels to filter by, here and in Grafana",
                         "items": {
                           "type": [
                             "string",
@@ -105954,12 +107144,14 @@
                         ]
                       },
                       "updated_at": {
+                        "description": "when the row last changed",
                         "type": [
                           "string",
                           "null"
                         ]
                       },
                       "url": {
+                        "description": "a link to what it marks",
                         "type": [
                           "string",
                           "null"
@@ -106202,12 +107394,14 @@
                   ]
                 },
                 "created_at": {
+                  "description": "when the row was written",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "created_by": {
+                  "description": "the member, key or script id, or the Grafana login; null: automatic",
                   "type": [
                     "string",
                     "null"
@@ -106227,6 +107421,42 @@
                     "null"
                   ]
                 },
+                "grafana": {
+                  "description": "its copies in Grafana, one per `grafana` integration that syncs it",
+                  "items": {
+                    "properties": {
+                      "deleted": {
+                        "description": "deleted in Grafana, so hidden here (annotations.unhide creates it again)",
+                        "type": [
+                          "boolean",
+                          "null"
+                        ]
+                      },
+                      "integration_id": {
+                        "description": "`int_` id",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "url": {
+                        "description": "where it shows in Grafana",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "type": [
+                      "object",
+                      "null"
+                    ]
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
                 "hidden": {
                   "description": "hidden by a member (annotations.hide)",
                   "type": [
@@ -106235,6 +107465,7 @@
                   ]
                 },
                 "hidden_at": {
+                  "description": "when it was hidden",
                   "type": [
                     "string",
                     "null"
@@ -106248,6 +107479,7 @@
                   ]
                 },
                 "kind": {
+                  "description": "what it marks: manual (a member's note), api, grafana or an automatic kind",
                   "type": [
                     "string",
                     "null"
@@ -106261,12 +107493,14 @@
                   ]
                 },
                 "project_id": {
+                  "description": "`prj_` id",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "scope": {
+                  "description": "where it shows: every time chart, one dashboard's tiles or one insight",
                   "type": [
                     "string",
                     "null"
@@ -106280,6 +107514,7 @@
                   ]
                 },
                 "source": {
+                  "description": "what wrote it",
                   "type": [
                     "string",
                     "null"
@@ -106293,12 +107528,14 @@
                   ]
                 },
                 "starts_at": {
+                  "description": "the moment, or the start of the range",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "tags": {
+                  "description": "labels to filter by, here and in Grafana",
                   "items": {
                     "type": [
                       "string",
@@ -106318,12 +107555,14 @@
                   ]
                 },
                 "updated_at": {
+                  "description": "when the row last changed",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "url": {
+                  "description": "a link to what it marks",
                   "type": [
                     "string",
                     "null"
@@ -106767,12 +108006,14 @@
                   ]
                 },
                 "created_at": {
+                  "description": "when the row was written",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "created_by": {
+                  "description": "the member, key or script id, or the Grafana login; null: automatic",
                   "type": [
                     "string",
                     "null"
@@ -106792,6 +108033,42 @@
                     "null"
                   ]
                 },
+                "grafana": {
+                  "description": "its copies in Grafana, one per `grafana` integration that syncs it",
+                  "items": {
+                    "properties": {
+                      "deleted": {
+                        "description": "deleted in Grafana, so hidden here (annotations.unhide creates it again)",
+                        "type": [
+                          "boolean",
+                          "null"
+                        ]
+                      },
+                      "integration_id": {
+                        "description": "`int_` id",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "url": {
+                        "description": "where it shows in Grafana",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "type": [
+                      "object",
+                      "null"
+                    ]
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
                 "hidden": {
                   "description": "hidden by a member (annotations.hide)",
                   "type": [
@@ -106800,6 +108077,7 @@
                   ]
                 },
                 "hidden_at": {
+                  "description": "when it was hidden",
                   "type": [
                     "string",
                     "null"
@@ -106813,6 +108091,7 @@
                   ]
                 },
                 "kind": {
+                  "description": "what it marks: manual (a member's note), api, grafana or an automatic kind",
                   "type": [
                     "string",
                     "null"
@@ -106826,12 +108105,14 @@
                   ]
                 },
                 "project_id": {
+                  "description": "`prj_` id",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "scope": {
+                  "description": "where it shows: every time chart, one dashboard's tiles or one insight",
                   "type": [
                     "string",
                     "null"
@@ -106845,6 +108126,7 @@
                   ]
                 },
                 "source": {
+                  "description": "what wrote it",
                   "type": [
                     "string",
                     "null"
@@ -106858,12 +108140,14 @@
                   ]
                 },
                 "starts_at": {
+                  "description": "the moment, or the start of the range",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "tags": {
+                  "description": "labels to filter by, here and in Grafana",
                   "items": {
                     "type": [
                       "string",
@@ -106883,12 +108167,14 @@
                   ]
                 },
                 "updated_at": {
+                  "description": "when the row last changed",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "url": {
+                  "description": "a link to what it marks",
                   "type": [
                     "string",
                     "null"
@@ -107356,12 +108642,14 @@
                   ]
                 },
                 "created_at": {
+                  "description": "when the row was written",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "created_by": {
+                  "description": "the member, key or script id, or the Grafana login; null: automatic",
                   "type": [
                     "string",
                     "null"
@@ -107381,6 +108669,42 @@
                     "null"
                   ]
                 },
+                "grafana": {
+                  "description": "its copies in Grafana, one per `grafana` integration that syncs it",
+                  "items": {
+                    "properties": {
+                      "deleted": {
+                        "description": "deleted in Grafana, so hidden here (annotations.unhide creates it again)",
+                        "type": [
+                          "boolean",
+                          "null"
+                        ]
+                      },
+                      "integration_id": {
+                        "description": "`int_` id",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "url": {
+                        "description": "where it shows in Grafana",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "type": [
+                      "object",
+                      "null"
+                    ]
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
                 "hidden": {
                   "description": "hidden by a member (annotations.hide)",
                   "type": [
@@ -107389,6 +108713,7 @@
                   ]
                 },
                 "hidden_at": {
+                  "description": "when it was hidden",
                   "type": [
                     "string",
                     "null"
@@ -107402,6 +108727,7 @@
                   ]
                 },
                 "kind": {
+                  "description": "what it marks: manual (a member's note), api, grafana or an automatic kind",
                   "type": [
                     "string",
                     "null"
@@ -107415,12 +108741,14 @@
                   ]
                 },
                 "project_id": {
+                  "description": "`prj_` id",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "scope": {
+                  "description": "where it shows: every time chart, one dashboard's tiles or one insight",
                   "type": [
                     "string",
                     "null"
@@ -107434,6 +108762,7 @@
                   ]
                 },
                 "source": {
+                  "description": "what wrote it",
                   "type": [
                     "string",
                     "null"
@@ -107447,12 +108776,14 @@
                   ]
                 },
                 "starts_at": {
+                  "description": "the moment, or the start of the range",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "tags": {
+                  "description": "labels to filter by, here and in Grafana",
                   "items": {
                     "type": [
                       "string",
@@ -107472,12 +108803,14 @@
                   ]
                 },
                 "updated_at": {
+                  "description": "when the row last changed",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "url": {
+                  "description": "a link to what it marks",
                   "type": [
                     "string",
                     "null"
@@ -107789,12 +109122,14 @@
                   ]
                 },
                 "created_at": {
+                  "description": "when the row was written",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "created_by": {
+                  "description": "the member, key or script id, or the Grafana login; null: automatic",
                   "type": [
                     "string",
                     "null"
@@ -107814,6 +109149,42 @@
                     "null"
                   ]
                 },
+                "grafana": {
+                  "description": "its copies in Grafana, one per `grafana` integration that syncs it",
+                  "items": {
+                    "properties": {
+                      "deleted": {
+                        "description": "deleted in Grafana, so hidden here (annotations.unhide creates it again)",
+                        "type": [
+                          "boolean",
+                          "null"
+                        ]
+                      },
+                      "integration_id": {
+                        "description": "`int_` id",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "url": {
+                        "description": "where it shows in Grafana",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "type": [
+                      "object",
+                      "null"
+                    ]
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
                 "hidden": {
                   "description": "hidden by a member (annotations.hide)",
                   "type": [
@@ -107822,6 +109193,7 @@
                   ]
                 },
                 "hidden_at": {
+                  "description": "when it was hidden",
                   "type": [
                     "string",
                     "null"
@@ -107835,6 +109207,7 @@
                   ]
                 },
                 "kind": {
+                  "description": "what it marks: manual (a member's note), api, grafana or an automatic kind",
                   "type": [
                     "string",
                     "null"
@@ -107848,12 +109221,14 @@
                   ]
                 },
                 "project_id": {
+                  "description": "`prj_` id",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "scope": {
+                  "description": "where it shows: every time chart, one dashboard's tiles or one insight",
                   "type": [
                     "string",
                     "null"
@@ -107867,6 +109242,7 @@
                   ]
                 },
                 "source": {
+                  "description": "what wrote it",
                   "type": [
                     "string",
                     "null"
@@ -107880,12 +109256,14 @@
                   ]
                 },
                 "starts_at": {
+                  "description": "the moment, or the start of the range",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "tags": {
+                  "description": "labels to filter by, here and in Grafana",
                   "items": {
                     "type": [
                       "string",
@@ -107905,12 +109283,14 @@
                   ]
                 },
                 "updated_at": {
+                  "description": "when the row last changed",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "url": {
+                  "description": "a link to what it marks",
                   "type": [
                     "string",
                     "null"
@@ -112928,12 +114308,14 @@
                   ]
                 },
                 "created_at": {
+                  "description": "when the row was written",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "created_by": {
+                  "description": "the member, key or script id, or the Grafana login; null: automatic",
                   "type": [
                     "string",
                     "null"
@@ -112953,6 +114335,42 @@
                     "null"
                   ]
                 },
+                "grafana": {
+                  "description": "its copies in Grafana, one per `grafana` integration that syncs it",
+                  "items": {
+                    "properties": {
+                      "deleted": {
+                        "description": "deleted in Grafana, so hidden here (annotations.unhide creates it again)",
+                        "type": [
+                          "boolean",
+                          "null"
+                        ]
+                      },
+                      "integration_id": {
+                        "description": "`int_` id",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "url": {
+                        "description": "where it shows in Grafana",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "type": [
+                      "object",
+                      "null"
+                    ]
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
                 "hidden": {
                   "description": "hidden by a member (annotations.hide)",
                   "type": [
@@ -112961,6 +114379,7 @@
                   ]
                 },
                 "hidden_at": {
+                  "description": "when it was hidden",
                   "type": [
                     "string",
                     "null"
@@ -112974,6 +114393,7 @@
                   ]
                 },
                 "kind": {
+                  "description": "what it marks: manual (a member's note), api, grafana or an automatic kind",
                   "type": [
                     "string",
                     "null"
@@ -112987,12 +114407,14 @@
                   ]
                 },
                 "project_id": {
+                  "description": "`prj_` id",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "scope": {
+                  "description": "where it shows: every time chart, one dashboard's tiles or one insight",
                   "type": [
                     "string",
                     "null"
@@ -113006,6 +114428,7 @@
                   ]
                 },
                 "source": {
+                  "description": "what wrote it",
                   "type": [
                     "string",
                     "null"
@@ -113019,12 +114442,14 @@
                   ]
                 },
                 "starts_at": {
+                  "description": "the moment, or the start of the range",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "tags": {
+                  "description": "labels to filter by, here and in Grafana",
                   "items": {
                     "type": [
                       "string",
@@ -113044,12 +114469,14 @@
                   ]
                 },
                 "updated_at": {
+                  "description": "when the row last changed",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "url": {
+                  "description": "a link to what it marks",
                   "type": [
                     "string",
                     "null"
@@ -113611,12 +115038,14 @@
                   ]
                 },
                 "created_at": {
+                  "description": "when the row was written",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "created_by": {
+                  "description": "the member, key or script id, or the Grafana login; null: automatic",
                   "type": [
                     "string",
                     "null"
@@ -113636,6 +115065,42 @@
                     "null"
                   ]
                 },
+                "grafana": {
+                  "description": "its copies in Grafana, one per `grafana` integration that syncs it",
+                  "items": {
+                    "properties": {
+                      "deleted": {
+                        "description": "deleted in Grafana, so hidden here (annotations.unhide creates it again)",
+                        "type": [
+                          "boolean",
+                          "null"
+                        ]
+                      },
+                      "integration_id": {
+                        "description": "`int_` id",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "url": {
+                        "description": "where it shows in Grafana",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "type": [
+                      "object",
+                      "null"
+                    ]
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
                 "hidden": {
                   "description": "hidden by a member (annotations.hide)",
                   "type": [
@@ -113644,6 +115109,7 @@
                   ]
                 },
                 "hidden_at": {
+                  "description": "when it was hidden",
                   "type": [
                     "string",
                     "null"
@@ -113657,6 +115123,7 @@
                   ]
                 },
                 "kind": {
+                  "description": "what it marks: manual (a member's note), api, grafana or an automatic kind",
                   "type": [
                     "string",
                     "null"
@@ -113670,12 +115137,14 @@
                   ]
                 },
                 "project_id": {
+                  "description": "`prj_` id",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "scope": {
+                  "description": "where it shows: every time chart, one dashboard's tiles or one insight",
                   "type": [
                     "string",
                     "null"
@@ -113689,6 +115158,7 @@
                   ]
                 },
                 "source": {
+                  "description": "what wrote it",
                   "type": [
                     "string",
                     "null"
@@ -113702,12 +115172,14 @@
                   ]
                 },
                 "starts_at": {
+                  "description": "the moment, or the start of the range",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "tags": {
+                  "description": "labels to filter by, here and in Grafana",
                   "items": {
                     "type": [
                       "string",
@@ -113727,12 +115199,14 @@
                   ]
                 },
                 "updated_at": {
+                  "description": "when the row last changed",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "url": {
+                  "description": "a link to what it marks",
                   "type": [
                     "string",
                     "null"
@@ -114959,14 +116433,14 @@
         "description": "the edge the request came through (null: none)",
         "properties": {
           "available": {
-            "description": "false: the edge's log is not available (not indexed yet or past its retention)",
+            "description": "false: no HTTP log (Railway: not indexed yet or past its retention; Cloudflare: no Logpush row arrived)",
             "type": [
               "boolean",
               "null"
             ]
           },
           "console_url": {
-            "description": "the service in Railway's dashboard (null off Railway)",
+            "description": "the service in Railway's dashboard, or the page of Cloudflare's to look at",
             "type": [
               "string",
               "null"
@@ -114980,8 +116454,112 @@
             ]
           },
           "http_log": {
-            "description": "Railway's HTTP log of the request",
+            "description": "the edge's HTTP log of the request",
             "properties": {
+              "cloudflare": {
+                "description": "what only Cloudflare says (null on Railway)",
+                "properties": {
+                  "cache_status": {
+                    "description": "hit, miss, dynamic, bypass, ...",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "origin_status": {
+                    "description": "what the origin answered (null: no answer, or not asked)",
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "parent_ray_id": {
+                    "description": "the ray id of the request whose Worker made this one",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "security_action": {
+                    "description": "block, managedChallenge, log, ...",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "security_rule": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "security_rule_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "security_source": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "tls_protocol": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "ttfb_ms": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "worker_cpu_ms": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "worker_script": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "worker_status": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "worker_subrequest": {
+                    "description": "a Worker made the request",
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "worker_wall_ms": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "zone": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
               "deployment_id": {
                 "type": [
                   "string",
@@ -114989,6 +116567,12 @@
                 ]
               },
               "downstream_proto": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "edge_kind": {
                 "type": [
                   "string",
                   "null"
@@ -115002,12 +116586,14 @@
                 ]
               },
               "edge_region": {
+                "description": "Railway's region, or Cloudflare's data center (FRA)",
                 "type": [
                   "string",
                   "null"
                 ]
               },
               "edge_request_id": {
+                "description": "Railway's request id, or Cloudflare's ray id without the data center",
                 "type": [
                   "string",
                   "null"
@@ -115133,6 +116719,51 @@
               "null"
             ]
           },
+          "security": {
+            "description": "Cloudflare only: the firewall events of the ray id, newest first",
+            "items": {
+              "properties": {
+                "action": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "rule": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "rule_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "source": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "ts": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "source": {
             "type": [
               "string",
@@ -115143,6 +116774,40 @@
             "description": "edge spans imported by this call",
             "type": [
               "number",
+              "null"
+            ]
+          },
+          "worker": {
+            "description": "Cloudflare only: the Worker's run",
+            "properties": {
+              "cpu_ms": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "outcome": {
+                "description": "ok, exception, exceededCpu, canceled, ...",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "script": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "wall_ms": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
               "null"
             ]
           }
@@ -115164,9 +116829,9 @@
         "idempotentHint": true,
         "openWorldHint": false,
         "readOnlyHint": true,
-        "title": "List Railway's HTTP logs of an environment"
+        "title": "List the edge HTTP logs of an environment"
       },
-      "description": "List Railway's HTTP logs of an environment.\n\nLists the Railway edge HTTP logs stored for the environment, newest first: the status the client got from the\nedge, total time at the edge vs upstream, edge region, replica, deployment, upstream errors, and edge_only for\nrequests Ket never saw (502s during a deploy, upstream connect errors, edge timeouts) with no request trace.\nDefault range: the last 24 hours (from/to). Filters: edge_only, status, status_class (5 = 5xx at the edge),\nedge_region, replica_id, deployment_id, service_id. Kept requests open with request_traces.get (request_id),\nedge-only ones with railway_edge.http_log (edge_request_id). IP and user agent need pii:read. Paged with limit\n(default 50) and after.\n\nRisk: read. Permission: analytics:read.\nExample input: {\"edge_only\":true,\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"limit\":2}",
+      "description": "List the edge HTTP logs of an environment.\n\nLists the edge HTTP logs stored for the environment, Railway's and Cloudflare's (edge_kind), newest first: the\nstatus the client got from the edge, total time at the edge vs upstream, edge region, replica, deployment, upstream\nerrors, Cloudflare's cache, security and Worker facts, and edge_only for requests Ket never saw (502s during a\ndeploy, connect errors, timeouts, WAF blocks) with no request trace. Default range: the last 24 hours (from/to).\nFilters: edge_kind, edge_only, status, status_class (5 = 5xx at the edge), edge_region, replica_id, deployment_id,\nservice_id. Kept requests open with request_traces.get (request_id), edge-only ones with railway_edge.http_log or\ncloudflare_edge.http_log (edge_request_id). IP and user agent need pii:read. Paged with limit\n(default 50) and after.\n\nRisk: read. Permission: analytics:read.\nExample input: {\"edge_only\":true,\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"limit\":2}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -115178,11 +116843,20 @@
             "maxLength": 64,
             "type": "string"
           },
+          "edge_kind": {
+            "description": "only this edge's logs (default both)",
+            "enum": [
+              "railway",
+              "cloudflare"
+            ],
+            "type": "string"
+          },
           "edge_only": {
             "description": "true: only requests Ket never saw; false: only requests Ket kept",
             "type": "boolean"
           },
           "edge_region": {
+            "description": "a Railway region or a Cloudflare data center (FRA)",
             "maxLength": 64,
             "type": "string"
           },
@@ -115237,8 +116911,112 @@
         "properties": {
           "logs": {
             "items": {
-              "description": "Railway's HTTP log of the request",
+              "description": "the edge's HTTP log of the request",
               "properties": {
+                "cloudflare": {
+                  "description": "what only Cloudflare says (null on Railway)",
+                  "properties": {
+                    "cache_status": {
+                      "description": "hit, miss, dynamic, bypass, ...",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "origin_status": {
+                      "description": "what the origin answered (null: no answer, or not asked)",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "parent_ray_id": {
+                      "description": "the ray id of the request whose Worker made this one",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "security_action": {
+                      "description": "block, managedChallenge, log, ...",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "security_rule": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "security_rule_id": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "security_source": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "tls_protocol": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "ttfb_ms": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "worker_cpu_ms": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "worker_script": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "worker_status": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "worker_subrequest": {
+                      "description": "a Worker made the request",
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "worker_wall_ms": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "zone": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
                 "deployment_id": {
                   "type": [
                     "string",
@@ -115246,6 +117024,12 @@
                   ]
                 },
                 "downstream_proto": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "edge_kind": {
                   "type": [
                     "string",
                     "null"
@@ -115259,12 +117043,14 @@
                   ]
                 },
                 "edge_region": {
+                  "description": "Railway's region, or Cloudflare's data center (FRA)",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "edge_request_id": {
+                  "description": "Railway's request id, or Cloudflare's ray id without the data center",
                   "type": [
                     "string",
                     "null"
@@ -115405,7 +117191,7 @@
         },
         "type": "object"
       },
-      "title": "List Railway's HTTP logs of an environment"
+      "title": "List the edge HTTP logs of an environment"
     },
     {
       "_meta": {
@@ -118165,7 +119951,7 @@
         "readOnlyHint": true,
         "title": "Get a request trace"
       },
-      "description": "Get a request trace.\n\nOpens one kept request by id: a req_ or air_ id (from the ket-request-id header), a 32-hex trace id, the\nclient's x-request-id or the edge's request id (X-Railway-Request-Id) (those in from/to, default the last 24\nhours). Returns the summary, the span tree\n(name, kind, start_us offset, duration_us, status, cached, phase: work after the response, aggregate for hot\nloops, attributes, events), the linked records you may open (AI request, script invocations, crash, agent run,\nwebhook delivery, ...) with their dashboard path, and the script invocations that name the request (follow_up:\nran after it), and edge: Railway's HTTP log when it came through Railway's edge (edge status, region, replica,\ntime at the edge vs upstream; fetched once when not stored). format \"tree\" returns a compact indented tree in\ntree instead of spans, to explain where the time went. not_found when the request was not kept or expired.\n\nRisk: read. Permission: analytics:read.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"id\":\"req_01jf8x2m4kq7w3v9b5n6t0r1yz\"}",
+      "description": "Get a request trace.\n\nOpens one kept request by id: a req_ or air_ id (from the ket-request-id header), a 32-hex trace id, the\nclient's x-request-id or the edge's request id (X-Railway-Request-Id, a Cloudflare ray id) (those in from/to,\ndefault the last 24 hours). Returns the summary, the span tree\n(name, kind, start_us offset, duration_us, status, cached, phase: work after the response, aggregate for hot\nloops, attributes, events), the linked records you may open (AI request, script invocations, crash, agent run,\nwebhook delivery, ...) with their dashboard path, and the script invocations that name the request (follow_up:\nran after it), and edge: the HTTP log of Railway's or Cloudflare's edge (edge status, region, time at the edge vs\nupstream; Cloudflare: cache, firewall events, Worker outcome). Cloudflare Worker spans of the trace or ray id are\namong the spans (ket.source cloudflare). format \"tree\" returns a compact indented tree in\ntree instead of spans, to explain where the time went. not_found when the request was not kept or expired.\n\nRisk: read. Permission: analytics:read.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"id\":\"req_01jf8x2m4kq7w3v9b5n6t0r1yz\"}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -118274,14 +120060,14 @@
             "description": "the edge the request came through (null: none)",
             "properties": {
               "available": {
-                "description": "false: the edge's log is not available (not indexed yet or past its retention)",
+                "description": "false: no HTTP log (Railway: not indexed yet or past its retention; Cloudflare: no Logpush row arrived)",
                 "type": [
                   "boolean",
                   "null"
                 ]
               },
               "console_url": {
-                "description": "the service in Railway's dashboard (null off Railway)",
+                "description": "the service in Railway's dashboard, or the page of Cloudflare's to look at",
                 "type": [
                   "string",
                   "null"
@@ -118295,8 +120081,112 @@
                 ]
               },
               "http_log": {
-                "description": "Railway's HTTP log of the request",
+                "description": "the edge's HTTP log of the request",
                 "properties": {
+                  "cloudflare": {
+                    "description": "what only Cloudflare says (null on Railway)",
+                    "properties": {
+                      "cache_status": {
+                        "description": "hit, miss, dynamic, bypass, ...",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "origin_status": {
+                        "description": "what the origin answered (null: no answer, or not asked)",
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "parent_ray_id": {
+                        "description": "the ray id of the request whose Worker made this one",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "security_action": {
+                        "description": "block, managedChallenge, log, ...",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "security_rule": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "security_rule_id": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "security_source": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "tls_protocol": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "ttfb_ms": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "worker_cpu_ms": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "worker_script": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "worker_status": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "worker_subrequest": {
+                        "description": "a Worker made the request",
+                        "type": [
+                          "boolean",
+                          "null"
+                        ]
+                      },
+                      "worker_wall_ms": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "zone": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "type": [
+                      "object",
+                      "null"
+                    ]
+                  },
                   "deployment_id": {
                     "type": [
                       "string",
@@ -118304,6 +120194,12 @@
                     ]
                   },
                   "downstream_proto": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "edge_kind": {
                     "type": [
                       "string",
                       "null"
@@ -118317,12 +120213,14 @@
                     ]
                   },
                   "edge_region": {
+                    "description": "Railway's region, or Cloudflare's data center (FRA)",
                     "type": [
                       "string",
                       "null"
                     ]
                   },
                   "edge_request_id": {
+                    "description": "Railway's request id, or Cloudflare's ray id without the data center",
                     "type": [
                       "string",
                       "null"
@@ -118448,6 +120346,51 @@
                   "null"
                 ]
               },
+              "security": {
+                "description": "Cloudflare only: the firewall events of the ray id, newest first",
+                "items": {
+                  "properties": {
+                    "action": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "rule": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "rule_id": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "source": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "ts": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
               "source": {
                 "type": [
                   "string",
@@ -118458,6 +120401,40 @@
                 "description": "edge spans imported by this call",
                 "type": [
                   "number",
+                  "null"
+                ]
+              },
+              "worker": {
+                "description": "Cloudflare only: the Worker's run",
+                "properties": {
+                  "cpu_ms": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "outcome": {
+                    "description": "ok, exception, exceededCpu, canceled, ...",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "script": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "wall_ms": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  }
+                },
+                "type": [
+                  "object",
                   "null"
                 ]
               }
@@ -118851,7 +120828,7 @@
                 ]
               },
               "edge_kind": {
-                "description": "railway when it came through Railway's edge",
+                "description": "railway or cloudflare: the edge it came through",
                 "type": [
                   "string",
                   "null"
@@ -118865,14 +120842,14 @@
                 ]
               },
               "edge_region": {
-                "description": "the edge's region (X-Railway-Edge)",
+                "description": "the edge's region (X-Railway-Edge, or Cloudflare's data center)",
                 "type": [
                   "string",
                   "null"
                 ]
               },
               "edge_request_id": {
-                "description": "the edge's request id (X-Railway-Request-Id)",
+                "description": "the edge's request id (X-Railway-Request-Id, or Cloudflare's CF-Ray)",
                 "type": [
                   "string",
                   "null"
@@ -119155,7 +121132,7 @@
         "readOnlyHint": true,
         "title": "List kept request traces"
       },
-      "description": "List kept request traces.\n\nLists the environment's kept request traces, newest first (the requests request_trace_settings kept: errors,\nslow, forced and sampled ones): type, route, status, duration_us / ttfb_us / post_us, model, user, key, span and\nerror counts, keep_reason and the kinds of linked records you may open. Default range: the last 24 hours\n(from/to). Filters: type, route, method, op, status, status_class (5 = 5xx), min_duration_ms, error_code,\nhas_error, model, provider, keep_reason, user_id, key_id, script_id, link_kind, source (dashboard, scripts,\ncustom_route, ai_proxy, other), and on Railway edge_kind, edge_region, edge_request_id, min_edge_queue_ms,\nreplica_id, replica_region, deployment_id. ip and distinct_id are null without pii:read. Open one with request_traces.get. Paged with limit (default 50) and after.\n\nRisk: read. Permission: analytics:read.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"limit\":1,\"min_duration_ms\":3000,\"type\":\"ai\"}",
+      "description": "List kept request traces.\n\nLists the environment's kept request traces, newest first (the requests request_trace_settings kept: errors,\nslow, forced and sampled ones): type, route, status, duration_us / ttfb_us / post_us, model, user, key, span and\nerror counts, keep_reason and the kinds of linked records you may open. Default range: the last 24 hours\n(from/to). Filters: type, route, method, op, status, status_class (5 = 5xx), min_duration_ms, error_code,\nhas_error, model, provider, keep_reason, user_id, key_id, script_id, link_kind, source (dashboard, scripts,\ncustom_route, ai_proxy, other), behind an edge edge_kind (railway, cloudflare), edge_region, edge_request_id (a\nray id), min_edge_queue_ms, and on Railway replica_id, replica_region, deployment_id. ip and distinct_id are null without pii:read. Open one with request_traces.get. Paged with limit (default 50) and after.\n\nRisk: read. Permission: analytics:read.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"limit\":1,\"min_duration_ms\":3000,\"type\":\"ai\"}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -119168,15 +121145,15 @@
             "type": "string"
           },
           "edge_kind": {
-            "description": "railway: came through Railway's edge",
+            "description": "railway or cloudflare: came through that edge",
             "type": "string"
           },
           "edge_region": {
-            "description": "the edge's region, e.g. us-west2",
+            "description": "the edge's region, e.g. us-west2, or a Cloudflare data center, e.g. FRA",
             "type": "string"
           },
           "edge_request_id": {
-            "description": "the edge's request id",
+            "description": "the edge's request id; a Cloudflare ray id with or without its data center",
             "type": "string"
           },
           "env_id": {
@@ -119219,6 +121196,7 @@
             "enum": [
               "agent_run",
               "ai_request",
+              "cloudflare_ray",
               "crash",
               "customer_trace",
               "event_batch",
@@ -119423,7 +121401,7 @@
                   ]
                 },
                 "edge_kind": {
-                  "description": "railway when it came through Railway's edge",
+                  "description": "railway or cloudflare: the edge it came through",
                   "type": [
                     "string",
                     "null"
@@ -119437,14 +121415,14 @@
                   ]
                 },
                 "edge_region": {
-                  "description": "the edge's region (X-Railway-Edge)",
+                  "description": "the edge's region (X-Railway-Edge, or Cloudflare's data center)",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "edge_request_id": {
-                  "description": "the edge's request id (X-Railway-Request-Id)",
+                  "description": "the edge's request id (X-Railway-Request-Id, or Cloudflare's CF-Ray)",
                   "type": [
                     "string",
                     "null"
@@ -184090,12 +186068,14 @@
                   ]
                 },
                 "created_at": {
+                  "description": "when the row was written",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "created_by": {
+                  "description": "the member, key or script id, or the Grafana login; null: automatic",
                   "type": [
                     "string",
                     "null"
@@ -184115,6 +186095,42 @@
                     "null"
                   ]
                 },
+                "grafana": {
+                  "description": "its copies in Grafana, one per `grafana` integration that syncs it",
+                  "items": {
+                    "properties": {
+                      "deleted": {
+                        "description": "deleted in Grafana, so hidden here (annotations.unhide creates it again)",
+                        "type": [
+                          "boolean",
+                          "null"
+                        ]
+                      },
+                      "integration_id": {
+                        "description": "`int_` id",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "url": {
+                        "description": "where it shows in Grafana",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "type": [
+                      "object",
+                      "null"
+                    ]
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
                 "hidden": {
                   "description": "hidden by a member (annotations.hide)",
                   "type": [
@@ -184123,6 +186139,7 @@
                   ]
                 },
                 "hidden_at": {
+                  "description": "when it was hidden",
                   "type": [
                     "string",
                     "null"
@@ -184136,6 +186153,7 @@
                   ]
                 },
                 "kind": {
+                  "description": "what it marks: manual (a member's note), api, grafana or an automatic kind",
                   "type": [
                     "string",
                     "null"
@@ -184149,12 +186167,14 @@
                   ]
                 },
                 "project_id": {
+                  "description": "`prj_` id",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "scope": {
+                  "description": "where it shows: every time chart, one dashboard's tiles or one insight",
                   "type": [
                     "string",
                     "null"
@@ -184168,6 +186188,7 @@
                   ]
                 },
                 "source": {
+                  "description": "what wrote it",
                   "type": [
                     "string",
                     "null"
@@ -184181,12 +186202,14 @@
                   ]
                 },
                 "starts_at": {
+                  "description": "the moment, or the start of the range",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "tags": {
+                  "description": "labels to filter by, here and in Grafana",
                   "items": {
                     "type": [
                       "string",
@@ -184206,12 +186229,14 @@
                   ]
                 },
                 "updated_at": {
+                  "description": "when the row last changed",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "url": {
+                  "description": "a link to what it marks",
                   "type": [
                     "string",
                     "null"
@@ -191637,6 +193662,437 @@
     {
       "_meta": {
         "io.ket/core": false,
+        "io.ket/op": "cloudflare_edge.http_log_instance",
+        "io.ket/permission": "instance:admin",
+        "io.ket/risk": "read",
+        "io.ket/toolset": "projects"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Get Cloudflare's side of an env-less request"
+      },
+      "description": "Get Cloudflare's side of an env-less request.\n\nWhat Cloudflare did with one request to Ket that named no environment (a login, the dashboard), by ray id or\nKet's req_ id, with the output of cloudflare_edge.http_log. Needs instance admin.\n\nRisk: read. Permission: instance:admin.\nExample input: {\"id\":\"8f3a1c2d4e5f6071\",\"org_id\":\"org_01h455vb4pex5vsknk084sn02q\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "description": "for a ray id without an HTTP row: default 24 hours ago",
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "description": "a ray id (`cf-ray`, with or without the data center) or Ket's `req_...`",
+            "maxLength": 128,
+            "type": "string"
+          },
+          "org_id": {
+            "description": "Org id (`org_...`); defaults to the token's org",
+            "type": "string"
+          },
+          "to": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "name": "cloudflare_edge_http_log_instance",
+      "outputSchema": {
+        "description": "the edge the request came through (null: none)",
+        "properties": {
+          "available": {
+            "description": "false: no HTTP log (Railway: not indexed yet or past its retention; Cloudflare: no Logpush row arrived)",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "console_url": {
+            "description": "the service in Railway's dashboard, or the page of Cloudflare's to look at",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fetched_at": {
+            "description": "set when this call fetched the log from Railway",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "http_log": {
+            "description": "the edge's HTTP log of the request",
+            "properties": {
+              "cloudflare": {
+                "description": "what only Cloudflare says (null on Railway)",
+                "properties": {
+                  "cache_status": {
+                    "description": "hit, miss, dynamic, bypass, ...",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "origin_status": {
+                    "description": "what the origin answered (null: no answer, or not asked)",
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "parent_ray_id": {
+                    "description": "the ray id of the request whose Worker made this one",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "security_action": {
+                    "description": "block, managedChallenge, log, ...",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "security_rule": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "security_rule_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "security_source": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "tls_protocol": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "ttfb_ms": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "worker_cpu_ms": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "worker_script": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "worker_status": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "worker_subrequest": {
+                    "description": "a Worker made the request",
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "worker_wall_ms": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "zone": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "deployment_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "downstream_proto": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "edge_kind": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "edge_only": {
+                "description": "Ket never saw the request",
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "edge_region": {
+                "description": "Railway's region, or Cloudflare's data center (FRA)",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "edge_request_id": {
+                "description": "Railway's request id, or Cloudflare's ray id without the data center",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "host": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "ip": {
+                "description": "per the env's ip_mode; null without pii:read",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "method": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "path": {
+                "description": "query string stripped",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "replica_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "request_id": {
+                "description": "Ket's `req_` (null: edge only)",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "response_details": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "rx_bytes": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "service_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "status": {
+                "description": "the status the client got from the edge",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "total_ms": {
+                "description": "total time at the edge",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "ts": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "tx_bytes": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "upstream_address": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "upstream_errors": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "upstream_ms": {
+                "description": "time upstream (Ket)",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "upstream_proto": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "user_agent": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "security": {
+            "description": "Cloudflare only: the firewall events of the ray id, newest first",
+            "items": {
+              "properties": {
+                "action": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "rule": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "rule_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "source": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "ts": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "source": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "spans_imported": {
+            "description": "edge spans imported by this call",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "worker": {
+            "description": "Cloudflare only: the Worker's run",
+            "properties": {
+              "cpu_ms": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "outcome": {
+                "description": "ok, exception, exceededCpu, canceled, ...",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "script": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "wall_ms": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Get Cloudflare's side of an env-less request"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
         "io.ket/op": "environments.create",
         "io.ket/permission": "projects:admin",
         "io.ket/risk": "write",
@@ -193151,6 +195607,14 @@
           },
           "cloudflare_items_per_min": {
             "description": "KET_CLOUDFLARE_ITEMS_PER_MIN; null clears back to the default",
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "cloudflare_join_window_s": {
+            "description": "KET_CLOUDFLARE_JOIN_WINDOW_S; null clears back to the default",
             "minimum": 1,
             "type": [
               "integer",
@@ -199095,14 +201559,14 @@
         "description": "the edge the request came through (null: none)",
         "properties": {
           "available": {
-            "description": "false: the edge's log is not available (not indexed yet or past its retention)",
+            "description": "false: no HTTP log (Railway: not indexed yet or past its retention; Cloudflare: no Logpush row arrived)",
             "type": [
               "boolean",
               "null"
             ]
           },
           "console_url": {
-            "description": "the service in Railway's dashboard (null off Railway)",
+            "description": "the service in Railway's dashboard, or the page of Cloudflare's to look at",
             "type": [
               "string",
               "null"
@@ -199116,8 +201580,112 @@
             ]
           },
           "http_log": {
-            "description": "Railway's HTTP log of the request",
+            "description": "the edge's HTTP log of the request",
             "properties": {
+              "cloudflare": {
+                "description": "what only Cloudflare says (null on Railway)",
+                "properties": {
+                  "cache_status": {
+                    "description": "hit, miss, dynamic, bypass, ...",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "origin_status": {
+                    "description": "what the origin answered (null: no answer, or not asked)",
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "parent_ray_id": {
+                    "description": "the ray id of the request whose Worker made this one",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "security_action": {
+                    "description": "block, managedChallenge, log, ...",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "security_rule": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "security_rule_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "security_source": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "tls_protocol": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "ttfb_ms": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "worker_cpu_ms": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "worker_script": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "worker_status": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "worker_subrequest": {
+                    "description": "a Worker made the request",
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "worker_wall_ms": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "zone": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
               "deployment_id": {
                 "type": [
                   "string",
@@ -199125,6 +201693,12 @@
                 ]
               },
               "downstream_proto": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "edge_kind": {
                 "type": [
                   "string",
                   "null"
@@ -199138,12 +201712,14 @@
                 ]
               },
               "edge_region": {
+                "description": "Railway's region, or Cloudflare's data center (FRA)",
                 "type": [
                   "string",
                   "null"
                 ]
               },
               "edge_request_id": {
+                "description": "Railway's request id, or Cloudflare's ray id without the data center",
                 "type": [
                   "string",
                   "null"
@@ -199269,6 +201845,51 @@
               "null"
             ]
           },
+          "security": {
+            "description": "Cloudflare only: the firewall events of the ray id, newest first",
+            "items": {
+              "properties": {
+                "action": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "rule": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "rule_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "source": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "ts": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "source": {
             "type": [
               "string",
@@ -199279,6 +201900,40 @@
             "description": "edge spans imported by this call",
             "type": [
               "number",
+              "null"
+            ]
+          },
+          "worker": {
+            "description": "Cloudflare only: the Worker's run",
+            "properties": {
+              "cpu_ms": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "outcome": {
+                "description": "ok, exception, exceededCpu, canceled, ...",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "script": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "wall_ms": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
               "null"
             ]
           }
@@ -199314,11 +201969,20 @@
             "maxLength": 64,
             "type": "string"
           },
+          "edge_kind": {
+            "description": "only this edge's logs (default both)",
+            "enum": [
+              "railway",
+              "cloudflare"
+            ],
+            "type": "string"
+          },
           "edge_only": {
             "description": "true: only requests Ket never saw; false: only requests Ket kept",
             "type": "boolean"
           },
           "edge_region": {
+            "description": "a Railway region or a Cloudflare data center (FRA)",
             "maxLength": 64,
             "type": "string"
           },
@@ -199371,8 +202035,112 @@
         "properties": {
           "logs": {
             "items": {
-              "description": "Railway's HTTP log of the request",
+              "description": "the edge's HTTP log of the request",
               "properties": {
+                "cloudflare": {
+                  "description": "what only Cloudflare says (null on Railway)",
+                  "properties": {
+                    "cache_status": {
+                      "description": "hit, miss, dynamic, bypass, ...",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "origin_status": {
+                      "description": "what the origin answered (null: no answer, or not asked)",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "parent_ray_id": {
+                      "description": "the ray id of the request whose Worker made this one",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "security_action": {
+                      "description": "block, managedChallenge, log, ...",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "security_rule": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "security_rule_id": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "security_source": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "tls_protocol": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "ttfb_ms": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "worker_cpu_ms": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "worker_script": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "worker_status": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "worker_subrequest": {
+                      "description": "a Worker made the request",
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "worker_wall_ms": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "zone": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
                 "deployment_id": {
                   "type": [
                     "string",
@@ -199380,6 +202148,12 @@
                   ]
                 },
                 "downstream_proto": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "edge_kind": {
                   "type": [
                     "string",
                     "null"
@@ -199393,12 +202167,14 @@
                   ]
                 },
                 "edge_region": {
+                  "description": "Railway's region, or Cloudflare's data center (FRA)",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "edge_request_id": {
+                  "description": "Railway's request id, or Cloudflare's ray id without the data center",
                   "type": [
                     "string",
                     "null"
@@ -203324,14 +206100,14 @@
             "description": "the edge the request came through (null: none)",
             "properties": {
               "available": {
-                "description": "false: the edge's log is not available (not indexed yet or past its retention)",
+                "description": "false: no HTTP log (Railway: not indexed yet or past its retention; Cloudflare: no Logpush row arrived)",
                 "type": [
                   "boolean",
                   "null"
                 ]
               },
               "console_url": {
-                "description": "the service in Railway's dashboard (null off Railway)",
+                "description": "the service in Railway's dashboard, or the page of Cloudflare's to look at",
                 "type": [
                   "string",
                   "null"
@@ -203345,8 +206121,112 @@
                 ]
               },
               "http_log": {
-                "description": "Railway's HTTP log of the request",
+                "description": "the edge's HTTP log of the request",
                 "properties": {
+                  "cloudflare": {
+                    "description": "what only Cloudflare says (null on Railway)",
+                    "properties": {
+                      "cache_status": {
+                        "description": "hit, miss, dynamic, bypass, ...",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "origin_status": {
+                        "description": "what the origin answered (null: no answer, or not asked)",
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "parent_ray_id": {
+                        "description": "the ray id of the request whose Worker made this one",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "security_action": {
+                        "description": "block, managedChallenge, log, ...",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "security_rule": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "security_rule_id": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "security_source": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "tls_protocol": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "ttfb_ms": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "worker_cpu_ms": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "worker_script": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "worker_status": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "worker_subrequest": {
+                        "description": "a Worker made the request",
+                        "type": [
+                          "boolean",
+                          "null"
+                        ]
+                      },
+                      "worker_wall_ms": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "zone": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "type": [
+                      "object",
+                      "null"
+                    ]
+                  },
                   "deployment_id": {
                     "type": [
                       "string",
@@ -203354,6 +206234,12 @@
                     ]
                   },
                   "downstream_proto": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "edge_kind": {
                     "type": [
                       "string",
                       "null"
@@ -203367,12 +206253,14 @@
                     ]
                   },
                   "edge_region": {
+                    "description": "Railway's region, or Cloudflare's data center (FRA)",
                     "type": [
                       "string",
                       "null"
                     ]
                   },
                   "edge_request_id": {
+                    "description": "Railway's request id, or Cloudflare's ray id without the data center",
                     "type": [
                       "string",
                       "null"
@@ -203498,6 +206386,51 @@
                   "null"
                 ]
               },
+              "security": {
+                "description": "Cloudflare only: the firewall events of the ray id, newest first",
+                "items": {
+                  "properties": {
+                    "action": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "rule": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "rule_id": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "source": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "ts": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
               "source": {
                 "type": [
                   "string",
@@ -203508,6 +206441,40 @@
                 "description": "edge spans imported by this call",
                 "type": [
                   "number",
+                  "null"
+                ]
+              },
+              "worker": {
+                "description": "Cloudflare only: the Worker's run",
+                "properties": {
+                  "cpu_ms": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "outcome": {
+                    "description": "ok, exception, exceededCpu, canceled, ...",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "script": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "wall_ms": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  }
+                },
+                "type": [
+                  "object",
                   "null"
                 ]
               }
@@ -203901,7 +206868,7 @@
                 ]
               },
               "edge_kind": {
-                "description": "railway when it came through Railway's edge",
+                "description": "railway or cloudflare: the edge it came through",
                 "type": [
                   "string",
                   "null"
@@ -203915,14 +206882,14 @@
                 ]
               },
               "edge_region": {
-                "description": "the edge's region (X-Railway-Edge)",
+                "description": "the edge's region (X-Railway-Edge, or Cloudflare's data center)",
                 "type": [
                   "string",
                   "null"
                 ]
               },
               "edge_request_id": {
-                "description": "the edge's request id (X-Railway-Request-Id)",
+                "description": "the edge's request id (X-Railway-Request-Id, or Cloudflare's CF-Ray)",
                 "type": [
                   "string",
                   "null"
@@ -204218,15 +207185,15 @@
             "type": "string"
           },
           "edge_kind": {
-            "description": "railway: came through Railway's edge",
+            "description": "railway or cloudflare: came through that edge",
             "type": "string"
           },
           "edge_region": {
-            "description": "the edge's region, e.g. us-west2",
+            "description": "the edge's region, e.g. us-west2, or a Cloudflare data center, e.g. FRA",
             "type": "string"
           },
           "edge_request_id": {
-            "description": "the edge's request id",
+            "description": "the edge's request id; a Cloudflare ray id with or without its data center",
             "type": "string"
           },
           "error_code": {
@@ -204265,6 +207232,7 @@
             "enum": [
               "agent_run",
               "ai_request",
+              "cloudflare_ray",
               "crash",
               "customer_trace",
               "event_batch",
@@ -204471,7 +207439,7 @@
                   ]
                 },
                 "edge_kind": {
-                  "description": "railway when it came through Railway's edge",
+                  "description": "railway or cloudflare: the edge it came through",
                   "type": [
                     "string",
                     "null"
@@ -204485,14 +207453,14 @@
                   ]
                 },
                 "edge_region": {
-                  "description": "the edge's region (X-Railway-Edge)",
+                  "description": "the edge's region (X-Railway-Edge, or Cloudflare's data center)",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "edge_request_id": {
-                  "description": "the edge's request id (X-Railway-Request-Id)",
+                  "description": "the edge's request id (X-Railway-Request-Id, or Cloudflare's CF-Ray)",
                   "type": [
                     "string",
                     "null"

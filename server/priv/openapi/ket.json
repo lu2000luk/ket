@@ -7115,7 +7115,7 @@
             "x-validate": null
           },
           "edge_request_id": {
-            "description": "the edge's request id (X-Railway-Request-Id)",
+            "description": "the edge's request id (X-Railway-Request-Id, or Cloudflare's CF-Ray)",
             "nullable": true,
             "type": "string",
             "x-struct": null,
@@ -7127,7 +7127,7 @@
             "x-validate": null
           },
           "edge_region": {
-            "description": "the edge's region (X-Railway-Edge)",
+            "description": "the edge's region (X-Railway-Edge, or Cloudflare's data center)",
             "nullable": true,
             "type": "string",
             "x-struct": null,
@@ -7347,7 +7347,7 @@
             "x-validate": null
           },
           "edge_kind": {
-            "description": "railway when it came through Railway's edge",
+            "description": "railway or cloudflare: the edge it came through",
             "nullable": true,
             "type": "string",
             "x-struct": null,
@@ -15795,6 +15795,387 @@
         "title": "ObsSourcesOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Obs.Sources.Output",
+        "x-validate": null
+      },
+      "CloudflareEdgeHttpLogOutput": {
+        "description": "the edge the request came through (null: none)",
+        "nullable": false,
+        "properties": {
+          "available": {
+            "description": "false: no HTTP log (Railway: not indexed yet or past its retention; Cloudflare: no Logpush row arrived)",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "console_url": {
+            "description": "the service in Railway's dashboard, or the page of Cloudflare's to look at",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "fetched_at": {
+            "description": "set when this call fetched the log from Railway",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "http_log": {
+            "description": "the edge's HTTP log of the request",
+            "nullable": true,
+            "properties": {
+              "cloudflare": {
+                "description": "what only Cloudflare says (null on Railway)",
+                "nullable": true,
+                "properties": {
+                  "cache_status": {
+                    "description": "hit, miss, dynamic, bypass, ...",
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "origin_status": {
+                    "description": "what the origin answered (null: no answer, or not asked)",
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "parent_ray_id": {
+                    "description": "the ray id of the request whose Worker made this one",
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "security_action": {
+                    "description": "block, managedChallenge, log, ...",
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "security_rule": {
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "security_rule_id": {
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "security_source": {
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "tls_protocol": {
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "ttfb_ms": {
+                    "nullable": true,
+                    "type": "number",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "worker_cpu_ms": {
+                    "nullable": true,
+                    "type": "number",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "worker_script": {
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "worker_status": {
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "worker_subrequest": {
+                    "description": "a Worker made the request",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "worker_wall_ms": {
+                    "nullable": true,
+                    "type": "number",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "zone": {
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "deployment_id": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "downstream_proto": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "edge_kind": {
+                "enum": [
+                  "railway",
+                  "cloudflare"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "edge_only": {
+                "description": "Ket never saw the request",
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "edge_region": {
+                "description": "Railway's region, or Cloudflare's data center (FRA)",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "edge_request_id": {
+                "description": "Railway's request id, or Cloudflare's ray id without the data center",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "host": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "ip": {
+                "description": "per the env's ip_mode; null without pii:read",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "method": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "path": {
+                "description": "query string stripped",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "replica_id": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "request_id": {
+                "description": "Ket's `req_` (null: edge only)",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "response_details": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "rx_bytes": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "service_id": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "status": {
+                "description": "the status the client got from the edge",
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "total_ms": {
+                "description": "total time at the edge",
+                "type": "number",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "ts": {
+                "format": "date-time",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "tx_bytes": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "upstream_address": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "upstream_errors": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "upstream_ms": {
+                "description": "time upstream (Ket)",
+                "type": "number",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "upstream_proto": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "user_agent": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "security": {
+            "description": "Cloudflare only: the firewall events of the ray id, newest first",
+            "items": {
+              "properties": {
+                "action": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "rule": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "rule_id": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "source": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "ts": {
+                  "format": "date-time",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "source": {
+            "enum": [
+              "railway",
+              "cloudflare"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "spans_imported": {
+            "description": "edge spans imported by this call",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "worker": {
+            "description": "Cloudflare only: the Worker's run",
+            "nullable": true,
+            "properties": {
+              "cpu_ms": {
+                "nullable": true,
+                "type": "number",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "outcome": {
+                "description": "ok, exception, exceededCpu, canceled, ...",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "script": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "wall_ms": {
+                "nullable": true,
+                "type": "number",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "CloudflareEdgeHttpLogOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.CloudflareEdge.HttpLog.Output",
         "x-validate": null
       },
       "DocsScriptApiOutput": {
@@ -25653,12 +26034,14 @@
             "x-validate": null
           },
           "created_at": {
+            "description": "when the row was written",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
             "x-validate": null
           },
           "created_by": {
+            "description": "the member, key or script id, or the Grafana login; null: automatic",
             "nullable": true,
             "type": "string",
             "x-struct": null,
@@ -25679,6 +26062,38 @@
             "x-struct": null,
             "x-validate": null
           },
+          "grafana": {
+            "description": "its copies in Grafana, one per `grafana` integration that syncs it",
+            "items": {
+              "properties": {
+                "deleted": {
+                  "description": "deleted in Grafana, so hidden here (annotations.unhide creates it again)",
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "integration_id": {
+                  "description": "`int_` id",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "url": {
+                  "description": "where it shows in Grafana",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
           "hidden": {
             "description": "hidden by a member (annotations.hide)",
             "type": "boolean",
@@ -25686,6 +26101,7 @@
             "x-validate": null
           },
           "hidden_at": {
+            "description": "when it was hidden",
             "format": "date-time",
             "nullable": true,
             "type": "string",
@@ -25699,6 +26115,7 @@
             "x-validate": null
           },
           "kind": {
+            "description": "what it marks: manual (a member's note), api, grafana or an automatic kind",
             "enum": [
               "manual",
               "deploy",
@@ -25724,11 +26141,13 @@
             "x-validate": null
           },
           "project_id": {
+            "description": "`prj_` id",
             "type": "string",
             "x-struct": null,
             "x-validate": null
           },
           "scope": {
+            "description": "where it shows: every time chart, one dashboard's tiles or one insight",
             "enum": [
               "project",
               "dashboard",
@@ -25746,6 +26165,7 @@
             "x-validate": null
           },
           "source": {
+            "description": "what wrote it",
             "enum": [
               "member",
               "api",
@@ -25767,12 +26187,14 @@
             "x-validate": null
           },
           "starts_at": {
+            "description": "the moment, or the start of the range",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
             "x-validate": null
           },
           "tags": {
+            "description": "labels to filter by, here and in Grafana",
             "items": {
               "type": "string",
               "x-struct": null,
@@ -25789,12 +26211,14 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when the row last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
             "x-validate": null
           },
           "url": {
+            "description": "a link to what it marks",
             "nullable": true,
             "type": "string",
             "x-struct": null,
@@ -31965,9 +32389,112 @@
         "properties": {
           "logs": {
             "items": {
-              "description": "Railway's HTTP log of the request",
+              "description": "the edge's HTTP log of the request",
               "nullable": true,
               "properties": {
+                "cloudflare": {
+                  "description": "what only Cloudflare says (null on Railway)",
+                  "nullable": true,
+                  "properties": {
+                    "cache_status": {
+                      "description": "hit, miss, dynamic, bypass, ...",
+                      "nullable": true,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "origin_status": {
+                      "description": "what the origin answered (null: no answer, or not asked)",
+                      "nullable": true,
+                      "type": "integer",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "parent_ray_id": {
+                      "description": "the ray id of the request whose Worker made this one",
+                      "nullable": true,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "security_action": {
+                      "description": "block, managedChallenge, log, ...",
+                      "nullable": true,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "security_rule": {
+                      "nullable": true,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "security_rule_id": {
+                      "nullable": true,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "security_source": {
+                      "nullable": true,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "tls_protocol": {
+                      "nullable": true,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "ttfb_ms": {
+                      "nullable": true,
+                      "type": "number",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "worker_cpu_ms": {
+                      "nullable": true,
+                      "type": "number",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "worker_script": {
+                      "nullable": true,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "worker_status": {
+                      "nullable": true,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "worker_subrequest": {
+                      "description": "a Worker made the request",
+                      "type": "boolean",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "worker_wall_ms": {
+                      "nullable": true,
+                      "type": "number",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "zone": {
+                      "nullable": true,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    }
+                  },
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
                 "deployment_id": {
                   "nullable": true,
                   "type": "string",
@@ -31980,6 +32507,15 @@
                   "x-struct": null,
                   "x-validate": null
                 },
+                "edge_kind": {
+                  "enum": [
+                    "railway",
+                    "cloudflare"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
                 "edge_only": {
                   "description": "Ket never saw the request",
                   "type": "boolean",
@@ -31987,12 +32523,14 @@
                   "x-validate": null
                 },
                 "edge_region": {
+                  "description": "Railway's region, or Cloudflare's data center (FRA)",
                   "nullable": true,
                   "type": "string",
                   "x-struct": null,
                   "x-validate": null
                 },
                 "edge_request_id": {
+                  "description": "Railway's request id, or Cloudflare's ray id without the data center",
                   "type": "string",
                   "x-struct": null,
                   "x-validate": null
@@ -42819,13 +43357,13 @@
         "nullable": false,
         "properties": {
           "available": {
-            "description": "false: the edge's log is not available (not indexed yet or past its retention)",
+            "description": "false: no HTTP log (Railway: not indexed yet or past its retention; Cloudflare: no Logpush row arrived)",
             "type": "boolean",
             "x-struct": null,
             "x-validate": null
           },
           "console_url": {
-            "description": "the service in Railway's dashboard (null off Railway)",
+            "description": "the service in Railway's dashboard, or the page of Cloudflare's to look at",
             "nullable": true,
             "type": "string",
             "x-struct": null,
@@ -42840,9 +43378,112 @@
             "x-validate": null
           },
           "http_log": {
-            "description": "Railway's HTTP log of the request",
+            "description": "the edge's HTTP log of the request",
             "nullable": true,
             "properties": {
+              "cloudflare": {
+                "description": "what only Cloudflare says (null on Railway)",
+                "nullable": true,
+                "properties": {
+                  "cache_status": {
+                    "description": "hit, miss, dynamic, bypass, ...",
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "origin_status": {
+                    "description": "what the origin answered (null: no answer, or not asked)",
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "parent_ray_id": {
+                    "description": "the ray id of the request whose Worker made this one",
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "security_action": {
+                    "description": "block, managedChallenge, log, ...",
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "security_rule": {
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "security_rule_id": {
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "security_source": {
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "tls_protocol": {
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "ttfb_ms": {
+                    "nullable": true,
+                    "type": "number",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "worker_cpu_ms": {
+                    "nullable": true,
+                    "type": "number",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "worker_script": {
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "worker_status": {
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "worker_subrequest": {
+                    "description": "a Worker made the request",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "worker_wall_ms": {
+                    "nullable": true,
+                    "type": "number",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "zone": {
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": null,
+                "x-validate": null
+              },
               "deployment_id": {
                 "nullable": true,
                 "type": "string",
@@ -42855,6 +43496,15 @@
                 "x-struct": null,
                 "x-validate": null
               },
+              "edge_kind": {
+                "enum": [
+                  "railway",
+                  "cloudflare"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
               "edge_only": {
                 "description": "Ket never saw the request",
                 "type": "boolean",
@@ -42862,12 +43512,14 @@
                 "x-validate": null
               },
               "edge_region": {
+                "description": "Railway's region, or Cloudflare's data center (FRA)",
                 "nullable": true,
                 "type": "string",
                 "x-struct": null,
                 "x-validate": null
               },
               "edge_request_id": {
+                "description": "Railway's request id, or Cloudflare's ray id without the data center",
                 "type": "string",
                 "x-struct": null,
                 "x-validate": null
@@ -42984,9 +43636,52 @@
             "x-struct": null,
             "x-validate": null
           },
+          "security": {
+            "description": "Cloudflare only: the firewall events of the ray id, newest first",
+            "items": {
+              "properties": {
+                "action": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "rule": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "rule_id": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "source": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "ts": {
+                  "format": "date-time",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
           "source": {
             "enum": [
-              "railway"
+              "railway",
+              "cloudflare"
             ],
             "type": "string",
             "x-struct": null,
@@ -42995,6 +43690,40 @@
           "spans_imported": {
             "description": "edge spans imported by this call",
             "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "worker": {
+            "description": "Cloudflare only: the Worker's run",
+            "nullable": true,
+            "properties": {
+              "cpu_ms": {
+                "nullable": true,
+                "type": "number",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "outcome": {
+                "description": "ok, exception, exceededCpu, canceled, ...",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "script": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "wall_ms": {
+                "nullable": true,
+                "type": "number",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
             "x-struct": null,
             "x-validate": null
           }
@@ -44546,13 +45275,13 @@
             "nullable": true,
             "properties": {
               "available": {
-                "description": "false: the edge's log is not available (not indexed yet or past its retention)",
+                "description": "false: no HTTP log (Railway: not indexed yet or past its retention; Cloudflare: no Logpush row arrived)",
                 "type": "boolean",
                 "x-struct": null,
                 "x-validate": null
               },
               "console_url": {
-                "description": "the service in Railway's dashboard (null off Railway)",
+                "description": "the service in Railway's dashboard, or the page of Cloudflare's to look at",
                 "nullable": true,
                 "type": "string",
                 "x-struct": null,
@@ -44567,9 +45296,112 @@
                 "x-validate": null
               },
               "http_log": {
-                "description": "Railway's HTTP log of the request",
+                "description": "the edge's HTTP log of the request",
                 "nullable": true,
                 "properties": {
+                  "cloudflare": {
+                    "description": "what only Cloudflare says (null on Railway)",
+                    "nullable": true,
+                    "properties": {
+                      "cache_status": {
+                        "description": "hit, miss, dynamic, bypass, ...",
+                        "nullable": true,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "origin_status": {
+                        "description": "what the origin answered (null: no answer, or not asked)",
+                        "nullable": true,
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "parent_ray_id": {
+                        "description": "the ray id of the request whose Worker made this one",
+                        "nullable": true,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "security_action": {
+                        "description": "block, managedChallenge, log, ...",
+                        "nullable": true,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "security_rule": {
+                        "nullable": true,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "security_rule_id": {
+                        "nullable": true,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "security_source": {
+                        "nullable": true,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "tls_protocol": {
+                        "nullable": true,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "ttfb_ms": {
+                        "nullable": true,
+                        "type": "number",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "worker_cpu_ms": {
+                        "nullable": true,
+                        "type": "number",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "worker_script": {
+                        "nullable": true,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "worker_status": {
+                        "nullable": true,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "worker_subrequest": {
+                        "description": "a Worker made the request",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "worker_wall_ms": {
+                        "nullable": true,
+                        "type": "number",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "zone": {
+                        "nullable": true,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "deployment_id": {
                     "nullable": true,
                     "type": "string",
@@ -44582,6 +45414,15 @@
                     "x-struct": null,
                     "x-validate": null
                   },
+                  "edge_kind": {
+                    "enum": [
+                      "railway",
+                      "cloudflare"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "edge_only": {
                     "description": "Ket never saw the request",
                     "type": "boolean",
@@ -44589,12 +45430,14 @@
                     "x-validate": null
                   },
                   "edge_region": {
+                    "description": "Railway's region, or Cloudflare's data center (FRA)",
                     "nullable": true,
                     "type": "string",
                     "x-struct": null,
                     "x-validate": null
                   },
                   "edge_request_id": {
+                    "description": "Railway's request id, or Cloudflare's ray id without the data center",
                     "type": "string",
                     "x-struct": null,
                     "x-validate": null
@@ -44711,9 +45554,52 @@
                 "x-struct": null,
                 "x-validate": null
               },
+              "security": {
+                "description": "Cloudflare only: the firewall events of the ray id, newest first",
+                "items": {
+                  "properties": {
+                    "action": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "rule": {
+                      "nullable": true,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "rule_id": {
+                      "nullable": true,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "source": {
+                      "nullable": true,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "ts": {
+                      "format": "date-time",
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    }
+                  },
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              },
               "source": {
                 "enum": [
-                  "railway"
+                  "railway",
+                  "cloudflare"
                 ],
                 "type": "string",
                 "x-struct": null,
@@ -44722,6 +45608,40 @@
               "spans_imported": {
                 "description": "edge spans imported by this call",
                 "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "worker": {
+                "description": "Cloudflare only: the Worker's run",
+                "nullable": true,
+                "properties": {
+                  "cpu_ms": {
+                    "nullable": true,
+                    "type": "number",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "outcome": {
+                    "description": "ok, exception, exceededCpu, canceled, ...",
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "script": {
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "wall_ms": {
+                    "nullable": true,
+                    "type": "number",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
                 "x-struct": null,
                 "x-validate": null
               }
@@ -58594,6 +59514,387 @@
         "x-struct": "Elixir.Ket.Ops.Messaging.SettingsView",
         "x-validate": null
       },
+      "CloudflareEdgeHttpLogInstanceOutput": {
+        "description": "the edge the request came through (null: none)",
+        "nullable": false,
+        "properties": {
+          "available": {
+            "description": "false: no HTTP log (Railway: not indexed yet or past its retention; Cloudflare: no Logpush row arrived)",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "console_url": {
+            "description": "the service in Railway's dashboard, or the page of Cloudflare's to look at",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "fetched_at": {
+            "description": "set when this call fetched the log from Railway",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "http_log": {
+            "description": "the edge's HTTP log of the request",
+            "nullable": true,
+            "properties": {
+              "cloudflare": {
+                "description": "what only Cloudflare says (null on Railway)",
+                "nullable": true,
+                "properties": {
+                  "cache_status": {
+                    "description": "hit, miss, dynamic, bypass, ...",
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "origin_status": {
+                    "description": "what the origin answered (null: no answer, or not asked)",
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "parent_ray_id": {
+                    "description": "the ray id of the request whose Worker made this one",
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "security_action": {
+                    "description": "block, managedChallenge, log, ...",
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "security_rule": {
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "security_rule_id": {
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "security_source": {
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "tls_protocol": {
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "ttfb_ms": {
+                    "nullable": true,
+                    "type": "number",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "worker_cpu_ms": {
+                    "nullable": true,
+                    "type": "number",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "worker_script": {
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "worker_status": {
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "worker_subrequest": {
+                    "description": "a Worker made the request",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "worker_wall_ms": {
+                    "nullable": true,
+                    "type": "number",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "zone": {
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "deployment_id": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "downstream_proto": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "edge_kind": {
+                "enum": [
+                  "railway",
+                  "cloudflare"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "edge_only": {
+                "description": "Ket never saw the request",
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "edge_region": {
+                "description": "Railway's region, or Cloudflare's data center (FRA)",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "edge_request_id": {
+                "description": "Railway's request id, or Cloudflare's ray id without the data center",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "host": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "ip": {
+                "description": "per the env's ip_mode; null without pii:read",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "method": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "path": {
+                "description": "query string stripped",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "replica_id": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "request_id": {
+                "description": "Ket's `req_` (null: edge only)",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "response_details": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "rx_bytes": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "service_id": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "status": {
+                "description": "the status the client got from the edge",
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "total_ms": {
+                "description": "total time at the edge",
+                "type": "number",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "ts": {
+                "format": "date-time",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "tx_bytes": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "upstream_address": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "upstream_errors": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "upstream_ms": {
+                "description": "time upstream (Ket)",
+                "type": "number",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "upstream_proto": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "user_agent": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "security": {
+            "description": "Cloudflare only: the firewall events of the ray id, newest first",
+            "items": {
+              "properties": {
+                "action": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "rule": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "rule_id": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "source": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "ts": {
+                  "format": "date-time",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "source": {
+            "enum": [
+              "railway",
+              "cloudflare"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "spans_imported": {
+            "description": "edge spans imported by this call",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "worker": {
+            "description": "Cloudflare only: the Worker's run",
+            "nullable": true,
+            "properties": {
+              "cpu_ms": {
+                "nullable": true,
+                "type": "number",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "outcome": {
+                "description": "ok, exception, exceededCpu, canceled, ...",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "script": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "wall_ms": {
+                "nullable": true,
+                "type": "number",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "CloudflareEdgeHttpLogInstanceOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.CloudflareEdge.HttpLogInstance.Output",
+        "x-validate": null
+      },
       "FlagsStaleReportOutput": {
         "properties": {
           "flags": {
@@ -69808,13 +71109,13 @@
             "nullable": true,
             "properties": {
               "available": {
-                "description": "false: the edge's log is not available (not indexed yet or past its retention)",
+                "description": "false: no HTTP log (Railway: not indexed yet or past its retention; Cloudflare: no Logpush row arrived)",
                 "type": "boolean",
                 "x-struct": null,
                 "x-validate": null
               },
               "console_url": {
-                "description": "the service in Railway's dashboard (null off Railway)",
+                "description": "the service in Railway's dashboard, or the page of Cloudflare's to look at",
                 "nullable": true,
                 "type": "string",
                 "x-struct": null,
@@ -69829,9 +71130,112 @@
                 "x-validate": null
               },
               "http_log": {
-                "description": "Railway's HTTP log of the request",
+                "description": "the edge's HTTP log of the request",
                 "nullable": true,
                 "properties": {
+                  "cloudflare": {
+                    "description": "what only Cloudflare says (null on Railway)",
+                    "nullable": true,
+                    "properties": {
+                      "cache_status": {
+                        "description": "hit, miss, dynamic, bypass, ...",
+                        "nullable": true,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "origin_status": {
+                        "description": "what the origin answered (null: no answer, or not asked)",
+                        "nullable": true,
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "parent_ray_id": {
+                        "description": "the ray id of the request whose Worker made this one",
+                        "nullable": true,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "security_action": {
+                        "description": "block, managedChallenge, log, ...",
+                        "nullable": true,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "security_rule": {
+                        "nullable": true,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "security_rule_id": {
+                        "nullable": true,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "security_source": {
+                        "nullable": true,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "tls_protocol": {
+                        "nullable": true,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "ttfb_ms": {
+                        "nullable": true,
+                        "type": "number",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "worker_cpu_ms": {
+                        "nullable": true,
+                        "type": "number",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "worker_script": {
+                        "nullable": true,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "worker_status": {
+                        "nullable": true,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "worker_subrequest": {
+                        "description": "a Worker made the request",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "worker_wall_ms": {
+                        "nullable": true,
+                        "type": "number",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "zone": {
+                        "nullable": true,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "deployment_id": {
                     "nullable": true,
                     "type": "string",
@@ -69844,6 +71248,15 @@
                     "x-struct": null,
                     "x-validate": null
                   },
+                  "edge_kind": {
+                    "enum": [
+                      "railway",
+                      "cloudflare"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "edge_only": {
                     "description": "Ket never saw the request",
                     "type": "boolean",
@@ -69851,12 +71264,14 @@
                     "x-validate": null
                   },
                   "edge_region": {
+                    "description": "Railway's region, or Cloudflare's data center (FRA)",
                     "nullable": true,
                     "type": "string",
                     "x-struct": null,
                     "x-validate": null
                   },
                   "edge_request_id": {
+                    "description": "Railway's request id, or Cloudflare's ray id without the data center",
                     "type": "string",
                     "x-struct": null,
                     "x-validate": null
@@ -69973,9 +71388,52 @@
                 "x-struct": null,
                 "x-validate": null
               },
+              "security": {
+                "description": "Cloudflare only: the firewall events of the ray id, newest first",
+                "items": {
+                  "properties": {
+                    "action": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "rule": {
+                      "nullable": true,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "rule_id": {
+                      "nullable": true,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "source": {
+                      "nullable": true,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "ts": {
+                      "format": "date-time",
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    }
+                  },
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              },
               "source": {
                 "enum": [
-                  "railway"
+                  "railway",
+                  "cloudflare"
                 ],
                 "type": "string",
                 "x-struct": null,
@@ -69984,6 +71442,40 @@
               "spans_imported": {
                 "description": "edge spans imported by this call",
                 "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "worker": {
+                "description": "Cloudflare only: the Worker's run",
+                "nullable": true,
+                "properties": {
+                  "cpu_ms": {
+                    "nullable": true,
+                    "type": "number",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "outcome": {
+                    "description": "ok, exception, exceededCpu, canceled, ...",
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "script": {
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "wall_ms": {
+                    "nullable": true,
+                    "type": "number",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
                 "x-struct": null,
                 "x-validate": null
               }
@@ -70890,13 +72382,13 @@
         "nullable": false,
         "properties": {
           "available": {
-            "description": "false: the edge's log is not available (not indexed yet or past its retention)",
+            "description": "false: no HTTP log (Railway: not indexed yet or past its retention; Cloudflare: no Logpush row arrived)",
             "type": "boolean",
             "x-struct": null,
             "x-validate": null
           },
           "console_url": {
-            "description": "the service in Railway's dashboard (null off Railway)",
+            "description": "the service in Railway's dashboard, or the page of Cloudflare's to look at",
             "nullable": true,
             "type": "string",
             "x-struct": null,
@@ -70911,9 +72403,112 @@
             "x-validate": null
           },
           "http_log": {
-            "description": "Railway's HTTP log of the request",
+            "description": "the edge's HTTP log of the request",
             "nullable": true,
             "properties": {
+              "cloudflare": {
+                "description": "what only Cloudflare says (null on Railway)",
+                "nullable": true,
+                "properties": {
+                  "cache_status": {
+                    "description": "hit, miss, dynamic, bypass, ...",
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "origin_status": {
+                    "description": "what the origin answered (null: no answer, or not asked)",
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "parent_ray_id": {
+                    "description": "the ray id of the request whose Worker made this one",
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "security_action": {
+                    "description": "block, managedChallenge, log, ...",
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "security_rule": {
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "security_rule_id": {
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "security_source": {
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "tls_protocol": {
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "ttfb_ms": {
+                    "nullable": true,
+                    "type": "number",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "worker_cpu_ms": {
+                    "nullable": true,
+                    "type": "number",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "worker_script": {
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "worker_status": {
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "worker_subrequest": {
+                    "description": "a Worker made the request",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "worker_wall_ms": {
+                    "nullable": true,
+                    "type": "number",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "zone": {
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": null,
+                "x-validate": null
+              },
               "deployment_id": {
                 "nullable": true,
                 "type": "string",
@@ -70926,6 +72521,15 @@
                 "x-struct": null,
                 "x-validate": null
               },
+              "edge_kind": {
+                "enum": [
+                  "railway",
+                  "cloudflare"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
               "edge_only": {
                 "description": "Ket never saw the request",
                 "type": "boolean",
@@ -70933,12 +72537,14 @@
                 "x-validate": null
               },
               "edge_region": {
+                "description": "Railway's region, or Cloudflare's data center (FRA)",
                 "nullable": true,
                 "type": "string",
                 "x-struct": null,
                 "x-validate": null
               },
               "edge_request_id": {
+                "description": "Railway's request id, or Cloudflare's ray id without the data center",
                 "type": "string",
                 "x-struct": null,
                 "x-validate": null
@@ -71055,9 +72661,52 @@
             "x-struct": null,
             "x-validate": null
           },
+          "security": {
+            "description": "Cloudflare only: the firewall events of the ray id, newest first",
+            "items": {
+              "properties": {
+                "action": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "rule": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "rule_id": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "source": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "ts": {
+                  "format": "date-time",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
           "source": {
             "enum": [
-              "railway"
+              "railway",
+              "cloudflare"
             ],
             "type": "string",
             "x-struct": null,
@@ -71066,6 +72715,40 @@
           "spans_imported": {
             "description": "edge spans imported by this call",
             "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "worker": {
+            "description": "Cloudflare only: the Worker's run",
+            "nullable": true,
+            "properties": {
+              "cpu_ms": {
+                "nullable": true,
+                "type": "number",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "outcome": {
+                "description": "ok, exception, exceededCpu, canceled, ...",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "script": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "wall_ms": {
+                "nullable": true,
+                "type": "number",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
             "x-struct": null,
             "x-validate": null
           }
@@ -72302,9 +73985,112 @@
         "properties": {
           "logs": {
             "items": {
-              "description": "Railway's HTTP log of the request",
+              "description": "the edge's HTTP log of the request",
               "nullable": true,
               "properties": {
+                "cloudflare": {
+                  "description": "what only Cloudflare says (null on Railway)",
+                  "nullable": true,
+                  "properties": {
+                    "cache_status": {
+                      "description": "hit, miss, dynamic, bypass, ...",
+                      "nullable": true,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "origin_status": {
+                      "description": "what the origin answered (null: no answer, or not asked)",
+                      "nullable": true,
+                      "type": "integer",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "parent_ray_id": {
+                      "description": "the ray id of the request whose Worker made this one",
+                      "nullable": true,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "security_action": {
+                      "description": "block, managedChallenge, log, ...",
+                      "nullable": true,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "security_rule": {
+                      "nullable": true,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "security_rule_id": {
+                      "nullable": true,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "security_source": {
+                      "nullable": true,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "tls_protocol": {
+                      "nullable": true,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "ttfb_ms": {
+                      "nullable": true,
+                      "type": "number",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "worker_cpu_ms": {
+                      "nullable": true,
+                      "type": "number",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "worker_script": {
+                      "nullable": true,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "worker_status": {
+                      "nullable": true,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "worker_subrequest": {
+                      "description": "a Worker made the request",
+                      "type": "boolean",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "worker_wall_ms": {
+                      "nullable": true,
+                      "type": "number",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "zone": {
+                      "nullable": true,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    }
+                  },
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
                 "deployment_id": {
                   "nullable": true,
                   "type": "string",
@@ -72317,6 +74103,15 @@
                   "x-struct": null,
                   "x-validate": null
                 },
+                "edge_kind": {
+                  "enum": [
+                    "railway",
+                    "cloudflare"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
                 "edge_only": {
                   "description": "Ket never saw the request",
                   "type": "boolean",
@@ -72324,12 +74119,14 @@
                   "x-validate": null
                 },
                 "edge_region": {
+                  "description": "Railway's region, or Cloudflare's data center (FRA)",
                   "nullable": true,
                   "type": "string",
                   "x-struct": null,
                   "x-validate": null
                 },
                 "edge_request_id": {
+                  "description": "Railway's request id, or Cloudflare's ray id without the data center",
                   "type": "string",
                   "x-struct": null,
                   "x-validate": null
@@ -81089,8 +82886,10 @@
                       "console_url": "https://railway.com/project/8b2f6c1e-4d0a-4b7e-9a51-3f1c2d9e7a10/service/5d7e9f1a-2b3c-4d5e-8f60-718293a4b5c6?environmentId=c3e1a9f0-7b2d-4c5e-8f16-2a9d0b4e6c71",
                       "fetched_at": null,
                       "http_log": {
+                        "cloudflare": null,
                         "deployment_id": "9b8c7d6e-5f40-4a1b-9c2d-3e4f5a6b7c8d",
                         "downstream_proto": "HTTP/2.0",
+                        "edge_kind": "railway",
                         "edge_only": false,
                         "edge_region": "us-west2",
                         "edge_request_id": "Rk3xvBq2SmyQ0aZ1L5cJtw",
@@ -81124,8 +82923,10 @@
                       "console_url": "https://railway.com/project/8b2f6c1e-4d0a-4b7e-9a51-3f1c2d9e7a10/service/5d7e9f1a-2b3c-4d5e-8f60-718293a4b5c6?environmentId=c3e1a9f0-7b2d-4c5e-8f16-2a9d0b4e6c71",
                       "fetched_at": null,
                       "http_log": {
+                        "cloudflare": null,
                         "deployment_id": "9b8c7d6e-5f40-4a1b-9c2d-3e4f5a6b7c8d",
                         "downstream_proto": "HTTP/2.0",
+                        "edge_kind": "railway",
                         "edge_only": true,
                         "edge_region": "us-west2",
                         "edge_request_id": "Xq1Lz9TpRmKc2bN7wE4dYg",
@@ -87196,7 +88997,7 @@
     "/api/v1/environments/{env_id}/request-traces/{id}": {
       "get": {
         "callbacks": {},
-        "description": "Opens one kept request by id: a req_ or air_ id (from the ket-request-id header), a 32-hex trace id, the\nclient's x-request-id or the edge's request id (X-Railway-Request-Id) (those in from/to, default the last 24\nhours). Returns the summary, the span tree\n(name, kind, start_us offset, duration_us, status, cached, phase: work after the response, aggregate for hot\nloops, attributes, events), the linked records you may open (AI request, script invocations, crash, agent run,\nwebhook delivery, ...) with their dashboard path, and the script invocations that name the request (follow_up:\nran after it), and edge: Railway's HTTP log when it came through Railway's edge (edge status, region, replica,\ntime at the edge vs upstream; fetched once when not stored). format \"tree\" returns a compact indented tree in\ntree instead of spans, to explain where the time went. not_found when the request was not kept or expired.\n",
+        "description": "Opens one kept request by id: a req_ or air_ id (from the ket-request-id header), a 32-hex trace id, the\nclient's x-request-id or the edge's request id (X-Railway-Request-Id, a Cloudflare ray id) (those in from/to,\ndefault the last 24 hours). Returns the summary, the span tree\n(name, kind, start_us offset, duration_us, status, cached, phase: work after the response, aggregate for hot\nloops, attributes, events), the linked records you may open (AI request, script invocations, crash, agent run,\nwebhook delivery, ...) with their dashboard path, and the script invocations that name the request (follow_up:\nran after it), and edge: the HTTP log of Railway's or Cloudflare's edge (edge status, region, time at the edge vs\nupstream; Cloudflare: cache, firewall events, Worker outcome). Cloudflare Worker spans of the trace or ray id are\namong the spans (ket.source cloudflare). format \"tree\" returns a compact indented tree in\ntree instead of spans, to explain where the time went. not_found when the request was not kept or expired.\n",
         "operationId": "request_traces.get",
         "parameters": [
           {
@@ -87279,8 +89080,10 @@
                         "console_url": "https://railway.com/project/8b2f6c1e-4d0a-4b7e-9a51-3f1c2d9e7a10/service/5d7e9f1a-2b3c-4d5e-8f60-718293a4b5c6?environmentId=c3e1a9f0-7b2d-4c5e-8f16-2a9d0b4e6c71",
                         "fetched_at": null,
                         "http_log": {
+                          "cloudflare": null,
                           "deployment_id": "9b8c7d6e-5f40-4a1b-9c2d-3e4f5a6b7c8d",
                           "downstream_proto": "HTTP/2.0",
+                          "edge_kind": "railway",
                           "edge_only": false,
                           "edge_region": "us-west2",
                           "edge_request_id": "Rk3xvBq2SmyQ0aZ1L5cJtw",
@@ -87419,8 +89222,10 @@
                         "console_url": "https://railway.com/project/8b2f6c1e-4d0a-4b7e-9a51-3f1c2d9e7a10/service/5d7e9f1a-2b3c-4d5e-8f60-718293a4b5c6?environmentId=c3e1a9f0-7b2d-4c5e-8f16-2a9d0b4e6c71",
                         "fetched_at": null,
                         "http_log": {
+                          "cloudflare": null,
                           "deployment_id": "9b8c7d6e-5f40-4a1b-9c2d-3e4f5a6b7c8d",
                           "downstream_proto": "HTTP/2.0",
+                          "edge_kind": "railway",
                           "edge_only": false,
                           "edge_region": "us-west2",
                           "edge_request_id": "Rk3xvBq2SmyQ0aZ1L5cJtw",
@@ -98197,6 +100002,7 @@
                       "created_by": "key_01h455vb4pex5vsknk084sn02q",
                       "ends_at": null,
                       "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "grafana": [],
                       "hidden": false,
                       "hidden_at": null,
                       "id": "ann_01h455vb4pex5vsknk084sn02q",
@@ -98265,6 +100071,173 @@
         "x-ket-permission": "insights:write",
         "x-ket-risk": "write",
         "x-ket-scope": "project"
+      }
+    },
+    "/api/v1/orgs/{org_id}/admin/cloudflare/edge/{id}": {
+      "get": {
+        "callbacks": {},
+        "description": "What Cloudflare did with one request to Ket that named no environment (a login, the dashboard), by ray id or\nKet's req_ id, with the output of cloudflare_edge.http_log. Needs instance admin.\n",
+        "operationId": "cloudflare_edge.http_log_instance",
+        "parameters": [
+          {
+            "description": "Organization id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Organization id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "a ray id (`cf-ray`, with or without the data center) or Ket's `req_...`",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "a ray id (`cf-ray`, with or without the data center) or Ket's `req_...`",
+              "maxLength": 128,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "for a ray id without an HTTP row: default 24 hours ago",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "description": "for a ray id without an HTTP row: default 24 hours ago",
+              "format": "date-time",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a kept env-less request behind Cloudflare",
+                    "value": {
+                      "available": true,
+                      "console_url": "https://dash.cloudflare.com/?to=/:account/workers-and-pages/observability",
+                      "fetched_at": null,
+                      "http_log": {
+                        "cloudflare": {
+                          "cache_status": "dynamic",
+                          "origin_status": 200,
+                          "parent_ray_id": null,
+                          "security_action": null,
+                          "security_rule": null,
+                          "security_rule_id": null,
+                          "security_source": null,
+                          "tls_protocol": "TLSv1.3",
+                          "ttfb_ms": 655,
+                          "worker_cpu_ms": 7.4,
+                          "worker_script": "checkout-api",
+                          "worker_status": "ok",
+                          "worker_subrequest": false,
+                          "worker_wall_ms": 4291.0,
+                          "zone": "example.com"
+                        },
+                        "deployment_id": null,
+                        "downstream_proto": "HTTP/2",
+                        "edge_kind": "cloudflare",
+                        "edge_only": false,
+                        "edge_region": "FRA",
+                        "edge_request_id": "8f3a1c2d4e5f6071",
+                        "host": "ket.example.com",
+                        "ip": null,
+                        "method": "POST",
+                        "path": "/ai/v1/chat/completions",
+                        "replica_id": null,
+                        "request_id": "req_01jf8x2m4kq7w3v9b5n6t0r1yz",
+                        "response_details": null,
+                        "rx_bytes": 1830,
+                        "service_id": null,
+                        "status": 200,
+                        "total_ms": 4221.0,
+                        "ts": "2026-11-30T10:12:07.731Z",
+                        "tx_bytes": 9412,
+                        "upstream_address": "203.0.113.7",
+                        "upstream_errors": null,
+                        "upstream_ms": 4214.0,
+                        "upstream_proto": null,
+                        "user_agent": "openai-node/4.77.0"
+                      },
+                      "security": [],
+                      "source": "cloudflare",
+                      "spans_imported": 0,
+                      "worker": {
+                        "cpu_ms": 7.4,
+                        "outcome": "ok",
+                        "script": "checkout-api",
+                        "wall_ms": 4291
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/CloudflareEdgeHttpLogInstanceOutput"
+                }
+              }
+            },
+            "description": "Get Cloudflare's side of an env-less request"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get Cloudflare's side of an env-less request",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "id": "8f3a1c2d4e5f6071",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "a kept env-less request behind Cloudflare"
+          }
+        ],
+        "x-ket-permission": "instance:admin",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
       }
     },
     "/api/v1/environments/{env_id}/dashboards/variable-values": {
@@ -125079,8 +127052,10 @@
                         "console_url": "https://railway.com/project/8b2f6c1e-4d0a-4b7e-9a51-3f1c2d9e7a10/service/5d7e9f1a-2b3c-4d5e-8f60-718293a4b5c6?environmentId=c3e1a9f0-7b2d-4c5e-8f16-2a9d0b4e6c71",
                         "fetched_at": null,
                         "http_log": {
+                          "cloudflare": null,
                           "deployment_id": "9b8c7d6e-5f40-4a1b-9c2d-3e4f5a6b7c8d",
                           "downstream_proto": "HTTP/2.0",
+                          "edge_kind": "railway",
                           "edge_only": false,
                           "edge_region": "us-west2",
                           "edge_request_id": "Rk3xvBq2SmyQ0aZ1L5cJtw",
@@ -126544,6 +128519,14 @@
                     "x-struct": null,
                     "x-validate": null
                   },
+                  "cloudflare_join_window_s": {
+                    "description": "KET_CLOUDFLARE_JOIN_WINDOW_S; null clears back to the default",
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "symbolizer_threads": {
                     "description": "KET_SYMBOLIZER_THREADS; null clears back to the default",
                     "minimum": 1,
@@ -127275,7 +129258,7 @@
     "/api/v1/environments/{env_id}/railway/edge": {
       "get": {
         "callbacks": {},
-        "description": "Lists the Railway edge HTTP logs stored for the environment, newest first: the status the client got from the\nedge, total time at the edge vs upstream, edge region, replica, deployment, upstream errors, and edge_only for\nrequests Ket never saw (502s during a deploy, upstream connect errors, edge timeouts) with no request trace.\nDefault range: the last 24 hours (from/to). Filters: edge_only, status, status_class (5 = 5xx at the edge),\nedge_region, replica_id, deployment_id, service_id. Kept requests open with request_traces.get (request_id),\nedge-only ones with railway_edge.http_log (edge_request_id). IP and user agent need pii:read. Paged with limit\n(default 50) and after.\n",
+        "description": "Lists the edge HTTP logs stored for the environment, Railway's and Cloudflare's (edge_kind), newest first: the\nstatus the client got from the edge, total time at the edge vs upstream, edge region, replica, deployment, upstream\nerrors, Cloudflare's cache, security and Worker facts, and edge_only for requests Ket never saw (502s during a\ndeploy, connect errors, timeouts, WAF blocks) with no request trace. Default range: the last 24 hours (from/to).\nFilters: edge_kind, edge_only, status, status_class (5 = 5xx at the edge), edge_region, replica_id, deployment_id,\nservice_id. Kept requests open with request_traces.get (request_id), edge-only ones with railway_edge.http_log or\ncloudflare_edge.http_log (edge_request_id). IP and user agent need pii:read. Paged with limit\n(default 50) and after.\n",
         "operationId": "railway_edge.list",
         "parameters": [
           {
@@ -127314,6 +129297,22 @@
             }
           },
           {
+            "description": "only this edge's logs (default both)",
+            "in": "query",
+            "name": "edge_kind",
+            "required": false,
+            "schema": {
+              "description": "only this edge's logs (default both)",
+              "enum": [
+                "railway",
+                "cloudflare"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
             "description": "true: only requests Ket never saw; false: only requests Ket kept",
             "in": "query",
             "name": "edge_only",
@@ -127326,10 +129325,12 @@
             }
           },
           {
+            "description": "a Railway region or a Cloudflare data center (FRA)",
             "in": "query",
             "name": "edge_region",
             "required": false,
             "schema": {
+              "description": "a Railway region or a Cloudflare data center (FRA)",
               "maxLength": 64,
               "type": "string",
               "x-struct": null,
@@ -127437,8 +129438,10 @@
                     "value": {
                       "logs": [
                         {
+                          "cloudflare": null,
                           "deployment_id": "9b8c7d6e-5f40-4a1b-9c2d-3e4f5a6b7c8d",
                           "downstream_proto": "HTTP/2.0",
+                          "edge_kind": "railway",
                           "edge_only": true,
                           "edge_region": "us-west2",
                           "edge_request_id": "Xq1Lz9TpRmKc2bN7wE4dYg",
@@ -127470,8 +129473,10 @@
                     "value": {
                       "logs": [
                         {
+                          "cloudflare": null,
                           "deployment_id": "9b8c7d6e-5f40-4a1b-9c2d-3e4f5a6b7c8d",
                           "downstream_proto": "HTTP/2.0",
+                          "edge_kind": "railway",
                           "edge_only": false,
                           "edge_region": "us-west2",
                           "edge_request_id": "Rk3xvBq2SmyQ0aZ1L5cJtw",
@@ -127504,7 +129509,7 @@
                 }
               }
             },
-            "description": "List Railway's HTTP logs of an environment"
+            "description": "List the edge HTTP logs of an environment"
           },
           "default": {
             "content": {
@@ -127517,7 +129522,7 @@
             "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
           }
         },
-        "summary": "List Railway's HTTP logs of an environment",
+        "summary": "List the edge HTTP logs of an environment",
         "tags": [
           "insights"
         ],
@@ -133641,7 +135646,7 @@
     "/api/v1/environments/{env_id}/request-traces": {
       "get": {
         "callbacks": {},
-        "description": "Lists the environment's kept request traces, newest first (the requests request_trace_settings kept: errors,\nslow, forced and sampled ones): type, route, status, duration_us / ttfb_us / post_us, model, user, key, span and\nerror counts, keep_reason and the kinds of linked records you may open. Default range: the last 24 hours\n(from/to). Filters: type, route, method, op, status, status_class (5 = 5xx), min_duration_ms, error_code,\nhas_error, model, provider, keep_reason, user_id, key_id, script_id, link_kind, source (dashboard, scripts,\ncustom_route, ai_proxy, other), and on Railway edge_kind, edge_region, edge_request_id, min_edge_queue_ms,\nreplica_id, replica_region, deployment_id. ip and distinct_id are null without pii:read. Open one with request_traces.get. Paged with limit (default 50) and after.\n",
+        "description": "Lists the environment's kept request traces, newest first (the requests request_trace_settings kept: errors,\nslow, forced and sampled ones): type, route, status, duration_us / ttfb_us / post_us, model, user, key, span and\nerror counts, keep_reason and the kinds of linked records you may open. Default range: the last 24 hours\n(from/to). Filters: type, route, method, op, status, status_class (5 = 5xx), min_duration_ms, error_code,\nhas_error, model, provider, keep_reason, user_id, key_id, script_id, link_kind, source (dashboard, scripts,\ncustom_route, ai_proxy, other), behind an edge edge_kind (railway, cloudflare), edge_region, edge_request_id (a\nray id), min_edge_queue_ms, and on Railway replica_id, replica_region, deployment_id. ip and distinct_id are null without pii:read. Open one with request_traces.get. Paged with limit (default 50) and after.\n",
         "operationId": "request_traces.list",
         "parameters": [
           {
@@ -133681,36 +135686,36 @@
             }
           },
           {
-            "description": "railway: came through Railway's edge",
+            "description": "railway or cloudflare: came through that edge",
             "in": "query",
             "name": "edge_kind",
             "required": false,
             "schema": {
-              "description": "railway: came through Railway's edge",
+              "description": "railway or cloudflare: came through that edge",
               "type": "string",
               "x-struct": null,
               "x-validate": null
             }
           },
           {
-            "description": "the edge's region, e.g. us-west2",
+            "description": "the edge's region, e.g. us-west2, or a Cloudflare data center, e.g. FRA",
             "in": "query",
             "name": "edge_region",
             "required": false,
             "schema": {
-              "description": "the edge's region, e.g. us-west2",
+              "description": "the edge's region, e.g. us-west2, or a Cloudflare data center, e.g. FRA",
               "type": "string",
               "x-struct": null,
               "x-validate": null
             }
           },
           {
-            "description": "the edge's request id",
+            "description": "the edge's request id; a Cloudflare ray id with or without its data center",
             "in": "query",
             "name": "edge_request_id",
             "required": false,
             "schema": {
-              "description": "the edge's request id",
+              "description": "the edge's request id; a Cloudflare ray id with or without its data center",
               "type": "string",
               "x-struct": null,
               "x-validate": null
@@ -133803,6 +135808,7 @@
               "enum": [
                 "agent_run",
                 "ai_request",
+                "cloudflare_ray",
                 "crash",
                 "customer_trace",
                 "event_batch",
@@ -158817,36 +160823,36 @@
             }
           },
           {
-            "description": "railway: came through Railway's edge",
+            "description": "railway or cloudflare: came through that edge",
             "in": "query",
             "name": "edge_kind",
             "required": false,
             "schema": {
-              "description": "railway: came through Railway's edge",
+              "description": "railway or cloudflare: came through that edge",
               "type": "string",
               "x-struct": null,
               "x-validate": null
             }
           },
           {
-            "description": "the edge's region, e.g. us-west2",
+            "description": "the edge's region, e.g. us-west2, or a Cloudflare data center, e.g. FRA",
             "in": "query",
             "name": "edge_region",
             "required": false,
             "schema": {
-              "description": "the edge's region, e.g. us-west2",
+              "description": "the edge's region, e.g. us-west2, or a Cloudflare data center, e.g. FRA",
               "type": "string",
               "x-struct": null,
               "x-validate": null
             }
           },
           {
-            "description": "the edge's request id",
+            "description": "the edge's request id; a Cloudflare ray id with or without its data center",
             "in": "query",
             "name": "edge_request_id",
             "required": false,
             "schema": {
-              "description": "the edge's request id",
+              "description": "the edge's request id; a Cloudflare ray id with or without its data center",
               "type": "string",
               "x-struct": null,
               "x-validate": null
@@ -158939,6 +160945,7 @@
               "enum": [
                 "agent_run",
                 "ai_request",
+                "cloudflare_ray",
                 "crash",
                 "customer_trace",
                 "event_batch",
@@ -168966,7 +170973,7 @@
     "/api/v1/projects/{project_id}/annotations/{id}": {
       "delete": {
         "callbacks": {},
-        "description": "Deletes a manual or API annotation (undo: annotations.create with its fields). Automatic annotations are hidden instead (annotations.hide). Sends annotation.deleted.",
+        "description": "Deletes a manual or API annotation, also in Grafana when it is synced (undo: annotations.create with its fields). Automatic annotations and those Grafana owns are hidden instead (annotations.hide). Sends annotation.deleted.",
         "operationId": "annotations.delete",
         "parameters": [
           {
@@ -169007,6 +171014,7 @@
                       "created_by": "key_01h455vb4pex5vsknk084sn02q",
                       "ends_at": null,
                       "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "grafana": [],
                       "hidden": false,
                       "hidden_at": null,
                       "id": "ann_01h455vb4pex5vsknk084sn02q",
@@ -169117,6 +171125,7 @@
                       "created_by": "key_01h455vb4pex5vsknk084sn02q",
                       "ends_at": null,
                       "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "grafana": [],
                       "hidden": false,
                       "hidden_at": null,
                       "id": "ann_01h455vb4pex5vsknk084sn02q",
@@ -169184,7 +171193,7 @@
       },
       "patch": {
         "callbacks": {},
-        "description": "Changes an annotation's text, time (starts_at, ends_at; null ends_at makes it a moment), tags, color, url,\nscope or env (null: every env). Omitted fields are kept. Automatic annotations cannot be edited (hide them\nwith annotations.hide). Sends annotation.updated for manual and API ones.\n",
+        "description": "Changes an annotation's text, time (starts_at, ends_at; null ends_at makes it a moment), tags, color, url,\nscope or env (null: every env). Omitted fields are kept. Automatic annotations cannot be edited (hide them\nwith annotations.hide). Sends annotation.updated for manual and API ones; synced ones change in Grafana too.\n",
         "operationId": "annotations.update",
         "parameters": [
           {
@@ -169274,6 +171283,7 @@
                     "x-validate": null
                   },
                   "tags": {
+                    "description": "labels to filter by",
                     "items": {
                       "maxLength": 64,
                       "type": "string",
@@ -169294,8 +171304,9 @@
                     "x-validate": null
                   },
                   "url": {
-                    "description": "an http(s) link to what it marks",
+                    "description": "an http(s) link to what it marks; null: none",
                     "maxLength": 2000,
+                    "nullable": true,
                     "type": "string",
                     "x-struct": null,
                     "x-validate": null
@@ -169322,6 +171333,7 @@
                       "created_by": "key_01h455vb4pex5vsknk084sn02q",
                       "ends_at": null,
                       "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "grafana": [],
                       "hidden": false,
                       "hidden_at": null,
                       "id": "ann_01h455vb4pex5vsknk084sn02q",
@@ -170762,6 +172774,22 @@
             }
           },
           {
+            "description": "only this edge's logs (default both)",
+            "in": "query",
+            "name": "edge_kind",
+            "required": false,
+            "schema": {
+              "description": "only this edge's logs (default both)",
+              "enum": [
+                "railway",
+                "cloudflare"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
             "description": "true: only requests Ket never saw; false: only requests Ket kept",
             "in": "query",
             "name": "edge_only",
@@ -170774,10 +172802,12 @@
             }
           },
           {
+            "description": "a Railway region or a Cloudflare data center (FRA)",
             "in": "query",
             "name": "edge_region",
             "required": false,
             "schema": {
+              "description": "a Railway region or a Cloudflare data center (FRA)",
               "maxLength": 64,
               "type": "string",
               "x-struct": null,
@@ -170885,8 +172915,10 @@
                     "value": {
                       "logs": [
                         {
+                          "cloudflare": null,
                           "deployment_id": "9b8c7d6e-5f40-4a1b-9c2d-3e4f5a6b7c8d",
                           "downstream_proto": "HTTP/2.0",
+                          "edge_kind": "railway",
                           "edge_only": true,
                           "edge_region": "us-west2",
                           "edge_request_id": "Xq1Lz9TpRmKc2bN7wE4dYg",
@@ -184564,8 +186596,10 @@
                       "console_url": "https://railway.com/project/8b2f6c1e-4d0a-4b7e-9a51-3f1c2d9e7a10/service/5d7e9f1a-2b3c-4d5e-8f60-718293a4b5c6?environmentId=c3e1a9f0-7b2d-4c5e-8f16-2a9d0b4e6c71",
                       "fetched_at": null,
                       "http_log": {
+                        "cloudflare": null,
                         "deployment_id": "9b8c7d6e-5f40-4a1b-9c2d-3e4f5a6b7c8d",
                         "downstream_proto": "HTTP/2.0",
+                        "edge_kind": "railway",
                         "edge_only": true,
                         "edge_region": "us-west2",
                         "edge_request_id": "Xq1Lz9TpRmKc2bN7wE4dYg",
@@ -190407,6 +192441,7 @@
                       "created_by": "key_01h455vb4pex5vsknk084sn02q",
                       "ends_at": null,
                       "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "grafana": [],
                       "hidden": true,
                       "hidden_at": "2026-12-10T10:00:00.000000Z",
                       "id": "ann_01h455vb4pex5vsknk084sn02q",
@@ -196344,6 +198379,243 @@
         "x-ket-permission": "ai:admin",
         "x-ket-risk": "write",
         "x-ket-scope": "project"
+      }
+    },
+    "/api/v1/environments/{env_id}/cloudflare/edge/{id}": {
+      "get": {
+        "callbacks": {},
+        "description": "What Cloudflare did with one request, by its ray id (the CF-Ray header, with or without -FRA) or Ket's req_ id: in\nhttp_log the status the client got, time at the edge and at the origin, data center (edge_region), bytes and, under\ncloudflare, the cache status, origin status, TLS, security action and rule and the Worker; security lists the\nfirewall events of the ray id and worker is the Worker's run (script, outcome, CPU and wall time). Requests\nCloudflare answered without Ket (a WAF block, a 52x) are found by ray id with edge_only true. The rows come from\nLogpush jobs (http_requests, firewall_events, workers_trace_events) or Worker traces: available false means no HTTP\nrow arrived. List such requests with railway_edge.list and edge_kind cloudflare. IP and user agent need pii:read.\n",
+        "operationId": "cloudflare_edge.http_log",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "a ray id (`cf-ray`, with or without the data center) or Ket's `req_...`",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "a ray id (`cf-ray`, with or without the data center) or Ket's `req_...`",
+              "maxLength": 128,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "for a ray id without an HTTP row: default 24 hours ago",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "description": "for a ray id without an HTTP row: default 24 hours ago",
+              "format": "date-time",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a kept request that went through a Worker",
+                    "value": {
+                      "available": true,
+                      "console_url": "https://dash.cloudflare.com/?to=/:account/workers-and-pages/observability",
+                      "fetched_at": null,
+                      "http_log": {
+                        "cloudflare": {
+                          "cache_status": "dynamic",
+                          "origin_status": 200,
+                          "parent_ray_id": null,
+                          "security_action": null,
+                          "security_rule": null,
+                          "security_rule_id": null,
+                          "security_source": null,
+                          "tls_protocol": "TLSv1.3",
+                          "ttfb_ms": 655,
+                          "worker_cpu_ms": 7.4,
+                          "worker_script": "checkout-api",
+                          "worker_status": "ok",
+                          "worker_subrequest": false,
+                          "worker_wall_ms": 4291.0,
+                          "zone": "example.com"
+                        },
+                        "deployment_id": null,
+                        "downstream_proto": "HTTP/2",
+                        "edge_kind": "cloudflare",
+                        "edge_only": false,
+                        "edge_region": "FRA",
+                        "edge_request_id": "8f3a1c2d4e5f6071",
+                        "host": "ket.example.com",
+                        "ip": null,
+                        "method": "POST",
+                        "path": "/ai/v1/chat/completions",
+                        "replica_id": null,
+                        "request_id": "req_01jf8x2m4kq7w3v9b5n6t0r1yz",
+                        "response_details": null,
+                        "rx_bytes": 1830,
+                        "service_id": null,
+                        "status": 200,
+                        "total_ms": 4221.0,
+                        "ts": "2026-11-30T10:12:07.731Z",
+                        "tx_bytes": 9412,
+                        "upstream_address": "203.0.113.7",
+                        "upstream_errors": null,
+                        "upstream_ms": 4214.0,
+                        "upstream_proto": null,
+                        "user_agent": "openai-node/4.77.0"
+                      },
+                      "security": [],
+                      "source": "cloudflare",
+                      "spans_imported": 0,
+                      "worker": {
+                        "cpu_ms": 7.4,
+                        "outcome": "ok",
+                        "script": "checkout-api",
+                        "wall_ms": 4291
+                      }
+                    }
+                  },
+                  "example2": {
+                    "summary": "a request a WAF rule blocked: Ket never saw it",
+                    "value": {
+                      "available": true,
+                      "console_url": "https://dash.cloudflare.com/?to=/:account/example.com/security/analytics/events",
+                      "fetched_at": null,
+                      "http_log": {
+                        "cloudflare": {
+                          "cache_status": null,
+                          "origin_status": null,
+                          "parent_ray_id": null,
+                          "security_action": "block",
+                          "security_rule": "Block scanners",
+                          "security_rule_id": "874a3e315c344b0281ab8f2f3a1d90bb",
+                          "security_source": null,
+                          "tls_protocol": "TLSv1.3",
+                          "ttfb_ms": 655,
+                          "worker_cpu_ms": null,
+                          "worker_script": null,
+                          "worker_status": null,
+                          "worker_subrequest": false,
+                          "worker_wall_ms": null,
+                          "zone": "example.com"
+                        },
+                        "deployment_id": null,
+                        "downstream_proto": "HTTP/2",
+                        "edge_kind": "cloudflare",
+                        "edge_only": true,
+                        "edge_region": "FRA",
+                        "edge_request_id": "8f3a1c2d4e5f6071",
+                        "host": "ket.example.com",
+                        "ip": null,
+                        "method": "POST",
+                        "path": "/ai/v1/chat/completions",
+                        "replica_id": null,
+                        "request_id": null,
+                        "response_details": null,
+                        "rx_bytes": 1830,
+                        "service_id": null,
+                        "status": 403,
+                        "total_ms": 3.0,
+                        "ts": "2026-11-30T10:12:07.731Z",
+                        "tx_bytes": 9412,
+                        "upstream_address": "203.0.113.7",
+                        "upstream_errors": null,
+                        "upstream_ms": 0.0,
+                        "upstream_proto": null,
+                        "user_agent": "openai-node/4.77.0"
+                      },
+                      "security": [
+                        {
+                          "action": "block",
+                          "rule": "Block scanners",
+                          "rule_id": "874a3e315c344b0281ab8f2f3a1d90bb",
+                          "source": "firewallCustom",
+                          "ts": "2026-12-10T10:12:07.731Z"
+                        }
+                      ],
+                      "source": "cloudflare",
+                      "spans_imported": 0,
+                      "worker": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/CloudflareEdgeHttpLogOutput"
+                }
+              }
+            },
+            "description": "Get Cloudflare's side of a request"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get Cloudflare's side of a request",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "8f3a1c2d4e5f6071-FRA"
+            },
+            "note": "a kept request that went through a Worker"
+          },
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "8f3a1c2d4e5f6071"
+            },
+            "note": "a request a WAF rule blocked: Ket never saw it"
+          }
+        ],
+        "x-ket-permission": "analytics:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/environments/{env_id}/exports": {
@@ -204768,7 +207040,7 @@
     "/api/v1/projects/{project_id}/annotations": {
       "get": {
         "callbacks": {},
-        "description": "Lists the project's chart annotations newest first: notes members, API keys, SDKs, the CLI and scripts wrote\n(kind manual or api) and automatic ones (deploy, release, flag, experiment, incident, broadcast,\nscript_deploy, ai_routing, infra; source auto). Filters: env_id (that env and project-wide ones), scope/scope_id,\nkinds, from/to (overlapping), tags (any), q (text). Hidden ones and kinds turned off in the settings are left\nout unless include_hidden. Paged with limit/after.\n",
+        "description": "Lists the project's chart annotations newest first: notes members, API keys, SDKs, the CLI and scripts wrote\n(kind manual or api) and automatic ones (deploy, release, flag, experiment, incident, broadcast,\nscript_deploy, ai_routing, infra; source auto) and those pulled from Grafana (kind grafana). Filters: env_id\n(that env and project-wide ones), scope/scope_id,\nkinds, from/to (overlapping), tags (any), q (text). Hidden ones and kinds turned off in the settings are left\nout unless include_hidden. Paged with limit/after.\n",
         "operationId": "annotations.list",
         "parameters": [
           {
@@ -204962,6 +207234,7 @@
                           "created_by": "key_01h455vb4pex5vsknk084sn02q",
                           "ends_at": null,
                           "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                          "grafana": [],
                           "hidden": false,
                           "hidden_at": null,
                           "id": "ann_01h455vb4pex5vsknk084sn02q",
@@ -205126,6 +207399,7 @@
                     "x-validate": null
                   },
                   "tags": {
+                    "description": "labels to filter by",
                     "items": {
                       "maxLength": 64,
                       "type": "string",
@@ -205146,8 +207420,9 @@
                     "x-validate": null
                   },
                   "url": {
-                    "description": "an http(s) link to what it marks",
+                    "description": "an http(s) link to what it marks; null: none",
                     "maxLength": 2000,
+                    "nullable": true,
                     "type": "string",
                     "x-struct": null,
                     "x-validate": null
@@ -205177,6 +207452,7 @@
                       "created_by": "key_01h455vb4pex5vsknk084sn02q",
                       "ends_at": null,
                       "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "grafana": [],
                       "hidden": false,
                       "hidden_at": null,
                       "id": "ann_01h455vb4pex5vsknk084sn02q",

@@ -404,8 +404,8 @@ defmodule Ket.Cloudflare.EdgeTest do
   test "a Worker with more spans than the limit does not push out Ket's root", c do
     start = (c.now - 1_000) * 1_000_000
 
+    # 1 is the id of the root
     spans =
-      # 1 is the id of the root
       for i <- 2..5_002,
           do: %{
             traceId: @trace,

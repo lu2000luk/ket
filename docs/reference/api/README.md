@@ -25,7 +25,7 @@ Ops are MCP tools: see the [MCP reference](../mcp/README.md). The machine-readab
 | [exports](exports/README.md) | 18 |  |
 | [feedback](feedback/README.md) | 30 |  |
 | [flags](flags/README.md) | 42 |  |
-| [insights](insights/README.md) | 108 |  |
+| [insights](insights/README.md) | 109 |  |
 | [integrations](integrations/README.md) | 82 |  |
 | [keys](keys/README.md) | 14 |  |
 | [legal](legal/README.md) | 29 |  |
@@ -34,9 +34,9 @@ Ops are MCP tools: see the [MCP reference](../mcp/README.md). The machine-readab
 | [monitors](monitors/README.md) | 66 |  |
 | [offers](offers/README.md) | 10 |  |
 | [peering](peering/README.md) | 31 |  |
-| [projects](projects/README.md) | 102 |  |
+| [projects](projects/README.md) | 105 |  |
 | [revenue](revenue/README.md) | 11 |  |
-| [scripts](scripts/README.md) | 107 |  |
+| [scripts](scripts/README.md) | 109 |  |
 | [ui_kit](ui_kit/README.md) | 23 |  |
 | [users](users/README.md) | 22 |  |
 | [webhooks](webhooks/README.md) | 18 |  |

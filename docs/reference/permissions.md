@@ -100,7 +100,7 @@ Each Op page names its permission. The Roles column names the built-in roles gra
 
 | Permission | Org-level | Roles | Ops |
 |---|---|---|---|
-| <a id="analytics-read"></a>`analytics:read` |  | `owner`, `admin`, `viewer`, `project_admin`, `developer`, `analyst` | 50 |
+| <a id="analytics-read"></a>`analytics:read` |  | `owner`, `admin`, `viewer`, `project_admin`, `developer`, `analyst` | 51 |
 | <a id="analytics-write"></a>`analytics:write` |  | `owner`, `admin`, `project_admin`, `developer` | 7 |
 | <a id="analytics-delete"></a>`analytics:delete` |  | `owner`, `admin`, `project_admin` | 0 |
 | <a id="analytics-deploy"></a>`analytics:deploy` |  | `owner`, `admin`, `project_admin`, `developer` | 0 |
@@ -234,7 +234,7 @@ Each Op page names its permission. The Roles column names the built-in roles gra
 | <a id="instance-write"></a>`instance:write` | yes | `owner`, `admin` | 0 |
 | <a id="instance-delete"></a>`instance:delete` | yes | `owner`, `admin` | 0 |
 | <a id="instance-deploy"></a>`instance:deploy` | yes | `owner`, `admin` | 0 |
-| <a id="instance-admin"></a>`instance:admin` | yes | `owner`, `admin` | 73 |
+| <a id="instance-admin"></a>`instance:admin` | yes | `owner`, `admin` | 74 |
 | <a id="agent-read"></a>`agent:read` |  | `owner`, `admin`, `viewer`, `project_admin`, `developer`, `analyst` | 10 |
 | <a id="agent-write"></a>`agent:write` |  | `owner`, `admin`, `project_admin`, `developer` | 2 |
 | <a id="agent-delete"></a>`agent:delete` |  | `owner`, `admin`, `project_admin` | 0 |
@@ -323,6 +323,6 @@ Each Op page names its permission. The Roles column names the built-in roles gra
 | <a id="ai-debug"></a>`ai:debug` |  | `owner`, `admin`, `project_admin` | 0 |
 | <a id="messaging-send"></a>`messaging:send` |  | `owner`, `admin`, `project_admin` | 12 |
 | <a id="audiences-sync"></a>`audiences:sync` |  | `owner`, `admin`, `project_admin` | 6 |
-| <a id="instance-admin"></a>`instance:admin` | yes | `owner`, `admin` | 73 |
+| <a id="instance-admin"></a>`instance:admin` | yes | `owner`, `admin` | 74 |
 | <a id="mcp-connect"></a>`mcp:connect` |  | `owner`, `admin`, `member`, `viewer`, `project_admin`, `developer`, `analyst` | 14 |
 | <a id="dashboards-share"></a>`dashboards:share` |  | `owner`, `admin`, `project_admin` | 3 |

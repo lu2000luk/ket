@@ -38,6 +38,7 @@ admin; audited.
 | `cloudflare_first_delivery_h` | body | integer \| null |  | KET_CLOUDFLARE_FIRST_DELIVERY_H; null clears back to the default |
 | `cloudflare_flush_s` | body | integer \| null |  | KET_CLOUDFLARE_FLUSH_S; null clears back to the default |
 | `cloudflare_items_per_min` | body | integer \| null |  | KET_CLOUDFLARE_ITEMS_PER_MIN; null clears back to the default |
+| `cloudflare_join_window_s` | body | integer \| null |  | KET_CLOUDFLARE_JOIN_WINDOW_S; null clears back to the default |
 | `cloudflare_max_accounts` | body | integer \| null |  | KET_CLOUDFLARE_MAX_ACCOUNTS; null clears back to the default |
 | `cloudflare_max_destinations` | body | integer \| null |  | KET_CLOUDFLARE_MAX_DESTINATIONS; null clears back to the default |
 | `cloudflare_max_installs` | body | integer \| null |  | KET_CLOUDFLARE_MAX_INSTALLS; null clears back to the default |
