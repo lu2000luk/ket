@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { deflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { type Block, type LegalInput, legalPdf } from "../src/legal.ts";
+import { onePage } from "../src/page.ts";
 import { Name, Pdf, type Ref, type Stream, UnreadablePdf } from "../src/read.ts";
 import { pdfInfo, type StampInput, stampPdf } from "../src/stamp.ts";
 
@@ -120,6 +121,28 @@ function modern(over: { root?: string; extra?: string } = {}): Uint8Array {
   );
   return bytes(`${out}startxref\n${xref}\n%%EOF`);
 }
+
+describe("one page", () => {
+  it("leaves the page asked for, of its own size, with the boxes drawn over it", async () => {
+    const two = await stamp(base.pdf);
+    const all = await (await Pdf.open(two.pdf)).pages();
+    const out = await onePage(two.pdf, 2, [{ x: 10, y: 20, w: 30, h: 40 }]);
+    const pages = await (await Pdf.open(out)).pages();
+    expect(pages.map((p) => [p.ref.n, p.box])).toEqual([[all[1].ref.n, all[1].box]]);
+    const [first, ...rest] = await contents(out, 0);
+    expect(first).toBe("q\n");
+    expect(rest.at(-1)).toContain("10 20 30 40 re S");
+    expect((await contents(await onePage(two.pdf, 2), 0)).join("")).not.toContain("re S");
+    await expect(onePage(two.pdf, 9)).rejects.toThrow("no page 9");
+  });
+
+  it("keeps what the page inherits, in a file with a cross-reference stream", async () => {
+    const [p] = await (
+      await Pdf.open(await onePage(modern(), 1, [{ x: 1, y: 2, w: 3, h: 4 }]))
+    ).pages();
+    expect([p.box, p.rotate, p.resources.has("Font")]).toEqual([[10, 20, 500, 700], 90, true]);
+  });
+});
 
 describe("stamp", () => {
   it("appends: the file that was signed stays the start of the signed file", async () => {
