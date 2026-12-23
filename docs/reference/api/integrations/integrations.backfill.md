@@ -32,7 +32,7 @@ resumes an unfinished backfill; cancel it with integrations.cancel_run.
 | `env_id` | body | string |  | an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install |
 | `from` | body | string (date-time) | yes | start of the history to import |
 | `project_id` | body | string |  | Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope |
-| `signals` | body | "traces" \| "logs" \| "metrics"[] |  | observability kinds: the signals to backfill (default: every signal the kind backfills) |
+| `signals` | body | "events" \| "users" \| "traces" \| "logs" \| "metrics"[] |  | observability kinds and Ket peers: the signals to backfill (default: every signal the kind backfills) |
 | `to` | body | string (date-time) |  | end (default: now) |
 
 ## Example

@@ -52,7 +52,7 @@ defmodule Ket.Peering.Client do
   @doc """
   One JSON request to `path` under `base`. Opts: `:key` (the share key), `:query`, `:body` (a map), `:headers`,
   `:op_schema` (the cached hash of the called Op), `:max` (`{bytes, setting}`: the largest answer and what raises
-  it; default `max_answer/0`). `{:ok, map}` or an error.
+  it; default `max_answer/0`), `:timeout` (ms, default `KET_PEERING_TIMEOUT_MS`). `{:ok, map}` or an error.
   """
   @spec request(atom(), String.t(), String.t(), keyword()) :: {:ok, map()} | {:error, Error.t()}
   def request(method, base, path, opts \\ []) do
@@ -76,7 +76,7 @@ defmodule Ket.Peering.Client do
     body = if opts[:body], do: Jason.encode!(opts[:body]), else: ""
 
     egress = [
-      timeout: Instance.setting(:peering_timeout_ms),
+      timeout: opts[:timeout] || Instance.setting(:peering_timeout_ms),
       max_body: max,
       overflow: :error,
       allow_private: true,

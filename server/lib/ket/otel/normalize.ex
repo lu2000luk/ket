@@ -42,6 +42,7 @@ defmodule Ket.Otel.Normalize do
     too_many_items: "items over the per-request limit",
     pii_dropped: "items dropped by the PII policy",
     dsr_suppressed: "items of erased subjects",
+    push_filter: "items the share's push filter leaves out",
     invalid_metric: "data points of a metric without a name"
   }
 

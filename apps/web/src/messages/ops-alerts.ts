@@ -153,6 +153,7 @@ export const opsAlertsEn = {
   "oa.source_uptime_kuma": "Uptime Kuma",
   "oa.source_cap": "Cap",
   "oa.source_sentry": "Sentry",
+  "oa.source_ket_peer": "Another Ket",
   "oa.no_incidents": "No incidents",
   "oa.ack": "Acknowledge",
   "oa.resolve": "Resolve",

@@ -2,8 +2,8 @@ defmodule Ket.Otel.Forward do
   @moduledoc """
   Collector forwarding (21 §5.2, R-40, #402): received OTLP goes on to other backends, filtered, sampled, scrubbed and
   reshaped by ordered rules (`Ket.Otel.Forward.Rule`) per environment and destination. A destination is any install
-  `Ket.Otel.Export.destinations/1` answers (`telemetry_sink`: `otlp` and the observability kinds); a Ket peer with
-  `push` (21 §9.4, #412) becomes one by joining that list. One without rules receives nothing.
+  `Ket.Otel.Export.destinations/1` answers (`telemetry_sink`: `otlp`, the observability kinds and a Ket peer whose
+  share takes pushes, 21 §9.4). One without rules receives nothing.
 
   The receiver marks the entries of an environment that has enabled rules (`fwd`, `Ket.Otel.Normalize`) and appends
   them to the edge WAL as always. On every edge node the WAL consumer group `:otel_forward`
@@ -25,7 +25,7 @@ defmodule Ket.Otel.Forward do
   alias Ket.{Cluster, Error, Integrations, Repo, Tenancy}
   alias Ket.Ingest.{EnvConfig, WAL, Warnings}
   alias Ket.Otel.{Export, Settings}
-  alias Ket.Otel.Forward.{Rule, Worker}
+  alias Ket.Otel.Forward.{Item, Rule, Worker}
 
   @header "x-ket-forwarded"
   @max_hops 8
@@ -138,6 +138,41 @@ defmodule Ket.Otel.Forward do
     :ok
   end
 
+  @doc """
+  Hands an incident that started firing or was resolved to the forwarders with `alerts` rules (21 §9.4): of its
+  environment, or of every environment of its project or org when it has none (the peer keeps one incident per id).
+  `inc`: `org_id`, `project_id`, `env_id` and `alert`, the JSON the peer takes.
+  """
+  @spec alert(map()) :: :ok
+  def alert(%{alert: json} = inc) do
+    at = System.os_time(:millisecond)
+
+    for env_id <- alert_envs(inc), do: pulled(env_id, [Item.alert(json, at)])
+    :ok
+  end
+
+  defp alert_envs(inc) do
+    rules =
+      Repo.all(from(r in Rule, where: r.enabled, select: {r.env_id, r.signals}))
+
+    for {env_id, signals} <- rules,
+        "alerts" in signals,
+        in_scope?(env_id, inc),
+        uniq: true,
+        do: env_id
+  end
+
+  defp in_scope?(env_id, %{env_id: id}) when is_binary(id), do: env_id == id
+
+  defp in_scope?(env_id, inc) do
+    with %{project_id: project_id} <- Tenancy.get_environment(env_id),
+         %{org_id: org_id} <- Tenancy.get_project(project_id) do
+      org_id == inc.org_id and inc.project_id in [nil, project_id]
+    else
+      _ -> false
+    end
+  end
+
   defp remote_append(env_id, entries) do
     case Cluster.members(:edge) -- [node()] do
       [] -> :error
@@ -243,7 +278,7 @@ defmodule Ket.Otel.Forward do
 
     for %{row: r} <- Integrations.list(target), "telemetry_sink" in r.provides, into: %{} do
       status = if is_map_key(on, r.id), do: "on", else: "off"
-      {r.id, %{name: r.name, kind: r.kind, status: status, signals: Export.receives(r.kind)}}
+      {r.id, %{name: r.name, kind: r.kind, status: status, signals: Export.receives(r)}}
     end
   end
 

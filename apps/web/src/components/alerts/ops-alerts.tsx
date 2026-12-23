@@ -1477,6 +1477,7 @@ const SOURCES = [
   "uptime_kuma",
   "cap",
   "sentry",
+  "ket_peer",
 ];
 
 function Incidents({ scope, writable }: { scope: AlertScope; writable: boolean }) {

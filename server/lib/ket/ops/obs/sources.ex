@@ -60,7 +60,7 @@ defmodule Ket.Ops.Obs.Sources do
     summary: "List the federated observability sources",
     description: """
     Lists the sources obs.query asks in this environment, in merge order: local (Ket's own traces, logs and
-    metrics), Ket peers, then every enabled observability integration whose provides include otel_federated
+    metrics), Ket peers (one source per environment they share), then every enabled observability integration whose provides include otel_federated
     (Tempo, Jaeger, Zipkin, Loki, Prometheus, ...), each with the signals it answers, its health and whether a
     trace can be imported from it (obs.import_trace).
     """,

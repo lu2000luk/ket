@@ -8,7 +8,8 @@ defmodule Ket.Compliance.DSR do
   `failed` / `canceled`.
 
     * **erase**: an erasure watermark per id (`Ket.Compliance.Suppression`: the edge drops their events with
-      `ts ≤ requested_at`), one `dsr_tasks` row per registered store (`Ket.Compliance.DSR.Registry`); app-DB
+      `ts ≤ requested_at`), a tombstone per id for the Ket instances that synced the env
+      (`Ket.Compliance.Tombstones`), one `dsr_tasks` row per registered store (`Ket.Compliance.DSR.Registry`); app-DB
       stores erase at once (`Jobs.EraseStore`), ClickHouse stores join the env's delete batch
       (`Ket.Compliance.DeleteBatcher`). When every task is done, `verify/1` of every store must find 0 rows
       (else the store runs again, up to its attempts): `logically_complete`, webhook `dsr.logically_complete`, the
@@ -38,7 +39,16 @@ defmodule Ket.Compliance.DSR do
   require Logger
 
   alias Ket.{Actor, Error, Repo, Storage}
-  alias Ket.Compliance.{DeleteBatcher, ExportSink, Jurisdictions, Records, Subject, Suppression}
+  alias Ket.Compliance.{
+    DeleteBatcher,
+    ExportSink,
+    Jurisdictions,
+    Records,
+    Subject,
+    Suppression,
+    Tombstones
+  }
+
   alias Ket.Compliance.DSR.{CH, Registry, Request, Task}
   alias Ket.Compliance.Jobs.{Deadline, EraseStore, Export, ResolveSubject, SweepLate, UserDeleted}
 
@@ -421,6 +431,7 @@ defmodule Ket.Compliance.DSR do
 
     Repo.transact_write(fn ->
       Suppression.put(set, :erasure_watermark, r.id, ms(r.requested_at))
+      Tombstones.put(set, r.reference)
       new_tasks(r, stores)
       {:ok, update!(r, status: "processing")}
     end)

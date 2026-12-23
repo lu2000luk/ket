@@ -79,7 +79,8 @@ defmodule Ket.Insights.SQL do
 
   @doc """
   Runs one query. Same as `translate/2`, plus `:conn` (the read pool, default `:read`), `:request_id`,
-  `:cache` (`true` | `:refresh`), `:config_version` and `:history`.
+  `:cache` (`true` | `:refresh`), `:config_version` and `:history`. `:creds` runs it as another user over that user's
+  own views (a share's scope, `Ket.Analytics.scope_ensure/2`) instead of the environment's.
   """
   @spec run(map, keyword) :: {:ok, map} | {:error, Error.t()}
   def run(input, opts) do
@@ -664,27 +665,35 @@ defmodule Ket.Insights.SQL do
   # ---- helpers ----
 
   defp creds(ctx, opts, export? \\ false) do
-    Ket.Analytics.editor_ensure(ctx.env_id,
-      conn: opts[:admin_conn] || :write,
-      database: opts[:database],
-      secret: opts[:secret],
-      cluster: opts[:cluster],
-      export: export?
-    )
+    if opts[:creds],
+      do: {:ok, opts[:creds]},
+      else:
+        Ket.Analytics.editor_ensure(ctx.env_id,
+          conn: opts[:admin_conn] || :write,
+          database: opts[:database],
+          secret: opts[:secret],
+          cluster: opts[:cluster],
+          export: export?
+        )
   end
 
   # the env user is set up again once when ClickHouse no longer knows it (this node's ready mark is stale)
   defp ch_run(ctx, compiled, exec, opts) do
     case Executor.run(compiled, exec) do
-      {:error, %Error{details: %{ch_code: c}}} when c in @auth_lost ->
-        Ket.Analytics.editor_forget(ctx.env_id, database: opts[:database])
-
-        with {:ok, creds} <- creds(ctx, opts),
-             do: Executor.run(compiled, Keyword.merge(exec, creds))
+      # the caller owns the credentials it passed
+      {:error, %Error{details: %{ch_code: c}}} = error when c in @auth_lost ->
+        if opts[:creds], do: error, else: again(ctx, compiled, exec, opts)
 
       other ->
         other
     end
+  end
+
+  defp again(ctx, compiled, exec, opts) do
+    Ket.Analytics.editor_forget(ctx.env_id, database: opts[:database])
+
+    with {:ok, creds} <- creds(ctx, opts),
+         do: Executor.run(compiled, Keyword.merge(exec, creds))
   end
 
   defp ketql_opts(input, creds, opts) do

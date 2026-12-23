@@ -10,7 +10,11 @@ defmodule Ket.Peering.Rows do
   alias Ket.Analytics.Schema
   alias Ket.Peering.Filters
 
-  @versions Map.new(Filters.tables(), fn {kind, _} -> {kind, "1.0"} end)
+  # beside the columns: an event's groups by type name (`group_0..4` are numbered per project), a user's properties
+  @extra %{"events" => %{"groups" => %{}}, "users" => %{"properties" => %{}}}
+  @versions Filters.tables()
+            |> Map.new(fn {kind, _} -> {kind, "1.0"} end)
+            |> Map.merge(%{"events" => "1.1", "users" => "1.1"})
 
   @doc "The row schema version this instance speaks, per kind."
   @spec versions() :: %{String.t() => String.t()}
@@ -54,14 +58,17 @@ defmodule Ket.Peering.Rows do
   def normalize(_kind, _row), do: {:error, :unsupported}
 
   # env_id is always the importing env's, never the row's
-  defp columns(kind), do: Schema.columns(Filters.tables()[kind]) -- ["env_id"]
+  defp columns(kind),
+    do: (Schema.columns(Filters.tables()[kind]) -- ["env_id"]) ++ Map.keys(extra(kind))
+
+  defp extra(kind), do: Map.get(@extra, kind, %{})
 
   defp defaults(kind) do
     table = Filters.tables()[kind]
 
     for {name, type} <- Enum.zip(Schema.columns(table), Schema.types(table)),
         name != "env_id",
-        into: %{},
+        into: extra(kind),
         do: {name, default(type)}
   end
 

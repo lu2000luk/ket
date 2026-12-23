@@ -7,14 +7,41 @@ defmodule Ket.Otel.Forward.Item do
   `raw?` items hold the content as received (the entry's `fwd.raw`, kept while a rule of the environment forwards
   without the PII policy); the others what the policy left. Not kept by Ket and so not forwarded: exemplars, scope
   attributes and schema URLs.
+
+  For a Ket peer (21 §9.4) also analytics events (`event/2`) and incidents (`alert/2`): their attributes are the
+  event's properties and the incident's labels, `request/2` lists them as the peer takes them.
   """
 
+  alias Ket.Ingest.Portable
   alias Ket.Otel.Read
 
   @type t :: map()
 
   @doc "The item of a WAL entry `{kind, columns}`; `raw?`: without the env's PII policy."
   @spec new({atom(), map()}, boolean()) :: t()
+  def new({:event, %{json: e} = c}, _raw?) do
+    user = e["app_user_id"] || e["anonymous_id"] || ""
+
+    Map.merge(plain("events", c), %{
+      name: e["event"],
+      time_ns: e["ts"] * 1_000_000,
+      attrs: e["properties"] || %{},
+      user: user,
+      # one user's events are sampled together
+      trace_id: user
+    })
+  end
+
+  def new({:alert, %{json: a} = c}, _raw?),
+    do:
+      Map.merge(plain("alerts", c), %{
+        name: a["title"],
+        time_ns: c.at_ms * 1_000_000,
+        attrs: a["labels"] || %{},
+        body: a["summary"] || "",
+        trace_id: a["id"]
+      })
+
   def new({kind, c}, raw?) do
     fwd = Map.merge(%{raw: %{}, via: []}, c[:fwd] || %{})
     raw = if raw?, do: fwd.raw, else: %{}
@@ -34,6 +61,65 @@ defmodule Ket.Otel.Forward.Item do
       c: c
     })
   end
+
+  defp plain(signal, c),
+    do: %{
+      signal: signal,
+      service: "",
+      error?: false,
+      resource: %{},
+      scope: {"", ""},
+      flags: 0,
+      user: "",
+      source: c.source,
+      via: c.fwd.via,
+      c: c
+    }
+
+  @doc """
+  The entry of a WAL event `{event, columns}`: pulled when an integration imported it or a peer pushed it (`$peer`),
+  `via` the environments it was in (`$peer_via`).
+  """
+  @spec event({tuple(), map()}) :: {:event, map()}
+  def event({_ev, cols} = wal), do: wal |> Portable.from_wal() |> event(cols[:event_source])
+
+  @doc "The entry of a JSON event (`Ket.Ingest.Portable`) stored with `source` (nil: an SDK's)."
+  @spec event(map(), String.t() | nil) :: {:event, map()}
+  def event(json, source) do
+    props = json["properties"] || %{}
+
+    int =
+      with id when is_binary(id) <- props["$import_integration"],
+           {:ok, bin} <- Ket.ID.decode(id, "int"),
+           do: bin,
+           else: (_ -> nil)
+
+    via = if is_list(props["$peer_via"]), do: props["$peer_via"], else: []
+
+    {:event,
+     %{
+       json: json,
+       source: source || "sdk",
+       pulled: source not in [nil, "sdk"] or is_map_key(props, "$peer"),
+       integration_id: int,
+       fwd: %{via: Enum.filter(via, &is_binary/1)}
+     }}
+  end
+
+  @doc "The entry of an incident's transition: the JSON a peer takes (`peering.alerts_push`) and its time."
+  @spec alert(map(), integer()) :: {:alert, map()}
+  def alert(json, at_ms),
+    do:
+      {:alert,
+       %{
+         json: json,
+         at_ms: at_ms,
+         source: "ket",
+         # an incident a peer pushed here, or another tool opened, is like a pulled item
+         pulled: json["source"] not in ["ket_rule", "crash_rule"],
+         integration_id: nil,
+         fwd: %{via: []}
+       }}
 
   defp more(:otel_span, c, _fwd, raw),
     do: %{
@@ -89,6 +175,7 @@ defmodule Ket.Otel.Forward.Item do
       "trace_id" => i.trace_id,
       "sampled" => rem(i.flags, 2) == 1,
       "source" => i.source,
+      "user" => i[:user] || "",
       "resource" => flatten(i.resource)
     })
   end
@@ -121,6 +208,20 @@ defmodule Ket.Otel.Forward.Item do
       }
       |> Map.put("attrs", flatten(i.attrs))
 
+  defp signal_vars(%{signal: "events"} = i, _c), do: Map.put(@no_vars, "attrs", flatten(i.attrs))
+
+  @severities %{"info" => 9, "warning" => 13, "error" => 17, "critical" => 21}
+
+  defp signal_vars(%{signal: "alerts"} = i, %{json: a}),
+    do:
+      Map.merge(@no_vars, %{
+        "kind" => a["status"],
+        "severity" => @severities[a["severity"]] || 0,
+        "severity_text" => a["severity"] || "",
+        "body" => i.body,
+        "attrs" => flatten(i.attrs)
+      })
+
   # stored metric attributes are text: a filter sees the same values in a preview and in the pipeline
   defp signal_vars(%{signal: "metrics"} = i, c),
     do:
@@ -151,6 +252,8 @@ defmodule Ket.Otel.Forward.Item do
 
   @doc "The approximate size of the item in an uncompressed OTLP/JSON request (an upper bound for protobuf)."
   @spec size(t()) :: pos_integer()
+  def size(%{signal: s, c: c}) when s in ["events", "alerts"], do: 200 + bytes(c.json)
+
   def size(i) do
     extra =
       case i.signal do
@@ -174,8 +277,20 @@ defmodule Ket.Otel.Forward.Item do
 
   # --- OTLP/JSON ----------------------------------------------------------------------------------------------------
 
-  @doc "The OTLP/JSON export request of `items`, all of `signal`."
+  @doc """
+  The OTLP/JSON export request of `items`, all of `signal`. `%{"events" | "alerts" => [JSON]}` for those (only a peer
+  takes them).
+  """
   @spec request(String.t(), [t()]) :: map()
+  def request("events", items),
+    do: %{"events" => for(i <- items, do: Map.put(i.c.json, "properties", i.attrs))}
+
+  def request("alerts", items),
+    do: %{
+      "alerts" =>
+        for(i <- items, do: i.c.json |> Map.put("labels", i.attrs) |> Map.delete("source"))
+    }
+
   def request(signal, items) do
     {resources, scopes, list} =
       case signal do
@@ -247,14 +362,14 @@ defmodule Ket.Otel.Forward.Item do
       "endTimeUnixNano" => Integer.to_string(c.start_ns + c.duration_ns),
       "attributes" => kv(i.attrs),
       "droppedAttributesCount" => c.dropped,
-      "events" => Enum.map(i.events, &event/1),
+      "events" => Enum.map(i.events, &span_event/1),
       "links" =>
         for(%{"trace_id" => t, "span_id" => s} = l <- i.links, t != "" and s != "", do: link(l)),
       "status" => %{"code" => c.status_code, "message" => i.status_message}
     }
   end
 
-  defp event(e) do
+  defp span_event(e) do
     %{
       "timeUnixNano" => Integer.to_string(e["time_ns"] || 0),
       "name" => e["name"] || "",

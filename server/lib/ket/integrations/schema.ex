@@ -78,6 +78,19 @@ defmodule Ket.Integrations.Schema do
        |> Enum.flat_map(fn {x, i} -> value(s["items"], x, "#{p}[#{i}]") end))
   end
 
+  def value(%{"type" => "object", "properties" => props} = s, v, p) when is_map(v) do
+    missing = for k <- s["required"] || [], blank?(v[k]), do: err("#{p}.#{k}", "is required")
+
+    missing ++
+      Enum.flat_map(v, fn {k, x} ->
+        cond do
+          not is_map_key(props, k) -> [err("#{p}.#{k}", "unknown setting")]
+          is_nil(x) -> []
+          true -> value(props[k], x, "#{p}.#{k}")
+        end
+      end)
+  end
+
   def value(%{"type" => "object"} = s, v, p) when is_map(v) do
     if map_size(v) > @max_object,
       do: [err(p, "at most #{@max_object} entries")],

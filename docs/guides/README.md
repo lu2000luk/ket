@@ -39,7 +39,7 @@ settings, see the [reference](../reference/README.md).
 - [Git forges](forges.md): GitHub, GitLab, Bitbucket, Gitea and Forgejo as release and debug file sources
 - [Keep your scripts on a git forge](git-forge-primary.md): the forge as the primary repository, Ket follows and writes through it
 - [Form platforms](form-platforms.md): Typeform, Tally, Google Forms and others as survey sources
-- [Ket to Ket](ket-to-ket.md): sharing data and Ops with another Ket instance, by key or pairing code
+- [Ket to Ket](ket-to-ket.md): querying, copying and sending data between Ket instances, and calling their Ops, by key or pairing code
 
 ## Growth
 

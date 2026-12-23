@@ -743,12 +743,31 @@ defmodule Ket.Agent.Tools do
       :ok ->
         cond do
           scratch_writes?(op, args) -> propose_or_refuse(ctx, op, args)
+          op.name == "ket_peers.op" -> peer_op(ctx, op, args)
           op.risk == :read or (op.dry_run and args["dry_run"] == true) -> run_op(ctx, op, args)
           true -> write(ctx.run.mode, ctx, op, args)
         end
 
       {:error, %Error{} = e} ->
         {:done, Map.put(error_result(e), "ms", 0)}
+    end
+  end
+
+  # its risk is that of the peer's Op (21 §9.3): one that writes stops at the Ops gate, and is a card in every mode
+  # that can hold one
+  defp peer_op(%{run: %{mode: mode}} = ctx, op, args) do
+    case run_op(ctx, op, args) do
+      {:done, %{"code" => "confirmation_required"}} when mode in [:ask, :dry_run] ->
+        refused(
+          :forbidden,
+          "this run is in #{mode} mode: #{args["op"]} would change something on the other Ket instance"
+        )
+
+      {:done, %{"code" => "confirmation_required"}} ->
+        with {:pending, p} <- propose(ctx, op, args), do: {:pending, Map.put(p, "risk", "write")}
+
+      done ->
+        done
     end
   end
 

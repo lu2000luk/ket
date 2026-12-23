@@ -45,6 +45,7 @@ defmodule Ket.Otel do
       Decode,
       Export,
       Forward,
+      Forward.Item,
       Forward.Preview,
       Forward.Rule,
       Forward.Stats,

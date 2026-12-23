@@ -16,7 +16,12 @@ defmodule Ket.Ops.PeerGate do
       ones that spend AI budget (`@costly`) and those that only compute over the kinds (`@derived`)
     * `sql`: the raw SQL Ops need `sql: true`; they reach every table, so also every kind that has rows
     * `row_filter`: an Op that reads a filtered kind is refused, because Ops do not apply row filters
-      (`peering.query` does, #412); so is an Op whose kinds nobody declared (`known?/1`)
+      (`peering.query`, `peering.obs_query` and `peering.export` do); so is an Op whose kinds nobody declared
+      (`known?/1`)
+
+  The Ops of the peering protocol itself (`@own`) skip `deny/2`: they check the share's kinds, `sql` and `push`
+  themselves and read as the share's database user (`Ket.Peering.Scopes`). `peering.call` runs its Op through
+  `Ket.Ops`, so that one passes here on its own.
 
   A refusal of the gate or of the share's scope is audited like an allowed call (`note_refusal/4`). An Op that runs
   another one passes its actor on: the inner call is checked against the same share.
@@ -29,7 +34,10 @@ defmodule Ket.Ops.PeerGate do
   alias Ket.Ops.PeerSchemas
   alias Ket.Peering.{Filters, Share, Shares}
 
-  @own ~w(peering.hello peering.ops)
+  @handshake ~w(peering.hello peering.ops)
+  @own @handshake ++
+         ~w(peering.query peering.obs_query peering.export peering.dsr_log peering.dsr_forward peering.alerts_push
+           peering.call)
   # raw SQL (and the ES query DSL) can name any table
   @sql_ops ~w(sql obs.es_search)
   # they call an AI provider on this instance's bill: only when a pattern names them
@@ -135,9 +143,9 @@ defmodule Ket.Ops.PeerGate do
     "crash_alert_rules" => ["crashes"],
     "deliveries" => @people,
     "experiments" => @people,
-    "forms" => ["feedback" | @people],
     # shows stored telemetry before and after the rules
-    "forward_rules.preview" => ["traces", "logs", "metrics"],
+    "forward_rules.preview" => ["events", "traces", "logs", "metrics"],
+    "forms" => ["feedback" | @people],
     "in_app" => @people,
     "incoming_webhooks.deliveries" => @people,
     "journeys" => @people,
@@ -336,7 +344,7 @@ defmodule Ket.Ops.PeerGate do
 
     cond do
       filtered != [] ->
-        "#{Enum.join(filtered, ", ")} has a row filter, which Ops do not apply"
+        "#{Enum.join(filtered, ", ")} has a row filter, which Ops do not apply (peering.query, peering.obs_query and peering.export do)"
 
       share.row_filters != %{} and not known?(op) ->
         "it has row filters, and Ket cannot tell which data this Op reads; remove the row filters or leave the Op out"
@@ -444,7 +452,9 @@ defmodule Ket.Ops.PeerGate do
   def note_refusal({:error, %Error{} = e}, %Actor{kind: :peer} = actor, op, opts) do
     reason = e.details[:reason]
 
-    if e.code in @refusals or reason == "handshake_required" do
+    # what `peering.call` was refused inside is the entry of the Op it ran
+    if (e.code in @refusals and {op.name, e.code} != {"peering.call", :forbidden}) or
+         reason == "handshake_required" do
       {:ok, _} =
         Audit.record(%{
           org_id: actor.org_id,
@@ -474,7 +484,7 @@ defmodule Ket.Ops.PeerGate do
   defp claimed(_id), do: nil
 
   @doc "Runs `fun` in one of the share's concurrency slots (`concurrent_queries`); the handshake is not counted."
-  def slot(%Actor{kind: :peer, share: share}, %{name: name}, fun) when name not in @own,
+  def slot(%Actor{kind: :peer, share: share}, %{name: name}, fun) when name not in @handshake,
     do: Peering.slot(share, fun)
 
   def slot(_actor, _op, fun), do: fun.()

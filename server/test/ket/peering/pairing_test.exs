@@ -555,7 +555,9 @@ defmodule Ket.Peering.PairingTest do
       end
 
       assert {:error, _} = create.("https://user:pw@x.example")
-      assert {:ok, %{provides: ["ket_peer"]}} = create.(c.peer.url)
+
+      assert {:ok, %{provides: ["ket_peer", "otel_federated", "telemetry_sink"]}} =
+               create.(c.peer.url)
 
       assert {:ok, %{ok: true, details: details}} =
                Ops.run("integrations.test", c.local.actor, Map.put(base, "id", "pasted"))
