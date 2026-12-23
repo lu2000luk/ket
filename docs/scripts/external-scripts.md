@@ -14,6 +14,9 @@ breaker work as for any script.
 
 ## Create one
 
+In n8n and Activepieces, the [Ket Trigger](../admin/integrations/n8n.md#the-ket-nodes) node and the
+[Ket piece](../admin/integrations/activepieces.md#the-ket-piece) create, deploy and delete the script for you. By hand:
+
 1. Add the integration (**Settings → Integrations**) with the tool's URL and a signing secret.
 2. **Scripts → New script**, then **Runs in: Another tool**.
 3. In the **Editor** tab choose the integration, the workflow's path or URL and the hooks. **JSON** shows the same

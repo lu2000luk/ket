@@ -1,9 +1,32 @@
 # Activepieces
 
-Activepieces flows can handle Ket's hooks and receive its alerts through the **Catch Webhook** trigger. See
+Activepieces flows can handle Ket's hooks and receive its alerts. [The Ket piece](#the-ket-piece) sets everything up
+from Activepieces; the **Catch Webhook** trigger does it by hand, also where you cannot install pieces. See
 [external scripts](../../scripts/external-scripts.md) for the request, answers and retries.
 
-## Connect
+## The Ket piece
+
+On your own Activepieces (0.82 or later), **Settings → My Pieces → Install Piece**, npm package `@ket/piece-ket`. Its
+connection takes the same values as [the n8n credential](n8n.md#the-ket-nodes): the Ket URL, a secret key, the
+organization, project and environment IDs, and for the trigger the signing secret (that of the integration
+`activepieces` when it exists in Ket).
+
+The actions are those of [the n8n node](n8n.md#ket).
+
+**Hook Fired** starts a flow. Publishing the flow adds the integration `activepieces` to the project when there is
+none, creates an [external script](../../scripts/external-scripts.md) and deploys it; turning the flow off deletes
+the script. The trigger checks the signature and age of every request, and a refused one shows as a failed run.
+
+- One trigger handles one hook.
+- **Test trigger** sends one request, the latest matching event or a sample, from a script that is never deployed.
+- `journeys.node` waits for the flow: end it with **Return Response**, as
+  [below](#answer-a-journey-node).
+- **Maximum Age** is 300 seconds. A queue that runs further behind than that refuses its requests: raise it, or set 0.
+- Activepieces needs an address Ket can reach (`AP_FRONTEND_URL`).
+
+The key's permissions are [the same as for n8n](n8n.md#ket-trigger).
+
+## Connect by hand
 
 1. In Activepieces, start a flow with **Webhook → Catch Webhook**. Set **Authentication** to **Header Auth** with a
    header name such as `X-Ket-Key` and a random value, then publish the flow and copy its URL.

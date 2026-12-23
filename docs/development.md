@@ -106,6 +106,10 @@ Benchmark harnesses and the micro-benchmark gate are described in [bench/README.
 - `native/symbolizer/`: `ket-symbolizer`, the Rust crash symbolication sidecar (source maps, dSYM/ELF/PE/PDB/Breakpad, ProGuard)
 - `packages/`, `runtime/`: pnpm workspace packages and the workerd runtime (spikes in `runtime/spikes/`)
 - `packages/grafana-datasource/`: the Grafana plugin (React editors, a Go backend with its own Go pin)
+- `packages/n8n-nodes-ket/`, `packages/activepieces-piece-ket/`: the n8n nodes and the Activepieces piece, outside the
+  pnpm workspace (`npm ci` in each). Their actions come from `scripts/automation-nodes/operations.mjs`: after a change
+  there or in the REST API run `node scripts/automation-nodes/generate.mjs`. The workflow `automation-nodes.yml`
+  publishes them to npm
 - `deploy/`: `docker/Dockerfile` (OTP release image), `compose/` (single node, dev deps, ClickHouse cluster and S3 test stacks)
 - `scripts/`: `dmix` (mix in Docker), `ci/` (docs and plan checkers), `spikes/`
 - `bench/`: k6 and fixtures; `docs/`: the plan (`docs/plan/`) and spike reports (`docs/spikes/`), markdown only
