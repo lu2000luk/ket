@@ -21,7 +21,8 @@ GET /api/v1/projects/{project_id}/forge-pull-requests
 
 Pull and merge requests of the project's forge repository into branches Ket follows, newest first: those opened on
 the forge and those a change made in Ket became (`reason`: the target branch is protected there, or had moved),
-with builds, test cases and which approvals count. Filter by state or target_branch. `limit` per page (default 50),
+with builds, test cases and which approvals count. Filter by state, target_branch or
+deploy_request_id. `limit` per page (default 50),
 pass `next` as `after`.
 
 ## Parameters
@@ -30,6 +31,7 @@ pass `next` as `after`.
 |---|---|---|---|---|
 | `project_id` | path | string | yes | Project id (`prj_...`) |
 | `after` | query | string |  | `next` of the previous page |
+| `deploy_request_id` | query | string |  | the one behind this deploy request (`dpr_` id) |
 | `limit` | query | integer |  | page size (default 50) |
 | `state` | query | "open" \| "merged" \| "closed" |  | only those in this state |
 | `target_branch` | query | string |  | the forge's branch |

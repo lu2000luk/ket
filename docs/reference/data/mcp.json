@@ -211828,12 +211828,16 @@
         "readOnlyHint": true,
         "title": "List the project's forge pull requests"
       },
-      "description": "List the project's forge pull requests.\n\nPull and merge requests of the project's forge repository into branches Ket follows, newest first: those opened on\nthe forge and those a change made in Ket became (`reason`: the target branch is protected there, or had moved),\nwith builds, test cases and which approvals count. Filter by state or target_branch. `limit` per page (default 50),\npass `next` as `after`.\n\nRisk: read. Permission: scripts:read.\nExample input: {\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\",\"state\":\"open\"}",
+      "description": "List the project's forge pull requests.\n\nPull and merge requests of the project's forge repository into branches Ket follows, newest first: those opened on\nthe forge and those a change made in Ket became (`reason`: the target branch is protected there, or had moved),\nwith builds, test cases and which approvals count. Filter by state, target_branch or\ndeploy_request_id. `limit` per page (default 50),\npass `next` as `after`.\n\nRisk: read. Permission: scripts:read.\nExample input: {\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\",\"state\":\"open\"}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
           "after": {
             "description": "`next` of the previous page",
+            "type": "string"
+          },
+          "deploy_request_id": {
+            "description": "the one behind this deploy request (`dpr_` id)",
             "type": "string"
           },
           "limit": {
@@ -217106,6 +217110,1177 @@
     {
       "_meta": {
         "io.ket/core": false,
+        "io.ket/op": "git_source.migrate_to_forge",
+        "io.ket/permission": "scripts:deploy",
+        "io.ket/risk": "egress",
+        "io.ket/toolset": "scripts"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true,
+        "readOnlyHint": false,
+        "title": "Move the project's repository to a forge"
+      },
+      "description": "Move the project's repository to a forge.\n\nMoves the project's scripts repository from Ket to an empty repository on a forge, whole history included: every\nbranch and tag is pushed with the same commit ids, the default branch and a webhook are set, then the forge is the\nprimary (as git_source.update makes it). Nothing deploys again. Commits, branches and deploys from Ket wait with\n423 migrating meanwhile; rollbacks work and go along. Runs as a job: git_source.migration_status shows it, a failed\none leaves the project as it was and can be started again. Refused while deploy requests are pending or the\nrepository holds commits Ket does not have. Start with dry_run. Needs scripts:deploy on every environment and\nintegrations:write. A linked remote of that repository hands over its branch map.\n\nRisk: egress. Permission: scripts:deploy.\nExample input: {\"dry_run\":true,\"integration\":\"github\",\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\",\"repository\":\"acme/app\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "apply_protection": {
+            "description": "set the plan's protection rules on the forge afterwards (default false; needs administration rights there)",
+            "type": "boolean"
+          },
+          "branch_map": {
+            "description": "forge branches to local ones, first match wins; empty: `env/<env>` to that environment, the default branch to Ket's default branch, every other branch to the same name",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "auto_deploy": {
+                  "description": "with `env`: deploy (default), as a canary, or always a deploy request",
+                  "enum": [
+                    "off",
+                    "canary",
+                    "stable"
+                  ],
+                  "type": "string"
+                },
+                "canary_percent": {
+                  "description": "traffic share of `auto_deploy: canary` (default 10)",
+                  "maximum": 100,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "env": {
+                  "description": "environment slug (or `$1`): a push to the branch deploys there",
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                "forge": {
+                  "description": "forge branch or glob (`*` captures)",
+                  "maxLength": 200,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "local": {
+                  "description": "branch in Ket (or a template with `$1`), when it is no environment",
+                  "maxLength": 100,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "forge"
+              ],
+              "type": "object"
+            },
+            "maxItems": 50,
+            "type": "array"
+          },
+          "confirmation_id": {
+            "description": "`prp_` id of an approved proposal: repeats a call that answered confirmation_required",
+            "type": "string"
+          },
+          "dry_run": {
+            "description": "only answer the plan: refs, objects, rules and what is in the way",
+            "type": "boolean"
+          },
+          "force_into_empty_branches": {
+            "description": "also take a repository whose only commit is its first one (a README made with it): that commit moves to a branch of its own, before-ket",
+            "type": "boolean"
+          },
+          "integration": {
+            "description": "the forge install (`int_` id or name) visible from the project; default: the git source's",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "project_id": {
+            "description": "Project id (`prj_...`)",
+            "type": "string"
+          },
+          "repository": {
+            "description": "owner/name of an empty repository there; default: the git source's",
+            "maxLength": 300,
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id"
+        ],
+        "type": "object"
+      },
+      "name": "git_source_migrate_to_forge",
+      "outputSchema": {
+        "properties": {
+          "migration": {
+            "description": "the move, null for a dry run and when the project never moved",
+            "properties": {
+              "created_at": {
+                "description": "when",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "created_by": {
+                "description": "who started it",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "direction": {
+                "description": "where to",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "error": {
+                "description": "why it failed",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "finished_at": {
+                "description": "when it ended",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "id": {
+                "description": "`gmg_` id",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "refs_done": {
+                "description": "branches and tags that are there",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "refs_total": {
+                "description": "of how many",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "repository": {
+                "description": "the forge's repository",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "status": {
+                "description": "failed: the project works as before, starting again goes on where it stopped",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "steps": {
+                "description": "in order",
+                "items": {
+                  "properties": {
+                    "detail": {
+                      "description": "what came of it",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "key": {
+                      "description": "which",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "status": {
+                      "description": "warning: the forge refused it and the move went on, do it by hand",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "plan": {
+            "description": "of a dry run: what the move would do",
+            "properties": {
+              "aside": {
+                "description": "force_into_empty_branches: the branch whose first commit makes room, and the one it moves to",
+                "properties": {
+                  "from": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "to": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "blockers": {
+                "description": "what keeps the move from starting, empty when nothing does",
+                "items": {
+                  "properties": {
+                    "message": {
+                      "description": "what it is and how to fix it",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "reason": {
+                      "description": "machine-readable; `first_commit`: `force_into_empty_branches` moves it aside",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "branch_map": {
+                "description": "forge branches to local ones, first match wins; empty: `env/<env>` to that environment, the default branch to Ket's default branch, every other branch to the same name",
+                "items": {
+                  "properties": {
+                    "auto_deploy": {
+                      "description": "with `env`: deploy (default), as a canary, or always a deploy request",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "canary_percent": {
+                      "description": "traffic share of `auto_deploy: canary` (default 10)",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "env": {
+                      "description": "environment slug (or `$1`): a push to the branch deploys there",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "forge": {
+                      "description": "forge branch or glob (`*` captures)",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "local": {
+                      "description": "branch in Ket (or a template with `$1`), when it is no environment",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "objects": {
+                "description": "git objects to send, null when the forge sends them",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "protection": {
+                "description": "rules worth setting on the forge, set only with apply_protection",
+                "items": {
+                  "properties": {
+                    "branch": {
+                      "description": "its branch on the forge",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "env": {
+                      "description": "environment slug",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "review": {
+                      "description": "changes only through an approved pull request (the environment requires approvals), besides no force pushes and no deletion",
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    }
+                  },
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "refs": {
+                "description": "branches and tags, at most 200",
+                "items": {
+                  "properties": {
+                    "forge": {
+                      "description": "its name on the forge",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "ref": {
+                      "description": "branch in Ket, or `refs/tags/<tag>`",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "sha": {
+                      "description": "commit, the same on both sides",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "status": {
+                      "description": "on the side the move goes to; unmapped: branch_map has no place for it",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "refs_total": {
+                "description": "how many there are",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "repository": {
+                "description": "the forge's repository",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Move the project's repository to a forge"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "git_source.migrate_to_ket",
+        "io.ket/permission": "scripts:deploy",
+        "io.ket/risk": "egress",
+        "io.ket/toolset": "scripts"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true,
+        "readOnlyHint": false,
+        "title": "Move the project's repository back to Ket"
+      },
+      "description": "Move the project's repository back to Ket.\n\nMakes Ket's repository the primary one again after a last full look at the forge, so nothing pushed there is lost;\ncommit ids stay and nothing deploys again. The forge's repository is left as it is. Its pull requests are closed in\nKet, not there. Runs as a job (git_source.migration_status); writes from Ket wait with 423 migrating meanwhile.\nRefused while deploy requests are pending. When the forge is gone, git_source.update with mode ket goes back\nwithout the last look. Needs scripts:deploy on every environment.\n\nRisk: egress. Permission: scripts:deploy.\nExample input: {\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "confirmation_id": {
+            "description": "`prp_` id of an approved proposal: repeats a call that answered confirmation_required",
+            "type": "string"
+          },
+          "dry_run": {
+            "description": "only answer the plan",
+            "type": "boolean"
+          },
+          "keep_as_mirror": {
+            "description": "link the forge's repository as a remote: what is pushed there later shows on read-only branches mirror/<branch> and never deploys (default false)",
+            "type": "boolean"
+          },
+          "mirror_secret": {
+            "description": "with keep_as_mirror: name of the project secret with a token that may read the repository (needs secrets:reveal; none: a public repository)",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "project_id": {
+            "description": "Project id (`prj_...`)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id"
+        ],
+        "type": "object"
+      },
+      "name": "git_source_migrate_to_ket",
+      "outputSchema": {
+        "properties": {
+          "migration": {
+            "description": "the move, null for a dry run and when the project never moved",
+            "properties": {
+              "created_at": {
+                "description": "when",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "created_by": {
+                "description": "who started it",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "direction": {
+                "description": "where to",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "error": {
+                "description": "why it failed",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "finished_at": {
+                "description": "when it ended",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "id": {
+                "description": "`gmg_` id",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "refs_done": {
+                "description": "branches and tags that are there",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "refs_total": {
+                "description": "of how many",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "repository": {
+                "description": "the forge's repository",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "status": {
+                "description": "failed: the project works as before, starting again goes on where it stopped",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "steps": {
+                "description": "in order",
+                "items": {
+                  "properties": {
+                    "detail": {
+                      "description": "what came of it",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "key": {
+                      "description": "which",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "status": {
+                      "description": "warning: the forge refused it and the move went on, do it by hand",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "plan": {
+            "description": "of a dry run: what the move would do",
+            "properties": {
+              "aside": {
+                "description": "force_into_empty_branches: the branch whose first commit makes room, and the one it moves to",
+                "properties": {
+                  "from": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "to": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "blockers": {
+                "description": "what keeps the move from starting, empty when nothing does",
+                "items": {
+                  "properties": {
+                    "message": {
+                      "description": "what it is and how to fix it",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "reason": {
+                      "description": "machine-readable; `first_commit`: `force_into_empty_branches` moves it aside",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "branch_map": {
+                "description": "forge branches to local ones, first match wins; empty: `env/<env>` to that environment, the default branch to Ket's default branch, every other branch to the same name",
+                "items": {
+                  "properties": {
+                    "auto_deploy": {
+                      "description": "with `env`: deploy (default), as a canary, or always a deploy request",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "canary_percent": {
+                      "description": "traffic share of `auto_deploy: canary` (default 10)",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "env": {
+                      "description": "environment slug (or `$1`): a push to the branch deploys there",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "forge": {
+                      "description": "forge branch or glob (`*` captures)",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "local": {
+                      "description": "branch in Ket (or a template with `$1`), when it is no environment",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "objects": {
+                "description": "git objects to send, null when the forge sends them",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "protection": {
+                "description": "rules worth setting on the forge, set only with apply_protection",
+                "items": {
+                  "properties": {
+                    "branch": {
+                      "description": "its branch on the forge",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "env": {
+                      "description": "environment slug",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "review": {
+                      "description": "changes only through an approved pull request (the environment requires approvals), besides no force pushes and no deletion",
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    }
+                  },
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "refs": {
+                "description": "branches and tags, at most 200",
+                "items": {
+                  "properties": {
+                    "forge": {
+                      "description": "its name on the forge",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "ref": {
+                      "description": "branch in Ket, or `refs/tags/<tag>`",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "sha": {
+                      "description": "commit, the same on both sides",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "status": {
+                      "description": "on the side the move goes to; unmapped: branch_map has no place for it",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "refs_total": {
+                "description": "how many there are",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "repository": {
+                "description": "the forge's repository",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Move the project's repository back to Ket"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "git_source.migration_status",
+        "io.ket/permission": "scripts:read",
+        "io.ket/risk": "read",
+        "io.ket/toolset": "scripts"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Show the last move between Ket and a forge"
+      },
+      "description": "Show the last move between Ket and a forge.\n\nHow far the project's last move between Ket's repository and a forge is (git_source.migrate_to_forge,\ngit_source.migrate_to_ket): each step with what came of it, how many branches and tags are there, and why it failed.\n`migration` is null when the project never moved.\n\nRisk: read. Permission: scripts:read.\nExample input: {\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "project_id": {
+            "description": "Project id (`prj_...`)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id"
+        ],
+        "type": "object"
+      },
+      "name": "git_source_migration_status",
+      "outputSchema": {
+        "properties": {
+          "migration": {
+            "description": "the move, null for a dry run and when the project never moved",
+            "properties": {
+              "created_at": {
+                "description": "when",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "created_by": {
+                "description": "who started it",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "direction": {
+                "description": "where to",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "error": {
+                "description": "why it failed",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "finished_at": {
+                "description": "when it ended",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "id": {
+                "description": "`gmg_` id",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "refs_done": {
+                "description": "branches and tags that are there",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "refs_total": {
+                "description": "of how many",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "repository": {
+                "description": "the forge's repository",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "status": {
+                "description": "failed: the project works as before, starting again goes on where it stopped",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "steps": {
+                "description": "in order",
+                "items": {
+                  "properties": {
+                    "detail": {
+                      "description": "what came of it",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "key": {
+                      "description": "which",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "status": {
+                      "description": "warning: the forge refused it and the move went on, do it by hand",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "plan": {
+            "description": "of a dry run: what the move would do",
+            "properties": {
+              "aside": {
+                "description": "force_into_empty_branches: the branch whose first commit makes room, and the one it moves to",
+                "properties": {
+                  "from": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "to": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "blockers": {
+                "description": "what keeps the move from starting, empty when nothing does",
+                "items": {
+                  "properties": {
+                    "message": {
+                      "description": "what it is and how to fix it",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "reason": {
+                      "description": "machine-readable; `first_commit`: `force_into_empty_branches` moves it aside",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "branch_map": {
+                "description": "forge branches to local ones, first match wins; empty: `env/<env>` to that environment, the default branch to Ket's default branch, every other branch to the same name",
+                "items": {
+                  "properties": {
+                    "auto_deploy": {
+                      "description": "with `env`: deploy (default), as a canary, or always a deploy request",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "canary_percent": {
+                      "description": "traffic share of `auto_deploy: canary` (default 10)",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "env": {
+                      "description": "environment slug (or `$1`): a push to the branch deploys there",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "forge": {
+                      "description": "forge branch or glob (`*` captures)",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "local": {
+                      "description": "branch in Ket (or a template with `$1`), when it is no environment",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "objects": {
+                "description": "git objects to send, null when the forge sends them",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "protection": {
+                "description": "rules worth setting on the forge, set only with apply_protection",
+                "items": {
+                  "properties": {
+                    "branch": {
+                      "description": "its branch on the forge",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "env": {
+                      "description": "environment slug",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "review": {
+                      "description": "changes only through an approved pull request (the environment requires approvals), besides no force pushes and no deletion",
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    }
+                  },
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "refs": {
+                "description": "branches and tags, at most 200",
+                "items": {
+                  "properties": {
+                    "forge": {
+                      "description": "its name on the forge",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "ref": {
+                      "description": "branch in Ket, or `refs/tags/<tag>`",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "sha": {
+                      "description": "commit, the same on both sides",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "status": {
+                      "description": "on the side the move goes to; unmapped: branch_map has no place for it",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "refs_total": {
+                "description": "how many there are",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "repository": {
+                "description": "the forge's repository",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Show the last move between Ket and a forge"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
         "io.ket/op": "git_source.sync",
         "io.ket/permission": "scripts:deploy",
         "io.ket/risk": "egress",
@@ -217254,7 +218429,7 @@
         "readOnlyHint": false,
         "title": "Set the project's git source"
       },
-      "description": "Set the project's git source.\n\nMakes a repository on a forge the project's primary one (mode forge), or changes how Ket works with it. Ket\nchecks the repository with the integration's credentials, takes over its branches and tags (they win over Ket's\nown) and follows every push: a branch mapped to an environment by branch_map deploys like a push to Ket. From\nthen on pushes to Ket are refused, linked remotes are switched off, and commits, branches and deploys made in Ket\ngo to the forge first. Mode ket makes Ket's repository the primary again. Needs scripts:deploy on every\nenvironment and integrations:read; syncs act as whoever saved this last. Omitted fields keep their value.\n\nRisk: egress. Permission: scripts:deploy.\nExample input: {\"branch_map\":[{\"env\":\"production\",\"forge\":\"production\"},{\"forge\":\"main\",\"local\":\"main\"},{\"forge\":\"*\",\"local\":\"$1\"}],\"integration\":\"github\",\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\",\"repository\":\"acme/app\"}",
+      "description": "Set the project's git source.\n\nMakes a repository on a forge the project's primary one (mode forge), or changes how Ket works with it. Ket\nchecks the repository with the integration's credentials, takes over its branches and tags (they win over Ket's\nown; git_source.migrate_to_forge moves Ket's history to an empty one instead) and follows every push: a branch mapped to an environment by branch_map deploys like a push to Ket. From\nthen on pushes to Ket are refused, linked remotes are switched off, and commits, branches and deploys made in Ket\ngo to the forge first. Mode ket makes Ket's repository the primary again. Needs scripts:deploy on every\nenvironment and integrations:read; syncs act as whoever saved this last. Omitted fields keep their value.\n\nRisk: egress. Permission: scripts:deploy.\nExample input: {\"branch_map\":[{\"env\":\"production\",\"forge\":\"production\"},{\"forge\":\"main\",\"local\":\"main\"},{\"forge\":\"*\",\"local\":\"$1\"}],\"integration\":\"github\",\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\",\"repository\":\"acme/app\"}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {

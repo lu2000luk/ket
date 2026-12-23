@@ -715,6 +715,20 @@
       "status": 405
     },
     {
+      "cause": "The project's scripts are moving between Ket's repository and a forge.",
+      "code": "migrating",
+      "fix": {
+        "docs": "guides/git-forge-primary.md#move-with-your-history",
+        "page": {
+          "label": "Git",
+          "path": "/$org/$project/$env/settings/git"
+        },
+        "text": "Try again in a minute. The Git settings show how far the move is."
+      },
+      "meaning": "The project's git repository is moving to or from a forge; writes wait until that is over.",
+      "status": 423
+    },
+    {
       "cause": "The load balancer sent the request to a node that does not run the role it needs.",
       "code": "misdirected_request",
       "fix": {

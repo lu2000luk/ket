@@ -134,6 +134,8 @@ Received by org-level endpoints only (`webhooks.create {org_id, ...}` without `e
 | `forge_pr.merged` | yes | A pull or merge request Ket knew as open was merged, on the forge or from Ket: `merged_by`, else as `forge_pr.opened`. Into an environment's branch it deploys, or its deploy waits for an approval. |
 | `forge_pr.opened` | yes | A pull or merge request into a branch Ket follows on the project's forge repository: somebody opened it there, or a change made in Ket became one because `target_branch` is protected or moved. `url`, `number`, `title`, both branches, `author` (null when Ket opened it) and, once it was read, the `deploy_request_id` it has when `target_branch` is an environment's. |
 | `git_source.failing` | yes | Following a project's primary forge repository failed `alert_after` times in a row; `error` is the last failure. What is deployed stays as it is. |
+| `git_source.migrated` | yes | A project's repository moved with its history: `direction` `to_forge` (it is `repository` now) or `to_ket` (it is Ket's own again). |
+| `git_source.migration_failed` | yes | A move of a project's repository ended with `error`. The project works as before; starting it again goes on where it stopped. |
 | `git_source.recovered` | yes | A failing forge git source synced cleanly again. |
 | `git_source.write_failed` | yes | A change that is live in Ket already (a rollback, a canary's end, a deleted script) could not be committed to the primary forge repository and is given up: commit it there by hand, or the next push to `branch` undoes it. |
 | `integration.failing` | yes | An integration failed 3 health checks in a row; `error` is the last failure, `project_id`/`env_id` its scope (null for an org integration). |
@@ -1281,6 +1283,30 @@ Received by org-level endpoints only (`webhooks.create {org_id, ...}` without `e
   "error": "acme/app: refused the credentials",
   "failures": 3,
   "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+  "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+  "repository": "acme/app"
+}
+```
+
+### `git_source.migrated`
+
+```json
+{
+  "direction": "to_forge",
+  "error": null,
+  "migration_id": "gmg_01h455vb4pex5vsknk084sn02q",
+  "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+  "repository": "acme/app"
+}
+```
+
+### `git_source.migration_failed`
+
+```json
+{
+  "direction": "to_forge",
+  "error": "acme/app refused the push: GH013",
+  "migration_id": "gmg_01h455vb4pex5vsknk084sn02q",
   "project_id": "prj_01h455vb4pex5vsknk084sn02q",
   "repository": "acme/app"
 }
