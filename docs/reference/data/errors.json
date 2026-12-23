@@ -412,7 +412,7 @@
         {
           "cause": "The key of this machine does not allow it.",
           "fix": {
-            "docs": "hosting/krm/platform-monitors.md",
+            "docs": "hosting/krm/troubleshooting.md",
             "page": {
               "label": "Nodes",
               "path": "/$org/$project/$env/nodes"

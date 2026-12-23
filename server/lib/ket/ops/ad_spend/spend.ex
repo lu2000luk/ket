@@ -262,7 +262,7 @@ defmodule Ket.Ops.AdSpend.Query do
     group_by: platform, source, campaign, ad_group, ad, date (none: one total). Each row has spend and the
     platform-reported conversion value in the env's reporting currency, impressions, clicks and platform
     conversions; sources narrows to some sources. At most 10 000 groups. For ROAS with Ket's own attribution use
-    ad_spend.report (#423).
+    ad_spend.report.
     """,
     permission: "ad_spend:read",
     scope: :environment,

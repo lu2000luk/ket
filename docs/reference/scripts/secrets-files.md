@@ -7,7 +7,7 @@
 
 Placeholder string "https://ket-secret.invalid/<name>": a syntactically valid URL (`.invalid` is reserved, RFC 6761), so
 `new URL(ref)` and `ref + "/path"` work inside the isolate. Ket substitutes it in outbound URL and header values only
-(§5.5); the plaintext never enters JS, so it cannot reach a log line, error or ctx capture. Values are per env.
+; the plaintext never enters JS, so it cannot reach a log line, error or ctx capture. Values are per env.
 
 ```ts
 type SecretRef = string & { readonly __ketSecretRef: unique symbol };
@@ -18,7 +18,7 @@ type SecretRef = string & { readonly __ketSecretRef: unique symbol };
 ```ts
 interface SecretsApi {
   ref(name: SecretName): SecretRef;
-  /** Plaintext, for SDKs that need the raw value. Any project secret; the bridge scrubs the value from this invocation's logs (§11). */
+  /** Plaintext, for SDKs that need the raw value. Any project secret; the bridge scrubs the value from this invocation's logs. */
   get(name: SecretName): Promise<string>;
 }
 ```

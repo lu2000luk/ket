@@ -38,7 +38,7 @@ run connectors.test to check it. Use a dedicated read-only database user. Creden
 | `max_concurrency` | body | integer |  | calls in flight per node before connector_busy (default 20) |
 | `mode` | body | "read_only" \| "read_write" |  | default read_only; write grants work only on read_write |
 | `pool_size` | body | integer |  |  |
-| `private_network` | body | boolean |  | allow private address ranges (default true, OD-29) |
+| `private_network` | body | boolean |  | allow private address ranges (default true) |
 | `settings` | body | object |  | replaces the stored settings: host, port, database, tls {mode: disable\|require\|verify_full, ca_pem}; postgres search_path, application_name; mysql flavor (mysql\|mariadb); mongodb auth_source; sqlite url or path; http base_url, headers, health_path; prometheus, loki, tempo the same plus tenant |
 | `statement_timeout_ms` | body | integer |  |  |
 | `url` | body | string |  | postgres://, mysql:// or mariadb://, redis[s]://, mongodb://, clickhouse[s]://, sqlite libsql:// or https:// (?authToken=) or file:/path, http(s):// base URL (also prometheus, loki, tempo; ?tenant= sets X-Scope-OrgID); split into settings and credentials (explicit fields win) |

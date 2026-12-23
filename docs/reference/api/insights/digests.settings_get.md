@@ -20,7 +20,7 @@ GET /api/v1/projects/{project_id}/digest-settings
 
 Returns the project's digest settings: enabled (the weekly digest, Monday 08:00 project time; default true) and
 the delivery channels (none by default: digests are in-app only until a member adds email, webhook or chat
-channels, OD-69).
+channels).
 
 ## Parameters
 

@@ -37,7 +37,7 @@
       ]
     },
     "HookPoint": {
-      "doc": "Reading a hook property returns its HookPoint. Assigning to the property registers the sync (awaited) variant;\nassigning to `.background` registers the async variant, which is never awaited and whose return value is ignored (R-5, §6.2).",
+      "doc": "Reading a hook property returns its HookPoint. Assigning to the property registers the sync (awaited) variant;\nassigning to `.background` registers the async variant, which is never awaited and whose return value is ignored.",
       "extends": [],
       "members": [
         {
@@ -68,7 +68,7 @@
           "optional": true,
           "type": "boolean",
           "signature": "durable?: boolean",
-          "doc": "`.background` registrations only: run durably (retried, at-least-once, §10). Always-durable families ignore it."
+          "doc": "`.background` registrations only: run durably (retried, at-least-once). Always-durable families ignore it."
         },
         {
           "name": "maxAttempts",
@@ -92,7 +92,7 @@
           "optional": true,
           "type": "string",
           "signature": "when?: string",
-          "doc": "Prefilter evaluated server-side before invoking (KEX, 05 §3), e.g. \"event.props.plan == 'free'\" or \"user.verified\"."
+          "doc": "Prefilter evaluated server-side before invoking (KEX), e.g. \"event.props.plan == 'free'\" or \"user.verified\"."
         },
         {
           "name": "sample",
@@ -108,7 +108,7 @@
           "optional": true,
           "type": "ReadonlyArray<HookDep>",
           "signature": "deps?: ReadonlyArray<HookDep>",
-          "doc": "Sync hooks with a result only: cache the result (return value + returned effects) until one of these ctx paths\nchanges, the script is redeployed or cacheTtlMs ends (§6.4, R-27). Declaring deps makes the bridge read-only.\nAnything else the handler reads (time, net.fetch bodies, ctx.config without \"config\") can be stale until the TTL."
+          "doc": "Sync hooks with a result only: cache the result (return value + returned effects) until one of these ctx paths\nchanges, the script is redeployed or cacheTtlMs ends. Declaring deps makes the bridge read-only.\nAnything else the handler reads (time, net.fetch bodies, ctx.config without \"config\") can be stale until the TTL."
         },
         {
           "name": "cacheTtlMs",
@@ -258,7 +258,7 @@
           "optional": true,
           "type": "boolean",
           "signature": "journeys?: boolean",
-          "doc": "journeys.enroll (permission messaging:send, R-28)"
+          "doc": "journeys.enroll (permission messaging:send)"
         },
         {
           "name": "messaging",
@@ -266,7 +266,7 @@
           "optional": true,
           "type": "boolean",
           "signature": "messaging?: boolean",
-          "doc": "messaging.send: transactional sends (permission messaging:send, R-28)"
+          "doc": "messaging.send: transactional sends (permission messaging:send)"
         },
         {
           "name": "pii",
@@ -290,7 +290,7 @@
           "optional": true,
           "type": "\"read\" | \"write\"",
           "signature": "policies?: \"read\" | \"write\"",
-          "doc": "policies.policy(k): read = assignment/explain, write = update (05 §8.6)"
+          "doc": "policies.policy(k): read = assignment/explain, write = update"
         },
         {
           "name": "insights",
@@ -298,7 +298,7 @@
           "optional": true,
           "type": "\"read\"",
           "signature": "insights?: \"read\"",
-          "doc": "insights.run / insights.export of saved insights and dashboards (R-33, 15 §10)"
+          "doc": "insights.run / insights.export of saved insights and dashboards"
         },
         {
           "name": "notify",
@@ -306,7 +306,7 @@
           "optional": true,
           "type": "ReadonlyArray<string> | \"*\"",
           "signature": "notify?: ReadonlyArray<string> | \"*\"",
-          "doc": "integrations utils.notify may send through (12 §2.5)"
+          "doc": "integrations utils.notify may send through"
         },
         {
           "name": "adSpend",
@@ -314,7 +314,7 @@
           "optional": true,
           "type": "\"read\" | \"write\"",
           "signature": "adSpend?: \"read\" | \"write\"",
-          "doc": "utils.adSpend: read = query, write = upsert and the source's state (22 §9.4)"
+          "doc": "utils.adSpend: read = query, write = upsert and the source's state"
         },
         {
           "name": "annotations",
@@ -322,7 +322,7 @@
           "optional": true,
           "type": "\"read\" | \"write\"",
           "signature": "annotations?: \"read\" | \"write\"",
-          "doc": "utils.annotations: read = list, write = create/update/delete (22 §20)"
+          "doc": "utils.annotations: read = list, write = create/update/delete"
         },
         {
           "name": "legal",
@@ -330,7 +330,7 @@
           "optional": true,
           "type": "\"read\" | \"write\"",
           "signature": "legal?: \"read\" | \"write\"",
-          "doc": "utils.legal: read = documents, status; write = issue, send (22 §18)"
+          "doc": "utils.legal: read = documents, status; write = issue, send"
         },
         {
           "name": "metrics",
@@ -338,7 +338,7 @@
           "optional": true,
           "type": "\"read\"",
           "signature": "metrics?: \"read\"",
-          "doc": "utils.metrics: KRM series, PromQL and monitors (26 §15.2)"
+          "doc": "utils.metrics: KRM series, PromQL and monitors"
         },
         {
           "name": "railway",
@@ -346,7 +346,7 @@
           "optional": true,
           "type": "\"read\" | \"admin\"",
           "signature": "railway?: \"read\" | \"admin\"",
-          "doc": "utils.railway: read = status, replicas, edge logs, scale preview; admin = scale.apply (27 §18.1; `all` gives read)"
+          "doc": "utils.railway: read = status, replicas, edge logs, scale preview; admin = scale.apply (`all` gives read)"
         },
         {
           "name": "ketPeers",
@@ -354,7 +354,7 @@
           "optional": true,
           "type": "{ [name: string]: \"read\" | \"write\" }",
           "signature": "ketPeers?: { [name: string]: \"read\" | \"write\" }",
-          "doc": "utils.ket.connect(name): write also runs Ops that are not reads (21 §10)"
+          "doc": "utils.ket.connect(name): write also runs Ops that are not reads"
         },
         {
           "name": "obs",
@@ -362,7 +362,7 @@
           "optional": true,
           "type": "\"read\"",
           "signature": "obs?: \"read\"",
-          "doc": "utils.obs: obs.query, PromQL, LogQL, TraceQL (21 §10); includes metrics: \"read\""
+          "doc": "utils.obs: obs.query, PromQL, LogQL, TraceQL; includes metrics: \"read\""
         },
         {
           "name": "cloudflare",
@@ -370,7 +370,7 @@
           "optional": true,
           "type": "\"read\" | \"admin\"",
           "signature": "cloudflare?: \"read\" | \"admin\"",
-          "doc": "utils.cloudflare: read = destinations, workers, edge log, Logpush jobs; admin = setWorkerExport (28 §18.1; `all` gives read)"
+          "doc": "utils.cloudflare: read = destinations, workers, edge log, Logpush jobs; admin = setWorkerExport (`all` gives read)"
         }
       ]
     },
@@ -588,7 +588,7 @@
           "optional": false,
           "type": "Promise<ChatCompletion>",
           "signature": "textModelInference(model: ModelRef | ModelAlias | string, request: ChatCompletionRequest, opts?: { timeoutMs?: number }): Promise<ChatCompletion>",
-          "doc": "Direct chat inference through the Ket AI proxy (R-29, 04 §16.1): a full OpenAI Chat Completions body in, the full\nchat.completion object out. Routing, budgets, guardrails and logging (origin \"script\") apply; no streaming\n(`stream: true` is invalid_input). Needs `ai: [\"complete\"]`. Unsupported params are dropped per 04 §5.3 and listed in `ket.droppedParams`."
+          "doc": "Direct chat inference through the Ket AI proxy: a full OpenAI Chat Completions body in, the full\nchat.completion object out. Routing, budgets, guardrails and logging (origin \"script\") apply; no streaming\n(`stream: true` is invalid_input). Needs `ai: [\"complete\"]`. Unsupported params are dropped and listed in `ket.droppedParams`."
         },
         {
           "name": "embeddingModelInference",
@@ -596,7 +596,7 @@
           "optional": false,
           "type": "Promise<EmbeddingResult>",
           "signature": "embeddingModelInference(model: ModelRef | ModelAlias | string, request: EmbeddingRequest, opts?: { timeoutMs?: number }): Promise<EmbeddingResult>",
-          "doc": "Embeddings through the Ket AI proxy (R-29): OpenAI embeddings body in, the OpenAI list object out (float vectors). Needs `ai: [\"complete\"]`."
+          "doc": "Embeddings through the Ket AI proxy: OpenAI embeddings body in, the OpenAI list object out (float vectors). Needs `ai: [\"complete\"]`."
         }
       ]
     },
@@ -990,7 +990,7 @@
           "optional": false,
           "type": "string",
           "signature": "readonly id: string",
-          "doc": "\"$$ket:alias=<alias>\" for alias refs (resolved by the AI proxy at use time, R-27), \"raw:<provider>/<model>\" for raw models"
+          "doc": "\"$$ket:alias=<alias>\" for alias refs (resolved by the AI proxy at use time), \"raw:<provider>/<model>\" for raw models"
         },
         {
           "name": "resolvedId",
@@ -1006,7 +1006,7 @@
           "optional": false,
           "type": "string",
           "signature": "readonly provider: string",
-          "doc": "provider slug in the registry (04 §4.1)"
+          "doc": "provider slug in the registry"
         },
         {
           "name": "apiType",
@@ -1062,7 +1062,7 @@
           "optional": false,
           "type": "ModelBenchmarks",
           "signature": "readonly benchmarks: ModelBenchmarks",
-          "doc": "Benchmark data (R-35, 16 §13; planned, #318). Always present; leaves undefined when unlinked."
+          "doc": "Benchmark data (planned). Always present; leaves undefined when unlinked."
         },
         {
           "name": "properties",
@@ -1070,7 +1070,7 @@
           "optional": false,
           "type": "ModelProperties",
           "signature": "readonly properties: ModelProperties",
-          "doc": "Capabilities from the catalog plus Artificial Analysis (R-35; planned, #318)."
+          "doc": "Capabilities from the catalog plus Artificial Analysis (planned)."
         },
         {
           "name": "targets",
@@ -1078,7 +1078,7 @@
           "optional": false,
           "type": "RankedList<TargetRef>",
           "signature": "readonly targets: RankedList<TargetRef>",
-          "doc": "The targets (provider endpoints) this model or alias routes to, with provider data (R-35; planned, #318)."
+          "doc": "The targets (provider endpoints) this model or alias routes to, with provider data (planned)."
         }
       ]
     },
@@ -1237,7 +1237,7 @@
       ]
     },
     "KetBenchmark": {
-      "doc": "A Ket eval published as a benchmark (16 §13.4).",
+      "doc": "A Ket eval published as a benchmark.",
       "extends": [],
       "members": [
         {
@@ -1542,7 +1542,7 @@
           "optional": false,
           "type": "ProviderMetrics & { readonly sources: Readonly<Record<string, BenchmarkSource[\"name\"]>> }",
           "signature": "readonly best: ProviderMetrics & { readonly sources: Readonly<Record<string, BenchmarkSource[\"name\"]>> }",
-          "doc": "Per metric: Ket-measured with enough samples, else OpenRouter, else Artificial Analysis; price and context from the catalog (16 §13.5)."
+          "doc": "Per metric: Ket-measured with enough samples, else OpenRouter, else Artificial Analysis; price and context from the catalog."
         }
       ]
     },
@@ -1748,7 +1748,7 @@
           "optional": false,
           "type": "ModelRef[]",
           "signature": "sort(compare: (a: ModelRef, b: ModelRef) => number): ModelRef[]",
-          "doc": "Array helpers over list() (R-35, 16 §13.6; planned, #318); sort returns a new array."
+          "doc": "Array helpers over list() (planned); sort returns a new array."
         },
         {
           "name": "sortBy",
@@ -1869,7 +1869,7 @@
       ]
     },
     "UserOs": {
-      "doc": "One platform of a user (02 §9.7): an OS name with its type, last use and the latest client seen on it.",
+      "doc": "One platform of a user: an OS name with its type, last use and the latest client seen on it.",
       "extends": [],
       "members": [
         {
@@ -1964,7 +1964,7 @@
           "optional": false,
           "type": "boolean",
           "signature": "readonly verified: boolean",
-          "doc": "True when the triggering request carried a valid Ket user token (01 §4.7) or came from an sk key / server path.\nFalse = the identity was only claimed by a public-key client and may be spoofed."
+          "doc": "True when the triggering request carried a valid Ket user token or came from an sk key / server path.\nFalse = the identity was only claimed by a public-key client and may be spoofed."
         },
         {
           "name": "createdAt",
@@ -2065,7 +2065,7 @@
       ]
     },
     "HookUser": {
-      "doc": "The user as seen inside a hook: adds prefetched counts, spending and the flag/offer state helpers (05 §10).\nAll per-user data lives here, never on ctx itself (OD-04).",
+      "doc": "The user as seen inside a hook: adds prefetched counts, spending and the flag/offer state helpers.\nAll per-user data lives here, never on ctx itself.",
       "extends": [
         "User"
       ],
@@ -2084,7 +2084,7 @@
           "optional": false,
           "type": "UsageWindows",
           "signature": "readonly spending: UsageWindows",
-          "doc": "This user's AI spending (04 §10.1), read from the user's shard counters with the snapshot; zeros when the user has none."
+          "doc": "This user's AI spending, read from the user's shard counters with the snapshot; zeros when the user has none."
         },
         {
           "name": "flags",
@@ -2105,7 +2105,7 @@
       ]
     },
     "UserKV": {
-      "doc": "User Store (code name UserKV, OD-18): Ket-owned per-user KV. Writes are serialized at the user's shard owner; acked writes may be lost within a ≤50 ms flush window on node crash.\nKeys starting with \"$\" are reserved for Ket ($flags. $offer. $exp. $iam. $inbox) and throw KetError(\"invalid_input\", {reason:\"reserved_key\"}).\nEvery write carries an idempotency key (invocation.idempotencyKey + call sequence) so a replayed invocation's writes are no-ops:\nKV writes are effectively once per triggering event uuid (§6.3).",
+      "doc": "User Store (code name UserKV): Ket-owned per-user KV. Writes are serialized at the user's shard owner; acked writes may be lost within a ≤50 ms flush window on node crash.\nKeys starting with \"$\" are reserved for Ket ($flags. $offer. $exp. $iam. $inbox) and throw KetError(\"invalid_input\", {reason:\"reserved_key\"}).\nEvery write carries an idempotency key (invocation.idempotencyKey + call sequence) so a replayed invocation's writes are no-ops:\nKV writes are effectively once per triggering event uuid.",
       "extends": [],
       "members": [
         {
@@ -2256,7 +2256,7 @@
           "optional": false,
           "type": "number",
           "signature": "readonly userTriggerCount: number",
-          "doc": "Occurrences of this event by ctx.user including this one (0 when no user). Exact: the shard owner increments the\ncounter and builds ctx with the post-increment value; duplicate event uuids do not re-increment or re-invoke (§6.3)."
+          "doc": "Occurrences of this event by ctx.user including this one (0 when no user). Exact: the shard owner increments the\ncounter and builds ctx with the post-increment value; duplicate event uuids do not re-increment or re-invoke."
         }
       ]
     },
@@ -2593,7 +2593,7 @@
       ]
     },
     "StackFrame": {
-      "doc": "Field names follow the Sentry event schema (06 §2.2) so Sentry-SDK payloads map 1:1.",
+      "doc": "Field names follow the Sentry event schema so Sentry-SDK payloads map 1:1.",
       "extends": [],
       "members": [
         {
@@ -2688,14 +2688,14 @@
           "optional": false,
           "type": "ClientSlug | null",
           "signature": "readonly client: ClientSlug | null",
-          "doc": "Slug of the client the crash came from (key-bound client wins; a pk cannot claim \"server\", 06 §2.11)."
+          "doc": "Slug of the client the crash came from (key-bound client wins; a pk cannot claim \"server\")."
         },
         {
           "name": "crash",
           "kind": "property",
           "optional": false,
-          "type": "{ readonly id: string; readonly ts: EpochMs; readonly release: string | null; readonly platform: PlatformKey; readonly level: \"debug\" | \"info\" | \"warning\" | \"error\" | \"fatal\"; readonly handled: boolean; readonly exceptions: ReadonlyArray<CrashException>; readonly tags: Readonly<Record<string, string>>; readonly fingerprint: ReadonlyArray<string>; readonly breadcrumbs: ReadonlyArray<{ readonly ts: EpochMs; readonly category: string; readonly message: string }>; /** Human-readable rendering (format in 06 §2.9), PII-scrubbed, ≤ 256 KiB. */ readonly fullContent: string; readonly symbolicated: \"none\" | \"ok\" | \"partial\" | \"missing\" | \"failed\"; readonly attachments: ReadonlyArray<{ readonly id: string; readonly name: string; readonly size: number; readonly contentType: string; read(): Promise<ArrayBuffer> }>; }",
-          "signature": "readonly crash: { readonly id: string; readonly ts: EpochMs; readonly release: string | null; readonly platform: PlatformKey; readonly level: \"debug\" | \"info\" | \"warning\" | \"error\" | \"fatal\"; readonly handled: boolean; readonly exceptions: ReadonlyArray<CrashException>; readonly tags: Readonly<Record<string, string>>; readonly fingerprint: ReadonlyArray<string>; readonly breadcrumbs: ReadonlyArray<{ readonly ts: EpochMs; readonly category: string; readonly message: string }>; /** Human-readable rendering (format in 06 §2.9), PII-scrubbed, ≤ 256 KiB. */ readonly fullContent: string; readonly symbolicated: \"none\" | \"ok\" | \"partial\" | \"missing\" | \"failed\"; readonly attachments: ReadonlyArray<{ readonly id: string; readonly name: string; readonly size: number; readonly contentType: string; read(): Promise<ArrayBuffer> }>; }",
+          "type": "{ readonly id: string; readonly ts: EpochMs; readonly release: string | null; readonly platform: PlatformKey; readonly level: \"debug\" | \"info\" | \"warning\" | \"error\" | \"fatal\"; readonly handled: boolean; readonly exceptions: ReadonlyArray<CrashException>; readonly tags: Readonly<Record<string, string>>; readonly fingerprint: ReadonlyArray<string>; readonly breadcrumbs: ReadonlyArray<{ readonly ts: EpochMs; readonly category: string; readonly message: string }>; /** Human-readable rendering (the `.txt` export's format), PII-scrubbed, ≤ 256 KiB. */ readonly fullContent: string; readonly symbolicated: \"none\" | \"ok\" | \"partial\" | \"missing\" | \"failed\"; readonly attachments: ReadonlyArray<{ readonly id: string; readonly name: string; readonly size: number; readonly contentType: string; read(): Promise<ArrayBuffer> }>; }",
+          "signature": "readonly crash: { readonly id: string; readonly ts: EpochMs; readonly release: string | null; readonly platform: PlatformKey; readonly level: \"debug\" | \"info\" | \"warning\" | \"error\" | \"fatal\"; readonly handled: boolean; readonly exceptions: ReadonlyArray<CrashException>; readonly tags: Readonly<Record<string, string>>; readonly fingerprint: ReadonlyArray<string>; readonly breadcrumbs: ReadonlyArray<{ readonly ts: EpochMs; readonly category: string; readonly message: string }>; /** Human-readable rendering (the `.txt` export's format), PII-scrubbed, ≤ 256 KiB. */ readonly fullContent: string; readonly symbolicated: \"none\" | \"ok\" | \"partial\" | \"missing\" | \"failed\"; readonly attachments: ReadonlyArray<{ readonly id: string; readonly name: string; readonly size: number; readonly contentType: string; read(): Promise<ArrayBuffer> }>; }",
           "doc": ""
         },
         {
@@ -3570,7 +3570,7 @@
           "optional": false,
           "type": "HookPoint<CloudflareExceptionContext>",
           "signature": "get workerException(): HookPoint<CloudflareExceptionContext>",
-          "doc": ""
+          "doc": "Hook cloudflare.workerException: open an issue, page someone, or skip a known error."
         },
         {
           "name": "workerException",
@@ -3586,7 +3586,7 @@
           "optional": false,
           "type": "HookPoint<CloudflareDeployContext>",
           "signature": "get deployChanged(): HookPoint<CloudflareDeployContext>",
-          "doc": ""
+          "doc": "Hook cloudflare.deployChanged: also fires for a rollback and for each step of a gradual rollout."
         },
         {
           "name": "deployChanged",
@@ -3602,7 +3602,7 @@
           "optional": false,
           "type": "HookPoint<CloudflareDeliveryContext>",
           "signature": "get deliveryChanged(): HookPoint<CloudflareDeliveryContext>",
-          "doc": ""
+          "doc": "Hook cloudflare.deliveryChanged: the place to tell someone that traces, logs or a Logpush job stopped arriving."
         },
         {
           "name": "deliveryChanged",
@@ -3770,7 +3770,7 @@
           "optional": false,
           "type": "Usage",
           "signature": "readonly usage: Usage",
-          "doc": "Cumulative: up to the previous request in sync hooks that run before routing, including this request in\nai.onResponse and every .background variant (04 §9.3)."
+          "doc": "Cumulative: up to the previous request in sync hooks that run before routing, including this request in\nai.onResponse and every .background variant."
         },
         {
           "name": "model",
@@ -3818,7 +3818,7 @@
           "optional": false,
           "type": "boolean",
           "signature": "readonly stored: boolean",
-          "doc": "false when \"Store conversations\" is off (env, key or ket-store-conversation): no row or history is kept;\nthe state lives in proxy memory for 30 idle minutes (shared by every node), so overrides last that long,\nand ai.conversation.ended never fires (04 §9)."
+          "doc": "false when \"Store conversations\" is off (env, key or ket-store-conversation): no row or history is kept;\nthe state lives in proxy memory for 30 idle minutes (shared by every node), so overrides last that long,\nand ai.conversation.ended never fires."
         },
         {
           "name": "messages",
@@ -3888,7 +3888,7 @@
           "optional": false,
           "type": "AiModelKind",
           "signature": "readonly kind: AiModelKind",
-          "doc": "\"chat\" unless the request hit a non-chat endpoint (04 §24)"
+          "doc": "\"chat\" unless the request hit a non-chat endpoint"
         },
         {
           "name": "rawModel",
@@ -3984,7 +3984,7 @@
           "optional": false,
           "type": "UsageWindows",
           "signature": "readonly spending: UsageWindows",
-          "doc": "Spending of the whole environment (OD-04). This user's spending is ctx.user.spending; key and alias spend come from Op ai.spend.query."
+          "doc": "Spending of the whole environment. This user's spending is ctx.user.spending; key and alias spend come from Op ai.spend.query."
         },
         {
           "name": "virtualKey",
@@ -4000,7 +4000,7 @@
           "optional": false,
           "type": "void",
           "signature": "setParams(p: { temperature?: number; maxTokens?: number; reasoningEffort?: ReasoningEffort }): void",
-          "doc": "Effect ai.set_params. Params a target does not support are dropped and reported (04 §5.3)."
+          "doc": "Effect ai.set_params. Params a target does not support are dropped and reported."
         },
         {
           "name": "tag",
@@ -4016,7 +4016,7 @@
           "optional": false,
           "type": "void",
           "signature": "logMode(mode: AiLogMode): void",
-          "doc": "Log level for this request, over the admin-set env default (OD-55). Effect ai.set_log_mode. End-user opt-out still wins (04 §12.1)."
+          "doc": "Log level for this request, over the admin-set env default. Effect ai.set_log_mode. End-user opt-out still wins."
         },
         {
           "name": "setAbortBehavior",
@@ -4024,7 +4024,7 @@
           "optional": false,
           "type": "void",
           "signature": "setAbortBehavior(b: \"cancel\" | \"drain\"): void",
-          "doc": "What happens when the app's client disconnects mid-stream: \"cancel\" (default) or \"drain\" (OD-61, 04 §3.6). Effect ai.set_abort_behavior."
+          "doc": "What happens when the app's client disconnects mid-stream: \"cancel\" (default) or \"drain\". Effect ai.set_abort_behavior."
         },
         {
           "name": "targets",
@@ -4032,7 +4032,7 @@
           "optional": false,
           "type": "RankedList<TargetRef>",
           "signature": "readonly targets: RankedList<TargetRef>",
-          "doc": "Targets of the requested model or alias, with provider data (R-35, 16 §13.6; planned, #318)."
+          "doc": "Targets of the requested model or alias, with provider data (planned)."
         },
         {
           "name": "benchmarks",
@@ -4040,7 +4040,7 @@
           "optional": false,
           "type": "BenchmarksApi",
           "signature": "readonly benchmarks: BenchmarksApi",
-          "doc": "Pareto fronts and blends over benchmark data (R-35; planned, #318)."
+          "doc": "Pareto fronts and blends over benchmark data (planned)."
         }
       ]
     },
@@ -4126,8 +4126,8 @@
           "name": "response",
           "kind": "property",
           "optional": false,
-          "type": "{ readonly status: number; readonly finishReason: string | null; readonly usage: Usage; readonly latencyMs: number; readonly ttftMs: number | null; readonly cacheHit: boolean; text(): Promise<string | null> /* null when body logging off */; /** message transforms that changed the prompt (04 §25.3), e.g. [\"middle-out\"] */ readonly transformsApplied: ReadonlyArray<string> }",
-          "signature": "readonly response: { readonly status: number; readonly finishReason: string | null; readonly usage: Usage; readonly latencyMs: number; readonly ttftMs: number | null; readonly cacheHit: boolean; text(): Promise<string | null> /* null when body logging off */; /** message transforms that changed the prompt (04 §25.3), e.g. [\"middle-out\"] */ readonly transformsApplied: ReadonlyArray<string> }",
+          "type": "{ readonly status: number; readonly finishReason: string | null; readonly usage: Usage; readonly latencyMs: number; readonly ttftMs: number | null; readonly cacheHit: boolean; text(): Promise<string | null> /* null when body logging off */; /** message transforms that changed the prompt, e.g. [\"middle-out\"] */ readonly transformsApplied: ReadonlyArray<string> }",
+          "signature": "readonly response: { readonly status: number; readonly finishReason: string | null; readonly usage: Usage; readonly latencyMs: number; readonly ttftMs: number | null; readonly cacheHit: boolean; text(): Promise<string | null> /* null when body logging off */; /** message transforms that changed the prompt, e.g. [\"middle-out\"] */ readonly transformsApplied: ReadonlyArray<string> }",
           "doc": ""
         }
       ]
@@ -4149,7 +4149,7 @@
       ]
     },
     "ResolveAliasContext": {
-      "doc": "ai.onRequest.resolveAlias (04 §7.3b, R-27): the AI request plus the alias of the \"$$ket:alias=<alias>\" placeholder stage 4b resolves.",
+      "doc": "ai.onRequest.resolveAlias: the AI request plus the alias of the \"$$ket:alias=<alias>\" placeholder stage 4b resolves.",
       "extends": [
         "AiRequestContext"
       ],
@@ -4165,7 +4165,7 @@
       ]
     },
     "SatisfactionContext": {
-      "doc": "A satisfaction estimate was written (04 §13.3): `score` is P(positive), `signals` the model inputs present.",
+      "doc": "A satisfaction estimate was written: `score` is P(positive), `signals` the model inputs present.",
       "extends": [
         "BaseContext"
       ],
@@ -4277,7 +4277,7 @@
       ]
     },
     "FetchCacheOptions": {
-      "doc": "Response cache of utils.fetch (R-35, 16 §15). mode \"ttl\" (default when ttlMs is set) keeps the response ttlMs; mode \"http\" follows Cache-Control, Expires, ETag/Last-Modified revalidation, Vary and Age, capped by maxTtlMs. Every lifetime is capped at 7 days.",
+      "doc": "Response cache of utils.fetch. mode \"ttl\" (default when ttlMs is set) keeps the response ttlMs; mode \"http\" follows Cache-Control, Expires, ETag/Last-Modified revalidation, Vary and Age, capped by maxTtlMs. Every lifetime is capped at 7 days.",
       "extends": [],
       "members": [
         {
@@ -4355,7 +4355,7 @@
       ]
     },
     "EvalScoreContext": {
-      "doc": "ai.eval.score (04 §15.3): a `script` evaluator scoring an eval run item (runId, itemId) or a sampled live request (onlineEvalId, requestId).",
+      "doc": "ai.eval.score: a `script` evaluator scoring an eval run item (runId, itemId) or a sampled live request (onlineEvalId, requestId).",
       "extends": [
         "BaseContext"
       ],
@@ -4451,7 +4451,7 @@
       ]
     },
     "DatasetEntry": {
-      "doc": "A dataset item in Ket's import format (04 §15.3): `input` is one user message, `messages` a whole exchange; prompt `variables`, the `expected` output and free `metadata`.",
+      "doc": "A dataset item in Ket's import format: `input` is one user message, `messages` a whole exchange; prompt `variables`, the `expected` output and free `metadata`.",
       "extends": [],
       "members": [
         {
@@ -4505,7 +4505,7 @@
       ]
     },
     "DatasetPreprocessContext": {
-      "doc": "dataset.preprocess (04 §15.3): a batch (1–200) of a dataset's entries, from the preprocess dry run or apply of the dataset page or Op ai_eval_datasets.preprocess.",
+      "doc": "dataset.preprocess: a batch (1–200) of a dataset's entries, from the preprocess dry run or apply of the dataset page or Op ai_eval_datasets.preprocess.",
       "extends": [
         "BaseContext"
       ],
@@ -4545,7 +4545,7 @@
       ]
     },
     "AiUsageReport": {
-      "doc": "Units for accounting. Omit what the provider does not report; Ket estimates the rest and marks the row usage_estimated (04 §24.1).",
+      "doc": "Units for accounting. Omit what the provider does not report; Ket estimates the rest and marks the row usage_estimated.",
       "extends": [],
       "members": [
         {
@@ -4934,7 +4934,7 @@
           "optional": false,
           "type": "ReadonlyArray<AiStreamEvent>",
           "signature": "readonly events: ReadonlyArray<AiStreamEvent>",
-          "doc": "coalesced batch of upstream events (04 §4.4)"
+          "doc": "coalesced batch of upstream events"
         },
         {
           "name": "state",
@@ -5088,7 +5088,7 @@
           "optional": false,
           "type": "AiProviderHooks",
           "signature": "provider(slug: string): AiProviderHooks",
-          "doc": "Conversion hooks of the custom provider with this slug (04 §4.4). Ids: ai.provider.convertRequest:<slug>, …"
+          "doc": "Conversion hooks of the custom provider with this slug. Ids: ai.provider.convertRequest:<slug>, …"
         },
         {
           "name": "onRequest",
@@ -5160,7 +5160,7 @@
           "optional": false,
           "type": "{ get score(): HookPoint<EvalScoreContext>; set score(h: HookSlot<EvalScoreContext, EvalScore | undefined>) }",
           "signature": "eval: { get score(): HookPoint<EvalScoreContext>; set score(h: HookSlot<EvalScoreContext, EvalScore | undefined>) }",
-          "doc": "04 §15.3"
+          "doc": "ai.eval.score: scores for evaluators of kind script"
         },
         {
           "name": "dataset",
@@ -5168,7 +5168,7 @@
           "optional": false,
           "type": "{ get preprocess(): HookPoint<DatasetPreprocessContext>; set preprocess(h: HookSlot<DatasetPreprocessContext, DatasetEntry[] | undefined>) }",
           "signature": "dataset: { get preprocess(): HookPoint<DatasetPreprocessContext>; set preprocess(h: HookSlot<DatasetPreprocessContext, DatasetEntry[] | undefined>) }",
-          "doc": "Return the batch transformed: map, filter (fewer entries) or split (more); undefined keeps it. Errors stop the preprocess.\n04 §15.3"
+          "doc": "Return the batch transformed: map, filter (fewer entries) or split (more); undefined keeps it. Errors stop the preprocess.\nai.dataset.preprocess: rewrites or drops entries of an eval dataset"
         },
         {
           "name": "models",
@@ -5176,7 +5176,7 @@
           "optional": false,
           "type": "ModelRegistry",
           "signature": "models(): ModelRegistry",
-          "doc": "The env's models with benchmark data, outside AI request hooks; needs ai: [\"decide\"] (R-35, 16 §13.6; planned, #318)."
+          "doc": "The env's models with benchmark data, outside AI request hooks; needs ai: [\"decide\"] (planned)."
         },
         {
           "name": "prompts",
@@ -5184,7 +5184,7 @@
           "optional": false,
           "type": "{ /** The version a label points at in this env (default \"production\"), or version `version`. A basic prompt gives its * text in `content` (insert it into a system prompt yourself); a managed one its rendered `messages` (with `variables`) and `model`. * Throws KetError(\"not_found\") for an unknown prompt or label. */ get(slug: string, opts?: { label?: string; version?: number; variables?: JsonObject }): Promise<AiPromptResult>; }",
           "signature": "prompts: { /** The version a label points at in this env (default \"production\"), or version `version`. A basic prompt gives its * text in `content` (insert it into a system prompt yourself); a managed one its rendered `messages` (with `variables`) and `model`. * Throws KetError(\"not_found\") for an unknown prompt or label. */ get(slug: string, opts?: { label?: string; version?: number; variables?: JsonObject }): Promise<AiPromptResult>; }",
-          "doc": "AI prompts of the project (04 §15.1); needs ai: [\"prompts\"]. Works whatever the AI request templating setting."
+          "doc": "AI prompts of the project; needs ai: [\"prompts\"]. Works whatever the AI request templating setting."
         },
         {
           "name": "complete",
@@ -5192,12 +5192,12 @@
           "optional": false,
           "type": "Promise<{ text: string; usage: Usage }>",
           "signature": "complete(req: { model: ModelRef | ModelAlias; messages: ReadonlyArray<AiMessage>; maxTokens?: number; temperature?: number; reasoningEffort?: ReasoningEffort; timeoutMs?: number }): Promise<{ text: string; usage: Usage }>",
-          "doc": "Call a model alias through the Ket proxy (logged, counted in spending). Unsupported params are dropped per 04 §5.3."
+          "doc": "Call a model alias through the Ket proxy (logged, counted in spending). Unsupported params are dropped."
         }
       ]
     },
     "FlagResult": {
-      "doc": "Same shape as the SDK/OFREP result (05 §4.4).",
+      "doc": "Same shape as the SDK/OFREP result.",
       "extends": [],
       "members": [
         {
@@ -5400,7 +5400,7 @@
           "optional": false,
           "type": "RolloutHandle",
           "signature": "rollout(ruleId?: string): RolloutHandle",
-          "doc": "The incremental rollout plan of one rule (rule id, default \"$default\" = default_serve; 05 §5.1). Writes need\nflags:\"write\", are audited as the script actor and are not allowed from request-path hooks."
+          "doc": "The incremental rollout plan of one rule (rule id, default \"$default\" = default_serve). Writes need\nflags:\"write\", are audited as the script actor and are not allowed from request-path hooks."
         },
         {
           "name": "schedule",
@@ -5408,7 +5408,7 @@
           "optional": false,
           "type": "Promise<ScheduledChange>",
           "signature": "schedule(patch: FlagStatePatch, opts: { at: string; comment?: string; dryRun?: boolean }): Promise<ScheduledChange>",
-          "doc": "Schedules a change of this flag's env state at `at` (ISO time; 05 §5.3; bridge op flags.schedule_change);\nchecked now and again when it applies. Needs flags:\"write\"; not from request-path hooks."
+          "doc": "Schedules a change of this flag's env state at `at` (ISO time; bridge op flags.schedule_change);\nchecked now and again when it applies. Needs flags:\"write\"; not from request-path hooks."
         },
         {
           "name": "scheduledChanges",
@@ -5647,7 +5647,7 @@
       ]
     },
     "GuardResult": {
-      "doc": "One guard's evidence from the last check (05 §5.2).",
+      "doc": "One guard's evidence from the last check.",
       "extends": [],
       "members": [
         {
@@ -5959,7 +5959,7 @@
       ]
     },
     "JourneyNodeDef": {
-      "doc": "A custom journey node type (05 §11.1.1, R-28): shown in the builder palette; settings form from `input`, one branch per output port.",
+      "doc": "A custom journey node type: shown in the builder palette; settings form from `input`, one branch per output port.",
       "extends": [],
       "members": [
         {
@@ -5992,7 +5992,7 @@
           "optional": true,
           "type": "JsonObject",
           "signature": "input?: JsonObject",
-          "doc": "JSON Schema of the settings; each field is a literal or a Liquid binding over the template variable namespace (05 §11.5.2)."
+          "doc": "JSON Schema of the settings; each field is a literal or a Liquid binding over the template variable namespace."
         },
         {
           "name": "outputs",
@@ -6201,7 +6201,7 @@
       ]
     },
     "MessagingProviderDef": {
-      "doc": "An email provider implemented by a script (05 §11.4.1, R-28).",
+      "doc": "An email provider implemented by a script.",
       "extends": [],
       "members": [
         {
@@ -6416,7 +6416,7 @@
           "optional": false,
           "type": "MessagingProviderHooks",
           "signature": "provider(slug: string, def: MessagingProviderDef): MessagingProviderHooks",
-          "doc": "Registers a script email provider `script:<slug>` (05 §11.4.1); assign `.send` (required) and `.callback`."
+          "doc": "Registers a script email provider `script:<slug>`; assign `.send` (required) and `.callback`."
         },
         {
           "name": "send",
@@ -6424,7 +6424,7 @@
           "optional": false,
           "type": "Promise<{ deliveryId: string; status: \"queued\" | \"suppressed\" | \"deferred\"; reason?: string; replayed: boolean }>",
           "signature": "send(req: { template: string; user: UserRef; channel?: MessageChannel; vars?: JsonObject; event?: { name: string; props?: JsonObject }; locale?: string; idempotencyKey?: string }): Promise<{ deliveryId: string; status: \"queued\" | \"suppressed\" | \"deferred\"; reason?: string; replayed: boolean }>",
-          "doc": "Transactional send of one template to one user (bridge op messages.send, 05 §11.3.1). Needs the `messaging` capability.\nThe template must be transactional or operational. idempotencyKey defaults to the invocation's key plus the call sequence."
+          "doc": "Transactional send of one template to one user (bridge op messages.send). Needs the `messaging` capability.\nThe template must be transactional or operational. idempotencyKey defaults to the invocation's key plus the call sequence."
         }
       ]
     },
@@ -6740,7 +6740,7 @@
           "optional": false,
           "type": "RailwayServiceView",
           "signature": "readonly service: RailwayServiceView",
-          "doc": "The same event flat (#565): `previous` is the service's status before (any deployment)."
+          "doc": "The same event flat: `previous` is the service's status before (any deployment)."
         },
         {
           "name": "deploymentId",
@@ -8371,7 +8371,7 @@
       ]
     },
     "PolicyResults": {
-      "doc": "Op policies.results / policies.check: the policy's experiment, arms holdout / explore / policy (05 §8.6.5).",
+      "doc": "Op policies.results / policies.check: the policy's experiment, arms holdout / explore / policy.",
       "extends": [],
       "members": [
         {
@@ -8731,7 +8731,7 @@
       ]
     },
     "InsightRunOptions": {
-      "doc": "Overrides of the insight's or dashboard's own variables (15 §5.5).",
+      "doc": "Overrides of the insight's or dashboard's own variables.",
       "extends": [],
       "members": [
         {
@@ -8874,7 +8874,7 @@
           "optional": false,
           "type": "{ get run(): HookPoint<InsightTransformContext>; set run(h: HookSlot<InsightTransformContext, InsightTransformResult>) }",
           "signature": "transform(name: string): { get run(): HookPoint<InsightTransformContext>; set run(h: HookSlot<InsightTransformContext, InsightTransformResult>) }",
-          "doc": "Hook insights.transform:<name>, sync only, sandbox pool, no capabilities (02 §10.9)."
+          "doc": "Hook insights.transform:<name>, sync only, sandbox pool, no capabilities."
         },
         {
           "name": "run",
@@ -8890,7 +8890,7 @@
           "optional": false,
           "type": "Promise<KetFile>",
           "signature": "export(target: { insight: string } | { dashboard: string } | { report: string }, opts: InsightExportOptions): Promise<KetFile>",
-          "doc": "A saved insight or a dashboard as a file (R-33, 15 §6), ≤ 8 MiB; pass it as Discord files or Slack attachments."
+          "doc": "A saved insight or a dashboard as a file, ≤ 8 MiB; pass it as Discord files or Slack attachments."
         }
       ]
     },
@@ -9836,7 +9836,7 @@
           "optional": false,
           "type": "Promise<string>",
           "signature": "get(name: SecretName): Promise<string>",
-          "doc": "Plaintext, for SDKs that need the raw value. Any project secret; the bridge scrubs the value from this invocation's logs (§11)."
+          "doc": "Plaintext, for SDKs that need the raw value. Any project secret; the bridge scrubs the value from this invocation's logs."
         }
       ]
     },
@@ -10017,7 +10017,7 @@
       ]
     },
     "NotifyMessage": {
-      "doc": "utils.notify (12 §2.5): severity defaults to \"info\"; dedupKey groups repeats where the channel supports it.",
+      "doc": "utils.notify: severity defaults to \"info\"; dedupKey groups repeats where the channel supports it.",
       "extends": [],
       "members": [
         {
@@ -10259,7 +10259,7 @@
           "kind": "method",
           "optional": false,
           "type": "Promise<Response>",
-          "signature": "fetch(url: string | SecretRef, init?: Omit<RequestInit, \"headers\" | \"cache\"> & { headers?: Record<string, string | SecretRef>; timeoutMs?: number; /** Response cache (R-35, 16 §15; planned, #319): off unless set; \"http\" follows the response's cache headers (RFC 9111). The response carries ket-cache: hit | stale | revalidated | miss | bypass */ cache?: \"http\" | FetchCacheOptions; json?: JsonValue; /** response body cap in bytes (≤ 8 MiB); a larger body fails with quota_exceeded */ maxBytes?: number; /** Standard Webhooks signature headers from a named secret, computed server side */ sign?: { secret: string; id?: string } }): Promise<Response>",
+          "signature": "fetch(url: string | SecretRef, init?: Omit<RequestInit, \"headers\" | \"cache\"> & { headers?: Record<string, string | SecretRef>; timeoutMs?: number; /** Response cache (planned): off unless set; \"http\" follows the response's cache headers (RFC 9111). The response carries ket-cache: hit | stale | revalidated | miss | bypass */ cache?: \"http\" | FetchCacheOptions; json?: JsonValue; /** response body cap in bytes (≤ 8 MiB); a larger body fails with quota_exceeded */ maxBytes?: number; /** Standard Webhooks signature headers from a named secret, computed server side */ sign?: { secret: string; id?: string } }): Promise<Response>",
           "doc": "fetch with secret refs, timeout and JSON helpers. Sent as {url_ref, …} straight to bridge op net.fetch (no global fetch);\nglobal fetch() also works for plain URLs via the Egress entrypoint."
         },
         {
@@ -10284,7 +10284,7 @@
           "optional": false,
           "type": "Promise<WebhookResult>",
           "signature": "webhook(url: string | SecretRef, body: JsonValue, opts?: { method?: \"POST\" | \"PUT\"; headers?: Record<string, string | SecretRef>; sign?: { secret: SecretName } }): Promise<WebhookResult>",
-          "doc": "sign: Standard Webhooks (webhook-id / webhook-timestamp / webhook-signature \"v1,<base64 HMAC-SHA256>\"), same as every Ket-originated webhook (08 §3.3)."
+          "doc": "sign: Standard Webhooks (webhook-id / webhook-timestamp / webhook-signature \"v1,<base64 HMAC-SHA256>\"), same as every Ket-originated webhook."
         },
         {
           "name": "notify",
@@ -10340,7 +10340,7 @@
           "optional": false,
           "type": "{ readonly [name: string]: (args: JsonObject) => Promise<JsonValue> }",
           "signature": "ext: { readonly [name: string]: (args: JsonObject) => Promise<JsonValue> }",
-          "doc": "Functions exposed by Elixir hook modules via ext_functions/0 (§13)."
+          "doc": "Functions exposed by Elixir hook modules via ext_functions/0."
         },
         {
           "name": "scratchpad",
@@ -10348,7 +10348,7 @@
           "optional": false,
           "type": "ScratchpadUtils",
           "signature": "scratchpad: ScratchpadUtils",
-          "doc": "Scratch runs only (§22); elsewhere every call throws forbidden_capability."
+          "doc": "Scratch runs only; elsewhere every call throws forbidden_capability."
         },
         {
           "name": "trace",
@@ -10356,7 +10356,7 @@
           "optional": false,
           "type": "TraceUtils",
           "signature": "trace: TraceUtils",
-          "doc": "The script's own spans in its invocation's request trace (13 §23); no capability; no-ops outside a recorded request."
+          "doc": "The script's own spans in its invocation's request trace; no capability; no-ops outside a recorded request."
         },
         {
           "name": "adSpend",
@@ -10364,7 +10364,7 @@
           "optional": false,
           "type": "AdSpendUtils",
           "signature": "adSpend: AdSpendUtils",
-          "doc": "Ad spend rows of spend sources (22 §9.4); needs capabilities({ adSpend: \"read\" | \"write\" })."
+          "doc": "Ad spend rows of spend sources; needs capabilities({ adSpend: \"read\" | \"write\" })."
         },
         {
           "name": "annotations",
@@ -10372,7 +10372,7 @@
           "optional": false,
           "type": "AnnotationsUtils",
           "signature": "annotations: AnnotationsUtils",
-          "doc": "Chart annotations of the script's project (22 §20); needs capabilities({ annotations: \"read\" | \"write\" })."
+          "doc": "Chart annotations of the script's project; needs capabilities({ annotations: \"read\" | \"write\" })."
         },
         {
           "name": "legal",
@@ -10380,7 +10380,7 @@
           "optional": false,
           "type": "LegalUtils",
           "signature": "legal: LegalUtils",
-          "doc": "Legal documents of the script's project (22 §18); needs capabilities({ legal: \"read\" | \"write\" })."
+          "doc": "Legal documents of the script's project; needs capabilities({ legal: \"read\" | \"write\" })."
         },
         {
           "name": "metrics",
@@ -10388,7 +10388,7 @@
           "optional": false,
           "type": "MetricsApi",
           "signature": "metrics: MetricsApi",
-          "doc": "KRM series, PromQL and monitors of the env (26 §15.2); needs capabilities({ metrics: \"read\" })."
+          "doc": "KRM series, PromQL and monitors of the env; needs capabilities({ metrics: \"read\" })."
         },
         {
           "name": "railway",
@@ -10396,7 +10396,7 @@
           "optional": false,
           "type": "RailwayApi",
           "signature": "railway: RailwayApi",
-          "doc": "Ket on Railway (27 §18.1); needs capabilities({ railway: \"read\" }), scale.apply needs railway: \"admin\"."
+          "doc": "Ket on Railway; needs capabilities({ railway: \"read\" }), scale.apply needs railway: \"admin\"."
         },
         {
           "name": "ket",
@@ -10404,7 +10404,7 @@
           "optional": false,
           "type": "{ connect<N extends Open<Extract<keyof PeerMap, string>>>(name: N, opts?: { env?: string }): KetPeerClient<N extends keyof PeerMap ? PeerMap[N] : unknown> }",
           "signature": "ket: { connect<N extends Open<Extract<keyof PeerMap, string>>>(name: N, opts?: { env?: string }): KetPeerClient<N extends keyof PeerMap ? PeerMap[N] : unknown> }",
-          "doc": "Another Ket instance by the name of its integration (21 §10); needs capabilities({ ketPeers: { \"<name>\": \"read\" | \"write\" } }).\n`env`: the environment its calls name when they give none."
+          "doc": "Another Ket instance by the name of its integration; needs capabilities({ ketPeers: { \"<name>\": \"read\" | \"write\" } }).\n`env`: the environment its calls name when they give none."
         },
         {
           "name": "obs",
@@ -10412,7 +10412,7 @@
           "optional": false,
           "type": "ObsUtils",
           "signature": "obs: ObsUtils",
-          "doc": "Traces, logs and metrics of the env and its federated sources (21 §10); needs capabilities({ obs: \"read\" })."
+          "doc": "Traces, logs and metrics of the env and its federated sources; needs capabilities({ obs: \"read\" })."
         },
         {
           "name": "cloudflare",
@@ -10420,7 +10420,7 @@
           "optional": false,
           "type": "CloudflareApi",
           "signature": "cloudflare: CloudflareApi",
-          "doc": "Cloudflare (28 §18.1); needs capabilities({ cloudflare: \"read\" }), setWorkerExport needs cloudflare: \"admin\"."
+          "doc": "Cloudflare; needs capabilities({ cloudflare: \"read\" }), setWorkerExport needs cloudflare: \"admin\"."
         },
         {
           "name": "surveys",
@@ -10428,7 +10428,7 @@
           "optional": false,
           "type": "SurveysUtils",
           "signature": "surveys: SurveysUtils",
-          "doc": "Surveys linked to form platforms (14 §10.4); no capability."
+          "doc": "Surveys linked to form platforms; no capability."
         },
         {
           "name": "cap",
@@ -10436,7 +10436,7 @@
           "optional": false,
           "type": "CapUtils",
           "signature": "cap: CapUtils",
-          "doc": "Cap, the proof-of-work CAPTCHA (12 §8); no capability."
+          "doc": "Cap, the proof-of-work CAPTCHA; no capability."
         }
       ]
     },
@@ -11359,7 +11359,7 @@
           "optional": false,
           "type": "Promise<JsonValue>",
           "signature": "promql(query: string, opts?: { at?: EpochMs; since?: EpochMs; until?: EpochMs; stepMs?: number }): Promise<JsonValue>",
-          "doc": "obs.promql (21 §5.3.4) in the script's env: an instant query at `at`, a range query with since/until/stepMs."
+          "doc": "obs.promql in the script's env: an instant query at `at`, a range query with since/until/stepMs."
         },
         {
           "name": "monitors",
@@ -11825,7 +11825,7 @@
           "optional": true,
           "type": "number",
           "signature": "platformConversionValue?: number",
-          "doc": "value in `currency` major units (22 §9.8)"
+          "doc": "value in `currency` major units"
         },
         {
           "name": "utmSource",
@@ -12021,7 +12021,7 @@
           "optional": true,
           "type": "\"first_touch\" | \"last_touch\" | \"last_non_direct\" | \"linear\" | \"time_decay\" | \"position_based\"",
           "signature": "model?: \"first_touch\" | \"last_touch\" | \"last_non_direct\" | \"linear\" | \"time_decay\" | \"position_based\"",
-          "doc": "22 §10.5: linear, time_decay (halfLifeDays, default 7) and position_based (40/20/40) split a conversion's credit."
+          "doc": "linear, time_decay (halfLifeDays, default 7) and position_based (40/20/40) split a conversion's credit."
         },
         {
           "name": "lookbackDays",
@@ -13083,7 +13083,7 @@
   "hooks": {
     "events.trigger": {
       "source": "packages/script-types/examples/owner-2-engagement-discount.ts",
-      "code": "events.event(\"eventId\").trigger = hook({ prefetch: { kv: [\"suggestedDiscount\"] } }, async (ctx) => {\n  // verified: a public-key client can claim any appId; only a Ket user token (01 §4.7) or a server key proves it.\n  if (ctx.user?.appId && ctx.user.verified && ctx.userTriggerCount > 10) {   // triggered more than 10 times\n    if ((await utils.app.db(\"kv\").get(`plan:${ctx.user.appId}`)) === \"free\") {   // the customer's own Redis\n      await ctx.user.kv.set(\"suggestedDiscount\", (old) =>                         // Ket User Store, CAS updater (idempotent per event uuid)\n        Math.min(utils.int(old) + 5, ctx.config.maxFreeUserDiscount));            // capped at the config value (OD-03)\n    }\n  }\n}); // sync (default): this user's later hooked events wait for it, so each sees the previous write (§6.3)\n// the app reads suggestedDiscount via GET /c/v1/users/{app_user_id}/kv?keys=suggestedDiscount (sk) or the server SDK\n// Fixture: 11 verified events → suggestedDiscount = 5; the same batch replayed to a second node + WAL replay → still 5;\n// 11 unverified (pk, no token) events → no write."
+      "code": "events.event(\"eventId\").trigger = hook({ prefetch: { kv: [\"suggestedDiscount\"] } }, async (ctx) => {\n  // verified: a public-key client can claim any appId; only a Ket user token or a server key proves it.\n  if (ctx.user?.appId && ctx.user.verified && ctx.userTriggerCount > 10) {   // triggered more than 10 times\n    if ((await utils.app.db(\"kv\").get(`plan:${ctx.user.appId}`)) === \"free\") {   // the customer's own Redis\n      await ctx.user.kv.set(\"suggestedDiscount\", (old) =>                         // Ket User Store, CAS updater (idempotent per event uuid)\n        Math.min(utils.int(old) + 5, ctx.config.maxFreeUserDiscount));            // capped at the config value\n    }\n  }\n}); // sync (default): this user's later hooked events wait for it, so each sees the previous write\n// the app reads suggestedDiscount via GET /c/v1/users/{app_user_id}/kv?keys=suggestedDiscount (sk) or the server SDK\n// Fixture: 11 verified events → suggestedDiscount = 5; the same batch replayed to a second node + WAL replay → still 5;\n// 11 unverified (pk, no token) events → no write."
     },
     "users.identified": {
       "source": "docs/scripts/debugging.md",
@@ -13091,7 +13091,7 @@
     },
     "crash.report": {
       "source": "packages/script-types/examples/owner-3-server-crash-alert.ts",
-      "code": "crash.report = async (ctx) => {\n  if (ctx.client === ctx.clients(\"server\")) {\n    ctx.setPriority(5);                                                // 1–5, 5 = most urgent (OD-06)\n    await utils.discordWebhook(secrets.ref(\"alertsWebhook\"), {         // ref = \"https://ket-secret.invalid/alertsWebhook\"\n      content: \"@everyone SERVER CRASHED!\",\n      allowedMentions: { parse: [\"everyone\"] },\n      files: [utils.file(\"crash.txt\", ctx.crash.fullContent)],\n    });\n  }\n};\n// Fixture: secret = \"https://discord.com/api/webhooks/1/abc\"; mock Discord (DNS-pinned in test) receives one multipart POST\n// with payload_json.content and files[0]=crash.txt; effect crash.set_priority=5; a pk-reported crash claiming \"server\" → no call."
+      "code": "crash.report = async (ctx) => {\n  if (ctx.client === ctx.clients(\"server\")) {\n    ctx.setPriority(5);                                                // 1–5, 5 = most urgent\n    await utils.discordWebhook(secrets.ref(\"alertsWebhook\"), {         // ref = \"https://ket-secret.invalid/alertsWebhook\"\n      content: \"@everyone SERVER CRASHED!\",\n      allowedMentions: { parse: [\"everyone\"] },\n      files: [utils.file(\"crash.txt\", ctx.crash.fullContent)],\n    });\n  }\n};\n// Fixture: secret = \"https://discord.com/api/webhooks/1/abc\"; mock Discord (DNS-pinned in test) receives one multipart POST\n// with payload_json.content and files[0]=crash.txt; effect crash.set_priority=5; a pk-reported crash claiming \"server\" → no call."
     },
     "crash.beforeGroup": {
       "source": "docs/guides/crashes.md",
@@ -13099,7 +13099,7 @@
     },
     "ai.conversation.newMessage": {
       "source": "packages/script-types/examples/owner-4-long-conversations.ts",
-      "code": "ai.conversation.newMessage = async (ctx) => {\n  const c = ctx.conversation;\n  if (c.length > 10 || c.usage.tokens > 50_000) {\n    events.trigger(\"long_conversation\", ctx);   // user detected from ctx; ctx.toJSON() becomes ctx.data in that event's hooks\n    c.setModel(ctx.models(\"cheaper\"));          // prompt-cache keys are per provider+model: switching resets cache\n    if (ctx.spending.month.tokens > ctx.config.tokenSpendingWarn) {   // environment-wide spending (OD-04)\n      c.setModelReasoningEffort(\"low\");\n    }\n  }\n};\n// Fixture: request carrying 11 messages → that request and request 12 route to \"cheaper\" (sync, OD-05); event long_conversation\n// stored with data.conversation; env month tokens above tokenSpendingWarn → effort \"low\" on the same request."
+      "code": "ai.conversation.newMessage = async (ctx) => {\n  const c = ctx.conversation;\n  if (c.length > 10 || c.usage.tokens > 50_000) {\n    events.trigger(\"long_conversation\", ctx);   // user detected from ctx; ctx.toJSON() becomes ctx.data in that event's hooks\n    c.setModel(ctx.models(\"cheaper\"));          // prompt-cache keys are per provider+model: switching resets cache\n    if (ctx.spending.month.tokens > ctx.config.tokenSpendingWarn) {   // environment-wide spending\n      c.setModelReasoningEffort(\"low\");\n    }\n  }\n};\n// Fixture: request carrying 11 messages → that request and request 12 route to \"cheaper\" (sync); event long_conversation\n// stored with data.conversation; env month tokens above tokenSpendingWarn → effort \"low\" on the same request."
     },
     "ai.onRequest.initialPickModel": {
       "source": "packages/script-types/examples/owner-1-smart-model-pick.ts",
@@ -13226,7 +13226,7 @@
         },
         {
           "name": "PlatformKey",
-          "doc": "Project registries (01 §4.8): built-ins plus project-defined keys; never a closed union.",
+          "doc": "Project registries: built-ins plus project-defined keys; never a closed union.",
           "code": "type PlatformKey = Open<RegOf<\"platforms\", \"web\" | \"ios\" | \"android\" | \"server\" | \"desktop\" | \"other\">>;"
         },
         {
@@ -13241,7 +13241,7 @@
         },
         {
           "name": "WindowUnit",
-          "doc": "Time windows (01 §4.9): calendar-aligned in the project timezone, week starts Monday.",
+          "doc": "Time windows: calendar-aligned in the project timezone, week starts Monday.",
           "code": "type WindowUnit = \"minute\" | \"hour\" | \"day\" | \"week\" | \"month\" | \"year\";"
         },
         {
@@ -13271,7 +13271,7 @@
         },
         {
           "name": "FlagValue",
-          "doc": "Boolean, multivariate (string), number and JSON (remote config) flags; see 05 §4.3.",
+          "doc": "Boolean, multivariate (string), number and JSON (remote config) flags.",
           "code": "type FlagValue = JsonValue;"
         },
         {
@@ -13292,7 +13292,7 @@
       "decls": [
         {
           "name": "Handler",
-          "doc": "Every hook property below is an accessor pair: `get x(): HookPoint<C>; set x(h: HookSlot<C, R>)`. Assigning registers the\nsync variant; `x.background = …` registers the async one (R-5). Requires TypeScript ≥ 5.1 (unrelated get/set types).",
+          "doc": "Every hook property below is an accessor pair: `get x(): HookPoint<C>; set x(h: HookSlot<C, R>)`. Assigning registers the\nsync variant; `x.background = …` registers the async one. Requires TypeScript ≥ 5.1 (unrelated get/set types).",
           "code": "type Handler<C, R = void> = (ctx: C) => Awaitable<R>;"
         },
         {
@@ -13307,23 +13307,23 @@
         },
         {
           "name": "HookPoint",
-          "doc": "Reading a hook property returns its HookPoint. Assigning to the property registers the sync (awaited) variant;\nassigning to `.background` registers the async variant, which is never awaited and whose return value is ignored (R-5, §6.2).",
+          "doc": "Reading a hook property returns its HookPoint. Assigning to the property registers the sync (awaited) variant;\nassigning to `.background` registers the async variant, which is never awaited and whose return value is ignored.",
           "code": "interface HookPoint<C> { background: HookSlot<C> }"
         },
         {
           "name": "HookDep",
-          "doc": "A ctx path a cached hook result depends on (§6.4). Validated per hook family at manifest extraction.",
+          "doc": "A ctx path a cached hook result depends on. Validated per hook family at manifest extraction.",
           "code": "type HookDep =\n  | \"user\" | \"user.props\" | `user.props.${string}` | \"user.flags\" | `user.flags.${string}`\n  | \"user.kv\" | `user.kv.${string}` | \"user.cohorts\" | \"user.counts\"\n  | \"conversation\" | `conversation.${string}` | `request.${string}` | `input.${string}`\n  | \"config\" | `config.${string}` | \"env\";"
         },
         {
           "name": "HookOptions",
           "doc": "",
-          "code": "interface HookOptions<C = unknown> {\n  timeoutMs?: number;\n  /** `.background` registrations only: run durably (retried, at-least-once, §10). Always-durable families ignore it. */\n  durable?: boolean;\n  /** durable only, 1..20, default 5 */\n  maxAttempts?: number;\n  /** lower runs first; default 100 */\n  priority?: number;\n  /** Prefilter evaluated server-side before invoking (KEX, 05 §3), e.g. \"event.props.plan == 'free'\" or \"user.verified\". */\n  when?: string;\n  /** 0..1 deterministic sampling on the trigger id */\n  sample?: number;\n  /** Sync hooks with a result only: cache the result (return value + returned effects) until one of these ctx paths\n   *  changes, the script is redeployed or cacheTtlMs ends (§6.4, R-27). Declaring deps makes the bridge read-only.\n   *  Anything else the handler reads (time, net.fetch bodies, ctx.config without \"config\") can be stale until the TTL. */\n  deps?: ReadonlyArray<HookDep>;\n  /** with deps: max age of a cached result in ms, 1000..604800000 (7 d), default 86400000 (24 h) */\n  cacheTtlMs?: number;\n  /** Loaded into ctx before invoking, so no bridge round trip is needed.\n   *  props: wait up to 5 ms for the cached profile (default true for ai.onRequest.* and flags.evaluate:*, false elsewhere);\n   *  if it is not ready, ctx.user.propsLoaded = false and ctx.user.props = {}. eventCounts fill ctx.user.counts. */\n  prefetch?: { kv?: ReadonlyArray<Extract<keyof UserKvShape, string>>; eventCounts?: ReadonlyArray<string>; props?: boolean };\n  /** Sync hooks that allow it (ai.onRequest.beforeSend): \"closed\" turns errors/timeouts into a blocked request. */\n  onError?: \"open\" | \"closed\";\n  /** cron only: run missed schedules after downtime */\n  catchUp?: boolean;\n  /** ai.* hooks only: include full request messages in ctx.request.messages (else []; lastUserMessage is always present). Keeps invoke bodies <= 16 KB. */\n  needs?: ReadonlyArray<\"messages\">;\n  /** http.route only: who may call it (default \"sk\"; \"pk_verified\" needs a ket-user-token for a pk). */\n  auth?: \"sk\" | \"pk\" | \"pk_verified\";\n  /** http.route only: CORS of the actual response (Origin echoed when listed; preflights are answered by the edge). */\n  cors?: { origins: ReadonlyArray<string>; credentials?: boolean; expose?: ReadonlyArray<string> };\n  /** http.route only: a token bucket per caller on top of the key's limit; 429 with Retry-After when empty. */\n  rateLimit?: { perSecond: number; burst?: number; by?: \"ip\" | \"key\" | \"user\" };\n}"
+          "code": "interface HookOptions<C = unknown> {\n  timeoutMs?: number;\n  /** `.background` registrations only: run durably (retried, at-least-once). Always-durable families ignore it. */\n  durable?: boolean;\n  /** durable only, 1..20, default 5 */\n  maxAttempts?: number;\n  /** lower runs first; default 100 */\n  priority?: number;\n  /** Prefilter evaluated server-side before invoking (KEX), e.g. \"event.props.plan == 'free'\" or \"user.verified\". */\n  when?: string;\n  /** 0..1 deterministic sampling on the trigger id */\n  sample?: number;\n  /** Sync hooks with a result only: cache the result (return value + returned effects) until one of these ctx paths\n   *  changes, the script is redeployed or cacheTtlMs ends. Declaring deps makes the bridge read-only.\n   *  Anything else the handler reads (time, net.fetch bodies, ctx.config without \"config\") can be stale until the TTL. */\n  deps?: ReadonlyArray<HookDep>;\n  /** with deps: max age of a cached result in ms, 1000..604800000 (7 d), default 86400000 (24 h) */\n  cacheTtlMs?: number;\n  /** Loaded into ctx before invoking, so no bridge round trip is needed.\n   *  props: wait up to 5 ms for the cached profile (default true for ai.onRequest.* and flags.evaluate:*, false elsewhere);\n   *  if it is not ready, ctx.user.propsLoaded = false and ctx.user.props = {}. eventCounts fill ctx.user.counts. */\n  prefetch?: { kv?: ReadonlyArray<Extract<keyof UserKvShape, string>>; eventCounts?: ReadonlyArray<string>; props?: boolean };\n  /** Sync hooks that allow it (ai.onRequest.beforeSend): \"closed\" turns errors/timeouts into a blocked request. */\n  onError?: \"open\" | \"closed\";\n  /** cron only: run missed schedules after downtime */\n  catchUp?: boolean;\n  /** ai.* hooks only: include full request messages in ctx.request.messages (else []; lastUserMessage is always present). Keeps invoke bodies <= 16 KB. */\n  needs?: ReadonlyArray<\"messages\">;\n  /** http.route only: who may call it (default \"sk\"; \"pk_verified\" needs a ket-user-token for a pk). */\n  auth?: \"sk\" | \"pk\" | \"pk_verified\";\n  /** http.route only: CORS of the actual response (Origin echoed when listed; preflights are answered by the edge). */\n  cors?: { origins: ReadonlyArray<string>; credentials?: boolean; expose?: ReadonlyArray<string> };\n  /** http.route only: a token bucket per caller on top of the key's limit; 429 with Retry-After when empty. */\n  rateLimit?: { perSecond: number; burst?: number; by?: \"ip\" | \"key\" | \"user\" };\n}"
         },
         {
           "name": "Capabilities",
           "doc": "",
-          "code": "interface Capabilities {\n  kv?: \"read\" | \"write\";\n  users?: \"read\" | \"write\";\n  events?: ReadonlyArray<EventName> | \"*\";               // names this script may trigger\n  connectors?: { [name: string]: \"read\" | \"write\" };\n  computed?: \"read\" | \"write\";\n  jobs?: boolean;\n  ai?: ReadonlyArray<\"decide\" | \"complete\" | \"prompts\">;\n  flags?: \"read\" | \"override\" | \"write\";\n  offers?: boolean;                                       // ctx.user.offers.grant / revoke\n  journeys?: boolean;                                     // journeys.enroll (permission messaging:send, R-28)\n  messaging?: boolean;                                    // messaging.send: transactional sends (permission messaging:send, R-28)\n  pii?: boolean;                                          // receive raw PII-tagged props (else masked)\n  experiments?: \"read\" | \"write\";                     // read: get/list/results/compute/power; write: analyze/start/stop/conclude\n  policies?: \"read\" | \"write\";                        // policies.policy(k): read = assignment/explain, write = update (05 §8.6)\n  insights?: \"read\";                                  // insights.run / insights.export of saved insights and dashboards (R-33, 15 §10)\n  notify?: ReadonlyArray<string> | \"*\";               // integrations utils.notify may send through (12 §2.5)\n  adSpend?: \"read\" | \"write\";                         // utils.adSpend: read = query, write = upsert and the source's state (22 §9.4)\n  annotations?: \"read\" | \"write\";                     // utils.annotations: read = list, write = create/update/delete (22 §20)\n  legal?: \"read\" | \"write\";                           // utils.legal: read = documents, status; write = issue, send (22 §18)\n  metrics?: \"read\";                                   // utils.metrics: KRM series, PromQL and monitors (26 §15.2)\n  railway?: \"read\" | \"admin\";                         // utils.railway: read = status, replicas, edge logs, scale preview; admin = scale.apply (27 §18.1; `all` gives read)\n  ketPeers?: { [name: string]: \"read\" | \"write\" };    // utils.ket.connect(name): write also runs Ops that are not reads (21 §10)\n  obs?: \"read\";                                       // utils.obs: obs.query, PromQL, LogQL, TraceQL (21 §10); includes metrics: \"read\"\n  cloudflare?: \"read\" | \"admin\";                      // utils.cloudflare: read = destinations, workers, edge log, Logpush jobs; admin = setWorkerExport (28 §18.1; `all` gives read)\n  // No net or secrets entries: any host and any project secret are allowed (R-1, §5.5, §11).\n}"
+          "code": "interface Capabilities {\n  kv?: \"read\" | \"write\";\n  users?: \"read\" | \"write\";\n  events?: ReadonlyArray<EventName> | \"*\";               // names this script may trigger\n  connectors?: { [name: string]: \"read\" | \"write\" };\n  computed?: \"read\" | \"write\";\n  jobs?: boolean;\n  ai?: ReadonlyArray<\"decide\" | \"complete\" | \"prompts\">;\n  flags?: \"read\" | \"override\" | \"write\";\n  offers?: boolean;                                       // ctx.user.offers.grant / revoke\n  journeys?: boolean;                                     // journeys.enroll (permission messaging:send)\n  messaging?: boolean;                                    // messaging.send: transactional sends (permission messaging:send)\n  pii?: boolean;                                          // receive raw PII-tagged props (else masked)\n  experiments?: \"read\" | \"write\";                     // read: get/list/results/compute/power; write: analyze/start/stop/conclude\n  policies?: \"read\" | \"write\";                        // policies.policy(k): read = assignment/explain, write = update\n  insights?: \"read\";                                  // insights.run / insights.export of saved insights and dashboards\n  notify?: ReadonlyArray<string> | \"*\";               // integrations utils.notify may send through\n  adSpend?: \"read\" | \"write\";                         // utils.adSpend: read = query, write = upsert and the source's state\n  annotations?: \"read\" | \"write\";                     // utils.annotations: read = list, write = create/update/delete\n  legal?: \"read\" | \"write\";                           // utils.legal: read = documents, status; write = issue, send\n  metrics?: \"read\";                                   // utils.metrics: KRM series, PromQL and monitors\n  railway?: \"read\" | \"admin\";                         // utils.railway: read = status, replicas, edge logs, scale preview; admin = scale.apply (`all` gives read)\n  ketPeers?: { [name: string]: \"read\" | \"write\" };    // utils.ket.connect(name): write also runs Ops that are not reads\n  obs?: \"read\";                                       // utils.obs: obs.query, PromQL, LogQL, TraceQL; includes metrics: \"read\"\n  cloudflare?: \"read\" | \"admin\";                      // utils.cloudflare: read = destinations, workers, edge log, Logpush jobs; admin = setWorkerExport (`all` gives read)\n  // No net or secrets entries: any host and any project secret are allowed.\n}"
         }
       ]
     },
@@ -13344,7 +13344,7 @@
         {
           "name": "BaseContext",
           "doc": "",
-          "code": "interface BaseContext {\n  readonly invocation: Invocation;\n  readonly env: { readonly id: string; readonly slug: string; readonly kind: \"production\" | \"staging\" | \"development\" | \"custom\" };\n  readonly project: { readonly id: string; readonly slug: string; readonly timezone: string };\n  /** Dashboard config vars for this env (typed by `ket types`). */\n  readonly config: Readonly<ConfigShape>;\n  readonly models: ModelRegistry;\n  readonly clients: ClientRegistry;\n  /** The end user this invocation is about, or null. id/appId/verified are always present synchronously when a user is known. */\n  readonly user: HookUser | null;\n  /** Data passed by events.trigger(name, ctxOrOptions) from the invoking script, else {}. */\n  readonly data: Readonly<JsonObject>;\n  readonly log: Logger;\n  /** Keep work running after the handler returns (bounded by the async budget). */\n  waitUntil(p: Promise<unknown>): void;\n  /** Serializable snapshot (what events.trigger(name, ctx) forwards as data). Excludes config and secrets. */\n  toJSON(): JsonObject;\n  /** Direct chat inference through the Ket AI proxy (R-29, 04 §16.1): a full OpenAI Chat Completions body in, the full\n   *  chat.completion object out. Routing, budgets, guardrails and logging (origin \"script\") apply; no streaming\n   *  (`stream: true` is invalid_input). Needs `ai: [\"complete\"]`. Unsupported params are dropped per 04 §5.3 and listed in `ket.droppedParams`. */\n  textModelInference(model: ModelRef | ModelAlias | string, request: ChatCompletionRequest, opts?: { timeoutMs?: number }): Promise<ChatCompletion>;\n  /** Embeddings through the Ket AI proxy (R-29): OpenAI embeddings body in, the OpenAI list object out (float vectors). Needs `ai: [\"complete\"]`. */\n  embeddingModelInference(model: ModelRef | ModelAlias | string, request: EmbeddingRequest, opts?: { timeoutMs?: number }): Promise<EmbeddingResult>;\n}"
+          "code": "interface BaseContext {\n  readonly invocation: Invocation;\n  readonly env: { readonly id: string; readonly slug: string; readonly kind: \"production\" | \"staging\" | \"development\" | \"custom\" };\n  readonly project: { readonly id: string; readonly slug: string; readonly timezone: string };\n  /** Dashboard config vars for this env (typed by `ket types`). */\n  readonly config: Readonly<ConfigShape>;\n  readonly models: ModelRegistry;\n  readonly clients: ClientRegistry;\n  /** The end user this invocation is about, or null. id/appId/verified are always present synchronously when a user is known. */\n  readonly user: HookUser | null;\n  /** Data passed by events.trigger(name, ctxOrOptions) from the invoking script, else {}. */\n  readonly data: Readonly<JsonObject>;\n  readonly log: Logger;\n  /** Keep work running after the handler returns (bounded by the async budget). */\n  waitUntil(p: Promise<unknown>): void;\n  /** Serializable snapshot (what events.trigger(name, ctx) forwards as data). Excludes config and secrets. */\n  toJSON(): JsonObject;\n  /** Direct chat inference through the Ket AI proxy: a full OpenAI Chat Completions body in, the full\n   *  chat.completion object out. Routing, budgets, guardrails and logging (origin \"script\") apply; no streaming\n   *  (`stream: true` is invalid_input). Needs `ai: [\"complete\"]`. Unsupported params are dropped and listed in `ket.droppedParams`. */\n  textModelInference(model: ModelRef | ModelAlias | string, request: ChatCompletionRequest, opts?: { timeoutMs?: number }): Promise<ChatCompletion>;\n  /** Embeddings through the Ket AI proxy: OpenAI embeddings body in, the OpenAI list object out (float vectors). Needs `ai: [\"complete\"]`. */\n  embeddingModelInference(model: ModelRef | ModelAlias | string, request: EmbeddingRequest, opts?: { timeoutMs?: number }): Promise<EmbeddingResult>;\n}"
         }
       ]
     },
@@ -13370,7 +13370,7 @@
         {
           "name": "ChatCompletionRequest",
           "doc": "",
-          "code": "interface ChatCompletionRequest {\n  readonly messages: ReadonlyArray<ChatMessage>;\n  readonly tools?: ReadonlyArray<{ readonly type: \"function\"; readonly function: { readonly name: string; readonly description?: string; readonly parameters?: JsonObject; readonly strict?: boolean } }>;\n  readonly tool_choice?: \"auto\" | \"none\" | \"required\" | { readonly type: \"function\"; readonly function: { readonly name: string } };\n  readonly parallel_tool_calls?: boolean;\n  readonly response_format?: { readonly type: \"text\" | \"json_object\" } | { readonly type: \"json_schema\"; readonly json_schema: { readonly name: string; readonly schema: JsonObject; readonly strict?: boolean } };\n  readonly temperature?: number; readonly top_p?: number; readonly max_tokens?: number; readonly max_completion_tokens?: number;\n  readonly stop?: string | ReadonlyArray<string>; readonly seed?: number; readonly frequency_penalty?: number; readonly presence_penalty?: number;\n  readonly reasoning_effort?: ReasoningEffort; readonly logprobs?: boolean; readonly top_logprobs?: number; readonly n?: number;\n  readonly stream?: false;\n  /** Any other Chat Completions field passes through (dropped with a warning where the target lacks it, 04 §5.3). */\n  readonly [param: string]: unknown;\n}"
+          "code": "interface ChatCompletionRequest {\n  readonly messages: ReadonlyArray<ChatMessage>;\n  readonly tools?: ReadonlyArray<{ readonly type: \"function\"; readonly function: { readonly name: string; readonly description?: string; readonly parameters?: JsonObject; readonly strict?: boolean } }>;\n  readonly tool_choice?: \"auto\" | \"none\" | \"required\" | { readonly type: \"function\"; readonly function: { readonly name: string } };\n  readonly parallel_tool_calls?: boolean;\n  readonly response_format?: { readonly type: \"text\" | \"json_object\" } | { readonly type: \"json_schema\"; readonly json_schema: { readonly name: string; readonly schema: JsonObject; readonly strict?: boolean } };\n  readonly temperature?: number; readonly top_p?: number; readonly max_tokens?: number; readonly max_completion_tokens?: number;\n  readonly stop?: string | ReadonlyArray<string>; readonly seed?: number; readonly frequency_penalty?: number; readonly presence_penalty?: number;\n  readonly reasoning_effort?: ReasoningEffort; readonly logprobs?: boolean; readonly top_logprobs?: number; readonly n?: number;\n  readonly stream?: false;\n  /** Any other Chat Completions field passes through (dropped with a warning where the target lacks it). */\n  readonly [param: string]: unknown;\n}"
         },
         {
           "name": "InferenceMeta",
@@ -13400,19 +13400,19 @@
       "decls": [
         {
           "name": "AiApiType",
-          "doc": "The five adapters (04 §4.2). Providers themselves are registry data (baseUrl, apiKey, apiType), not an enum of vendors.",
+          "doc": "The five adapters. Providers themselves are registry data (baseUrl, apiKey, apiType), not an enum of vendors.",
           "code": "type AiApiType = \"openrouter\" | \"anthropic\" | \"google\" | \"openai\" | \"custom\";"
         },
         {
           "name": "ModelRef",
           "doc": "Interned per invocation: ctx.models(\"x\") === ctx.models(\"x\"). Identity does not hold across invocations.",
-          "code": "interface ModelRef {\n  readonly alias: ModelAlias | null;   // null for raw passthrough models\n  /** \"$$ket:alias=<alias>\" for alias refs (resolved by the AI proxy at use time, R-27), \"raw:<provider>/<model>\" for raw models */\n  readonly id: string;\n  /** the model the alias points to right now (\"mdl_…\"); informational, never needed to route */\n  readonly resolvedId: string;\n  readonly provider: string;           // provider slug in the registry (04 §4.1)\n  readonly apiType: AiApiType; readonly model: string;\n  /** Usage description set in the dashboard; what forDeciding() feeds the decision model. */\n  readonly usageDescription: string | null;\n  readonly tags: ReadonlyArray<string>; readonly contextWindow: number;\n  readonly pricing: { readonly inputPerMTokMicros: number; readonly outputPerMTokMicros: number };\n  /** Benchmark data (R-35, 16 §13; planned, #318). Always present; leaves undefined when unlinked. */\n  readonly benchmarks: ModelBenchmarks;\n  /** Capabilities from the catalog plus Artificial Analysis (R-35; planned, #318). */\n  readonly properties: ModelProperties;\n  /** The targets (provider endpoints) this model or alias routes to, with provider data (R-35; planned, #318). */\n  readonly targets: RankedList<TargetRef>;\n}"
+          "code": "interface ModelRef {\n  readonly alias: ModelAlias | null;   // null for raw passthrough models\n  /** \"$$ket:alias=<alias>\" for alias refs (resolved by the AI proxy at use time), \"raw:<provider>/<model>\" for raw models */\n  readonly id: string;\n  /** the model the alias points to right now (\"mdl_…\"); informational, never needed to route */\n  readonly resolvedId: string;\n  readonly provider: string;           // provider slug in the registry\n  readonly apiType: AiApiType; readonly model: string;\n  /** Usage description set in the dashboard; what forDeciding() feeds the decision model. */\n  readonly usageDescription: string | null;\n  readonly tags: ReadonlyArray<string>; readonly contextWindow: number;\n  readonly pricing: { readonly inputPerMTokMicros: number; readonly outputPerMTokMicros: number };\n  /** Benchmark data (planned). Always present; leaves undefined when unlinked. */\n  readonly benchmarks: ModelBenchmarks;\n  /** Capabilities from the catalog plus Artificial Analysis (planned). */\n  readonly properties: ModelProperties;\n  /** The targets (provider endpoints) this model or alias routes to, with provider data (planned). */\n  readonly targets: RankedList<TargetRef>;\n}"
         }
       ]
     },
     {
       "slug": "benchmarks-and-provider-data",
-      "title": "Benchmarks and provider data",
+      "title": "Benchmarks and provider data (planned: absent until built)",
       "decls": [
         {
           "name": "MetricPath",
@@ -13436,7 +13436,7 @@
         },
         {
           "name": "KetBenchmark",
-          "doc": "A Ket eval published as a benchmark (16 §13.4).",
+          "doc": "A Ket eval published as a benchmark.",
           "code": "interface KetBenchmark { readonly value: number; readonly n: number; readonly runId: string | null; readonly at: string }"
         },
         {
@@ -13457,7 +13457,7 @@
         {
           "name": "ProviderRef",
           "doc": "",
-          "code": "interface ProviderRef {\n  readonly slug: string; readonly apiType: AiApiType;\n  readonly measured: ProviderMetrics; readonly openRouter: ProviderMetrics; readonly artificialAnalysis: ProviderMetrics;\n  /** Per metric: Ket-measured with enough samples, else OpenRouter, else Artificial Analysis; price and context from the catalog (16 §13.5). */\n  readonly best: ProviderMetrics & { readonly sources: Readonly<Record<string, BenchmarkSource[\"name\"]>> };\n}"
+          "code": "interface ProviderRef {\n  readonly slug: string; readonly apiType: AiApiType;\n  readonly measured: ProviderMetrics; readonly openRouter: ProviderMetrics; readonly artificialAnalysis: ProviderMetrics;\n  /** Per metric: Ket-measured with enough samples, else OpenRouter, else Artificial Analysis; price and context from the catalog. */\n  readonly best: ProviderMetrics & { readonly sources: Readonly<Record<string, BenchmarkSource[\"name\"]>> };\n}"
         },
         {
           "name": "TargetRef",
@@ -13476,7 +13476,7 @@
         },
         {
           "name": "SearchEnginePick",
-          "doc": "The search engine pick (16 §14): a slug, an ordered chain, or either with disableFallbacks.",
+          "doc": "The search engine pick: a slug, an ordered chain, or either with disableFallbacks.",
           "code": "type SearchEnginePick = string | ReadonlyArray<string> | { engine: string; disableFallbacks?: boolean } | { chain: ReadonlyArray<string>; disableFallbacks?: boolean } | undefined;"
         },
         {
@@ -13492,7 +13492,7 @@
         {
           "name": "ModelRegistry",
           "doc": "Callable: ctx.models(\"cheaper\"). Returns the same object for the same alias within an invocation (=== works).",
-          "code": "interface ModelRegistry {\n  (alias: ModelAlias): ModelRef;   // throws KetError(\"unknown_model\")\n  forDeciding(filter?: { aliases?: ReadonlyArray<ModelAlias>; tags?: ReadonlyArray<string>; requires?: ReadonlyArray<\"tools\" | \"vision\" | \"reasoning\"> }): DecidingSet;\n  list(): ModelRef[];\n  has(alias: string): boolean;\n  // Array helpers over list() (R-35, 16 §13.6; planned, #318); sort returns a new array.\n  sort(compare: (a: ModelRef, b: ModelRef) => number): ModelRef[];\n  sortBy(path: MetricPath, dir?: \"asc\" | \"desc\"): ModelRef[];\n  filter(pred: (m: ModelRef) => boolean): ModelRef[];\n  find(pred: (m: ModelRef) => boolean): ModelRef | undefined;\n  map<U>(fn: (m: ModelRef) => U): U[];\n  readonly length: number;\n  [Symbol.iterator](): Iterator<ModelRef>;\n}"
+          "code": "interface ModelRegistry {\n  (alias: ModelAlias): ModelRef;   // throws KetError(\"unknown_model\")\n  forDeciding(filter?: { aliases?: ReadonlyArray<ModelAlias>; tags?: ReadonlyArray<string>; requires?: ReadonlyArray<\"tools\" | \"vision\" | \"reasoning\"> }): DecidingSet;\n  list(): ModelRef[];\n  has(alias: string): boolean;\n  // Array helpers over list() (planned); sort returns a new array.\n  sort(compare: (a: ModelRef, b: ModelRef) => number): ModelRef[];\n  sortBy(path: MetricPath, dir?: \"asc\" | \"desc\"): ModelRef[];\n  filter(pred: (m: ModelRef) => boolean): ModelRef[];\n  find(pred: (m: ModelRef) => boolean): ModelRef | undefined;\n  map<U>(fn: (m: ModelRef) => U): U[];\n  readonly length: number;\n  [Symbol.iterator](): Iterator<ModelRef>;\n}"
         },
         {
           "name": "ClientRegistry",
@@ -13517,7 +13517,7 @@
         },
         {
           "name": "UserOs",
-          "doc": "One platform of a user (02 §9.7): an OS name with its type, last use and the latest client seen on it.",
+          "doc": "One platform of a user: an OS name with its type, last use and the latest client seen on it.",
           "code": "interface UserOs { readonly name: OsName; readonly type: \"mobile\" | \"desktop\" | \"server\" | \"other\"; readonly lastUse: EpochMs;\n                   readonly firstUse: EpochMs; readonly eventCount: number; readonly osVersion: string | null;\n                   readonly associatedClient: { readonly kind: \"browser\" | \"app\" | \"server\" | \"unknown\"; readonly lib: string | null;\n                                                readonly libVersion: string | null; readonly browser: string | null;\n                                                readonly browserVersion: string | null; readonly appVersion: string | null;\n                                                readonly deviceModel: string | null } }"
         },
         {
@@ -13528,12 +13528,12 @@
         {
           "name": "User",
           "doc": "",
-          "code": "interface User {\n  readonly id: string;                       // usr_… (derivable, always synchronous)\n  readonly appId: string | null;             // customer's user id (always synchronous)\n  readonly anonymousId: string | null;\n  /** True when the triggering request carried a valid Ket user token (01 §4.7) or came from an sk key / server path.\n   *  False = the identity was only claimed by a public-key client and may be spoofed. */\n  readonly verified: boolean;\n  readonly createdAt: EpochMs;               // first seen by Ket (not the app's signup date; that is props.creation_date if the app sends it)\n  readonly identifiedAt: EpochMs | null;\n  readonly lastSeenAt: EpochMs;\n  readonly props: Readonly<UserProps>;       // customer properties, verbatim keys ({} when propsLoaded is false)\n  readonly propsLoaded: boolean;             // false when the profile was not ready within the prefetch wait (5 ms)\n  readonly devices: ReadonlyArray<Device>;   // most recent 10\n  /** The user's platforms, one per OS name, latest use first. Replaces the scalar OS of the profile (users.get `os`);\n   *  loaded with the profile, [] when propsLoaded is false. */\n  readonly os: ReadonlyArray<UserOs>;\n  readonly kv: UserKV;\n  inCohort(key: CohortKey): Promise<boolean>;\n  eventCount(name: EventName, opts?: { sinceMs?: EpochMs }): Promise<number>;\n  setProps(set: Partial<UserProps>, opts?: { once?: boolean }): Promise<void>;   // needs users:\"write\"\n  unsetProps(keys: ReadonlyArray<string>): Promise<void>;\n}"
+          "code": "interface User {\n  readonly id: string;                       // usr_… (derivable, always synchronous)\n  readonly appId: string | null;             // customer's user id (always synchronous)\n  readonly anonymousId: string | null;\n  /** True when the triggering request carried a valid Ket user token or came from an sk key / server path.\n   *  False = the identity was only claimed by a public-key client and may be spoofed. */\n  readonly verified: boolean;\n  readonly createdAt: EpochMs;               // first seen by Ket (not the app's signup date; that is props.creation_date if the app sends it)\n  readonly identifiedAt: EpochMs | null;\n  readonly lastSeenAt: EpochMs;\n  readonly props: Readonly<UserProps>;       // customer properties, verbatim keys ({} when propsLoaded is false)\n  readonly propsLoaded: boolean;             // false when the profile was not ready within the prefetch wait (5 ms)\n  readonly devices: ReadonlyArray<Device>;   // most recent 10\n  /** The user's platforms, one per OS name, latest use first. Replaces the scalar OS of the profile (users.get `os`);\n   *  loaded with the profile, [] when propsLoaded is false. */\n  readonly os: ReadonlyArray<UserOs>;\n  readonly kv: UserKV;\n  inCohort(key: CohortKey): Promise<boolean>;\n  eventCount(name: EventName, opts?: { sinceMs?: EpochMs }): Promise<number>;\n  setProps(set: Partial<UserProps>, opts?: { once?: boolean }): Promise<void>;   // needs users:\"write\"\n  unsetProps(keys: ReadonlyArray<string>): Promise<void>;\n}"
         },
         {
           "name": "HookUser",
-          "doc": "The user as seen inside a hook: adds prefetched counts, spending and the flag/offer state helpers (05 §10).\nAll per-user data lives here, never on ctx itself (OD-04).",
-          "code": "interface HookUser extends User {\n  /** Event counts for the triggering event and every name in prefetch.eventCounts; other names are absent (use eventCount()). */\n  readonly counts: Readonly<Record<string, number>>;\n  /** This user's AI spending (04 §10.1), read from the user's shard counters with the snapshot; zeros when the user has none. */\n  readonly spending: UsageWindows;\n  readonly flags: UserFlags;\n  readonly offers: UserOffers;\n}"
+          "doc": "The user as seen inside a hook: adds prefetched counts, spending and the flag/offer state helpers.\nAll per-user data lives here, never on ctx itself.",
+          "code": "interface HookUser extends User {\n  /** Event counts for the triggering event and every name in prefetch.eventCounts; other names are absent (use eventCount()). */\n  readonly counts: Readonly<Record<string, number>>;\n  /** This user's AI spending, read from the user's shard counters with the snapshot; zeros when the user has none. */\n  readonly spending: UsageWindows;\n  readonly flags: UserFlags;\n  readonly offers: UserOffers;\n}"
         },
         {
           "name": "KvVal",
@@ -13542,7 +13542,7 @@
         },
         {
           "name": "UserKV",
-          "doc": "User Store (code name UserKV, OD-18): Ket-owned per-user KV. Writes are serialized at the user's shard owner; acked writes may be lost within a ≤50 ms flush window on node crash.\nKeys starting with \"$\" are reserved for Ket ($flags. $offer. $exp. $iam. $inbox) and throw KetError(\"invalid_input\", {reason:\"reserved_key\"}).\nEvery write carries an idempotency key (invocation.idempotencyKey + call sequence) so a replayed invocation's writes are no-ops:\nKV writes are effectively once per triggering event uuid (§6.3).",
+          "doc": "User Store (code name UserKV): Ket-owned per-user KV. Writes are serialized at the user's shard owner; acked writes may be lost within a ≤50 ms flush window on node crash.\nKeys starting with \"$\" are reserved for Ket ($flags. $offer. $exp. $iam. $inbox) and throw KetError(\"invalid_input\", {reason:\"reserved_key\"}).\nEvery write carries an idempotency key (invocation.idempotencyKey + call sequence) so a replayed invocation's writes are no-ops:\nKV writes are effectively once per triggering event uuid.",
           "code": "interface UserKV {\n  get<K extends string>(key: K): Promise<KvVal<K> | undefined>;\n  getMany<K extends string>(keys: ReadonlyArray<K>): Promise<{ [P in K]?: KvVal<P> }>;\n  /** Updater form runs a CAS loop (≤5 tries, then KetError \"conflict\"). Returns the stored value. */\n  set<K extends string>(key: K, value: KvVal<K> | ((old: KvVal<K> | undefined) => KvVal<K>), opts?: { ttlMs?: number }): Promise<KvVal<K>>;\n  incr(key: string, by?: number): Promise<number>;\n  delete(key: string): Promise<void>;\n}"
         }
       ]
@@ -13559,7 +13559,7 @@
         {
           "name": "EventContext",
           "doc": "",
-          "code": "interface EventContext<N extends string = string> extends BaseContext {\n  readonly event: KetEvent<N>;\n  readonly client: ClientSlug | null;\n  /** Occurrences of this event by ctx.user including this one (0 when no user). Exact: the shard owner increments the\n   *  counter and builds ctx with the post-increment value; duplicate event uuids do not re-increment or re-invoke (§6.3). */\n  readonly userTriggerCount: number;\n}"
+          "code": "interface EventContext<N extends string = string> extends BaseContext {\n  readonly event: KetEvent<N>;\n  readonly client: ClientSlug | null;\n  /** Occurrences of this event by ctx.user including this one (0 when no user). Exact: the shard owner increments the\n   *  counter and builds ctx with the post-increment value; duplicate event uuids do not re-increment or re-invoke. */\n  readonly userTriggerCount: number;\n}"
         },
         {
           "name": "TriggerOptions",
@@ -13629,7 +13629,7 @@
       "decls": [
         {
           "name": "StackFrame",
-          "doc": "Field names follow the Sentry event schema (06 §2.2) so Sentry-SDK payloads map 1:1.",
+          "doc": "Field names follow the Sentry event schema so Sentry-SDK payloads map 1:1.",
           "code": "interface StackFrame { readonly function: string | null; readonly filename: string | null; readonly module: string | null; readonly lineno: number | null; readonly colno: number | null; readonly inApp: boolean }"
         },
         {
@@ -13640,7 +13640,7 @@
         {
           "name": "CrashContext",
           "doc": "",
-          "code": "interface CrashContext extends BaseContext {\n  /** Slug of the client the crash came from (key-bound client wins; a pk cannot claim \"server\", 06 §2.11). */\n  readonly client: ClientSlug | null;\n  readonly crash: {\n    readonly id: string; readonly ts: EpochMs; readonly release: string | null; readonly platform: PlatformKey;\n    readonly level: \"debug\" | \"info\" | \"warning\" | \"error\" | \"fatal\"; readonly handled: boolean;\n    readonly exceptions: ReadonlyArray<CrashException>;\n    readonly tags: Readonly<Record<string, string>>; readonly fingerprint: ReadonlyArray<string>;\n    readonly breadcrumbs: ReadonlyArray<{ readonly ts: EpochMs; readonly category: string; readonly message: string }>;\n    /** Human-readable rendering (format in 06 §2.9), PII-scrubbed, ≤ 256 KiB. */\n    readonly fullContent: string;\n    readonly symbolicated: \"none\" | \"ok\" | \"partial\" | \"missing\" | \"failed\";\n    readonly attachments: ReadonlyArray<{ readonly id: string; readonly name: string; readonly size: number; readonly contentType: string; read(): Promise<ArrayBuffer> }>;\n  };\n  readonly issue: { readonly id: string; readonly shortId: string /* \"WEB-123\" */; readonly title: string; readonly priority: Priority;\n                    readonly status: \"unresolved\" | \"resolved\" | \"ignored\";\n                    readonly isNew: boolean; readonly isRegression: boolean;\n                    /** First occurrence of this issue in ctx.crash.release. */\n                    readonly newInRelease: boolean;\n                    readonly occurrences24h: number; readonly users24h: number /* approximate, shard counters */; readonly firstSeenAt: EpochMs };\n  /** 1 = lowest, 5 = most urgent. Effect crash.set_priority. */\n  setPriority(p: Priority): void;\n  /** ≤ 10 tags per invocation. Effect crash.add_tags. */\n  addTags(tags: Record<string, string>): void;\n  /** mem_… or member email; unknown member → ignored + log line. Effect crash.assign. */\n  assign(member: string): void;\n  /** Mark the issue ignored. Effect crash.ignore. */\n  ignore(opts?: { untilMs?: EpochMs }): void;\n  /** Built-in alert rules skip this occurrence (the script alerts on its own). Effect crash.skip_alerts. */\n  skipAlerts(): void;\n}"
+          "code": "interface CrashContext extends BaseContext {\n  /** Slug of the client the crash came from (key-bound client wins; a pk cannot claim \"server\"). */\n  readonly client: ClientSlug | null;\n  readonly crash: {\n    readonly id: string; readonly ts: EpochMs; readonly release: string | null; readonly platform: PlatformKey;\n    readonly level: \"debug\" | \"info\" | \"warning\" | \"error\" | \"fatal\"; readonly handled: boolean;\n    readonly exceptions: ReadonlyArray<CrashException>;\n    readonly tags: Readonly<Record<string, string>>; readonly fingerprint: ReadonlyArray<string>;\n    readonly breadcrumbs: ReadonlyArray<{ readonly ts: EpochMs; readonly category: string; readonly message: string }>;\n    /** Human-readable rendering (the `.txt` export's format), PII-scrubbed, ≤ 256 KiB. */\n    readonly fullContent: string;\n    readonly symbolicated: \"none\" | \"ok\" | \"partial\" | \"missing\" | \"failed\";\n    readonly attachments: ReadonlyArray<{ readonly id: string; readonly name: string; readonly size: number; readonly contentType: string; read(): Promise<ArrayBuffer> }>;\n  };\n  readonly issue: { readonly id: string; readonly shortId: string /* \"WEB-123\" */; readonly title: string; readonly priority: Priority;\n                    readonly status: \"unresolved\" | \"resolved\" | \"ignored\";\n                    readonly isNew: boolean; readonly isRegression: boolean;\n                    /** First occurrence of this issue in ctx.crash.release. */\n                    readonly newInRelease: boolean;\n                    readonly occurrences24h: number; readonly users24h: number /* approximate, shard counters */; readonly firstSeenAt: EpochMs };\n  /** 1 = lowest, 5 = most urgent. Effect crash.set_priority. */\n  setPriority(p: Priority): void;\n  /** ≤ 10 tags per invocation. Effect crash.add_tags. */\n  addTags(tags: Record<string, string>): void;\n  /** mem_… or member email; unknown member → ignored + log line. Effect crash.assign. */\n  assign(member: string): void;\n  /** Mark the issue ignored. Effect crash.ignore. */\n  ignore(opts?: { untilMs?: EpochMs }): void;\n  /** Built-in alert rules skip this occurrence (the script alerts on its own). Effect crash.skip_alerts. */\n  skipAlerts(): void;\n}"
         },
         {
           "name": "Priority",
@@ -13738,7 +13738,7 @@
         {
           "name": "RailwayDeployContext",
           "doc": "ctx of railway.deployChanged: a tracked Railway service's deployment changed status (webhook or poll).",
-          "code": "interface RailwayDeployContext extends BaseContext {\n  readonly deployment: {\n    readonly id: string; readonly serviceId: string; readonly service: string | null;\n    /** BUILDING, DEPLOYING, SUCCESS, FAILED, CRASHED, REMOVED, SLEEPING … */\n    readonly status: string; readonly previousStatus: string | null;\n    readonly commitSha: string | null; readonly commitMessage: string | null; readonly author: string | null; readonly branch: string | null;\n    readonly url: string | null; readonly at: EpochMs;\n    /** webhook: Railway's notification rule; poll: the poller saw the change. */\n    readonly source: \"webhook\" | \"poll\";\n  };\n  /** The railway install (`int_…`) that saw it. */\n  readonly integrationId: string;\n  /** The same event flat (#565): `previous` is the service's status before (any deployment). */\n  readonly service: RailwayServiceView; readonly deploymentId: string; readonly status: string;\n  readonly previous: string | null; readonly previousDeploymentId: string | null;\n  readonly commit: string | null; readonly author: string | null; readonly message: string | null; readonly branch: string | null;\n}"
+          "code": "interface RailwayDeployContext extends BaseContext {\n  readonly deployment: {\n    readonly id: string; readonly serviceId: string; readonly service: string | null;\n    /** BUILDING, DEPLOYING, SUCCESS, FAILED, CRASHED, REMOVED, SLEEPING … */\n    readonly status: string; readonly previousStatus: string | null;\n    readonly commitSha: string | null; readonly commitMessage: string | null; readonly author: string | null; readonly branch: string | null;\n    readonly url: string | null; readonly at: EpochMs;\n    /** webhook: Railway's notification rule; poll: the poller saw the change. */\n    readonly source: \"webhook\" | \"poll\";\n  };\n  /** The railway install (`int_…`) that saw it. */\n  readonly integrationId: string;\n  /** The same event flat: `previous` is the service's status before (any deployment). */\n  readonly service: RailwayServiceView; readonly deploymentId: string; readonly status: string;\n  readonly previous: string | null; readonly previousDeploymentId: string | null;\n  readonly commit: string | null; readonly author: string | null; readonly message: string | null; readonly branch: string | null;\n}"
         }
       ]
     },
@@ -13764,7 +13764,7 @@
         {
           "name": "CloudflareHooksApi",
           "doc": "",
-          "code": "interface CloudflareHooksApi {\n  get workerException(): HookPoint<CloudflareExceptionContext>; set workerException(h: HookSlot<CloudflareExceptionContext>);\n  get deployChanged(): HookPoint<CloudflareDeployContext>; set deployChanged(h: HookSlot<CloudflareDeployContext>);\n  get deliveryChanged(): HookPoint<CloudflareDeliveryContext>; set deliveryChanged(h: HookSlot<CloudflareDeliveryContext>);\n}"
+          "code": "interface CloudflareHooksApi {\n  /** Hook cloudflare.workerException: open an issue, page someone, or skip a known error. */\n  get workerException(): HookPoint<CloudflareExceptionContext>; set workerException(h: HookSlot<CloudflareExceptionContext>);\n  /** Hook cloudflare.deployChanged: also fires for a rollback and for each step of a gradual rollout. */\n  get deployChanged(): HookPoint<CloudflareDeployContext>; set deployChanged(h: HookSlot<CloudflareDeployContext>);\n  /** Hook cloudflare.deliveryChanged: the place to tell someone that traces, logs or a Logpush job stopped arriving. */\n  get deliveryChanged(): HookPoint<CloudflareDeliveryContext>; set deliveryChanged(h: HookSlot<CloudflareDeliveryContext>);\n}"
         }
       ]
     },
@@ -13784,7 +13784,7 @@
         },
         {
           "name": "ReasoningEffort",
-          "doc": "Superset across providers. Each target clamps per 04 §5.3 \"parameter support matrix\" (e.g. Anthropic: none/minimal → low).",
+          "doc": "Superset across providers. Each target clamps to the levels its model supports (e.g. Anthropic: none/minimal → low).",
           "code": "type ReasoningEffort = \"none\" | \"minimal\" | \"low\" | \"medium\" | \"high\" | \"xhigh\" | \"max\";"
         },
         {
@@ -13799,23 +13799,23 @@
         },
         {
           "name": "AiLogMode",
-          "doc": "AI log level for one request (04 §12, OD-55): none = no row body, metadata = the admin default out of the box, full = bodies.",
+          "doc": "AI log level for one request: none = no row body, metadata = the admin default out of the box, full = bodies.",
           "code": "type AiLogMode = \"none\" | \"metadata\" | \"full\";"
         },
         {
           "name": "Conversation",
           "doc": "",
-          "code": "interface Conversation {\n  readonly id: string;                   // cnv_… (Ket id)\n  readonly externalId: string;           // app-supplied conversation id (ket-conversation-id header / metadata)\n  /** Messages in the conversation as of this request: the request's messages[] length for stateless APIs,\n   *  the stored cumulative count for stateful ones (previous_response_id). */\n  readonly length: number;\n  readonly turns: number;                // proxied requests in this conversation, including this one\n  /** Cumulative: up to the previous request in sync hooks that run before routing, including this request in\n   *  ai.onResponse and every .background variant (04 §9.3). */\n  readonly usage: Usage;\n  readonly model: ModelRef | null;       // current sticky override (null = none)\n  readonly reasoningEffort: ReasoningEffort | null;   // current sticky override\n  readonly startedAt: EpochMs; readonly lastMessageAt: EpochMs;\n  /** How the proxy recognised it: an explicit id (session_id, x-session-id, ket-conversation-id), a cache key\n   *  (ket-cache-key, prompt_cache_key) or its opening messages (history). */\n  readonly identifiedBy: \"explicit\" | \"cache_key\" | \"history\";\n  /** false when \"Store conversations\" is off (env, key or ket-store-conversation): no row or history is kept;\n   *  the state lives in proxy memory for 30 idle minutes (shared by every node), so overrides last that long,\n   *  and ai.conversation.ended never fires (04 §9). */\n  readonly stored: boolean;\n  messages(opts?: { last?: number }): Promise<AiMessage[]>;   // only if body logging is on\n  /** Sticky override. From a sync hook that runs before routing (newMessage, started, initialPickModel) it also applies to this\n   *  request; from any other hook it applies from the next request. Effect ai.conversation.set_model; changes prompt-cache key (provider+model). */\n  setModel(m: ModelRef | ModelAlias): void;\n  /** Owner's spelling kept. Effect ai.conversation.set_model_reasoning_effort. */\n  setModelReasoningEffort(e: ReasoningEffort | null): void;\n  /** Effect ai.conversation.set_metadata. */\n  setMetadata(key: string, value: string): void;\n  /** Drop model + effort overrides. Effect ai.conversation.clear_overrides. */\n  clearOverrides(): void;\n}"
+          "code": "interface Conversation {\n  readonly id: string;                   // cnv_… (Ket id)\n  readonly externalId: string;           // app-supplied conversation id (ket-conversation-id header / metadata)\n  /** Messages in the conversation as of this request: the request's messages[] length for stateless APIs,\n   *  the stored cumulative count for stateful ones (previous_response_id). */\n  readonly length: number;\n  readonly turns: number;                // proxied requests in this conversation, including this one\n  /** Cumulative: up to the previous request in sync hooks that run before routing, including this request in\n   *  ai.onResponse and every .background variant. */\n  readonly usage: Usage;\n  readonly model: ModelRef | null;       // current sticky override (null = none)\n  readonly reasoningEffort: ReasoningEffort | null;   // current sticky override\n  readonly startedAt: EpochMs; readonly lastMessageAt: EpochMs;\n  /** How the proxy recognised it: an explicit id (session_id, x-session-id, ket-conversation-id), a cache key\n   *  (ket-cache-key, prompt_cache_key) or its opening messages (history). */\n  readonly identifiedBy: \"explicit\" | \"cache_key\" | \"history\";\n  /** false when \"Store conversations\" is off (env, key or ket-store-conversation): no row or history is kept;\n   *  the state lives in proxy memory for 30 idle minutes (shared by every node), so overrides last that long,\n   *  and ai.conversation.ended never fires. */\n  readonly stored: boolean;\n  messages(opts?: { last?: number }): Promise<AiMessage[]>;   // only if body logging is on\n  /** Sticky override. From a sync hook that runs before routing (newMessage, started, initialPickModel) it also applies to this\n   *  request; from any other hook it applies from the next request. Effect ai.conversation.set_model; changes prompt-cache key (provider+model). */\n  setModel(m: ModelRef | ModelAlias): void;\n  /** Owner's spelling kept. Effect ai.conversation.set_model_reasoning_effort. */\n  setModelReasoningEffort(e: ReasoningEffort | null): void;\n  /** Effect ai.conversation.set_metadata. */\n  setMetadata(key: string, value: string): void;\n  /** Drop model + effort overrides. Effect ai.conversation.clear_overrides. */\n  clearOverrides(): void;\n}"
         },
         {
           "name": "AiRequest",
           "doc": "",
-          "code": "interface AiRequest {\n  readonly id: string;                              // air_…\n  readonly api: AiClientFormat;\n  readonly kind: AiModelKind;                       // \"chat\" unless the request hit a non-chat endpoint (04 §24)\n  readonly rawModel: string;                        // as sent by the app\n  readonly messages: ReadonlyArray<AiMessage>;      // [] unless hook({needs:[\"messages\"]}); then last 20 / 64 KB; full via conversation.messages()\n  readonly lastUserMessage: string | null;          // truncated to 4 KB; default smartDecide input. For non-chat kinds: the prompt, input text or query\n  readonly params: { readonly temperature?: number; readonly maxTokens?: number; readonly reasoningEffort?: ReasoningEffort; readonly tools: number; readonly stream: boolean };\n  readonly hasImages: boolean;\n  readonly metadata: Readonly<Record<string, string>>;\n  readonly estimatedInputTokens: number;\n}"
+          "code": "interface AiRequest {\n  readonly id: string;                              // air_…\n  readonly api: AiClientFormat;\n  readonly kind: AiModelKind;                       // \"chat\" unless the request hit a non-chat endpoint\n  readonly rawModel: string;                        // as sent by the app\n  readonly messages: ReadonlyArray<AiMessage>;      // [] unless hook({needs:[\"messages\"]}); then last 20 / 64 KB; full via conversation.messages()\n  readonly lastUserMessage: string | null;          // truncated to 4 KB; default smartDecide input. For non-chat kinds: the prompt, input text or query\n  readonly params: { readonly temperature?: number; readonly maxTokens?: number; readonly reasoningEffort?: ReasoningEffort; readonly tools: number; readonly stream: boolean };\n  readonly hasImages: boolean;\n  readonly metadata: Readonly<Record<string, string>>;\n  readonly estimatedInputTokens: number;\n}"
         },
         {
           "name": "AiRequestContext",
           "doc": "",
-          "code": "interface AiRequestContext extends BaseContext {\n  readonly request: AiRequest;\n  /** The requested model resolved to an alias, or null if the app named a raw provider model. */\n  readonly requestedModel: ModelRef | null;\n  readonly conversation: Conversation | null;   // null when the request carries no conversation id\n  /** Spending of the whole environment (OD-04). This user's spending is ctx.user.spending; key and alias spend come from Op ai.spend.query. */\n  readonly spending: UsageWindows;\n  readonly virtualKey: { readonly id: string; readonly name: string } | null;\n  /** Effect ai.set_params. Params a target does not support are dropped and reported (04 §5.3). */\n  setParams(p: { temperature?: number; maxTokens?: number; reasoningEffort?: ReasoningEffort }): void;\n  /** Request tag (ai_requests.tags). Effect ai.tag. */\n  tag(key: string, value: string): void;\n  /** Log level for this request, over the admin-set env default (OD-55). Effect ai.set_log_mode. End-user opt-out still wins (04 §12.1). */\n  logMode(mode: AiLogMode): void;\n  /** What happens when the app's client disconnects mid-stream: \"cancel\" (default) or \"drain\" (OD-61, 04 §3.6). Effect ai.set_abort_behavior. */\n  setAbortBehavior(b: \"cancel\" | \"drain\"): void;\n  /** Targets of the requested model or alias, with provider data (R-35, 16 §13.6; planned, #318). */\n  readonly targets: RankedList<TargetRef>;\n  /** Pareto fronts and blends over benchmark data (R-35; planned, #318). */\n  readonly benchmarks: BenchmarksApi;\n}"
+          "code": "interface AiRequestContext extends BaseContext {\n  readonly request: AiRequest;\n  /** The requested model resolved to an alias, or null if the app named a raw provider model. */\n  readonly requestedModel: ModelRef | null;\n  readonly conversation: Conversation | null;   // null when the request carries no conversation id\n  /** Spending of the whole environment. This user's spending is ctx.user.spending; key and alias spend come from Op ai.spend.query. */\n  readonly spending: UsageWindows;\n  readonly virtualKey: { readonly id: string; readonly name: string } | null;\n  /** Effect ai.set_params. Params a target does not support are dropped and reported. */\n  setParams(p: { temperature?: number; maxTokens?: number; reasoningEffort?: ReasoningEffort }): void;\n  /** Request tag (ai_requests.tags). Effect ai.tag. */\n  tag(key: string, value: string): void;\n  /** Log level for this request, over the admin-set env default. Effect ai.set_log_mode. End-user opt-out still wins. */\n  logMode(mode: AiLogMode): void;\n  /** What happens when the app's client disconnects mid-stream: \"cancel\" (default) or \"drain\". Effect ai.set_abort_behavior. */\n  setAbortBehavior(b: \"cancel\" | \"drain\"): void;\n  /** Targets of the requested model or alias, with provider data (planned). */\n  readonly targets: RankedList<TargetRef>;\n  /** Pareto fronts and blends over benchmark data (planned). */\n  readonly benchmarks: BenchmarksApi;\n}"
         },
         {
           "name": "BeforeSendContext",
@@ -13830,7 +13830,7 @@
         {
           "name": "AiResponseContext",
           "doc": "",
-          "code": "interface AiResponseContext extends AiRequestContext {\n  readonly model: ModelRef;\n  readonly response: { readonly status: number; readonly finishReason: string | null; readonly usage: Usage; readonly latencyMs: number; readonly ttftMs: number | null;\n                       readonly cacheHit: boolean; text(): Promise<string | null> /* null when body logging off */;\n                       /** message transforms that changed the prompt (04 §25.3), e.g. [\"middle-out\"] */\n                       readonly transformsApplied: ReadonlyArray<string> };\n}"
+          "code": "interface AiResponseContext extends AiRequestContext {\n  readonly model: ModelRef;\n  readonly response: { readonly status: number; readonly finishReason: string | null; readonly usage: Usage; readonly latencyMs: number; readonly ttftMs: number | null;\n                       readonly cacheHit: boolean; text(): Promise<string | null> /* null when body logging off */;\n                       /** message transforms that changed the prompt, e.g. [\"middle-out\"] */\n                       readonly transformsApplied: ReadonlyArray<string> };\n}"
         },
         {
           "name": "ConversationContext",
@@ -13839,12 +13839,12 @@
         },
         {
           "name": "ResolveAliasContext",
-          "doc": "ai.onRequest.resolveAlias (04 §7.3b, R-27): the AI request plus the alias of the \"$$ket:alias=<alias>\" placeholder stage 4b resolves.",
+          "doc": "ai.onRequest.resolveAlias: the AI request plus the alias of the \"$$ket:alias=<alias>\" placeholder stage 4b resolves.",
           "code": "interface ResolveAliasContext extends AiRequestContext { readonly alias: ModelAlias }"
         },
         {
           "name": "SatisfactionContext",
-          "doc": "A satisfaction estimate was written (04 §13.3): `score` is P(positive), `signals` the model inputs present.",
+          "doc": "A satisfaction estimate was written: `score` is P(positive), `signals` the model inputs present.",
           "code": "interface SatisfactionContext extends BaseContext {\n  readonly conversationId: string; readonly messageId: string; readonly score: number; readonly signals: Readonly<JsonObject>;\n  readonly stage: \"final\" | \"updated\"; readonly predictedValue: string | null; readonly predictedRating: number;\n  readonly confidence: number; readonly modelVersion: string; readonly topFactors: Readonly<Record<string, number>>;\n  /** The user's own feedback as a 0..1 score, once given. */\n  readonly explicitScore: number | null;\n}"
         },
         {
@@ -13854,12 +13854,12 @@
         },
         {
           "name": "ModelPick",
-          "doc": "undefined keeps ctx.requestedModel; an array is a fallback chain tried in order (04 §7.7).",
-          "code": "type ModelPick = ModelRef | ModelAlias | ReadonlyArray<ModelRef | ModelAlias>\n  /** disableFallbacks (R-35, 16 §14; planned, #320): true = only the picked target(s), no retry on other targets; the request fails if they fail. */\n  | { model: ModelRef | ModelAlias; disableFallbacks?: boolean } | { chain: ReadonlyArray<ModelRef | ModelAlias>; disableFallbacks?: boolean } | undefined;"
+          "doc": "undefined keeps ctx.requestedModel; an array is a fallback chain tried in order.",
+          "code": "type ModelPick = ModelRef | ModelAlias | ReadonlyArray<ModelRef | ModelAlias>\n  /** disableFallbacks (planned): true = only the picked target(s), no retry on other targets; the request fails if they fail. */\n  | { model: ModelRef | ModelAlias; disableFallbacks?: boolean } | { chain: ReadonlyArray<ModelRef | ModelAlias>; disableFallbacks?: boolean } | undefined;"
         },
         {
           "name": "FetchCacheOptions",
-          "doc": "Response cache of utils.fetch (R-35, 16 §15). mode \"ttl\" (default when ttlMs is set) keeps the response ttlMs; mode \"http\" follows Cache-Control, Expires, ETag/Last-Modified revalidation, Vary and Age, capped by maxTtlMs. Every lifetime is capped at 7 days.",
+          "doc": "Response cache of utils.fetch. mode \"ttl\" (default when ttlMs is set) keeps the response ttlMs; mode \"http\" follows Cache-Control, Expires, ETag/Last-Modified revalidation, Vary and Age, capped by maxTtlMs. Every lifetime is capped at 7 days.",
           "code": "interface FetchCacheOptions {\n  mode?: \"ttl\" | \"http\"; ttlMs?: number; maxTtlMs?: number;\n  /** Explicit cache key; required to cache a POST. Default key: method + final URL + the vary request headers. */\n  key?: string;\n  /** Request header names that are part of the key (in \"http\" mode the response Vary header adds more). */\n  vary?: ReadonlyArray<string>;\n  staleWhileRevalidateMs?: number; staleIfErrorMs?: number;\n  /** Share the entry with every script of the project in this env (default: this script only). */\n  shared?: boolean;\n  /** Cache even when the response says no-store or private. */\n  force?: boolean;\n}"
         },
         {
@@ -13869,7 +13869,7 @@
         },
         {
           "name": "EvalScoreContext",
-          "doc": "ai.eval.score (04 §15.3): a `script` evaluator scoring an eval run item (runId, itemId) or a sampled live request (onlineEvalId, requestId).",
+          "doc": "ai.eval.score: a `script` evaluator scoring an eval run item (runId, itemId) or a sampled live request (onlineEvalId, requestId).",
           "code": "interface EvalScoreContext extends BaseContext {\n  readonly evaluator: { readonly id: string; readonly slug: string; readonly name: string; readonly config: Readonly<JsonObject> };\n  readonly input: { readonly messages?: ReadonlyArray<AiMessage>; readonly variables?: Readonly<JsonObject> };\n  readonly inputText: string; readonly output: string; readonly expected: string | null; readonly metadata: Readonly<JsonObject>;\n  readonly runId: string | null; readonly onlineEvalId: string | null; readonly itemId: string | null; readonly requestId: string | null; readonly subject: string | null;\n}"
         },
         {
@@ -13879,22 +13879,22 @@
         },
         {
           "name": "DatasetEntry",
-          "doc": "A dataset item in Ket's import format (04 §15.3): `input` is one user message, `messages` a whole exchange; prompt `variables`, the `expected` output and free `metadata`.",
+          "doc": "A dataset item in Ket's import format: `input` is one user message, `messages` a whole exchange; prompt `variables`, the `expected` output and free `metadata`.",
           "code": "interface DatasetEntry {\n  /** The source item's `dsi_…` id (sent to the hook; ignored in what it returns). */\n  readonly id?: string;\n  readonly input?: string; readonly messages?: ReadonlyArray<AiMessage>; readonly variables?: Readonly<JsonObject>;\n  readonly expected?: string | null; readonly metadata?: Readonly<JsonObject>;\n}"
         },
         {
           "name": "DatasetPreprocessContext",
-          "doc": "dataset.preprocess (04 §15.3): a batch (1–200) of a dataset's entries, from the preprocess dry run or apply of the dataset page or Op ai_eval_datasets.preprocess.",
+          "doc": "dataset.preprocess: a batch (1–200) of a dataset's entries, from the preprocess dry run or apply of the dataset page or Op ai_eval_datasets.preprocess.",
           "code": "interface DatasetPreprocessContext extends BaseContext {\n  readonly dataset: { readonly id: string; readonly slug: string; readonly name: string };\n  readonly entries: ReadonlyArray<DatasetEntry>;\n  /** `dryRun`: the entries come from the dry run's sample and nothing is written. */\n  readonly batch: { readonly index: number; readonly size: number; readonly dryRun: boolean };\n  /** The `args` the preprocess was started with ({} when none). */\n  readonly args: Readonly<JsonObject>;\n}"
         },
         {
           "name": "AiModelKind",
-          "doc": "Model kinds the proxy serves (04 §24.1).",
+          "doc": "Model kinds the proxy serves.",
           "code": "type AiModelKind = \"chat\" | \"embedding\" | \"rerank\" | \"image\" | \"video\" | \"tts\" | \"stt\" | \"decision\";"
         },
         {
           "name": "AiClientFormat",
-          "doc": "The client-facing request shape a request arrived in (04 §2.1, §24).",
+          "doc": "The client-facing request shape a request arrived in.",
           "code": "type AiClientFormat = \"openai.chat\" | \"openai.responses\" | \"anthropic.messages\" | \"gemini.generate\" | \"openai.embeddings\" | \"openai.images\"\n                    | \"openai.speech\" | \"openai.transcriptions\" | \"ket.rerank\" | \"ket.videos\" | \"ket.decisions\";"
         }
       ]
@@ -13915,7 +13915,7 @@
         },
         {
           "name": "AiUsageReport",
-          "doc": "Units for accounting. Omit what the provider does not report; Ket estimates the rest and marks the row usage_estimated (04 §24.1).",
+          "doc": "Units for accounting. Omit what the provider does not report; Ket estimates the rest and marks the row usage_estimated.",
           "code": "interface AiUsageReport {\n  inputTokens?: number; outputTokens?: number; cacheReadTokens?: number; cacheWriteTokens?: number; reasoningTokens?: number;\n  images?: number; audioSecondsIn?: number; audioSecondsOut?: number; videoSeconds?: number; inputChars?: number; searchUnits?: number;\n  /** Upstream-reported price in micro-USD; wins over catalog prices. */\n  costMicros?: number;\n}"
         },
         {
@@ -13961,7 +13961,7 @@
         {
           "name": "AiProviderStreamContext",
           "doc": "",
-          "code": "interface AiProviderStreamContext extends AiProviderContext {\n  readonly events: ReadonlyArray<AiStreamEvent>;     // coalesced batch of upstream events (04 §4.4)\n  readonly state: JsonValue;                         // what the previous call returned; null on the first call; <= 4 KB\n  readonly final: boolean;                           // true on the last call, after upstream ended\n}"
+          "code": "interface AiProviderStreamContext extends AiProviderContext {\n  readonly events: ReadonlyArray<AiStreamEvent>;     // coalesced batch of upstream events\n  readonly state: JsonValue;                         // what the previous call returned; null on the first call; <= 4 KB\n  readonly final: boolean;                           // true on the last call, after upstream ended\n}"
         },
         {
           "name": "AiProviderHooks",
@@ -13976,7 +13976,7 @@
         {
           "name": "AiApi",
           "doc": "",
-          "code": "interface AiApi {\n  /** Conversion hooks of the custom provider with this slug (04 §4.4). Ids: ai.provider.convertRequest:<slug>, … */\n  provider(slug: string): AiProviderHooks;\n  onRequest: {\n    get initialPickModel(): HookPoint<AiRequestContext>; set initialPickModel(h: HookSlot<AiRequestContext, ModelPick>);\n    /** Stage 4b: resolves a \"$$ket:alias=<alias>\" placeholder at use time (sync, 20 ms / 200 ms, fail-open, no effects, cacheable with deps). */\n    get resolveAlias(): HookPoint<ResolveAliasContext>; set resolveAlias(h: HookSlot<ResolveAliasContext, AliasResolution>);\n    get beforeSend(): HookPoint<BeforeSendContext>; set beforeSend(h: HookSlot<BeforeSendContext>);\n    get onError(): HookPoint<AiErrorContext>; set onError(h: HookSlot<AiErrorContext, ModelPick>);\n  };\n  get onResponse(): HookPoint<AiResponseContext>; set onResponse(h: HookSlot<AiResponseContext>);\n  conversation: {\n    get newMessage(): HookPoint<ConversationContext>; set newMessage(h: HookSlot<ConversationContext>);\n    get started(): HookPoint<ConversationContext>; set started(h: HookSlot<ConversationContext>);\n    get ended(): HookPoint<ConversationContext>; set ended(h: HookSlot<ConversationContext>);\n  };\n  get satisfactionEstimated(): HookPoint<SatisfactionContext>; set satisfactionEstimated(h: HookSlot<SatisfactionContext>);\n  get budgetExceeded(): HookPoint<BudgetContext>; set budgetExceeded(h: HookSlot<BudgetContext>);\n  eval: { get score(): HookPoint<EvalScoreContext>; set score(h: HookSlot<EvalScoreContext, EvalScore | undefined>) }; // 04 §15.3\n  /** Return the batch transformed: map, filter (fewer entries) or split (more); undefined keeps it. Errors stop the preprocess. */\n  dataset: { get preprocess(): HookPoint<DatasetPreprocessContext>; set preprocess(h: HookSlot<DatasetPreprocessContext, DatasetEntry[] | undefined>) }; // 04 §15.3\n  /** The env's models with benchmark data, outside AI request hooks; needs ai: [\"decide\"] (R-35, 16 §13.6; planned, #318). */\n  models(): ModelRegistry;\n  /** AI prompts of the project (04 §15.1); needs ai: [\"prompts\"]. Works whatever the AI request templating setting. */\n  prompts: {\n    /** The version a label points at in this env (default \"production\"), or version `version`. A basic prompt gives its\n     *  text in `content` (insert it into a system prompt yourself); a managed one its rendered `messages` (with `variables`) and `model`.\n     *  Throws KetError(\"not_found\") for an unknown prompt or label. */\n    get(slug: string, opts?: { label?: string; version?: number; variables?: JsonObject }): Promise<AiPromptResult>;\n  };\n  /** Call a model alias through the Ket proxy (logged, counted in spending). Unsupported params are dropped per 04 §5.3. */\n  complete(req: { model: ModelRef | ModelAlias; messages: ReadonlyArray<AiMessage>; maxTokens?: number; temperature?: number; reasoningEffort?: ReasoningEffort; timeoutMs?: number }): Promise<{ text: string; usage: Usage }>;\n}"
+          "code": "interface AiApi {\n  /** Conversion hooks of the custom provider with this slug. Ids: ai.provider.convertRequest:<slug>, … */\n  provider(slug: string): AiProviderHooks;\n  onRequest: {\n    get initialPickModel(): HookPoint<AiRequestContext>; set initialPickModel(h: HookSlot<AiRequestContext, ModelPick>);\n    /** Stage 4b: resolves a \"$$ket:alias=<alias>\" placeholder at use time (sync, 20 ms / 200 ms, fail-open, no effects, cacheable with deps). */\n    get resolveAlias(): HookPoint<ResolveAliasContext>; set resolveAlias(h: HookSlot<ResolveAliasContext, AliasResolution>);\n    get beforeSend(): HookPoint<BeforeSendContext>; set beforeSend(h: HookSlot<BeforeSendContext>);\n    get onError(): HookPoint<AiErrorContext>; set onError(h: HookSlot<AiErrorContext, ModelPick>);\n  };\n  get onResponse(): HookPoint<AiResponseContext>; set onResponse(h: HookSlot<AiResponseContext>);\n  conversation: {\n    get newMessage(): HookPoint<ConversationContext>; set newMessage(h: HookSlot<ConversationContext>);\n    get started(): HookPoint<ConversationContext>; set started(h: HookSlot<ConversationContext>);\n    get ended(): HookPoint<ConversationContext>; set ended(h: HookSlot<ConversationContext>);\n  };\n  get satisfactionEstimated(): HookPoint<SatisfactionContext>; set satisfactionEstimated(h: HookSlot<SatisfactionContext>);\n  get budgetExceeded(): HookPoint<BudgetContext>; set budgetExceeded(h: HookSlot<BudgetContext>);\n  eval: { get score(): HookPoint<EvalScoreContext>; set score(h: HookSlot<EvalScoreContext, EvalScore | undefined>) }; // ai.eval.score: scores for evaluators of kind script\n  /** Return the batch transformed: map, filter (fewer entries) or split (more); undefined keeps it. Errors stop the preprocess. */\n  dataset: { get preprocess(): HookPoint<DatasetPreprocessContext>; set preprocess(h: HookSlot<DatasetPreprocessContext, DatasetEntry[] | undefined>) }; // ai.dataset.preprocess: rewrites or drops entries of an eval dataset\n  /** The env's models with benchmark data, outside AI request hooks; needs ai: [\"decide\"] (planned). */\n  models(): ModelRegistry;\n  /** AI prompts of the project; needs ai: [\"prompts\"]. Works whatever the AI request templating setting. */\n  prompts: {\n    /** The version a label points at in this env (default \"production\"), or version `version`. A basic prompt gives its\n     *  text in `content` (insert it into a system prompt yourself); a managed one its rendered `messages` (with `variables`) and `model`.\n     *  Throws KetError(\"not_found\") for an unknown prompt or label. */\n    get(slug: string, opts?: { label?: string; version?: number; variables?: JsonObject }): Promise<AiPromptResult>;\n  };\n  /** Call a model alias through the Ket proxy (logged, counted in spending). Unsupported params are dropped. */\n  complete(req: { model: ModelRef | ModelAlias; messages: ReadonlyArray<AiMessage>; maxTokens?: number; temperature?: number; reasoningEffort?: ReasoningEffort; timeoutMs?: number }): Promise<{ text: string; usage: Usage }>;\n}"
         }
       ]
     },
@@ -13996,7 +13996,7 @@
         },
         {
           "name": "FlagResult",
-          "doc": "Same shape as the SDK/OFREP result (05 §4.4).",
+          "doc": "Same shape as the SDK/OFREP result.",
           "code": "interface FlagResult<T = FlagValue> {\n  readonly key: string; readonly value: T; readonly variant: string;\n  readonly reason: \"TARGETING_MATCH\" | \"SPLIT\" | \"DEFAULT\" | \"DISABLED\" | \"UNVERIFIED\" | \"ERROR\";\n  readonly reasonDetail?: \"PREREQUISITE_FAILED\" | \"OVERRIDE\" | \"TARGET\" | \"HOOK\";\n  readonly ruleId?: string; readonly flagVersion: number;\n}"
         },
         {
@@ -14017,7 +14017,7 @@
         {
           "name": "FlagHandle",
           "doc": "",
-          "code": "interface FlagHandle<K extends string> {\n  /** Hook flags.evaluate:<key>: return a variant key to override, undefined to keep ctx.result. */\n  get evaluate(): HookPoint<FlagContext<K>>; set evaluate(h: HookSlot<FlagContext<K>, string | undefined>);\n  /** Env-level change (needs flags:\"write\" and allow_script_control on the flag); audited as the script actor;\n   *  production may require approval. Bridge op flags.set_state. */\n  setState(patch: { enabled?: boolean; rollout?: { ruleId?: string; percent: number }; comment: string }): Promise<void>;\n  /** The incremental rollout plan of one rule (rule id, default \"$default\" = default_serve; 05 §5.1). Writes need\n   *  flags:\"write\", are audited as the script actor and are not allowed from request-path hooks. */\n  rollout(ruleId?: string): RolloutHandle;\n  /** Schedules a change of this flag's env state at `at` (ISO time; 05 §5.3; bridge op flags.schedule_change);\n   *  checked now and again when it applies. Needs flags:\"write\"; not from request-path hooks. */\n  schedule(patch: FlagStatePatch, opts: { at: string; comment?: string; dryRun?: boolean }): Promise<ScheduledChange>;\n  /** This flag's scheduled changes (bridge op flags.list_scheduled_changes). */\n  scheduledChanges(opts?: { status?: ScheduledChange[\"status\"]; limit?: number; after?: string }): Promise<{ scheduled_changes: ScheduledChange[]; next: string | null }>;\n}"
+          "code": "interface FlagHandle<K extends string> {\n  /** Hook flags.evaluate:<key>: return a variant key to override, undefined to keep ctx.result. */\n  get evaluate(): HookPoint<FlagContext<K>>; set evaluate(h: HookSlot<FlagContext<K>, string | undefined>);\n  /** Env-level change (needs flags:\"write\" and allow_script_control on the flag); audited as the script actor;\n   *  production may require approval. Bridge op flags.set_state. */\n  setState(patch: { enabled?: boolean; rollout?: { ruleId?: string; percent: number }; comment: string }): Promise<void>;\n  /** The incremental rollout plan of one rule (rule id, default \"$default\" = default_serve). Writes need\n   *  flags:\"write\", are audited as the script actor and are not allowed from request-path hooks. */\n  rollout(ruleId?: string): RolloutHandle;\n  /** Schedules a change of this flag's env state at `at` (ISO time; bridge op flags.schedule_change);\n   *  checked now and again when it applies. Needs flags:\"write\"; not from request-path hooks. */\n  schedule(patch: FlagStatePatch, opts: { at: string; comment?: string; dryRun?: boolean }): Promise<ScheduledChange>;\n  /** This flag's scheduled changes (bridge op flags.list_scheduled_changes). */\n  scheduledChanges(opts?: { status?: ScheduledChange[\"status\"]; limit?: number; after?: string }): Promise<{ scheduled_changes: ScheduledChange[]; next: string | null }>;\n}"
         },
         {
           "name": "FlagStatePatch",
@@ -14036,7 +14036,7 @@
         },
         {
           "name": "GuardResult",
-          "doc": "One guard's evidence from the last check (05 §5.2).",
+          "doc": "One guard's evidence from the last check.",
           "code": "interface GuardResult {\n  readonly metric: string;\n  readonly action: \"pause\" | \"rollback\";\n  readonly breached: boolean;\n  readonly reason?: \"relative_increase\" | \"relative_decrease\" | \"absolute\" | null;\n  readonly treatment?: { readonly n: number; readonly mean: number | null };\n  readonly control?: { readonly n: number; readonly mean: number | null };\n  readonly checks: ReadonlyArray<{ readonly test: string; readonly threshold: number; readonly breached: boolean; readonly lift?: number; readonly bound?: number; readonly value?: number | null; readonly error?: string | null }>;\n  readonly error?: string;\n}"
         },
         {
@@ -14087,8 +14087,8 @@
       "decls": [
         {
           "name": "JourneyNodeDef",
-          "doc": "A custom journey node type (05 §11.1.1, R-28): shown in the builder palette; settings form from `input`, one branch per output port.",
-          "code": "interface JourneyNodeDef {\n  name: string;\n  description?: string;\n  /** Icon name from the dashboard icon set. */\n  icon?: string;\n  /** JSON Schema of the settings; each field is a literal or a Liquid binding over the template variable namespace (05 §11.5.2). */\n  input?: JsonObject;\n  /** Named output ports (1..20, default [\"next\"]); \"error\" receives failures when declared. */\n  outputs?: ReadonlyArray<string>;\n  /** JSON Schema of `data` (≤ 4 KB), readable downstream as nodes.<nodeId>.output. */\n  output?: JsonObject;\n  /** \"sync\": in the step job, deadline default 5 s / max 30 s, no retries. \"durable\" (default): own job, timeout 30 s / 15 min, retried with backoff. */\n  execution?: \"sync\" | \"durable\";\n  timeoutMs?: number;\n  /** durable only, 1..20, default 3 */\n  maxAttempts?: number;\n}"
+          "doc": "A custom journey node type: shown in the builder palette; settings form from `input`, one branch per output port.",
+          "code": "interface JourneyNodeDef {\n  name: string;\n  description?: string;\n  /** Icon name from the dashboard icon set. */\n  icon?: string;\n  /** JSON Schema of the settings; each field is a literal or a Liquid binding over the template variable namespace. */\n  input?: JsonObject;\n  /** Named output ports (1..20, default [\"next\"]); \"error\" receives failures when declared. */\n  outputs?: ReadonlyArray<string>;\n  /** JSON Schema of `data` (≤ 4 KB), readable downstream as nodes.<nodeId>.output. */\n  output?: JsonObject;\n  /** \"sync\": in the step job, deadline default 5 s / max 30 s, no retries. \"durable\" (default): own job, timeout 30 s / 15 min, retried with backoff. */\n  execution?: \"sync\" | \"durable\";\n  timeoutMs?: number;\n  /** durable only, 1..20, default 3 */\n  maxAttempts?: number;\n}"
         },
         {
           "name": "JourneyNodeContext",
@@ -14107,7 +14107,7 @@
         },
         {
           "name": "MessageChannel",
-          "doc": "v1 channels (R-28); push and SMS join when they ship.",
+          "doc": "v1 channels; push and SMS join when they ship.",
           "code": "type MessageChannel = Open<\"email\" | \"in_app\" | \"webhook\" | \"slack\" | \"discord\">;"
         },
         {
@@ -14117,7 +14117,7 @@
         },
         {
           "name": "MessagingProviderDef",
-          "doc": "An email provider implemented by a script (05 §11.4.1, R-28).",
+          "doc": "An email provider implemented by a script.",
           "code": "interface MessagingProviderDef {\n  label: string;\n  /** JSON Schema of the channel connection's config; `format: \"ket-secret\"` fields hold a project secret name and reach the script as a secrets.ref URL. */\n  configSchema?: JsonObject;\n}"
         },
         {
@@ -14158,7 +14158,7 @@
         {
           "name": "MessagingApi",
           "doc": "",
-          "code": "interface MessagingApi {\n  get beforeSend(): HookPoint<MessageBeforeSendContext>; set beforeSend(h: HookSlot<MessageBeforeSendContext>);\n  /** Registers a script email provider `script:<slug>` (05 §11.4.1); assign `.send` (required) and `.callback`. */\n  provider(slug: string, def: MessagingProviderDef): MessagingProviderHooks;\n  /** Transactional send of one template to one user (bridge op messages.send, 05 §11.3.1). Needs the `messaging` capability.\n   *  The template must be transactional or operational. idempotencyKey defaults to the invocation's key plus the call sequence. */\n  send(req: { template: string; user: UserRef; channel?: MessageChannel; vars?: JsonObject; event?: { name: string; props?: JsonObject }; locale?: string; idempotencyKey?: string }):\n    Promise<{ deliveryId: string; status: \"queued\" | \"suppressed\" | \"deferred\"; reason?: string; replayed: boolean }>;\n}"
+          "code": "interface MessagingApi {\n  get beforeSend(): HookPoint<MessageBeforeSendContext>; set beforeSend(h: HookSlot<MessageBeforeSendContext>);\n  /** Registers a script email provider `script:<slug>`; assign `.send` (required) and `.callback`. */\n  provider(slug: string, def: MessagingProviderDef): MessagingProviderHooks;\n  /** Transactional send of one template to one user (bridge op messages.send). Needs the `messaging` capability.\n   *  The template must be transactional or operational. idempotencyKey defaults to the invocation's key plus the call sequence. */\n  send(req: { template: string; user: UserRef; channel?: MessageChannel; vars?: JsonObject; event?: { name: string; props?: JsonObject }; locale?: string; idempotencyKey?: string }):\n    Promise<{ deliveryId: string; status: \"queued\" | \"suppressed\" | \"deferred\"; reason?: string; replayed: boolean }>;\n}"
         }
       ]
     },
@@ -14381,7 +14381,7 @@
         },
         {
           "name": "PolicyResults",
-          "doc": "Op policies.results / policies.check: the policy's experiment, arms holdout / explore / policy (05 §8.6.5).",
+          "doc": "Op policies.results / policies.check: the policy's experiment, arms holdout / explore / policy.",
           "code": "interface PolicyResults {\n  readonly policy_id: string; readonly key: string; readonly status: \"draft\" | \"learning\" | \"active\" | \"paused\" | \"halted\";\n  readonly halt_reason: Readonly<JsonObject> | null;\n  /** policies.check: this check halted the policy. */\n  readonly halted: boolean;\n  readonly experiment_id: string | null; readonly experiment_status: string | null; readonly started_at: string | null;\n  /** The comparison arm: \"holdout\", or \"explore\" without a holdout. */\n  readonly control: \"holdout\" | \"explore\" | null;\n  readonly arms: ReadonlyArray<{ readonly arm: \"holdout\" | \"explore\" | \"policy\"; readonly share: number }>;\n  readonly biased: boolean;\n  /** \"possibly biased (observational)\" when biased. */\n  readonly badge: string | null;\n  readonly readout: Readonly<JsonObject> | null;\n  /** {computed_at, window_end, result}; result.vs_explore compares the policy arm with the explore arm. */\n  readonly result: Readonly<JsonObject> | null;\n}"
         },
         {
@@ -14421,7 +14421,7 @@
         },
         {
           "name": "InsightRunOptions",
-          "doc": "Overrides of the insight's or dashboard's own variables (15 §5.5).",
+          "doc": "Overrides of the insight's or dashboard's own variables.",
           "code": "interface InsightRunOptions {\n  /** \"1h\" … \"90d\", or dateFrom/dateTo (ISO dates or times) */\n  range?: string; dateFrom?: string; dateTo?: string;\n  interval?: WindowUnit;\n  filters?: ReadonlyArray<JsonObject>;\n  /** SQL insight params by name */\n  params?: JsonObject;\n  /** IANA zone; default the project's */\n  timezone?: string;\n}"
         },
         {
@@ -14432,7 +14432,7 @@
         {
           "name": "InsightsApi",
           "doc": "",
-          "code": "interface InsightsApi {\n  /** Hook insights.transform:<name>, sync only, sandbox pool, no capabilities (02 §10.9). */\n  transform(name: string): { get run(): HookPoint<InsightTransformContext>; set run(h: HookSlot<InsightTransformContext, InsightTransformResult>) };\n  /** Runs a saved insight in this env as the script (capability insights: \"read\"; SQL insights too; PII-tagged values masked unless pii). */\n  run(id: string, opts?: InsightRunOptions): Promise<InsightTable & { readonly meta: JsonObject }>;\n  /** A saved insight or a dashboard as a file (R-33, 15 §6), ≤ 8 MiB; pass it as Discord files or Slack attachments. */\n  export(target: { insight: string } | { dashboard: string } | { report: string }, opts: InsightExportOptions): Promise<KetFile>;\n}"
+          "code": "interface InsightsApi {\n  /** Hook insights.transform:<name>, sync only, sandbox pool, no capabilities. */\n  transform(name: string): { get run(): HookPoint<InsightTransformContext>; set run(h: HookSlot<InsightTransformContext, InsightTransformResult>) };\n  /** Runs a saved insight in this env as the script (capability insights: \"read\"; SQL insights too; PII-tagged values masked unless pii). */\n  run(id: string, opts?: InsightRunOptions): Promise<InsightTable & { readonly meta: JsonObject }>;\n  /** A saved insight or a dashboard as a file, ≤ 8 MiB; pass it as Discord files or Slack attachments. */\n  export(target: { insight: string } | { dashboard: string } | { report: string }, opts: InsightExportOptions): Promise<KetFile>;\n}"
         }
       ]
     },
@@ -14492,7 +14492,7 @@
         },
         {
           "name": "ObsTime",
-          "doc": "prometheus, loki and tempo connectors (12 §7.2). Times are unix seconds (values above 1e11 are read as ms) or ISO 8601.",
+          "doc": "prometheus, loki and tempo connectors. Times are unix seconds (values above 1e11 are read as ms) or ISO 8601.",
           "code": "type ObsTime = number | string;"
         },
         {
@@ -14553,13 +14553,13 @@
       "decls": [
         {
           "name": "SecretRef",
-          "doc": "Placeholder string \"https://ket-secret.invalid/<name>\": a syntactically valid URL (`.invalid` is reserved, RFC 6761), so\n`new URL(ref)` and `ref + \"/path\"` work inside the isolate. Ket substitutes it in outbound URL and header values only\n(§5.5); the plaintext never enters JS, so it cannot reach a log line, error or ctx capture. Values are per env.",
+          "doc": "Placeholder string \"https://ket-secret.invalid/<name>\": a syntactically valid URL (`.invalid` is reserved, RFC 6761), so\n`new URL(ref)` and `ref + \"/path\"` work inside the isolate. Ket substitutes it in outbound URL and header values only\n; the plaintext never enters JS, so it cannot reach a log line, error or ctx capture. Values are per env.",
           "code": "type SecretRef = string & { readonly __ketSecretRef: unique symbol };"
         },
         {
           "name": "SecretsApi",
           "doc": "",
-          "code": "interface SecretsApi {\n  ref(name: SecretName): SecretRef;\n  /** Plaintext, for SDKs that need the raw value. Any project secret; the bridge scrubs the value from this invocation's logs (§11). */\n  get(name: SecretName): Promise<string>;\n}"
+          "code": "interface SecretsApi {\n  ref(name: SecretName): SecretRef;\n  /** Plaintext, for SDKs that need the raw value. Any project secret; the bridge scrubs the value from this invocation's logs. */\n  get(name: SecretName): Promise<string>;\n}"
         },
         {
           "name": "KetFile",
@@ -14589,7 +14589,7 @@
         },
         {
           "name": "NotifyMessage",
-          "doc": "utils.notify (12 §2.5): severity defaults to \"info\"; dedupKey groups repeats where the channel supports it.",
+          "doc": "utils.notify: severity defaults to \"info\"; dedupKey groups repeats where the channel supports it.",
           "code": "interface NotifyMessage { title: string; text: string; severity?: \"critical\" | \"error\" | \"warning\" | \"info\"; url?: string; dedupKey?: string }"
         }
       ]
@@ -14628,7 +14628,7 @@
         {
           "name": "Utils",
           "doc": "",
-          "code": "interface Utils {\n  now(): EpochMs;                    // coarse: advances on I/O\n  /** Start of today in the project timezone. */\n  today(): EpochMs;\n  days(n: number): number; hours(n: number): number; minutes(n: number): number; seconds(n: number): number;\n  /** Parse epoch-s, epoch-ms or ISO-8601 into epoch ms; null when unparseable (for app-sent dates like props.creation_date). */\n  time(v: unknown): EpochMs | null;\n  int(v: unknown, fallback?: number): number;          // parseInt-like, NaN → fallback (default 0)\n  float(v: unknown, fallback?: number): number;\n  bool(v: unknown): boolean;\n  clamp(n: number, min: number, max: number): number;\n  hash(input: string, algo?: \"sha256\" | \"murmur3\"): string;\n  /** Same bucketing as flags: 0..9999 */\n  bucket(key: string, salt?: string): number;\n  uuid(): string;\n  app: { db<N extends Open<Extract<keyof ConnectorMap, string>>>(name: N): ConnectorClient<N extends keyof ConnectorMap ? ConnectorMap[N] : unknown> };\n  /** fetch with secret refs, timeout and JSON helpers. Sent as {url_ref, …} straight to bridge op net.fetch (no global fetch);\n   *  global fetch() also works for plain URLs via the Egress entrypoint. */\n  fetch(url: string | SecretRef, init?: Omit<RequestInit, \"headers\" | \"cache\"> & { headers?: Record<string, string | SecretRef>; timeoutMs?: number; /** Response cache (R-35, 16 §15; planned, #319): off unless set; \"http\" follows the response's cache headers (RFC 9111). The response carries ket-cache: hit | stale | revalidated | miss | bypass */ cache?: \"http\" | FetchCacheOptions; json?: JsonValue; /** response body cap in bytes (≤ 8 MiB); a larger body fails with quota_exceeded */ maxBytes?: number; /** Standard Webhooks signature headers from a named secret, computed server side */ sign?: { secret: string; id?: string } }): Promise<Response>;\n  /** Built on utils.fetch; multipart when files are present. */\n  discordWebhook(url: string | SecretRef, msg: DiscordMessage): Promise<WebhookResult>;\n  slackWebhook(url: string | SecretRef, msg: SlackMessage): Promise<WebhookResult>;\n  /** sign: Standard Webhooks (webhook-id / webhook-timestamp / webhook-signature \"v1,<base64 HMAC-SHA256>\"), same as every Ket-originated webhook (08 §3.3). */\n  webhook(url: string | SecretRef, body: JsonValue, opts?: { method?: \"POST\" | \"PUT\"; headers?: Record<string, string | SecretRef>;\n          sign?: { secret: SecretName } }): Promise<WebhookResult>;\n  /** Sends through a notification_channel integration of the env (Discord, Slack, ntfy, Telegram, …). Background and durable hooks only:\n   *  a sync request-path hook gets forbidden_capability (reason notify). Needs capabilities({ notify: [\"<name>\"] }). */\n  notify(integration: string, msg: NotifyMessage): Promise<{ ok: true } | { ok: false; error: string }>;\n  file(name: string, content: string | ArrayBuffer | Uint8Array, contentType?: string): KetFile;\n  /** scheme \"standard-webhooks\" checks webhook-id/timestamp/signature headers (5 min tolerance); \"raw\" checks one HMAC over payload. */\n  verifyHmac(opts: { secret: SecretName; payload: string; scheme?: \"standard-webhooks\" | \"raw\"; headers?: Record<string, string>;\n                     signature?: string; algo?: \"sha256\" | \"sha1\"; encoding?: \"hex\" | \"base64\" }): Promise<boolean>;\n  /** Resolves undefined on timeout or failure (= keep the requested model / no decision). Never throws for deadline. */\n  smartDecide(req: DecideBase & { mode: \"pickModel\"; models: DecidingSet | ReadonlyArray<ModelRef> }): Promise<ModelRef | undefined>;\n  smartDecide<T extends string>(req: DecideBase & { mode: \"classify\"; labels: ReadonlyArray<T> | Readonly<Record<T, string>> }): Promise<T | undefined>;\n  smartDecide(req: DecideBase & { mode: \"boolean\"; question: string }): Promise<boolean | undefined>;\n  /** Functions exposed by Elixir hook modules via ext_functions/0 (§13). */\n  ext: { readonly [name: string]: (args: JsonObject) => Promise<JsonValue> };\n  /** Scratch runs only (§22); elsewhere every call throws forbidden_capability. */\n  scratchpad: ScratchpadUtils;\n  /** The script's own spans in its invocation's request trace (13 §23); no capability; no-ops outside a recorded request. */\n  trace: TraceUtils;\n  /** Ad spend rows of spend sources (22 §9.4); needs capabilities({ adSpend: \"read\" | \"write\" }). */\n  adSpend: AdSpendUtils;\n  /** Chart annotations of the script's project (22 §20); needs capabilities({ annotations: \"read\" | \"write\" }). */\n  annotations: AnnotationsUtils;\n  /** Legal documents of the script's project (22 §18); needs capabilities({ legal: \"read\" | \"write\" }). */\n  legal: LegalUtils;\n  /** KRM series, PromQL and monitors of the env (26 §15.2); needs capabilities({ metrics: \"read\" }). */\n  metrics: MetricsApi;\n  /** Ket on Railway (27 §18.1); needs capabilities({ railway: \"read\" }), scale.apply needs railway: \"admin\". */\n  railway: RailwayApi;\n  /** Another Ket instance by the name of its integration (21 §10); needs capabilities({ ketPeers: { \"<name>\": \"read\" | \"write\" } }).\n   *  `env`: the environment its calls name when they give none. */\n  ket: { connect<N extends Open<Extract<keyof PeerMap, string>>>(name: N, opts?: { env?: string }): KetPeerClient<N extends keyof PeerMap ? PeerMap[N] : unknown> };\n  /** Traces, logs and metrics of the env and its federated sources (21 §10); needs capabilities({ obs: \"read\" }). */\n  obs: ObsUtils;\n  /** Cloudflare (28 §18.1); needs capabilities({ cloudflare: \"read\" }), setWorkerExport needs cloudflare: \"admin\". */\n  cloudflare: CloudflareApi;\n  /** Surveys linked to form platforms (14 §10.4); no capability. */\n  surveys: SurveysUtils;\n  /** Cap, the proof-of-work CAPTCHA (12 §8); no capability. */\n  cap: CapUtils;\n}"
+          "code": "interface Utils {\n  now(): EpochMs;                    // coarse: advances on I/O\n  /** Start of today in the project timezone. */\n  today(): EpochMs;\n  days(n: number): number; hours(n: number): number; minutes(n: number): number; seconds(n: number): number;\n  /** Parse epoch-s, epoch-ms or ISO-8601 into epoch ms; null when unparseable (for app-sent dates like props.creation_date). */\n  time(v: unknown): EpochMs | null;\n  int(v: unknown, fallback?: number): number;          // parseInt-like, NaN → fallback (default 0)\n  float(v: unknown, fallback?: number): number;\n  bool(v: unknown): boolean;\n  clamp(n: number, min: number, max: number): number;\n  hash(input: string, algo?: \"sha256\" | \"murmur3\"): string;\n  /** Same bucketing as flags: 0..9999 */\n  bucket(key: string, salt?: string): number;\n  uuid(): string;\n  app: { db<N extends Open<Extract<keyof ConnectorMap, string>>>(name: N): ConnectorClient<N extends keyof ConnectorMap ? ConnectorMap[N] : unknown> };\n  /** fetch with secret refs, timeout and JSON helpers. Sent as {url_ref, …} straight to bridge op net.fetch (no global fetch);\n   *  global fetch() also works for plain URLs via the Egress entrypoint. */\n  fetch(url: string | SecretRef, init?: Omit<RequestInit, \"headers\" | \"cache\"> & { headers?: Record<string, string | SecretRef>; timeoutMs?: number; /** Response cache (planned): off unless set; \"http\" follows the response's cache headers (RFC 9111). The response carries ket-cache: hit | stale | revalidated | miss | bypass */ cache?: \"http\" | FetchCacheOptions; json?: JsonValue; /** response body cap in bytes (≤ 8 MiB); a larger body fails with quota_exceeded */ maxBytes?: number; /** Standard Webhooks signature headers from a named secret, computed server side */ sign?: { secret: string; id?: string } }): Promise<Response>;\n  /** Built on utils.fetch; multipart when files are present. */\n  discordWebhook(url: string | SecretRef, msg: DiscordMessage): Promise<WebhookResult>;\n  slackWebhook(url: string | SecretRef, msg: SlackMessage): Promise<WebhookResult>;\n  /** sign: Standard Webhooks (webhook-id / webhook-timestamp / webhook-signature \"v1,<base64 HMAC-SHA256>\"), same as every Ket-originated webhook. */\n  webhook(url: string | SecretRef, body: JsonValue, opts?: { method?: \"POST\" | \"PUT\"; headers?: Record<string, string | SecretRef>;\n          sign?: { secret: SecretName } }): Promise<WebhookResult>;\n  /** Sends through a notification_channel integration of the env (Discord, Slack, ntfy, Telegram, …). Background and durable hooks only:\n   *  a sync request-path hook gets forbidden_capability (reason notify). Needs capabilities({ notify: [\"<name>\"] }). */\n  notify(integration: string, msg: NotifyMessage): Promise<{ ok: true } | { ok: false; error: string }>;\n  file(name: string, content: string | ArrayBuffer | Uint8Array, contentType?: string): KetFile;\n  /** scheme \"standard-webhooks\" checks webhook-id/timestamp/signature headers (5 min tolerance); \"raw\" checks one HMAC over payload. */\n  verifyHmac(opts: { secret: SecretName; payload: string; scheme?: \"standard-webhooks\" | \"raw\"; headers?: Record<string, string>;\n                     signature?: string; algo?: \"sha256\" | \"sha1\"; encoding?: \"hex\" | \"base64\" }): Promise<boolean>;\n  /** Resolves undefined on timeout or failure (= keep the requested model / no decision). Never throws for deadline. */\n  smartDecide(req: DecideBase & { mode: \"pickModel\"; models: DecidingSet | ReadonlyArray<ModelRef> }): Promise<ModelRef | undefined>;\n  smartDecide<T extends string>(req: DecideBase & { mode: \"classify\"; labels: ReadonlyArray<T> | Readonly<Record<T, string>> }): Promise<T | undefined>;\n  smartDecide(req: DecideBase & { mode: \"boolean\"; question: string }): Promise<boolean | undefined>;\n  /** Functions exposed by Elixir hook modules via ext_functions/0. */\n  ext: { readonly [name: string]: (args: JsonObject) => Promise<JsonValue> };\n  /** Scratch runs only; elsewhere every call throws forbidden_capability. */\n  scratchpad: ScratchpadUtils;\n  /** The script's own spans in its invocation's request trace; no capability; no-ops outside a recorded request. */\n  trace: TraceUtils;\n  /** Ad spend rows of spend sources; needs capabilities({ adSpend: \"read\" | \"write\" }). */\n  adSpend: AdSpendUtils;\n  /** Chart annotations of the script's project; needs capabilities({ annotations: \"read\" | \"write\" }). */\n  annotations: AnnotationsUtils;\n  /** Legal documents of the script's project; needs capabilities({ legal: \"read\" | \"write\" }). */\n  legal: LegalUtils;\n  /** KRM series, PromQL and monitors of the env; needs capabilities({ metrics: \"read\" }). */\n  metrics: MetricsApi;\n  /** Ket on Railway; needs capabilities({ railway: \"read\" }), scale.apply needs railway: \"admin\". */\n  railway: RailwayApi;\n  /** Another Ket instance by the name of its integration; needs capabilities({ ketPeers: { \"<name>\": \"read\" | \"write\" } }).\n   *  `env`: the environment its calls name when they give none. */\n  ket: { connect<N extends Open<Extract<keyof PeerMap, string>>>(name: N, opts?: { env?: string }): KetPeerClient<N extends keyof PeerMap ? PeerMap[N] : unknown> };\n  /** Traces, logs and metrics of the env and its federated sources; needs capabilities({ obs: \"read\" }). */\n  obs: ObsUtils;\n  /** Cloudflare; needs capabilities({ cloudflare: \"read\" }), setWorkerExport needs cloudflare: \"admin\". */\n  cloudflare: CloudflareApi;\n  /** Surveys linked to form platforms; no capability. */\n  surveys: SurveysUtils;\n  /** Cap, the proof-of-work CAPTCHA; no capability. */\n  cap: CapUtils;\n}"
         },
         {
           "name": "CapUtils",
@@ -14741,7 +14741,7 @@
         {
           "name": "MetricsApi",
           "doc": "",
-          "code": "interface MetricsApi {\n  /** krm_metrics.query: monitors by name, id or glob; null buckets (gaps) are left out of points. */\n  query(q: MetricsQuery): Promise<ReadonlyArray<MetricSeries>>;\n  /** krm_metrics.latest: the newest point of each series within the last 5 minutes. */\n  latest(q: Omit<MetricsQuery, \"since\" | \"until\" | \"stepMs\">): Promise<ReadonlyArray<{ metric: string; monitor: string; labels: Readonly<Record<string, string>>; ts: EpochMs; value: number }>>;\n  /** obs.promql (21 §5.3.4) in the script's env: an instant query at `at`, a range query with since/until/stepMs. */\n  promql(query: string, opts?: { at?: EpochMs; since?: EpochMs; until?: EpochMs; stepMs?: number }): Promise<JsonValue>;\n  monitors: { list(q?: { state?: Monitor[\"state\"]; label?: string }): Promise<ReadonlyArray<Monitor>>; get(name: string): Promise<Monitor | null> };\n}"
+          "code": "interface MetricsApi {\n  /** krm_metrics.query: monitors by name, id or glob; null buckets (gaps) are left out of points. */\n  query(q: MetricsQuery): Promise<ReadonlyArray<MetricSeries>>;\n  /** krm_metrics.latest: the newest point of each series within the last 5 minutes. */\n  latest(q: Omit<MetricsQuery, \"since\" | \"until\" | \"stepMs\">): Promise<ReadonlyArray<{ metric: string; monitor: string; labels: Readonly<Record<string, string>>; ts: EpochMs; value: number }>>;\n  /** obs.promql in the script's env: an instant query at `at`, a range query with since/until/stepMs. */\n  promql(query: string, opts?: { at?: EpochMs; since?: EpochMs; until?: EpochMs; stepMs?: number }): Promise<JsonValue>;\n  monitors: { list(q?: { state?: Monitor[\"state\"]; label?: string }): Promise<ReadonlyArray<Monitor>>; get(name: string): Promise<Monitor | null> };\n}"
         }
       ]
     },
@@ -14814,7 +14814,7 @@
         {
           "name": "AdSpendRow",
           "doc": "",
-          "code": "interface AdSpendRow {\n  date: string;                 // YYYY-MM-DD, the platform's reporting day\n  spend: number;                // in `currency` major units\n  currency?: string;            // default: the source's currency\n  platform?: string; accountId?: string;\n  campaignId?: string; campaignName?: string; adGroupId?: string; adGroupName?: string; adId?: string;\n  impressions?: number; clicks?: number;\n  platformConversions?: number; platformConversionValue?: number;  // value in `currency` major units (22 §9.8)\n  utmSource?: string; utmMedium?: string; utmCampaign?: string; utmContent?: string; utmTerm?: string;\n}"
+          "code": "interface AdSpendRow {\n  date: string;                 // YYYY-MM-DD, the platform's reporting day\n  spend: number;                // in `currency` major units\n  currency?: string;            // default: the source's currency\n  platform?: string; accountId?: string;\n  campaignId?: string; campaignName?: string; adGroupId?: string; adGroupName?: string; adId?: string;\n  impressions?: number; clicks?: number;\n  platformConversions?: number; platformConversionValue?: number;  // value in `currency` major units\n  utmSource?: string; utmMedium?: string; utmCampaign?: string; utmContent?: string; utmTerm?: string;\n}"
         },
         {
           "name": "AdSpendGoal",
@@ -14824,7 +14824,7 @@
         {
           "name": "AdSpendReportQuery",
           "doc": "",
-          "code": "interface AdSpendReportQuery {\n  dateRange: { from: string; to?: string };\n  compare?: \"none\" | \"previous\" | \"custom\"; compareRange?: { from: string; to?: string };\n  /** 22 §10.5: linear, time_decay (halfLifeDays, default 7) and position_based (40/20/40) split a conversion's credit. */\n  model?: \"first_touch\" | \"last_touch\" | \"last_non_direct\" | \"linear\" | \"time_decay\" | \"position_based\";\n  lookbackDays?: number; halfLifeDays?: number;\n  goals?: ReadonlyArray<AdSpendGoal>;\n  groupBy?: \"channel\" | \"channel_source\" | \"platform\" | \"source\" | \"campaign\" | \"ad_group\" | \"ad\" | \"utm_medium\" | \"utm_content\" | \"utm_term\";\n  splitBy?: \"none\" | \"platform\" | \"campaign\"; interval?: \"day\" | \"week\";\n  filterTestAccounts?: boolean; includeUnpaid?: boolean; filters?: ReadonlyArray<JsonObject>; limit?: number;\n}"
+          "code": "interface AdSpendReportQuery {\n  dateRange: { from: string; to?: string };\n  compare?: \"none\" | \"previous\" | \"custom\"; compareRange?: { from: string; to?: string };\n  /** linear, time_decay (halfLifeDays, default 7) and position_based (40/20/40) split a conversion's credit. */\n  model?: \"first_touch\" | \"last_touch\" | \"last_non_direct\" | \"linear\" | \"time_decay\" | \"position_based\";\n  lookbackDays?: number; halfLifeDays?: number;\n  goals?: ReadonlyArray<AdSpendGoal>;\n  groupBy?: \"channel\" | \"channel_source\" | \"platform\" | \"source\" | \"campaign\" | \"ad_group\" | \"ad\" | \"utm_medium\" | \"utm_content\" | \"utm_term\";\n  splitBy?: \"none\" | \"platform\" | \"campaign\"; interval?: \"day\" | \"week\";\n  filterTestAccounts?: boolean; includeUnpaid?: boolean; filters?: ReadonlyArray<JsonObject>; limit?: number;\n}"
         },
         {
           "name": "AdSpendReport",
@@ -14933,7 +14933,7 @@
       "examples": [
         {
           "source": "packages/script-types/examples/owner-2-engagement-discount.ts",
-          "code": "events.event(\"eventId\").trigger = hook({ prefetch: { kv: [\"suggestedDiscount\"] } }, async (ctx) => {\n  // verified: a public-key client can claim any appId; only a Ket user token (01 §4.7) or a server key proves it.\n  if (ctx.user?.appId && ctx.user.verified && ctx.userTriggerCount > 10) {   // triggered more than 10 times\n    if ((await utils.app.db(\"kv\").get(`plan:${ctx.user.appId}`)) === \"free\") {   // the customer's own Redis\n      await ctx.user.kv.set(\"suggestedDiscount\", (old) =>                         // Ket User Store, CAS updater (idempotent per event uuid)\n        Math.min(utils.int(old) + 5, ctx.config.maxFreeUserDiscount));            // capped at the config value (OD-03)\n    }\n  }\n}); // sync (default): this user's later hooked events wait for it, so each sees the previous write (§6.3)\n// the app reads suggestedDiscount via GET /c/v1/users/{app_user_id}/kv?keys=suggestedDiscount (sk) or the server SDK\n// Fixture: 11 verified events → suggestedDiscount = 5; the same batch replayed to a second node + WAL replay → still 5;\n// 11 unverified (pk, no token) events → no write."
+          "code": "events.event(\"eventId\").trigger = hook({ prefetch: { kv: [\"suggestedDiscount\"] } }, async (ctx) => {\n  // verified: a public-key client can claim any appId; only a Ket user token or a server key proves it.\n  if (ctx.user?.appId && ctx.user.verified && ctx.userTriggerCount > 10) {   // triggered more than 10 times\n    if ((await utils.app.db(\"kv\").get(`plan:${ctx.user.appId}`)) === \"free\") {   // the customer's own Redis\n      await ctx.user.kv.set(\"suggestedDiscount\", (old) =>                         // Ket User Store, CAS updater (idempotent per event uuid)\n        Math.min(utils.int(old) + 5, ctx.config.maxFreeUserDiscount));            // capped at the config value\n    }\n  }\n}); // sync (default): this user's later hooked events wait for it, so each sees the previous write\n// the app reads suggestedDiscount via GET /c/v1/users/{app_user_id}/kv?keys=suggestedDiscount (sk) or the server SDK\n// Fixture: 11 verified events → suggestedDiscount = 5; the same batch replayed to a second node + WAL replay → still 5;\n// 11 unverified (pk, no token) events → no write."
         }
       ],
       "members": []
@@ -14943,7 +14943,7 @@
       "kind": "function",
       "type": "void",
       "page": "globals.md#capabilities",
-      "doc": "Declare what this script may do. Evaluated at manifest extraction; new capabilities need approval on deploy.\n`\"all\"` requests every capability at its widest level, including ones later Ket versions add (R-26).",
+      "doc": "Declare what this script may do. Evaluated at manifest extraction; new capabilities need approval on deploy.\n`\"all\"` requests every capability at its widest level, including ones later Ket versions add.",
       "signature": "function capabilities(caps: Ket.Capabilities | \"all\"): void",
       "examples": [
         {
@@ -14963,7 +14963,7 @@
       "examples": [
         {
           "source": "packages/script-types/examples/owner-2-engagement-discount.ts",
-          "code": "events.event(\"eventId\").trigger = hook({ prefetch: { kv: [\"suggestedDiscount\"] } }, async (ctx) => {\n  // verified: a public-key client can claim any appId; only a Ket user token (01 §4.7) or a server key proves it.\n  if (ctx.user?.appId && ctx.user.verified && ctx.userTriggerCount > 10) {   // triggered more than 10 times\n    if ((await utils.app.db(\"kv\").get(`plan:${ctx.user.appId}`)) === \"free\") {   // the customer's own Redis\n      await ctx.user.kv.set(\"suggestedDiscount\", (old) =>                         // Ket User Store, CAS updater (idempotent per event uuid)\n        Math.min(utils.int(old) + 5, ctx.config.maxFreeUserDiscount));            // capped at the config value (OD-03)\n    }\n  }\n}); // sync (default): this user's later hooked events wait for it, so each sees the previous write (§6.3)\n// the app reads suggestedDiscount via GET /c/v1/users/{app_user_id}/kv?keys=suggestedDiscount (sk) or the server SDK\n// Fixture: 11 verified events → suggestedDiscount = 5; the same batch replayed to a second node + WAL replay → still 5;\n// 11 unverified (pk, no token) events → no write."
+          "code": "events.event(\"eventId\").trigger = hook({ prefetch: { kv: [\"suggestedDiscount\"] } }, async (ctx) => {\n  // verified: a public-key client can claim any appId; only a Ket user token or a server key proves it.\n  if (ctx.user?.appId && ctx.user.verified && ctx.userTriggerCount > 10) {   // triggered more than 10 times\n    if ((await utils.app.db(\"kv\").get(`plan:${ctx.user.appId}`)) === \"free\") {   // the customer's own Redis\n      await ctx.user.kv.set(\"suggestedDiscount\", (old) =>                         // Ket User Store, CAS updater (idempotent per event uuid)\n        Math.min(utils.int(old) + 5, ctx.config.maxFreeUserDiscount));            // capped at the config value\n    }\n  }\n}); // sync (default): this user's later hooked events wait for it, so each sees the previous write\n// the app reads suggestedDiscount via GET /c/v1/users/{app_user_id}/kv?keys=suggestedDiscount (sk) or the server SDK\n// Fixture: 11 verified events → suggestedDiscount = 5; the same batch replayed to a second node + WAL replay → still 5;\n// 11 unverified (pk, no token) events → no write."
         }
       ],
       "members": [
@@ -14976,7 +14976,7 @@
           "examples": [
             {
               "source": "packages/script-types/examples/owner-2-engagement-discount.ts",
-              "code": "events.event(\"eventId\").trigger = hook({ prefetch: { kv: [\"suggestedDiscount\"] } }, async (ctx) => {\n  // verified: a public-key client can claim any appId; only a Ket user token (01 §4.7) or a server key proves it.\n  if (ctx.user?.appId && ctx.user.verified && ctx.userTriggerCount > 10) {   // triggered more than 10 times\n    if ((await utils.app.db(\"kv\").get(`plan:${ctx.user.appId}`)) === \"free\") {   // the customer's own Redis\n      await ctx.user.kv.set(\"suggestedDiscount\", (old) =>                         // Ket User Store, CAS updater (idempotent per event uuid)\n        Math.min(utils.int(old) + 5, ctx.config.maxFreeUserDiscount));            // capped at the config value (OD-03)\n    }\n  }\n}); // sync (default): this user's later hooked events wait for it, so each sees the previous write (§6.3)\n// the app reads suggestedDiscount via GET /c/v1/users/{app_user_id}/kv?keys=suggestedDiscount (sk) or the server SDK\n// Fixture: 11 verified events → suggestedDiscount = 5; the same batch replayed to a second node + WAL replay → still 5;\n// 11 unverified (pk, no token) events → no write."
+              "code": "events.event(\"eventId\").trigger = hook({ prefetch: { kv: [\"suggestedDiscount\"] } }, async (ctx) => {\n  // verified: a public-key client can claim any appId; only a Ket user token or a server key proves it.\n  if (ctx.user?.appId && ctx.user.verified && ctx.userTriggerCount > 10) {   // triggered more than 10 times\n    if ((await utils.app.db(\"kv\").get(`plan:${ctx.user.appId}`)) === \"free\") {   // the customer's own Redis\n      await ctx.user.kv.set(\"suggestedDiscount\", (old) =>                         // Ket User Store, CAS updater (idempotent per event uuid)\n        Math.min(utils.int(old) + 5, ctx.config.maxFreeUserDiscount));            // capped at the config value\n    }\n  }\n}); // sync (default): this user's later hooked events wait for it, so each sees the previous write\n// the app reads suggestedDiscount via GET /c/v1/users/{app_user_id}/kv?keys=suggestedDiscount (sk) or the server SDK\n// Fixture: 11 verified events → suggestedDiscount = 5; the same batch replayed to a second node + WAL replay → still 5;\n// 11 unverified (pk, no token) events → no write."
             }
           ]
         },
@@ -14997,7 +14997,7 @@
           "examples": [
             {
               "source": "packages/script-types/examples/owner-4-long-conversations.ts",
-              "code": "if (c.length > 10 || c.usage.tokens > 50_000) {\n  events.trigger(\"long_conversation\", ctx);   // user detected from ctx; ctx.toJSON() becomes ctx.data in that event's hooks\n  c.setModel(ctx.models(\"cheaper\"));          // prompt-cache keys are per provider+model: switching resets cache\n  if (ctx.spending.month.tokens > ctx.config.tokenSpendingWarn) {   // environment-wide spending (OD-04)\n    c.setModelReasoningEffort(\"low\");\n  }\n}"
+              "code": "if (c.length > 10 || c.usage.tokens > 50_000) {\n  events.trigger(\"long_conversation\", ctx);   // user detected from ctx; ctx.toJSON() becomes ctx.data in that event's hooks\n  c.setModel(ctx.models(\"cheaper\"));          // prompt-cache keys are per provider+model: switching resets cache\n  if (ctx.spending.month.tokens > ctx.config.tokenSpendingWarn) {   // environment-wide spending\n    c.setModelReasoningEffort(\"low\");\n  }\n}"
             }
           ]
         }
@@ -15117,7 +15117,7 @@
       "examples": [
         {
           "source": "packages/script-types/examples/owner-3-server-crash-alert.ts",
-          "code": "crash.report = async (ctx) => {\n  if (ctx.client === ctx.clients(\"server\")) {\n    ctx.setPriority(5);                                                // 1–5, 5 = most urgent (OD-06)\n    await utils.discordWebhook(secrets.ref(\"alertsWebhook\"), {         // ref = \"https://ket-secret.invalid/alertsWebhook\"\n      content: \"@everyone SERVER CRASHED!\",\n      allowedMentions: { parse: [\"everyone\"] },\n      files: [utils.file(\"crash.txt\", ctx.crash.fullContent)],\n    });\n  }\n};\n// Fixture: secret = \"https://discord.com/api/webhooks/1/abc\"; mock Discord (DNS-pinned in test) receives one multipart POST\n// with payload_json.content and files[0]=crash.txt; effect crash.set_priority=5; a pk-reported crash claiming \"server\" → no call."
+          "code": "crash.report = async (ctx) => {\n  if (ctx.client === ctx.clients(\"server\")) {\n    ctx.setPriority(5);                                                // 1–5, 5 = most urgent\n    await utils.discordWebhook(secrets.ref(\"alertsWebhook\"), {         // ref = \"https://ket-secret.invalid/alertsWebhook\"\n      content: \"@everyone SERVER CRASHED!\",\n      allowedMentions: { parse: [\"everyone\"] },\n      files: [utils.file(\"crash.txt\", ctx.crash.fullContent)],\n    });\n  }\n};\n// Fixture: secret = \"https://discord.com/api/webhooks/1/abc\"; mock Discord (DNS-pinned in test) receives one multipart POST\n// with payload_json.content and files[0]=crash.txt; effect crash.set_priority=5; a pk-reported crash claiming \"server\" → no call."
         }
       ],
       "members": [
@@ -15130,7 +15130,7 @@
           "examples": [
             {
               "source": "packages/script-types/examples/owner-3-server-crash-alert.ts",
-              "code": "crash.report = async (ctx) => {\n  if (ctx.client === ctx.clients(\"server\")) {\n    ctx.setPriority(5);                                                // 1–5, 5 = most urgent (OD-06)\n    await utils.discordWebhook(secrets.ref(\"alertsWebhook\"), {         // ref = \"https://ket-secret.invalid/alertsWebhook\"\n      content: \"@everyone SERVER CRASHED!\",\n      allowedMentions: { parse: [\"everyone\"] },\n      files: [utils.file(\"crash.txt\", ctx.crash.fullContent)],\n    });\n  }\n};\n// Fixture: secret = \"https://discord.com/api/webhooks/1/abc\"; mock Discord (DNS-pinned in test) receives one multipart POST\n// with payload_json.content and files[0]=crash.txt; effect crash.set_priority=5; a pk-reported crash claiming \"server\" → no call."
+              "code": "crash.report = async (ctx) => {\n  if (ctx.client === ctx.clients(\"server\")) {\n    ctx.setPriority(5);                                                // 1–5, 5 = most urgent\n    await utils.discordWebhook(secrets.ref(\"alertsWebhook\"), {         // ref = \"https://ket-secret.invalid/alertsWebhook\"\n      content: \"@everyone SERVER CRASHED!\",\n      allowedMentions: { parse: [\"everyone\"] },\n      files: [utils.file(\"crash.txt\", ctx.crash.fullContent)],\n    });\n  }\n};\n// Fixture: secret = \"https://discord.com/api/webhooks/1/abc\"; mock Discord (DNS-pinned in test) receives one multipart POST\n// with payload_json.content and files[0]=crash.txt; effect crash.set_priority=5; a pk-reported crash claiming \"server\" → no call."
             }
           ]
         },
@@ -15272,7 +15272,7 @@
       "kind": "const",
       "type": "Ket.CloudflareHooksApi",
       "page": "cloudflare.md#cloudflarehooksapi",
-      "doc": "",
+      "doc": "Hooks on your Cloudflare Workers; utils.cloudflare reads the workers, Logpush jobs and edge logs.",
       "signature": "cloudflare: Ket.CloudflareHooksApi",
       "examples": [
         {
@@ -15286,7 +15286,7 @@
           "kind": "hook",
           "optional": false,
           "signature": "get workerException(): HookPoint<CloudflareExceptionContext>",
-          "doc": "",
+          "doc": "Hook cloudflare.workerException: open an issue, page someone, or skip a known error.",
           "examples": [
             {
               "source": "docs/guides/cloudflare.md",
@@ -15299,7 +15299,7 @@
           "kind": "hook",
           "optional": false,
           "signature": "get deployChanged(): HookPoint<CloudflareDeployContext>",
-          "doc": "",
+          "doc": "Hook cloudflare.deployChanged: also fires for a rollback and for each step of a gradual rollout.",
           "examples": [
             {
               "source": "docs/guides/cloudflare.md",
@@ -15312,7 +15312,7 @@
           "kind": "hook",
           "optional": false,
           "signature": "get deliveryChanged(): HookPoint<CloudflareDeliveryContext>",
-          "doc": "",
+          "doc": "Hook cloudflare.deliveryChanged: the place to tell someone that traces, logs or a Logpush job stopped arriving.",
           "examples": [
             {
               "source": "docs/guides/cloudflare.md",
@@ -15341,7 +15341,7 @@
           "kind": "method",
           "optional": false,
           "signature": "provider(slug: string): AiProviderHooks",
-          "doc": "Conversion hooks of the custom provider with this slug (04 §4.4). Ids: ai.provider.convertRequest:<slug>, …",
+          "doc": "Conversion hooks of the custom provider with this slug. Ids: ai.provider.convertRequest:<slug>, …",
           "examples": []
         },
         {
@@ -15374,7 +15374,7 @@
           "examples": [
             {
               "source": "packages/script-types/examples/owner-4-long-conversations.ts",
-              "code": "ai.conversation.newMessage = async (ctx) => {\n  const c = ctx.conversation;\n  if (c.length > 10 || c.usage.tokens > 50_000) {\n    events.trigger(\"long_conversation\", ctx);   // user detected from ctx; ctx.toJSON() becomes ctx.data in that event's hooks\n    c.setModel(ctx.models(\"cheaper\"));          // prompt-cache keys are per provider+model: switching resets cache\n    if (ctx.spending.month.tokens > ctx.config.tokenSpendingWarn) {   // environment-wide spending (OD-04)\n      c.setModelReasoningEffort(\"low\");\n    }\n  }\n};\n// Fixture: request carrying 11 messages → that request and request 12 route to \"cheaper\" (sync, OD-05); event long_conversation\n// stored with data.conversation; env month tokens above tokenSpendingWarn → effort \"low\" on the same request."
+              "code": "ai.conversation.newMessage = async (ctx) => {\n  const c = ctx.conversation;\n  if (c.length > 10 || c.usage.tokens > 50_000) {\n    events.trigger(\"long_conversation\", ctx);   // user detected from ctx; ctx.toJSON() becomes ctx.data in that event's hooks\n    c.setModel(ctx.models(\"cheaper\"));          // prompt-cache keys are per provider+model: switching resets cache\n    if (ctx.spending.month.tokens > ctx.config.tokenSpendingWarn) {   // environment-wide spending\n      c.setModelReasoningEffort(\"low\");\n    }\n  }\n};\n// Fixture: request carrying 11 messages → that request and request 12 route to \"cheaper\" (sync); event long_conversation\n// stored with data.conversation; env month tokens above tokenSpendingWarn → effort \"low\" on the same request."
             }
           ]
         },
@@ -15399,7 +15399,7 @@
           "kind": "hook",
           "optional": false,
           "signature": "eval: { get score(): HookPoint<EvalScoreContext>; set score(h: HookSlot<EvalScoreContext, EvalScore | undefined>) }",
-          "doc": "04 §15.3",
+          "doc": "ai.eval.score: scores for evaluators of kind script",
           "examples": []
         },
         {
@@ -15407,7 +15407,7 @@
           "kind": "hook",
           "optional": false,
           "signature": "dataset: { get preprocess(): HookPoint<DatasetPreprocessContext>; set preprocess(h: HookSlot<DatasetPreprocessContext, DatasetEntry[] | undefined>) }",
-          "doc": "Return the batch transformed: map, filter (fewer entries) or split (more); undefined keeps it. Errors stop the preprocess.\n04 §15.3",
+          "doc": "Return the batch transformed: map, filter (fewer entries) or split (more); undefined keeps it. Errors stop the preprocess.\nai.dataset.preprocess: rewrites or drops entries of an eval dataset",
           "examples": []
         },
         {
@@ -15415,7 +15415,7 @@
           "kind": "method",
           "optional": false,
           "signature": "models(): ModelRegistry",
-          "doc": "The env's models with benchmark data, outside AI request hooks; needs ai: [\"decide\"] (R-35, 16 §13.6; planned, #318).",
+          "doc": "The env's models with benchmark data, outside AI request hooks; needs ai: [\"decide\"] (planned).",
           "examples": []
         },
         {
@@ -15423,7 +15423,7 @@
           "kind": "property",
           "optional": false,
           "signature": "prompts: { /** The version a label points at in this env (default \"production\"), or version `version`. A basic prompt gives its * text in `content` (insert it into a system prompt yourself); a managed one its rendered `messages` (with `variables`) and `model`. * Throws KetError(\"not_found\") for an unknown prompt or label. */ get(slug: string, opts?: { label?: string; version?: number; variables?: JsonObject }): Promise<AiPromptResult>; }",
-          "doc": "AI prompts of the project (04 §15.1); needs ai: [\"prompts\"]. Works whatever the AI request templating setting.",
+          "doc": "AI prompts of the project; needs ai: [\"prompts\"]. Works whatever the AI request templating setting.",
           "examples": []
         },
         {
@@ -15431,7 +15431,7 @@
           "kind": "method",
           "optional": false,
           "signature": "complete(req: { model: ModelRef | ModelAlias; messages: ReadonlyArray<AiMessage>; maxTokens?: number; temperature?: number; reasoningEffort?: ReasoningEffort; timeoutMs?: number }): Promise<{ text: string; usage: Usage }>",
-          "doc": "Call a model alias through the Ket proxy (logged, counted in spending). Unsupported params are dropped per 04 §5.3.",
+          "doc": "Call a model alias through the Ket proxy (logged, counted in spending). Unsupported params are dropped.",
           "examples": []
         }
       ]
@@ -15549,7 +15549,7 @@
           "kind": "method",
           "optional": false,
           "signature": "provider(slug: string, def: MessagingProviderDef): MessagingProviderHooks",
-          "doc": "Registers a script email provider `script:<slug>` (05 §11.4.1); assign `.send` (required) and `.callback`.",
+          "doc": "Registers a script email provider `script:<slug>`; assign `.send` (required) and `.callback`.",
           "examples": []
         },
         {
@@ -15557,7 +15557,7 @@
           "kind": "method",
           "optional": false,
           "signature": "send(req: { template: string; user: UserRef; channel?: MessageChannel; vars?: JsonObject; event?: { name: string; props?: JsonObject }; locale?: string; idempotencyKey?: string }): Promise<{ deliveryId: string; status: \"queued\" | \"suppressed\" | \"deferred\"; reason?: string; replayed: boolean }>",
-          "doc": "Transactional send of one template to one user (bridge op messages.send, 05 §11.3.1). Needs the `messaging` capability.\nThe template must be transactional or operational. idempotencyKey defaults to the invocation's key plus the call sequence.",
+          "doc": "Transactional send of one template to one user (bridge op messages.send). Needs the `messaging` capability.\nThe template must be transactional or operational. idempotencyKey defaults to the invocation's key plus the call sequence.",
           "examples": []
         }
       ]
@@ -15883,7 +15883,7 @@
           "kind": "method",
           "optional": false,
           "signature": "get(name: SecretName): Promise<string>",
-          "doc": "Plaintext, for SDKs that need the raw value. Any project secret; the bridge scrubs the value from this invocation's logs (§11).",
+          "doc": "Plaintext, for SDKs that need the raw value. Any project secret; the bridge scrubs the value from this invocation's logs.",
           "examples": [
             {
               "source": "docs/scripts/config-and-secrets.md",
@@ -15997,7 +15997,7 @@
           "examples": [
             {
               "source": "packages/script-types/examples/owner-2-engagement-discount.ts",
-              "code": "Math.min(utils.int(old) + 5, ctx.config.maxFreeUserDiscount));            // capped at the config value (OD-03)"
+              "code": "Math.min(utils.int(old) + 5, ctx.config.maxFreeUserDiscount));            // capped at the config value"
             }
           ]
         },
@@ -16058,7 +16058,7 @@
           "examples": [
             {
               "source": "packages/script-types/examples/owner-2-engagement-discount.ts",
-              "code": "if ((await utils.app.db(\"kv\").get(`plan:${ctx.user.appId}`)) === \"free\") {   // the customer's own Redis\n  await ctx.user.kv.set(\"suggestedDiscount\", (old) =>                         // Ket User Store, CAS updater (idempotent per event uuid)\n    Math.min(utils.int(old) + 5, ctx.config.maxFreeUserDiscount));            // capped at the config value (OD-03)\n}"
+              "code": "if ((await utils.app.db(\"kv\").get(`plan:${ctx.user.appId}`)) === \"free\") {   // the customer's own Redis\n  await ctx.user.kv.set(\"suggestedDiscount\", (old) =>                         // Ket User Store, CAS updater (idempotent per event uuid)\n    Math.min(utils.int(old) + 5, ctx.config.maxFreeUserDiscount));            // capped at the config value\n}"
             }
           ]
         },
@@ -16066,7 +16066,7 @@
           "name": "fetch",
           "kind": "method",
           "optional": false,
-          "signature": "fetch(url: string | SecretRef, init?: Omit<RequestInit, \"headers\" | \"cache\"> & { headers?: Record<string, string | SecretRef>; timeoutMs?: number; /** Response cache (R-35, 16 §15; planned, #319): off unless set; \"http\" follows the response's cache headers (RFC 9111). The response carries ket-cache: hit | stale | revalidated | miss | bypass */ cache?: \"http\" | FetchCacheOptions; json?: JsonValue; /** response body cap in bytes (≤ 8 MiB); a larger body fails with quota_exceeded */ maxBytes?: number; /** Standard Webhooks signature headers from a named secret, computed server side */ sign?: { secret: string; id?: string } }): Promise<Response>",
+          "signature": "fetch(url: string | SecretRef, init?: Omit<RequestInit, \"headers\" | \"cache\"> & { headers?: Record<string, string | SecretRef>; timeoutMs?: number; /** Response cache (planned): off unless set; \"http\" follows the response's cache headers (RFC 9111). The response carries ket-cache: hit | stale | revalidated | miss | bypass */ cache?: \"http\" | FetchCacheOptions; json?: JsonValue; /** response body cap in bytes (≤ 8 MiB); a larger body fails with quota_exceeded */ maxBytes?: number; /** Standard Webhooks signature headers from a named secret, computed server side */ sign?: { secret: string; id?: string } }): Promise<Response>",
           "doc": "fetch with secret refs, timeout and JSON helpers. Sent as {url_ref, …} straight to bridge op net.fetch (no global fetch);\nglobal fetch() also works for plain URLs via the Egress entrypoint.",
           "examples": [
             {
@@ -16106,7 +16106,7 @@
           "kind": "method",
           "optional": false,
           "signature": "webhook(url: string | SecretRef, body: JsonValue, opts?: { method?: \"POST\" | \"PUT\"; headers?: Record<string, string | SecretRef>; sign?: { secret: SecretName } }): Promise<WebhookResult>",
-          "doc": "sign: Standard Webhooks (webhook-id / webhook-timestamp / webhook-signature \"v1,<base64 HMAC-SHA256>\"), same as every Ket-originated webhook (08 §3.3).",
+          "doc": "sign: Standard Webhooks (webhook-id / webhook-timestamp / webhook-signature \"v1,<base64 HMAC-SHA256>\"), same as every Ket-originated webhook.",
           "examples": []
         },
         {
@@ -16161,7 +16161,7 @@
           "kind": "property",
           "optional": false,
           "signature": "ext: { readonly [name: string]: (args: JsonObject) => Promise<JsonValue> }",
-          "doc": "Functions exposed by Elixir hook modules via ext_functions/0 (§13).",
+          "doc": "Functions exposed by Elixir hook modules via ext_functions/0.",
           "examples": [
             {
               "source": "docs/scripts/elixir-hooks.md",
@@ -16174,7 +16174,7 @@
           "kind": "property",
           "optional": false,
           "signature": "scratchpad: ScratchpadUtils",
-          "doc": "Scratch runs only (§22); elsewhere every call throws forbidden_capability.",
+          "doc": "Scratch runs only; elsewhere every call throws forbidden_capability.",
           "examples": []
         },
         {
@@ -16182,7 +16182,7 @@
           "kind": "property",
           "optional": false,
           "signature": "trace: TraceUtils",
-          "doc": "The script's own spans in its invocation's request trace (13 §23); no capability; no-ops outside a recorded request.",
+          "doc": "The script's own spans in its invocation's request trace; no capability; no-ops outside a recorded request.",
           "examples": [
             {
               "source": "docs/guides/request-analysis.md",
@@ -16195,7 +16195,7 @@
           "kind": "property",
           "optional": false,
           "signature": "adSpend: AdSpendUtils",
-          "doc": "Ad spend rows of spend sources (22 §9.4); needs capabilities({ adSpend: \"read\" | \"write\" }).",
+          "doc": "Ad spend rows of spend sources; needs capabilities({ adSpend: \"read\" | \"write\" }).",
           "examples": [
             {
               "source": "docs/guides/ad-spend-and-roas.md",
@@ -16208,7 +16208,7 @@
           "kind": "property",
           "optional": false,
           "signature": "annotations: AnnotationsUtils",
-          "doc": "Chart annotations of the script's project (22 §20); needs capabilities({ annotations: \"read\" | \"write\" }).",
+          "doc": "Chart annotations of the script's project; needs capabilities({ annotations: \"read\" | \"write\" }).",
           "examples": [
             {
               "source": "docs/guides/annotations.md",
@@ -16221,7 +16221,7 @@
           "kind": "property",
           "optional": false,
           "signature": "legal: LegalUtils",
-          "doc": "Legal documents of the script's project (22 §18); needs capabilities({ legal: \"read\" | \"write\" }).",
+          "doc": "Legal documents of the script's project; needs capabilities({ legal: \"read\" | \"write\" }).",
           "examples": [
             {
               "source": "docs/guides/e-signature.md",
@@ -16234,7 +16234,7 @@
           "kind": "property",
           "optional": false,
           "signature": "metrics: MetricsApi",
-          "doc": "KRM series, PromQL and monitors of the env (26 §15.2); needs capabilities({ metrics: \"read\" }).",
+          "doc": "KRM series, PromQL and monitors of the env; needs capabilities({ metrics: \"read\" }).",
           "examples": []
         },
         {
@@ -16242,7 +16242,7 @@
           "kind": "property",
           "optional": false,
           "signature": "railway: RailwayApi",
-          "doc": "Ket on Railway (27 §18.1); needs capabilities({ railway: \"read\" }), scale.apply needs railway: \"admin\".",
+          "doc": "Ket on Railway; needs capabilities({ railway: \"read\" }), scale.apply needs railway: \"admin\".",
           "examples": []
         },
         {
@@ -16250,7 +16250,7 @@
           "kind": "property",
           "optional": false,
           "signature": "ket: { connect<N extends Open<Extract<keyof PeerMap, string>>>(name: N, opts?: { env?: string }): KetPeerClient<N extends keyof PeerMap ? PeerMap[N] : unknown> }",
-          "doc": "Another Ket instance by the name of its integration (21 §10); needs capabilities({ ketPeers: { \"<name>\": \"read\" | \"write\" } }).\n`env`: the environment its calls name when they give none.",
+          "doc": "Another Ket instance by the name of its integration; needs capabilities({ ketPeers: { \"<name>\": \"read\" | \"write\" } }).\n`env`: the environment its calls name when they give none.",
           "examples": [
             {
               "source": "docs/guides/ket-to-ket.md",
@@ -16263,7 +16263,7 @@
           "kind": "property",
           "optional": false,
           "signature": "obs: ObsUtils",
-          "doc": "Traces, logs and metrics of the env and its federated sources (21 §10); needs capabilities({ obs: \"read\" }).",
+          "doc": "Traces, logs and metrics of the env and its federated sources; needs capabilities({ obs: \"read\" }).",
           "examples": [
             {
               "source": "docs/guides/opentelemetry.md",
@@ -16276,7 +16276,7 @@
           "kind": "property",
           "optional": false,
           "signature": "cloudflare: CloudflareApi",
-          "doc": "Cloudflare (28 §18.1); needs capabilities({ cloudflare: \"read\" }), setWorkerExport needs cloudflare: \"admin\".",
+          "doc": "Cloudflare; needs capabilities({ cloudflare: \"read\" }), setWorkerExport needs cloudflare: \"admin\".",
           "examples": [
             {
               "source": "docs/guides/cloudflare.md",
@@ -16289,7 +16289,7 @@
           "kind": "property",
           "optional": false,
           "signature": "surveys: SurveysUtils",
-          "doc": "Surveys linked to form platforms (14 §10.4); no capability.",
+          "doc": "Surveys linked to form platforms; no capability.",
           "examples": []
         },
         {
@@ -16297,7 +16297,7 @@
           "kind": "property",
           "optional": false,
           "signature": "cap: CapUtils",
-          "doc": "Cap, the proof-of-work CAPTCHA (12 §8); no capability.",
+          "doc": "Cap, the proof-of-work CAPTCHA; no capability.",
           "examples": [
             {
               "source": "docs/admin/integrations/cap.md",
@@ -16380,7 +16380,7 @@
           "kind": "hook",
           "optional": false,
           "signature": "transform(name: string): { get run(): HookPoint<InsightTransformContext>; set run(h: HookSlot<InsightTransformContext, InsightTransformResult>) }",
-          "doc": "Hook insights.transform:<name>, sync only, sandbox pool, no capabilities (02 §10.9).",
+          "doc": "Hook insights.transform:<name>, sync only, sandbox pool, no capabilities.",
           "examples": []
         },
         {
@@ -16396,7 +16396,7 @@
           "kind": "method",
           "optional": false,
           "signature": "export(target: { insight: string } | { dashboard: string } | { report: string }, opts: InsightExportOptions): Promise<KetFile>",
-          "doc": "A saved insight or a dashboard as a file (R-33, 15 §6), ≤ 8 MiB; pass it as Discord files or Slack attachments.",
+          "doc": "A saved insight or a dashboard as a file, ≤ 8 MiB; pass it as Discord files or Slack attachments.",
           "examples": [
             {
               "source": "docs/guides/exporting.md",

@@ -17,7 +17,7 @@
 | [`feedback`](globals.md#feedback) | [`Ket.FeedbackApi`](feedback.md#feedbackapi) |
 | [`krm`](globals.md#krm) | [`Ket.KrmApi`](krm.md#krmapi) |
 | [`railway`](globals.md#railway) | [`Ket.RailwayHooksApi`](railway.md#railwayhooksapi) |
-| [`cloudflare`](globals.md#cloudflare) | [`Ket.CloudflareHooksApi`](cloudflare.md#cloudflarehooksapi) |
+| [`cloudflare`](globals.md#cloudflare) | Hooks on your Cloudflare Workers; utils.cloudflare reads the workers, Logpush jobs and edge logs. |
 | [`ai`](globals.md#ai) | [`Ket.AiApi`](custom-apitype-conversion.md#aiapi) |
 | [`flags`](globals.md#flags) | [`Ket.FlagsApi`](flags.md#flagsapi) |
 | [`journeys`](globals.md#journeys) | [`Ket.JourneysApi`](journeys-messaging.md#journeysapi) |
@@ -45,7 +45,7 @@
 | [Common context](common-context.md) | `Invocation`, `Logger`, `BaseContext` |
 | [Direct model inference: OpenAI wire shapes, snake_case as on the wire](direct-model-inference.md) | `ChatContentPart`, `ChatToolCall`, `ChatMessage`, `ChatCompletionRequest`, `InferenceMeta`, `ChatCompletion`, `EmbeddingRequest`, `EmbeddingResult` |
 | [Registries](registries.md) | `AiApiType`, `ModelRef` |
-| [Benchmarks and provider data](benchmarks-and-provider-data.md) | `MetricPath`, `BenchmarkSource`, `AaModelBenchmarks`, `OpenRouterModelBenchmarks`, `KetBenchmark`, `ModelBenchmarks`, `ModelProperties`, `ProviderMetrics`, `ProviderRef`, `TargetRef`, `RankedList`, `SearchEngineInfo`, `SearchEnginePick`, `BenchmarksApi`, `DecidingSet`, `ModelRegistry`, `ClientRegistry` |
+| [Benchmarks and provider data (planned: absent until built)](benchmarks-and-provider-data.md) | `MetricPath`, `BenchmarkSource`, `AaModelBenchmarks`, `OpenRouterModelBenchmarks`, `KetBenchmark`, `ModelBenchmarks`, `ModelProperties`, `ProviderMetrics`, `ProviderRef`, `TargetRef`, `RankedList`, `SearchEngineInfo`, `SearchEnginePick`, `BenchmarksApi`, `DecidingSet`, `ModelRegistry`, `ClientRegistry` |
 | [Users & KV](users-kv.md) | `Device`, `OsName`, `UserOs`, `UserRef`, `User`, `HookUser`, `KvVal`, `UserKV` |
 | [Events](events.md) | `KetEvent`, `EventContext`, `TriggerOptions`, `TransformContext`, `TransformResult`, `EventsApi`, `UserLifecycleContext`, `MergeContext`, `UserDeletedContext`, `UsersApi`, `SessionContext`, `SessionsApi`, `CohortContext`, `CohortsApi` |
 | [Crash](crash.md) | `StackFrame`, `CrashException`, `CrashContext`, `Priority`, `BeforeGroupContext`, `CrashApi` |

@@ -19,7 +19,7 @@ GET /api/v1/environments/{env_id}/ai/direct-models
 | Paged | `limit` / `after` |
 | MCP tool | [`ai_direct_models_list`](../../mcp/ai.md#ai_direct_models_list) |
 
-Lists the explicit per-model direct access choices of this environment (OD-57): `<provider slug>/<upstream_model>`
+Lists the explicit per-model direct access choices of this environment: `<provider slug>/<upstream_model>`
 names set on (enabled) or off, with their client-abort behaviour. Models without a choice follow the default of
 ai_direct_models.get_default (ai_catalog.list shows the effective state). Paged by provider then model, `limit`
 (default 50) and `after`; `provider_id` narrows to one provider.

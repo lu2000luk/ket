@@ -18,7 +18,7 @@ PUT /api/v1/environments/{env_id}/ai/direct-models
 | Confirmation | production |
 | MCP tool | [`ai_direct_models_set`](../../mcp/ai.md#ai_direct_models_set) |
 
-Sets direct access to `<provider slug>/<upstream_model>` in this environment (OD-57): true on, false off, null
+Sets direct access to `<provider slug>/<upstream_model>` in this environment: true on, false off, null
 removes the choice so the model follows the default (ai_direct_models.set_default, off unless set). While on, a
 request naming that model goes straight to the provider instead of through an alias. The provider
 must be usable in the environment (a project provider serving it, or an org provider the project has not

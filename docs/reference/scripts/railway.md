@@ -60,7 +60,7 @@ interface RailwayDeployContext extends BaseContext {
   };
   /** The railway install (`int_…`) that saw it. */
   readonly integrationId: string;
-  /** The same event flat (#565): `previous` is the service's status before (any deployment). */
+  /** The same event flat: `previous` is the service's status before (any deployment). */
   readonly service: RailwayServiceView; readonly deploymentId: string; readonly status: string;
   readonly previous: string | null; readonly previousDeploymentId: string | null;
   readonly commit: string | null; readonly author: string | null; readonly message: string | null; readonly branch: string | null;

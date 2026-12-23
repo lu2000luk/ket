@@ -181,6 +181,6 @@
   },
   "fields": {
     "reason": "schema fields of Op inputs and outputs without a description: each still shows its type, required flag, enum, constraints and default; the ceiling only goes down as Op schemas gain descriptions (R-51)",
-    "max_undocumented": 13708
+    "max_undocumented": 12804
   }
 }

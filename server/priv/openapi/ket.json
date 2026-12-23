@@ -323,6 +323,7 @@
                   "x-validate": null
                 },
                 "inserted_at": {
+                  "description": "when it was created",
                   "format": "date-time",
                   "nullable": true,
                   "type": "string",
@@ -373,6 +374,7 @@
                   "x-validate": null
                 },
                 "updated_at": {
+                  "description": "when it was last changed",
                   "format": "date-time",
                   "nullable": true,
                   "type": "string",
@@ -512,6 +514,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -707,6 +710,7 @@
             "x-validate": null
           },
           "created_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -790,6 +794,7 @@
                       "x-validate": null
                     },
                     "updated_at": {
+                      "description": "when it was last changed",
                       "format": "date-time",
                       "type": "string",
                       "x-struct": null,
@@ -820,6 +825,7 @@
             "x-validate": null
           },
           "org_id": {
+            "description": "the organization it belongs to (`org_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -1052,6 +1058,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -1072,6 +1079,7 @@
             "x-validate": null
           },
           "created_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -1147,6 +1155,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -1256,12 +1265,14 @@
             "x-validate": null
           },
           "created_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -1396,6 +1407,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -1783,6 +1795,7 @@
             "items": {
               "properties": {
                 "created_at": {
+                  "description": "when it was created",
                   "format": "date-time",
                   "nullable": true,
                   "type": "string",
@@ -2477,6 +2490,7 @@
       "CrashGroupingRules": {
         "properties": {
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -2853,6 +2867,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "nullable": true,
             "type": "string",
             "x-struct": null,
@@ -2870,6 +2885,7 @@
             "x-validate": null
           },
           "project_id": {
+            "description": "the project it belongs to (`prj_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -3218,6 +3234,7 @@
                   "x-validate": null
                 },
                 "env_id": {
+                  "description": "the environment it belongs to (`env_…`)",
                   "nullable": true,
                   "type": "string",
                   "x-struct": null,
@@ -3284,6 +3301,7 @@
                   "x-validate": null
                 },
                 "project_id": {
+                  "description": "the project it belongs to (`prj_…`)",
                   "nullable": true,
                   "type": "string",
                   "x-struct": null,
@@ -3563,6 +3581,7 @@
             "x-validate": null
           },
           "created_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -3576,6 +3595,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -3716,6 +3736,7 @@
             "x-validate": null
           },
           "project_id": {
+            "description": "the project it belongs to (`prj_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -3736,6 +3757,7 @@
             "x-validate": null
           },
           "started_at": {
+            "description": "when it started",
             "format": "date-time",
             "nullable": true,
             "type": "string",
@@ -3784,6 +3806,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -4514,6 +4537,7 @@
             "x-validate": null
           },
           "created_at": {
+            "description": "when it was created",
             "format": "date-time",
             "nullable": true,
             "type": "string",
@@ -4616,6 +4640,7 @@
             "nullable": true,
             "properties": {
               "created_at": {
+                "description": "when it was created",
                 "format": "date-time",
                 "nullable": true,
                 "type": "string",
@@ -4720,6 +4745,7 @@
             "x-validate": null
           },
           "org_id": {
+            "description": "the organization it belongs to (`org_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -4853,6 +4879,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "nullable": true,
             "type": "string",
@@ -5033,6 +5060,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -5554,6 +5582,7 @@
             "x-validate": null
           },
           "inserted_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -5578,6 +5607,7 @@
             "x-validate": null
           },
           "project_id": {
+            "description": "the project it belongs to (`prj_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -5588,6 +5618,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -5658,6 +5689,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "nullable": true,
             "type": "string",
             "x-struct": null,
@@ -5670,6 +5702,7 @@
             "x-validate": null
           },
           "finished_at": {
+            "description": "when it ended",
             "format": "date-time",
             "nullable": true,
             "type": "string",
@@ -5698,6 +5731,7 @@
             "x-validate": null
           },
           "org_id": {
+            "description": "the organization it belongs to (`org_…`)",
             "nullable": true,
             "type": "string",
             "x-struct": null,
@@ -5718,6 +5752,7 @@
             "x-validate": null
           },
           "project_id": {
+            "description": "the project it belongs to (`prj_…`)",
             "nullable": true,
             "type": "string",
             "x-struct": null,
@@ -5748,6 +5783,7 @@
             "x-validate": null
           },
           "started_at": {
+            "description": "when it started",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -6200,6 +6236,7 @@
       "PrivacySettings": {
         "properties": {
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -6667,6 +6704,7 @@
             "x-validate": null
           },
           "created_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -6678,6 +6716,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -6749,11 +6788,13 @@
             "x-validate": null
           },
           "org_id": {
+            "description": "the organization it belongs to (`org_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
           },
           "project_id": {
+            "description": "the project it belongs to (`prj_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -7051,6 +7092,7 @@
                   "x-validate": null
                 },
                 "env_id": {
+                  "description": "the environment it belongs to (`env_…`)",
                   "type": "string",
                   "x-struct": null,
                   "x-validate": null
@@ -7099,6 +7141,7 @@
             "x-validate": null
           },
           "project_id": {
+            "description": "the project it belongs to (`prj_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -8045,6 +8088,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -8827,6 +8871,7 @@
             "x-validate": null
           },
           "created_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -8852,6 +8897,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -8955,6 +9001,7 @@
                 "x-validate": null
               },
               "started_at": {
+                "description": "when it started",
                 "format": "date-time",
                 "type": "string",
                 "x-struct": null,
@@ -9016,6 +9063,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -9044,6 +9092,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "nullable": true,
             "type": "string",
             "x-struct": null,
@@ -9056,6 +9105,7 @@
             "x-validate": null
           },
           "project_id": {
+            "description": "the project it belongs to (`prj_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -9217,6 +9267,7 @@
             "x-validate": null
           },
           "inserted_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -9241,6 +9292,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -9492,6 +9544,7 @@
             "x-validate": null
           },
           "finished_at": {
+            "description": "when it ended",
             "format": "date-time",
             "nullable": true,
             "type": "string",
@@ -9515,6 +9568,7 @@
             "x-validate": null
           },
           "org_id": {
+            "description": "the organization it belongs to (`org_…`)",
             "nullable": true,
             "type": "string",
             "x-struct": null,
@@ -9536,6 +9590,7 @@
             "x-validate": null
           },
           "started_at": {
+            "description": "when it started",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -9659,6 +9714,7 @@
             "items": {
               "properties": {
                 "created_at": {
+                  "description": "when it was created",
                   "format": "date-time",
                   "type": "string",
                   "x-struct": null,
@@ -9682,6 +9738,7 @@
                   "x-validate": null
                 },
                 "updated_at": {
+                  "description": "when it was last changed",
                   "format": "date-time",
                   "type": "string",
                   "x-struct": null,
@@ -9790,6 +9847,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -10000,6 +10058,7 @@
             "x-validate": null
           },
           "created_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -10142,6 +10201,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "nullable": true,
             "type": "string",
             "x-struct": null,
@@ -10160,6 +10220,7 @@
             "x-validate": null
           },
           "inserted_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -10170,6 +10231,7 @@
             "nullable": true,
             "properties": {
               "finished_at": {
+                "description": "when it ended",
                 "format": "date-time",
                 "nullable": true,
                 "type": "string",
@@ -10188,6 +10250,7 @@
                 "x-validate": null
               },
               "started_at": {
+                "description": "when it started",
                 "format": "date-time",
                 "type": "string",
                 "x-struct": null,
@@ -10223,6 +10286,7 @@
             "x-validate": null
           },
           "org_id": {
+            "description": "the organization it belongs to (`org_…`)",
             "nullable": true,
             "type": "string",
             "x-struct": null,
@@ -10235,6 +10299,7 @@
             "x-validate": null
           },
           "project_id": {
+            "description": "the project it belongs to (`prj_…`)",
             "nullable": true,
             "type": "string",
             "x-struct": null,
@@ -10269,6 +10334,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -10413,6 +10479,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -10430,6 +10497,7 @@
             "x-validate": null
           },
           "inserted_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -10491,6 +10559,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -10535,6 +10604,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -10586,6 +10656,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "nullable": true,
             "type": "string",
@@ -10905,7 +10976,7 @@
         "x-validate": null
       },
       "EnvFlag": {
-        "description": "A flag's definition plus its state in one environment (`id` = flag id); field names follow 05 §2.1",
+        "description": "A flag's definition plus its state in one environment (`id` = flag id)",
         "properties": {
           "enabled": {
             "description": "false = kill switch: off_variant is served",
@@ -10971,6 +11042,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -11106,6 +11178,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -11118,6 +11191,7 @@
             "x-validate": null
           },
           "project_id": {
+            "description": "the project it belongs to (`prj_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -11204,6 +11278,7 @@
             "x-validate": null
           },
           "created_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -11237,6 +11312,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -11286,6 +11362,7 @@
             "x-validate": null
           },
           "project_id": {
+            "description": "the project it belongs to (`prj_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -11303,6 +11380,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -11701,6 +11779,7 @@
             "x-validate": null
           },
           "inserted_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -11718,6 +11797,7 @@
             "x-validate": null
           },
           "project_id": {
+            "description": "the project it belongs to (`prj_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -11752,6 +11832,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -12085,6 +12166,7 @@
                   "x-validate": null
                 },
                 "env_id": {
+                  "description": "the environment it belongs to (`env_…`)",
                   "nullable": true,
                   "type": "string",
                   "x-struct": null,
@@ -12097,6 +12179,7 @@
                   "x-validate": null
                 },
                 "finished_at": {
+                  "description": "when it ended",
                   "format": "date-time",
                   "nullable": true,
                   "type": "string",
@@ -12125,6 +12208,7 @@
                   "x-validate": null
                 },
                 "org_id": {
+                  "description": "the organization it belongs to (`org_…`)",
                   "nullable": true,
                   "type": "string",
                   "x-struct": null,
@@ -12145,6 +12229,7 @@
                   "x-validate": null
                 },
                 "project_id": {
+                  "description": "the project it belongs to (`prj_…`)",
                   "nullable": true,
                   "type": "string",
                   "x-struct": null,
@@ -12175,6 +12260,7 @@
                   "x-validate": null
                 },
                 "started_at": {
+                  "description": "when it started",
                   "format": "date-time",
                   "type": "string",
                   "x-struct": null,
@@ -12298,6 +12384,7 @@
                   "x-validate": null
                 },
                 "inserted_at": {
+                  "description": "when it was created",
                   "format": "date-time",
                   "type": "string",
                   "x-struct": null,
@@ -12323,6 +12410,7 @@
                   "x-validate": null
                 },
                 "project_id": {
+                  "description": "the project it belongs to (`prj_…`)",
                   "type": "string",
                   "x-struct": null,
                   "x-validate": null
@@ -12470,6 +12558,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "nullable": true,
             "type": "string",
             "x-struct": null,
@@ -12501,11 +12590,13 @@
                   "x-validate": null
                 },
                 "env_id": {
+                  "description": "the environment it belongs to (`env_…`)",
                   "type": "string",
                   "x-struct": null,
                   "x-validate": null
                 },
                 "updated_at": {
+                  "description": "when it was last changed",
                   "format": "date-time",
                   "type": "string",
                   "x-struct": null,
@@ -12547,6 +12638,7 @@
                       "x-validate": null
                     },
                     "inserted_at": {
+                      "description": "when it was created",
                       "format": "date-time",
                       "type": "string",
                       "x-struct": null,
@@ -12630,6 +12722,7 @@
             "x-validate": null
           },
           "inserted_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -12670,6 +12763,7 @@
             "x-validate": null
           },
           "org_id": {
+            "description": "the organization it belongs to (`org_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -12682,6 +12776,7 @@
             "x-validate": null
           },
           "project_id": {
+            "description": "the project it belongs to (`prj_…`)",
             "nullable": true,
             "type": "string",
             "x-struct": null,
@@ -12720,6 +12815,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -12823,6 +12919,7 @@
         "description": "a monitor token's metadata (`ket_krm_`); the token itself only in a mint result",
         "properties": {
           "created_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -12922,6 +13019,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -12940,6 +13038,7 @@
             "x-validate": null
           },
           "inserted_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -12963,6 +13062,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -13894,6 +13994,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -14237,6 +14338,7 @@
             "x-validate": null
           },
           "created_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -14309,6 +14411,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -15379,6 +15482,7 @@
       "ExperimentMetric": {
         "properties": {
           "created_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -15434,11 +15538,13 @@
             "x-validate": null
           },
           "project_id": {
+            "description": "the project it belongs to (`prj_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -15651,6 +15757,7 @@
       "Insight": {
         "properties": {
           "created_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -15726,6 +15833,7 @@
             "x-validate": null
           },
           "project_id": {
+            "description": "the project it belongs to (`prj_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -15737,6 +15845,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -15779,6 +15888,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -16051,6 +16161,7 @@
             "x-validate": null
           },
           "inserted_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -16070,6 +16181,7 @@
             "x-validate": null
           },
           "project_id": {
+            "description": "the project it belongs to (`prj_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -16090,6 +16202,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -16147,6 +16260,7 @@
             "x-validate": null
           },
           "created_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -16172,6 +16286,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "nullable": true,
             "type": "string",
             "x-struct": null,
@@ -16315,6 +16430,7 @@
             "x-validate": null
           },
           "org_id": {
+            "description": "the organization it belongs to (`org_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -16360,6 +16476,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "nullable": true,
             "type": "string",
@@ -16395,6 +16512,7 @@
         "description": "a prompt label in one environment, pointing at a version",
         "properties": {
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -16416,6 +16534,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -16458,6 +16577,7 @@
             "x-validate": null
           },
           "created_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -16476,6 +16596,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -16554,6 +16675,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -18453,6 +18575,7 @@
                   "x-validate": null
                 },
                 "project_id": {
+                  "description": "the project it belongs to (`prj_…`)",
                   "type": "string",
                   "x-struct": null,
                   "x-validate": null
@@ -18700,6 +18823,7 @@
             "x-validate": null
           },
           "created_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -18717,6 +18841,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -18765,6 +18890,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -18829,6 +18955,7 @@
             "x-validate": null
           },
           "created_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -18841,6 +18968,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -18872,6 +19000,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -19075,6 +19204,7 @@
       "WebhookEndpoint": {
         "properties": {
           "created_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -19127,6 +19257,7 @@
             "x-validate": null
           },
           "org_id": {
+            "description": "the organization it belongs to (`org_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -19146,6 +19277,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -19187,6 +19319,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -19210,6 +19343,7 @@
             "x-validate": null
           },
           "inserted_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -19267,6 +19401,7 @@
             "x-validate": null
           },
           "org_id": {
+            "description": "the organization it belongs to (`org_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -19290,6 +19425,7 @@
             "x-validate": null
           },
           "project_id": {
+            "description": "the project it belongs to (`prj_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -19338,6 +19474,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -19556,6 +19693,7 @@
             "x-validate": null
           },
           "created_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -20047,6 +20185,7 @@
             "x-validate": null
           },
           "project_id": {
+            "description": "the project it belongs to (`prj_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -20350,6 +20489,7 @@
             "items": {
               "properties": {
                 "inserted_at": {
+                  "description": "when it was created",
                   "format": "date-time",
                   "type": "string",
                   "x-struct": null,
@@ -20506,6 +20646,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -20529,6 +20670,7 @@
             "x-validate": null
           },
           "inserted_at": {
+            "description": "when it was created",
             "format": "date-time",
             "nullable": true,
             "type": "string",
@@ -20659,6 +20801,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "nullable": true,
             "type": "string",
@@ -20753,6 +20896,7 @@
             "x-validate": null
           },
           "inserted_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -20775,6 +20919,7 @@
             "x-validate": null
           },
           "project_id": {
+            "description": "the project it belongs to (`prj_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -20801,6 +20946,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -20885,6 +21031,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -20911,6 +21058,7 @@
             "x-validate": null
           },
           "created_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -20953,6 +21101,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -21096,6 +21245,7 @@
                 "x-validate": null
               },
               "inserted_at": {
+                "description": "when it was created",
                 "format": "date-time",
                 "type": "string",
                 "x-struct": null,
@@ -21127,6 +21277,7 @@
                 "x-validate": null
               },
               "project_id": {
+                "description": "the project it belongs to (`prj_…`)",
                 "type": "string",
                 "x-struct": null,
                 "x-validate": null
@@ -21163,6 +21314,7 @@
                 "x-validate": null
               },
               "updated_at": {
+                "description": "when it was last changed",
                 "format": "date-time",
                 "type": "string",
                 "x-struct": null,
@@ -21219,6 +21371,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -21229,6 +21382,7 @@
             "x-validate": null
           },
           "inserted_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -21263,6 +21417,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -21799,6 +21954,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -21822,6 +21978,7 @@
             "x-validate": null
           },
           "created_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -21913,6 +22070,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -22064,6 +22222,7 @@
                   "x-validate": null
                 },
                 "env_id": {
+                  "description": "the environment it belongs to (`env_…`)",
                   "nullable": true,
                   "type": "string",
                   "x-struct": null,
@@ -22099,6 +22258,7 @@
                   "x-validate": null
                 },
                 "project_id": {
+                  "description": "the project it belongs to (`prj_…`)",
                   "nullable": true,
                   "type": "string",
                   "x-struct": null,
@@ -22349,6 +22509,7 @@
                   "x-validate": null
                 },
                 "env_id": {
+                  "description": "the environment it belongs to (`env_…`)",
                   "type": "string",
                   "x-struct": null,
                   "x-validate": null
@@ -22360,6 +22521,7 @@
                   "x-validate": null
                 },
                 "inserted_at": {
+                  "description": "when it was created",
                   "format": "date-time",
                   "nullable": true,
                   "type": "string",
@@ -22412,6 +22574,7 @@
                   "x-validate": null
                 },
                 "updated_at": {
+                  "description": "when it was last changed",
                   "format": "date-time",
                   "nullable": true,
                   "type": "string",
@@ -22559,6 +22722,7 @@
             "x-validate": null
           },
           "inserted_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -22721,6 +22885,7 @@
             "x-validate": null
           },
           "project_id": {
+            "description": "the project it belongs to (`prj_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -22765,6 +22930,7 @@
             "nullable": true,
             "properties": {
               "env_id": {
+                "description": "the environment it belongs to (`env_…`)",
                 "type": "string",
                 "x-struct": null,
                 "x-validate": null
@@ -23016,6 +23182,7 @@
                 "x-validate": null
               },
               "updated_at": {
+                "description": "when it was last changed",
                 "format": "date-time",
                 "nullable": true,
                 "type": "string",
@@ -23052,6 +23219,7 @@
             "x-validate": null
           },
           "created_at": {
+            "description": "when it was created",
             "format": "date-time",
             "nullable": true,
             "type": "string",
@@ -23377,6 +23545,7 @@
                 "x-validate": null
               },
               "project_id": {
+                "description": "the project it belongs to (`prj_…`)",
                 "nullable": true,
                 "type": "string",
                 "x-struct": null,
@@ -23507,11 +23676,13 @@
                 "x-validate": null
               },
               "org_id": {
+                "description": "the organization it belongs to (`org_…`)",
                 "type": "string",
                 "x-struct": null,
                 "x-validate": null
               },
               "project_id": {
+                "description": "the project it belongs to (`prj_…`)",
                 "nullable": true,
                 "type": "string",
                 "x-struct": null,
@@ -23707,6 +23878,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -24538,6 +24710,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "nullable": true,
             "type": "string",
@@ -24993,6 +25166,7 @@
             "x-validate": null
           },
           "inserted_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -25018,6 +25192,7 @@
             "x-validate": null
           },
           "project_id": {
+            "description": "the project it belongs to (`prj_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -25334,6 +25509,7 @@
             "x-validate": null
           },
           "inserted_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -25343,6 +25519,7 @@
             "items": {
               "properties": {
                 "env_id": {
+                  "description": "the environment it belongs to (`env_…`)",
                   "type": "string",
                   "x-struct": null,
                   "x-validate": null
@@ -25353,6 +25530,7 @@
                   "x-validate": null
                 },
                 "updated_at": {
+                  "description": "when it was last changed",
                   "format": "date-time",
                   "type": "string",
                   "x-struct": null,
@@ -25390,6 +25568,7 @@
             "x-validate": null
           },
           "project_id": {
+            "description": "the project it belongs to (`prj_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -25481,6 +25660,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -25532,6 +25712,7 @@
       "EnvironmentProtection": {
         "properties": {
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -25973,6 +26154,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -25993,6 +26175,7 @@
             "x-validate": null
           },
           "inserted_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -26019,6 +26202,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -26484,6 +26668,7 @@
       "Cohort": {
         "properties": {
           "created_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -26546,11 +26731,13 @@
             "x-validate": null
           },
           "project_id": {
+            "description": "the project it belongs to (`prj_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -27193,6 +27380,7 @@
       "AiPresetsSetLabelOutput": {
         "properties": {
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -27712,6 +27900,7 @@
             "x-validate": null
           },
           "created_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -27730,6 +27919,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -27875,6 +28065,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -28080,6 +28271,7 @@
       "JourneyVersion": {
         "properties": {
           "created_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -29303,6 +29495,7 @@
             "x-validate": null
           },
           "created_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -30072,6 +30265,7 @@
             "x-validate": null
           },
           "created_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -30089,6 +30283,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -30176,6 +30371,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -30219,6 +30415,7 @@
             "x-validate": null
           },
           "inserted_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -30320,6 +30517,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "nullable": true,
             "type": "string",
@@ -31308,6 +31506,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -32177,6 +32376,7 @@
       "FeedbackCluster": {
         "properties": {
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -32188,6 +32388,7 @@
             "x-validate": null
           },
           "inserted_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -32241,6 +32442,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -32293,6 +32495,7 @@
       "AiPresetsDeleteLabelOutput": {
         "properties": {
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -32427,6 +32630,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -32859,6 +33063,7 @@
             "x-validate": null
           },
           "created_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -32964,6 +33169,7 @@
             "x-validate": null
           },
           "project_id": {
+            "description": "the project it belongs to (`prj_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -32988,6 +33194,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -33274,6 +33481,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -33289,6 +33497,7 @@
             "x-validate": null
           },
           "inserted_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -33328,6 +33537,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -33480,6 +33690,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -33501,6 +33712,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "nullable": true,
             "type": "string",
@@ -34205,6 +34417,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -34254,6 +34467,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "nullable": true,
             "type": "string",
@@ -34367,6 +34581,7 @@
                   "x-validate": null
                 },
                 "env_id": {
+                  "description": "the environment it belongs to (`env_…`)",
                   "type": "string",
                   "x-struct": null,
                   "x-validate": null
@@ -34699,6 +34914,7 @@
             "x-validate": null
           },
           "created_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -34716,6 +34932,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -34767,6 +34984,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -35710,6 +35928,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -36462,7 +36681,7 @@
                   "x-validate": null
                 },
                 "status": {
-                  "description": "built, planned or planned (roadmap #n)",
+                  "description": "built or planned",
                   "type": "string",
                   "x-struct": null,
                   "x-validate": null
@@ -36503,6 +36722,7 @@
             "x-validate": null
           },
           "inserted_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -36535,6 +36755,7 @@
             "x-validate": null
           },
           "project_id": {
+            "description": "the project it belongs to (`prj_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -36545,6 +36766,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -37229,6 +37451,7 @@
             "items": {
               "properties": {
                 "env_id": {
+                  "description": "the environment it belongs to (`env_…`)",
                   "type": "string",
                   "x-struct": null,
                   "x-validate": null
@@ -37248,6 +37471,7 @@
             "x-validate": null
           },
           "created_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -37279,6 +37503,7 @@
             "x-validate": null
           },
           "project_id": {
+            "description": "the project it belongs to (`prj_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -37290,6 +37515,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -37394,6 +37620,7 @@
                 "x-validate": null
               },
               "inserted_at": {
+                "description": "when it was created",
                 "format": "date-time",
                 "type": "string",
                 "x-struct": null,
@@ -37425,6 +37652,7 @@
                 "x-validate": null
               },
               "project_id": {
+                "description": "the project it belongs to (`prj_…`)",
                 "type": "string",
                 "x-struct": null,
                 "x-validate": null
@@ -37461,6 +37689,7 @@
                 "x-validate": null
               },
               "updated_at": {
+                "description": "when it was last changed",
                 "format": "date-time",
                 "type": "string",
                 "x-struct": null,
@@ -37526,6 +37755,7 @@
       "BehaviorSpacesRecomputeOutput": {
         "properties": {
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -37713,6 +37943,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "nullable": true,
             "type": "string",
@@ -37766,6 +37997,7 @@
             "x-validate": null
           },
           "finished_at": {
+            "description": "when it ended",
             "format": "date-time",
             "nullable": true,
             "type": "string",
@@ -37808,6 +38040,7 @@
             "x-validate": null
           },
           "started_at": {
+            "description": "when it started",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -37856,6 +38089,7 @@
         "description": "an enrollment key (26 §9.2); the key itself only in the create result",
         "properties": {
           "created_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -37975,6 +38209,7 @@
                   "x-validate": null
                 },
                 "created_at": {
+                  "description": "when it was created",
                   "format": "date-time",
                   "type": "string",
                   "x-struct": null,
@@ -39466,6 +39701,7 @@
             "x-validate": null
           },
           "project_id": {
+            "description": "the project it belongs to (`prj_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -39476,6 +39712,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "nullable": true,
             "type": "string",
@@ -39560,6 +39797,7 @@
             "x-validate": null
           },
           "created_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -40089,6 +40327,7 @@
             "x-validate": null
           },
           "project_id": {
+            "description": "the project it belongs to (`prj_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -41397,6 +41636,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -41831,6 +42071,7 @@
             "x-validate": null
           },
           "project_id": {
+            "description": "the project it belongs to (`prj_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -41898,6 +42139,7 @@
                 "x-validate": null
               },
               "inserted_at": {
+                "description": "when it was created",
                 "format": "date-time",
                 "type": "string",
                 "x-struct": null,
@@ -41929,6 +42171,7 @@
                 "x-validate": null
               },
               "project_id": {
+                "description": "the project it belongs to (`prj_…`)",
                 "type": "string",
                 "x-struct": null,
                 "x-validate": null
@@ -41965,6 +42208,7 @@
                 "x-validate": null
               },
               "updated_at": {
+                "description": "when it was last changed",
                 "format": "date-time",
                 "type": "string",
                 "x-struct": null,
@@ -42287,6 +42531,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -42961,11 +43206,13 @@
                 "x-validate": null
               },
               "org_id": {
+                "description": "the organization it belongs to (`org_…`)",
                 "type": "string",
                 "x-struct": null,
                 "x-validate": null
               },
               "project_id": {
+                "description": "the project it belongs to (`prj_…`)",
                 "nullable": true,
                 "type": "string",
                 "x-struct": null,
@@ -43158,6 +43405,7 @@
                 "x-validate": null
               },
               "project_id": {
+                "description": "the project it belongs to (`prj_…`)",
                 "nullable": true,
                 "type": "string",
                 "x-struct": null,
@@ -43367,6 +43615,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -43519,6 +43768,7 @@
                   "x-validate": null
                 },
                 "env_id": {
+                  "description": "the environment it belongs to (`env_…`)",
                   "nullable": true,
                   "type": "string",
                   "x-struct": null,
@@ -43537,6 +43787,7 @@
                   "x-validate": null
                 },
                 "inserted_at": {
+                  "description": "when it was created",
                   "format": "date-time",
                   "type": "string",
                   "x-struct": null,
@@ -43547,6 +43798,7 @@
                   "nullable": true,
                   "properties": {
                     "finished_at": {
+                      "description": "when it ended",
                       "format": "date-time",
                       "nullable": true,
                       "type": "string",
@@ -43565,6 +43817,7 @@
                       "x-validate": null
                     },
                     "started_at": {
+                      "description": "when it started",
                       "format": "date-time",
                       "type": "string",
                       "x-struct": null,
@@ -43600,6 +43853,7 @@
                   "x-validate": null
                 },
                 "org_id": {
+                  "description": "the organization it belongs to (`org_…`)",
                   "nullable": true,
                   "type": "string",
                   "x-struct": null,
@@ -43612,6 +43866,7 @@
                   "x-validate": null
                 },
                 "project_id": {
+                  "description": "the project it belongs to (`prj_…`)",
                   "nullable": true,
                   "type": "string",
                   "x-struct": null,
@@ -43646,6 +43901,7 @@
                   "x-validate": null
                 },
                 "updated_at": {
+                  "description": "when it was last changed",
                   "format": "date-time",
                   "type": "string",
                   "x-struct": null,
@@ -43750,6 +44006,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -43773,6 +44030,7 @@
             "x-validate": null
           },
           "inserted_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -43796,6 +44054,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -44498,7 +44757,7 @@
           },
           "capabilities": {
             "additionalProperties": true,
-            "description": "11 §3.3 flags: cluster, native_ttl, insert_dedup, rollups, ...",
+            "description": "what the backend supports: cluster, native_ttl, insert_dedup, rollups, ...",
             "type": "object",
             "x-struct": null,
             "x-validate": null
@@ -44529,7 +44788,7 @@
           "freeze": {
             "properties": {
               "available": {
-                "description": "analytics.freeze exists on this build (#200)",
+                "description": "analytics.freeze exists on this build",
                 "type": "boolean",
                 "x-struct": null,
                 "x-validate": null
@@ -44689,6 +44948,7 @@
       "Connector": {
         "properties": {
           "created_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -44739,11 +44999,13 @@
             "x-validate": null
           },
           "project_id": {
+            "description": "the project it belongs to (`prj_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -46013,6 +46275,7 @@
       "Script": {
         "properties": {
           "created_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -46062,6 +46325,7 @@
             "x-validate": null
           },
           "project_id": {
+            "description": "the project it belongs to (`prj_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -46082,6 +46346,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -46602,6 +46867,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "nullable": true,
             "type": "string",
             "x-struct": null,
@@ -46668,6 +46934,7 @@
             "x-validate": null
           },
           "project_id": {
+            "description": "the project it belongs to (`prj_…`)",
             "nullable": true,
             "type": "string",
             "x-struct": null,
@@ -46738,6 +47005,7 @@
             "x-validate": null
           },
           "inserted_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -46854,6 +47122,7 @@
       "ScriptHookRegistration": {
         "properties": {
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -47735,6 +48004,7 @@
             "x-validate": null
           },
           "inserted_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -47889,6 +48159,7 @@
             "x-validate": null
           },
           "project_id": {
+            "description": "the project it belongs to (`prj_…`)",
             "nullable": true,
             "type": "string",
             "x-struct": null,
@@ -48607,6 +48878,7 @@
                 "x-validate": null
               },
               "env_id": {
+                "description": "the environment it belongs to (`env_…`)",
                 "type": "string",
                 "x-struct": null,
                 "x-validate": null
@@ -48794,6 +49066,7 @@
             "x-validate": null
           },
           "created_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -48832,6 +49105,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "nullable": true,
             "type": "string",
             "x-struct": null,
@@ -48862,6 +49136,7 @@
             "x-validate": null
           },
           "org_id": {
+            "description": "the organization it belongs to (`org_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -48880,6 +49155,7 @@
             "x-validate": null
           },
           "project_id": {
+            "description": "the project it belongs to (`prj_…`)",
             "nullable": true,
             "type": "string",
             "x-struct": null,
@@ -48942,6 +49218,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -49966,6 +50243,7 @@
       "CohortsMaterializeOutput": {
         "properties": {
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -50001,6 +50279,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -50606,6 +50885,7 @@
             "x-validate": null
           },
           "inserted_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -50630,6 +50910,7 @@
             "x-validate": null
           },
           "project_id": {
+            "description": "the project it belongs to (`prj_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -50686,6 +50967,7 @@
             "x-validate": null
           },
           "created_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -50717,11 +50999,13 @@
             "x-validate": null
           },
           "project_id": {
+            "description": "the project it belongs to (`prj_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -50781,6 +51065,7 @@
                   "x-validate": null
                 },
                 "env_id": {
+                  "description": "the environment it belongs to (`env_…`)",
                   "nullable": true,
                   "type": "string",
                   "x-struct": null,
@@ -50899,6 +51184,7 @@
             "items": {
               "properties": {
                 "created_at": {
+                  "description": "when it was created",
                   "format": "date-time",
                   "type": "string",
                   "x-struct": null,
@@ -51267,6 +51553,7 @@
             "x-validate": null
           },
           "created_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -51295,6 +51582,7 @@
             "x-validate": null
           },
           "project_id": {
+            "description": "the project it belongs to (`prj_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -51323,6 +51611,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -51358,6 +51647,7 @@
                 "x-validate": null
               },
               "created_at": {
+                "description": "when it was created",
                 "format": "date-time",
                 "type": "string",
                 "x-struct": null,
@@ -52202,6 +52492,7 @@
                               "x-validate": null
                             },
                             "started_at": {
+                              "description": "when it started",
                               "format": "date-time",
                               "type": "string",
                               "x-struct": null,
@@ -52604,6 +52895,7 @@
                   "x-validate": null
                 },
                 "updated_at": {
+                  "description": "when it was last changed",
                   "format": "date-time",
                   "nullable": true,
                   "type": "string",
@@ -52644,6 +52936,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -53187,6 +53480,7 @@
                 "x-validate": null
               },
               "inserted_at": {
+                "description": "when it was created",
                 "format": "date-time",
                 "type": "string",
                 "x-struct": null,
@@ -53204,6 +53498,7 @@
                 "x-validate": null
               },
               "project_id": {
+                "description": "the project it belongs to (`prj_…`)",
                 "type": "string",
                 "x-struct": null,
                 "x-validate": null
@@ -53238,6 +53533,7 @@
                 "x-validate": null
               },
               "updated_at": {
+                "description": "when it was last changed",
                 "format": "date-time",
                 "type": "string",
                 "x-struct": null,
@@ -53283,6 +53579,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -53541,6 +53838,7 @@
             "x-validate": null
           },
           "inserted_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -53568,11 +53866,13 @@
             "x-validate": null
           },
           "project_id": {
+            "description": "the project it belongs to (`prj_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -53682,6 +53982,7 @@
             "x-validate": null
           },
           "created_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -53700,6 +54001,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -54060,6 +54362,7 @@
             "x-validate": null
           },
           "inserted_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -54076,6 +54379,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -54389,6 +54693,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -54412,6 +54717,7 @@
             "x-validate": null
           },
           "inserted_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -54526,6 +54832,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -54558,6 +54865,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "nullable": true,
             "type": "string",
             "x-struct": null,
@@ -54624,6 +54932,7 @@
             "x-validate": null
           },
           "project_id": {
+            "description": "the project it belongs to (`prj_…`)",
             "nullable": true,
             "type": "string",
             "x-struct": null,
@@ -54760,6 +55069,7 @@
       "BehaviorSpacesStatusOutput": {
         "properties": {
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -54966,6 +55276,7 @@
                   "x-validate": null
                 },
                 "env_id": {
+                  "description": "the environment it belongs to (`env_…`)",
                   "nullable": true,
                   "type": "string",
                   "x-struct": null,
@@ -56181,6 +56492,7 @@
             "x-validate": null
           },
           "inserted_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -56203,6 +56515,7 @@
             "x-validate": null
           },
           "project_id": {
+            "description": "the project it belongs to (`prj_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -56218,6 +56531,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -56846,6 +57160,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -57120,6 +57435,7 @@
       "UiBinding": {
         "properties": {
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -57141,6 +57457,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -57183,6 +57500,7 @@
             "x-validate": null
           },
           "project_id": {
+            "description": "the project it belongs to (`prj_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -57193,6 +57511,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "nullable": true,
             "type": "string",
@@ -57578,6 +57897,7 @@
             "x-validate": null
           },
           "created_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -57597,6 +57917,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -57656,6 +57977,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -57760,6 +58082,7 @@
             "x-validate": null
           },
           "created_at": {
+            "description": "when it was created",
             "format": "date-time",
             "nullable": true,
             "type": "string",
@@ -58143,6 +58466,7 @@
             "x-validate": null
           },
           "created_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -58368,6 +58692,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -58769,6 +59094,7 @@
             "x-validate": null
           },
           "created_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -58816,6 +59142,7 @@
             "x-validate": null
           },
           "inserted_at": {
+            "description": "when it was created",
             "format": "date-time",
             "nullable": true,
             "type": "string",
@@ -58842,6 +59169,7 @@
             "items": {
               "properties": {
                 "env_id": {
+                  "description": "the environment it belongs to (`env_…`)",
                   "type": "string",
                   "x-struct": null,
                   "x-validate": null
@@ -59093,6 +59421,7 @@
                   "x-validate": null
                 },
                 "updated_at": {
+                  "description": "when it was last changed",
                   "format": "date-time",
                   "nullable": true,
                   "type": "string",
@@ -59109,6 +59438,7 @@
             "x-validate": null
           },
           "project_id": {
+            "description": "the project it belongs to (`prj_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -59164,6 +59494,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "nullable": true,
             "type": "string",
@@ -59591,6 +59922,7 @@
             "x-validate": null
           },
           "created_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -59660,6 +59992,7 @@
             "x-validate": null
           },
           "project_id": {
+            "description": "the project it belongs to (`prj_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -59706,6 +60039,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "nullable": true,
             "type": "string",
             "x-struct": null,
@@ -59718,6 +60052,7 @@
             "x-validate": null
           },
           "finished_at": {
+            "description": "when it ended",
             "format": "date-time",
             "nullable": true,
             "type": "string",
@@ -59754,6 +60089,7 @@
             "x-validate": null
           },
           "started_at": {
+            "description": "when it started",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -60081,6 +60417,7 @@
             "x-validate": null
           },
           "created_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -60146,6 +60483,7 @@
             "x-validate": null
           },
           "project_id": {
+            "description": "the project it belongs to (`prj_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -60171,6 +60509,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -60783,6 +61122,7 @@
       "RequestTraceSettings": {
         "properties": {
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "nullable": true,
             "type": "string",
             "x-struct": null,
@@ -61122,6 +61462,7 @@
                   "x-validate": null
                 },
                 "env_id": {
+                  "description": "the environment it belongs to (`env_…`)",
                   "nullable": true,
                   "type": "string",
                   "x-struct": null,
@@ -61324,6 +61665,7 @@
                   "x-validate": null
                 },
                 "project_id": {
+                  "description": "the project it belongs to (`prj_…`)",
                   "type": "string",
                   "x-struct": null,
                   "x-validate": null
@@ -61856,6 +62198,7 @@
             "x-validate": null
           },
           "created_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -61966,6 +62309,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -62006,6 +62350,7 @@
             "x-validate": null
           },
           "created_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -62017,6 +62362,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -62069,6 +62415,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -62220,6 +62567,7 @@
                 "x-validate": null
               },
               "project_id": {
+                "description": "the project it belongs to (`prj_…`)",
                 "nullable": true,
                 "type": "string",
                 "x-struct": null,
@@ -62350,11 +62698,13 @@
                 "x-validate": null
               },
               "org_id": {
+                "description": "the organization it belongs to (`org_…`)",
                 "type": "string",
                 "x-struct": null,
                 "x-validate": null
               },
               "project_id": {
+                "description": "the project it belongs to (`prj_…`)",
                 "nullable": true,
                 "type": "string",
                 "x-struct": null,
@@ -62516,6 +62866,7 @@
                   "x-validate": null
                 },
                 "inserted_at": {
+                  "description": "when it was created",
                   "format": "date-time",
                   "type": "string",
                   "x-struct": null,
@@ -62533,6 +62884,7 @@
                   "x-validate": null
                 },
                 "project_id": {
+                  "description": "the project it belongs to (`prj_…`)",
                   "type": "string",
                   "x-struct": null,
                   "x-validate": null
@@ -62567,6 +62919,7 @@
                   "x-validate": null
                 },
                 "updated_at": {
+                  "description": "when it was last changed",
                   "format": "date-time",
                   "type": "string",
                   "x-struct": null,
@@ -62765,12 +63118,14 @@
       "ExperimentLayer": {
         "properties": {
           "created_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -62809,6 +63164,7 @@
             "x-validate": null
           },
           "project_id": {
+            "description": "the project it belongs to (`prj_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -62819,6 +63175,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -62833,6 +63190,7 @@
       "Journey": {
         "properties": {
           "created_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -62858,6 +63216,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -62906,6 +63265,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -64125,6 +64485,7 @@
             "x-validate": null
           },
           "created_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -64205,11 +64566,13 @@
             "x-validate": null
           },
           "project_id": {
+            "description": "the project it belongs to (`prj_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -64381,6 +64744,7 @@
       "SecretsRevealOutput": {
         "properties": {
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -64566,6 +64930,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -65153,12 +65518,14 @@
             "x-validate": null
           },
           "created_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -65205,6 +65572,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -65257,6 +65625,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -65269,6 +65638,7 @@
             "x-validate": null
           },
           "finished_at": {
+            "description": "when it ended",
             "format": "date-time",
             "nullable": true,
             "type": "string",
@@ -65468,6 +65838,7 @@
                 "x-validate": null
               },
               "inserted_at": {
+                "description": "when it was created",
                 "format": "date-time",
                 "type": "string",
                 "x-struct": null,
@@ -65515,6 +65886,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -65553,6 +65925,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "nullable": true,
             "type": "string",
             "x-struct": null,
@@ -65565,6 +65938,7 @@
             "x-validate": null
           },
           "project_id": {
+            "description": "the project it belongs to (`prj_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -65795,6 +66169,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -65816,6 +66191,7 @@
             "x-validate": null
           },
           "finished_at": {
+            "description": "when it ended",
             "format": "date-time",
             "nullable": true,
             "type": "string",
@@ -65828,6 +66204,7 @@
             "x-validate": null
           },
           "inserted_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -65862,6 +66239,7 @@
             "x-validate": null
           },
           "started_at": {
+            "description": "when it started",
             "format": "date-time",
             "nullable": true,
             "type": "string",
@@ -66180,12 +66558,14 @@
             "x-validate": null
           },
           "created_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -66225,6 +66605,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -66273,6 +66654,7 @@
       "InAppMessage": {
         "properties": {
           "created_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -66286,6 +66668,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -66340,6 +66723,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -66428,6 +66812,7 @@
                   "x-validate": null
                 },
                 "env_id": {
+                  "description": "the environment it belongs to (`env_…`)",
                   "type": "string",
                   "x-struct": null,
                   "x-validate": null
@@ -66440,6 +66825,7 @@
                   "x-validate": null
                 },
                 "finished_at": {
+                  "description": "when it ended",
                   "format": "date-time",
                   "nullable": true,
                   "type": "string",
@@ -67278,6 +67664,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -67598,6 +67985,7 @@
             "x-validate": null
           },
           "created_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -67617,6 +68005,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -67702,6 +68091,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -68029,6 +68419,7 @@
                   "x-validate": null
                 },
                 "created_at": {
+                  "description": "when it was created",
                   "format": "date-time",
                   "type": "string",
                   "x-struct": null,
@@ -68753,6 +69144,7 @@
         "description": "a project secret's metadata; the value is never part of it",
         "properties": {
           "created_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -68776,11 +69168,13 @@
             "x-validate": null
           },
           "project_id": {
+            "description": "the project it belongs to (`prj_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -68796,6 +69190,7 @@
                   "x-validate": null
                 },
                 "env_id": {
+                  "description": "the environment it belongs to (`env_…`)",
                   "type": "string",
                   "x-struct": null,
                   "x-validate": null
@@ -68813,6 +69208,7 @@
                   "x-validate": null
                 },
                 "updated_at": {
+                  "description": "when it was last changed",
                   "format": "date-time",
                   "type": "string",
                   "x-struct": null,
@@ -68842,6 +69238,7 @@
         "description": "a project config var with its value in each environment that sets one",
         "properties": {
           "created_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -68871,6 +69268,7 @@
             "x-validate": null
           },
           "project_id": {
+            "description": "the project it belongs to (`prj_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -68888,6 +69286,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -68897,11 +69296,13 @@
             "items": {
               "properties": {
                 "env_id": {
+                  "description": "the environment it belongs to (`env_…`)",
                   "type": "string",
                   "x-struct": null,
                   "x-validate": null
                 },
                 "updated_at": {
+                  "description": "when it was last changed",
                   "format": "date-time",
                   "type": "string",
                   "x-struct": null,
@@ -68961,6 +69362,7 @@
                   "x-validate": null
                 },
                 "env_id": {
+                  "description": "the environment it belongs to (`env_…`)",
                   "nullable": true,
                   "type": "string",
                   "x-struct": null,
@@ -68997,6 +69399,7 @@
                   "x-validate": null
                 },
                 "project_id": {
+                  "description": "the project it belongs to (`prj_…`)",
                   "nullable": true,
                   "type": "string",
                   "x-struct": null,
@@ -69160,6 +69563,7 @@
                   "x-validate": null
                 },
                 "created_at": {
+                  "description": "when it was created",
                   "format": "date-time",
                   "type": "string",
                   "x-struct": null,
@@ -70098,6 +70502,7 @@
                 "x-validate": null
               },
               "inserted_at": {
+                "description": "when it was created",
                 "format": "date-time",
                 "type": "string",
                 "x-struct": null,
@@ -70129,6 +70534,7 @@
                 "x-validate": null
               },
               "project_id": {
+                "description": "the project it belongs to (`prj_…`)",
                 "type": "string",
                 "x-struct": null,
                 "x-validate": null
@@ -70165,6 +70571,7 @@
                 "x-validate": null
               },
               "updated_at": {
+                "description": "when it was last changed",
                 "format": "date-time",
                 "type": "string",
                 "x-struct": null,
@@ -70263,12 +70670,14 @@
             "x-validate": null
           },
           "created_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -70308,6 +70717,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -70444,6 +70854,7 @@
             "x-validate": null
           },
           "created_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -70455,6 +70866,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -70466,6 +70878,7 @@
             "x-validate": null
           },
           "finished_at": {
+            "description": "when it ended",
             "format": "date-time",
             "nullable": true,
             "type": "string",
@@ -70643,6 +71056,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "nullable": true,
             "type": "string",
             "x-struct": null,
@@ -70693,11 +71107,13 @@
             "x-validate": null
           },
           "org_id": {
+            "description": "the organization it belongs to (`org_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
           },
           "project_id": {
+            "description": "the project it belongs to (`prj_…`)",
             "nullable": true,
             "type": "string",
             "x-struct": null,
@@ -70734,6 +71150,7 @@
             "x-validate": null
           },
           "started_at": {
+            "description": "when it started",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -70822,6 +71239,7 @@
             "x-validate": null
           },
           "created_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -70888,6 +71306,7 @@
       "BehaviorSpace": {
         "properties": {
           "created_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -70939,11 +71358,13 @@
             "x-validate": null
           },
           "project_id": {
+            "description": "the project it belongs to (`prj_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -71197,6 +71618,7 @@
                   "x-validate": null
                 },
                 "finished_at": {
+                  "description": "when it ended",
                   "format": "date-time",
                   "nullable": true,
                   "type": "string",
@@ -71220,6 +71642,7 @@
                   "x-validate": null
                 },
                 "org_id": {
+                  "description": "the organization it belongs to (`org_…`)",
                   "nullable": true,
                   "type": "string",
                   "x-struct": null,
@@ -71241,6 +71664,7 @@
                   "x-validate": null
                 },
                 "started_at": {
+                  "description": "when it started",
                   "format": "date-time",
                   "type": "string",
                   "x-struct": null,
@@ -71809,6 +72233,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -71819,6 +72244,7 @@
             "x-validate": null
           },
           "inserted_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -71882,6 +72308,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -71921,6 +72348,7 @@
             "x-validate": null
           },
           "inserted_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -71937,6 +72365,7 @@
             "x-validate": null
           },
           "project_id": {
+            "description": "the project it belongs to (`prj_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -71989,6 +72418,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -72020,6 +72450,7 @@
             "x-validate": null
           },
           "created_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -72039,6 +72470,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -72138,6 +72570,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -72188,6 +72621,7 @@
             "x-validate": null
           },
           "created_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -72295,6 +72729,7 @@
             "x-validate": null
           },
           "project_id": {
+            "description": "the project it belongs to (`prj_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -72310,6 +72745,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -72410,6 +72846,7 @@
                   "x-validate": null
                 },
                 "updated_at": {
+                  "description": "when it was last changed",
                   "format": "date-time",
                   "type": "string",
                   "x-struct": null,
@@ -72585,6 +73022,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -73043,6 +73481,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -73076,6 +73515,7 @@
             "x-validate": null
           },
           "inserted_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -73135,6 +73575,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -73461,6 +73902,7 @@
             "x-validate": null
           },
           "project_id": {
+            "description": "the project it belongs to (`prj_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -73697,6 +74139,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "nullable": true,
             "type": "string",
             "x-struct": null,
@@ -73735,6 +74178,7 @@
             "x-validate": null
           },
           "inserted_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -73787,11 +74231,13 @@
             "x-validate": null
           },
           "org_id": {
+            "description": "the organization it belongs to (`org_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
           },
           "project_id": {
+            "description": "the project it belongs to (`prj_…`)",
             "nullable": true,
             "type": "string",
             "x-struct": null,
@@ -73961,6 +74407,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -74062,6 +74509,7 @@
                 "x-validate": null
               },
               "inserted_at": {
+                "description": "when it was created",
                 "format": "date-time",
                 "type": "string",
                 "x-struct": null,
@@ -74093,6 +74541,7 @@
                 "x-validate": null
               },
               "project_id": {
+                "description": "the project it belongs to (`prj_…`)",
                 "type": "string",
                 "x-struct": null,
                 "x-validate": null
@@ -74129,6 +74578,7 @@
                 "x-validate": null
               },
               "updated_at": {
+                "description": "when it was last changed",
                 "format": "date-time",
                 "type": "string",
                 "x-struct": null,
@@ -74419,6 +74869,7 @@
             "x-validate": null
           },
           "created_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -74515,12 +74966,14 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
             "x-validate": null
           },
           "inserted_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -74638,6 +75091,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -74969,6 +75423,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -74995,6 +75450,7 @@
             "x-validate": null
           },
           "created_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -75049,6 +75505,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -75216,6 +75673,7 @@
                   "x-validate": null
                 },
                 "finished_at": {
+                  "description": "when it ended",
                   "format": "date-time",
                   "nullable": true,
                   "type": "string",
@@ -75229,6 +75687,7 @@
                   "x-validate": null
                 },
                 "inserted_at": {
+                  "description": "when it was created",
                   "format": "date-time",
                   "type": "string",
                   "x-struct": null,
@@ -75316,6 +75775,7 @@
                 "x-validate": null
               },
               "inserted_at": {
+                "description": "when it was created",
                 "format": "date-time",
                 "type": "string",
                 "x-struct": null,
@@ -75347,6 +75807,7 @@
                 "x-validate": null
               },
               "project_id": {
+                "description": "the project it belongs to (`prj_…`)",
                 "type": "string",
                 "x-struct": null,
                 "x-validate": null
@@ -75383,6 +75844,7 @@
                 "x-validate": null
               },
               "updated_at": {
+                "description": "when it was last changed",
                 "format": "date-time",
                 "type": "string",
                 "x-struct": null,
@@ -75447,6 +75909,7 @@
                   "x-validate": null
                 },
                 "env_id": {
+                  "description": "the environment it belongs to (`env_…`)",
                   "nullable": true,
                   "type": "string",
                   "x-struct": null,
@@ -75722,6 +76185,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -75751,6 +76215,7 @@
             "x-validate": null
           },
           "inserted_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -75862,6 +76327,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -76306,6 +76772,7 @@
             "x-validate": null
           },
           "created_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -76318,6 +76785,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -76347,6 +76815,7 @@
             "x-validate": null
           },
           "finished_at": {
+            "description": "when it ended",
             "format": "date-time",
             "nullable": true,
             "type": "string",
@@ -77637,6 +78106,7 @@
                   "x-validate": null
                 },
                 "inserted_at": {
+                  "description": "when it was created",
                   "format": "date-time",
                   "type": "string",
                   "x-struct": null,
@@ -77727,6 +78197,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -77738,6 +78209,7 @@
             "x-validate": null
           },
           "inserted_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -77768,6 +78240,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -78309,6 +78782,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -78319,6 +78793,7 @@
             "x-validate": null
           },
           "inserted_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -78376,6 +78851,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -78454,6 +78930,7 @@
             "x-validate": null
           },
           "project_id": {
+            "description": "the project it belongs to (`prj_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -78495,6 +78972,7 @@
                   "x-validate": null
                 },
                 "inserted_at": {
+                  "description": "when it was created",
                   "format": "date-time",
                   "type": "string",
                   "x-struct": null,
@@ -78740,6 +79218,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -78824,6 +79303,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -79016,6 +79496,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -79405,6 +79886,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -79428,6 +79910,7 @@
             "x-validate": null
           },
           "inserted_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -79497,6 +79980,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -80046,6 +80530,7 @@
                 "x-validate": null
               },
               "inserted_at": {
+                "description": "when it was created",
                 "format": "date-time",
                 "nullable": true,
                 "type": "string",
@@ -80096,6 +80581,7 @@
                 "x-validate": null
               },
               "updated_at": {
+                "description": "when it was last changed",
                 "format": "date-time",
                 "nullable": true,
                 "type": "string",
@@ -80119,6 +80605,7 @@
       "OrgMember": {
         "properties": {
           "created_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -80139,6 +80626,7 @@
             "items": {
               "properties": {
                 "project_id": {
+                  "description": "the project it belongs to (`prj_…`)",
                   "type": "string",
                   "x-struct": null,
                   "x-validate": null
@@ -80533,6 +81021,7 @@
             "x-validate": null
           },
           "created_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -80550,6 +81039,7 @@
             "x-validate": null
           },
           "env_id": {
+            "description": "the environment it belongs to (`env_…`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -80689,6 +81179,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "when it was last changed",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -243101,7 +243592,7 @@
     "/api/v1/environments/{env_id}/ad-spend/query": {
       "post": {
         "callbacks": {},
-        "description": "Raw ad spend aggregates of the environment from `from` to `to` (inclusive, platform reporting days) by\ngroup_by: platform, source, campaign, ad_group, ad, date (none: one total). Each row has spend and the\nplatform-reported conversion value in the env's reporting currency, impressions, clicks and platform\nconversions; sources narrows to some sources. At most 10 000 groups. For ROAS with Ket's own attribution use\nad_spend.report (#423).\n",
+        "description": "Raw ad spend aggregates of the environment from `from` to `to` (inclusive, platform reporting days) by\ngroup_by: platform, source, campaign, ad_group, ad, date (none: one total). Each row has spend and the\nplatform-reported conversion value in the env's reporting currency, impressions, clicks and platform\nconversions; sources narrows to some sources. At most 10 000 groups. For ROAS with Ket's own attribution use\nad_spend.report.\n",
         "operationId": "ad_spend.query",
         "parameters": [
           {

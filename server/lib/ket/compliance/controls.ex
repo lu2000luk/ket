@@ -7,7 +7,7 @@ defmodule Ket.Compliance.Controls do
   each other.
 
   Each control: `id`, `tsc` (SOC 2 Trust Services Criteria), `iso` (ISO/IEC 27001:2022 Annex A), `area`, `control`
-  (what Ket provides), `status` (`:built`, `:planned` or `{:planned, roadmap row}`) and `evidence` (files of the pack).
+  (what Ket provides), `status` (`:built` or `:planned`) and `evidence` (files of the pack).
   """
 
   @controls [
@@ -28,7 +28,7 @@ defmodule Ket.Compliance.Controls do
       iso: ["A.5.16", "A.8.5"],
       area: "Single sign-on",
       control: "OIDC SSO with per-org enforcement (`require_sso`)",
-      status: {:planned, 126},
+      status: :built,
       evidence: ["members.json"]
     },
     %{
@@ -320,7 +320,6 @@ defmodule Ket.Compliance.Controls do
 
   defp status_text(:built), do: "built"
   defp status_text(:planned), do: "planned"
-  defp status_text({:planned, row}), do: "planned (roadmap ##{row})"
 
   defp files(names), do: Enum.map_join(names, ", ", &"`#{&1}`")
 end

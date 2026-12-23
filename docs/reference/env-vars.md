@@ -263,7 +263,7 @@ docker compose exec ket /opt/ket/bin/ket-entry doctor
 | <a id="ket_legal_assist_docx_max_mb"></a>`KET_LEGAL_ASSIST_DOCX_MAX_MB` | integer ≥ 1 | `16` | legal helper: most text parts of a DOCX unpacked, MiB (1..64) |
 | <a id="ket_legal_assist_per_minute"></a>`KET_LEGAL_ASSIST_PER_MINUTE` | integer ≥ 1 | `10` | legal helper: calls per member and minute (1..1000) |
 | <a id="ket_legal_assist_timeout_s"></a>`KET_LEGAL_ASSIST_TIMEOUT_S` | integer ≥ 1 | `300` | legal helper: how long one model answer may take, seconds (10..1800) |
-| <a id="ket_external_hook_max_bytes"></a>`KET_EXTERNAL_HOOK_MAX_BYTES` | integer ≥ 1 | `262144` | external scripts (n8n, Node-RED, Activepieces, Windmill, any workflow; 12 §5): largest request body; a longer ctx is cut and carries a single-use ctx_url. |
+| <a id="ket_external_hook_max_bytes"></a>`KET_EXTERNAL_HOOK_MAX_BYTES` | integer ≥ 1 | `262144` | external scripts (n8n, Node-RED, Activepieces, Windmill, any workflow): largest request body; a longer ctx is cut and carries a single-use ctx_url. |
 | <a id="ket_external_hook_ctx_ttl_s"></a>`KET_EXTERNAL_HOOK_CTX_TTL_S` | integer ≥ 1 | `900` | how long that ctx_url works, seconds. |
 | <a id="ket_external_hook_max_timeout_ms"></a>`KET_EXTERNAL_HOOK_MAX_TIMEOUT_MS` | integer ≥ 1 | `30000` | the longest timeout_ms an external script may ask for. |
 | <a id="ket_git_test_max_cases"></a>`KET_GIT_TEST_MAX_CASES` | integer ≥ 1 | `200` | the most test cases the ket.tests.json of one script may hold (projects whose primary repository is on a forge) |

@@ -8,6 +8,7 @@ export interface Schemas {
     actor_key_id?: string | null;
     /** the dashboard page that decides it */
     approve_url?: string;
+    /** when it was created */
     created_at?: string;
     decided_at?: string | null;
     decided_by?: string | null;
@@ -16,6 +17,7 @@ export interface Schemas {
     decision_note?: string | null;
     /** `{output}` of the Op's dry run, when it has one */
     dry_run?: { [key: string]: unknown };
+    /** the environment it belongs to (`env_…`) */
     env_id?: string | null;
     expires_at?: string;
     /** `prp_` id */
@@ -24,9 +26,11 @@ export interface Schemas {
     input?: { [key: string]: unknown };
     /** the Op that waits for a human, e.g. flags.update */
     op?: string;
+    /** the organization it belongs to (`org_…`) */
     org_id?: string;
     /** how a human confirms it (07 §4.7) */
     policy?: "card" | "card_typed" | "form" | "url" | "second_member";
+    /** the project it belongs to (`prj_…`) */
     project_id?: string | null;
     /** the member the call acts for */
     requested_for?: string | null;
@@ -37,6 +41,7 @@ export interface Schemas {
     status?: "pending" | "approved" | "applied" | "failed" | "rejected" | "expired" | "undone";
     /** the Op the client called (ops.call wraps the gated op) */
     tool?: string;
+    /** when it was last changed */
     updated_at?: string;
   };
   AdCampaignMap: {
@@ -45,10 +50,12 @@ export interface Schemas {
     created_by?: string;
     enabled: boolean;
     id: string;
+    /** when it was created */
     inserted_at?: string;
     name?: string | null;
     platform?: string | null;
     source_id?: string | null;
+    /** when it was last changed */
     updated_at?: string;
     utm_campaign?: string | null;
     utm_id?: string | null;
@@ -150,6 +157,7 @@ export interface Schemas {
     /** backfill: next window start */
     cursor?: { [key: string]: unknown };
     error?: string | null;
+    /** when it ended */
     finished_at?: string | null;
     /** `isr_` run id */
     id?: string;
@@ -157,6 +165,7 @@ export interface Schemas {
     kind?: "sync" | "backfill" | "upload" | "repin" | "recompute_fx";
     params?: { [key: string]: unknown };
     source_id?: string;
+    /** when it started */
     started_at?: string;
     /** rows read, written and rejected, errors (upload: file lines), calls, rate-limit waits, window */
     stats?: { [key: string]: unknown };
@@ -181,10 +190,12 @@ export interface Schemas {
     api_version_sunset?: string | null;
     column_map?: { [key: string]: unknown };
     conversions?: { [key: string]: unknown };
+    /** when it was created */
     created_at?: string;
     created_by?: string;
     currency?: string | null;
     enabled?: boolean;
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     failures?: number;
     /** kind object_store: provider, bucket, prefix, glob, format, pick */
@@ -217,6 +228,7 @@ export interface Schemas {
     /** kind table: {table} */
     table?: { [key: string]: unknown } | null;
     template?: string | null;
+    /** when it was last changed */
     updated_at?: string;
     url?: string | null;
   };
@@ -342,14 +354,17 @@ export interface Schemas {
   };
   AdhocExport: {
     bytes?: number | null;
+    /** when it was created */
     created_at?: string;
     created_by?: string | null;
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     error?: string | null;
     expired?: boolean;
     /** the file is deleted after this */
     expires_at?: string | null;
     filename?: string;
+    /** when it ended */
     finished_at?: string | null;
     format?: "csv" | "jsonl" | "parquet" | "json" | "xlsx" | "svg" | "png" | "pdf" | "zip";
     /** `exr_` id */
@@ -487,11 +502,13 @@ export interface Schemas {
     cache_read_tokens?: number;
     completed_at?: string | null;
     cost_micros?: number;
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     error?: { [key: string]: unknown } | null;
     /** `agr_...` */
     id?: string;
     input_tokens?: number;
+    /** when it was created */
     inserted_at?: string;
     kind?: "chat" | "api" | "background" | "automation" | "eval" | "subrun";
     /** seq of the last persisted event */
@@ -501,11 +518,13 @@ export interface Schemas {
     /** ket.agent.fast | ket.agent.smart */
     model_alias?: string;
     model_mode?: "fast" | "smart";
+    /** the organization it belongs to (`org_…`) */
     org_id?: string;
     output_tokens?: number;
     /** what a waiting run waits on: {turn, calls: [{call_id, tool, op, input, risk}], ask} */
     pending?: { [key: string]: unknown } | null;
     plan_first?: boolean;
+    /** the project it belongs to (`prj_…`) */
     project_id?: string;
     /** `req_...` of the request that started the run (its kept request trace) */
     request_id?: string | null;
@@ -514,6 +533,7 @@ export interface Schemas {
     title?: string | null;
     tool_calls?: number;
     turns?: number;
+    /** when it was last changed */
     updated_at?: string;
   };
   AgentRunsListOutput: {
@@ -532,10 +552,12 @@ export interface Schemas {
     default_params?: { [key: string]: unknown };
     description?: string | null;
     id?: string | null;
+    /** when it was created */
     inserted_at?: string | null;
     /** model kind served (04 §24.1), default chat */
     kind?: "chat" | "embedding" | "rerank" | "image" | "video" | "tts" | "stt" | "decision";
     mappings?: Array<{
+      /** the environment it belongs to (`env_…`) */
       env_id?: string;
       on_client_abort?: "cancel" | "drain";
       on_client_abort_when?: string | null;
@@ -586,8 +608,10 @@ export interface Schemas {
         weight?: number;
       }>;
       total_timeout_ms?: number;
+      /** when it was last changed */
       updated_at?: string | null;
     }>;
+    /** the project it belongs to (`prj_…`) */
     project_id?: string;
     /** capabilities every target's catalog row must have */
     requires?: Array<"tools" | "vision" | "pdf" | "audio" | "video" | "json_schema" | "reasoning" | "forced_tool_choice" | "sampling_params" | "mid_conversation_system" | "budget_tokens" | "mid_conversation_effort" | "thinking_required" | "supports_rerank">;
@@ -595,6 +619,7 @@ export interface Schemas {
     reserved?: boolean;
     slug?: string;
     tags?: Array<string>;
+    /** when it was last changed */
     updated_at?: string | null;
     /** free text for model choice, e.g. "Strong reasoning, slow" (feeds forDeciding and ket.auto) */
     usage_description?: string | null;
@@ -623,6 +648,7 @@ export interface Schemas {
   AiAliasesSetTargetsOutput: {
     alias?: string;
     mapping?: {
+      /** the environment it belongs to (`env_…`) */
       env_id?: string;
       on_client_abort?: "cancel" | "drain";
       on_client_abort_when?: string | null;
@@ -673,6 +699,7 @@ export interface Schemas {
         weight?: number;
       }>;
       total_timeout_ms?: number;
+      /** when it was last changed */
       updated_at?: string | null;
     } | null;
     warnings?: Array<string>;
@@ -721,8 +748,10 @@ export interface Schemas {
     action?: string;
     alert_thresholds?: Array<number>;
     enabled?: boolean;
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     id?: string;
+    /** when it was created */
     inserted_at?: string;
     limit_cost_micros?: number | null;
     limit_tokens?: number | null;
@@ -731,6 +760,7 @@ export interface Schemas {
     period?: "minute" | "hour" | "day" | "week" | "month" | "year";
     scope?: "env" | "key" | "user" | "alias" | "cohort";
     scope_id?: string | null;
+    /** when it was last changed */
     updated_at?: string;
   };
   AiBudgetsListOutput: {
@@ -847,8 +877,10 @@ export interface Schemas {
   };
   AiCatalogOverrideOutput: {
     data?: { [key: string]: unknown } | null;
+    /** the project it belongs to (`prj_…`) */
     project_id?: string;
     provider_id?: string;
+    /** when it was last changed */
     updated_at?: string | null;
     upstream_model?: string;
   };
@@ -871,6 +903,7 @@ export interface Schemas {
     cache_savings_micros?: number | null;
     effort_override?: string | null;
     ended_at?: string | null;
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     /** the app's conversation id */
     external_id?: string | null;
@@ -914,9 +947,11 @@ export interface Schemas {
     effective?: boolean;
     /** the environment's override; null inherits the project's */
     env?: boolean | null;
+    /** the environment it belongs to (`env_…`) */
     env_id?: string | null;
     /** the project's value (default true) */
     project?: boolean;
+    /** the project it belongs to (`prj_…`) */
     project_id?: string;
   };
   AiConversationsListOutput: {
@@ -937,15 +972,18 @@ export interface Schemas {
     effective?: boolean;
     /** the environment's override; null inherits the project's */
     env?: boolean | null;
+    /** the environment it belongs to (`env_…`) */
     env_id?: string | null;
     /** the project's value (default false) */
     project?: boolean;
+    /** the project it belongs to (`prj_…`) */
     project_id?: string;
   };
   /** the direct access choice for `<provider slug>/<upstream_model>` in one environment (OD-57) */
   AiDirectModel: {
     /** whether direct access is on */
     enabled?: boolean;
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     /** false: no per-model choice, the model follows the project/env default */
     explicit?: boolean;
@@ -954,6 +992,7 @@ export interface Schemas {
       when: string;
     } | null;
     provider_id?: string;
+    /** when it was last changed */
     updated_at?: string | null;
     upstream_model?: string;
   };
@@ -977,6 +1016,7 @@ export interface Schemas {
   AiEvalDataset: {
     description?: string | null;
     id?: string;
+    /** when it was created */
     inserted_at?: string;
     item_count?: number;
     /** the last job writing into it: {kind: hf_import | preprocess, status: queued | running | done | failed, total, done, added, skipped, error, started_at, finished_at} */
@@ -984,8 +1024,10 @@ export interface Schemas {
     name?: string;
     /** where the items came from: {kind: huggingface, dataset, config, split, public, url} or {kind: preprocess, from, from_slug, script} */
     origin?: { [key: string]: unknown } | null;
+    /** the project it belongs to (`prj_…`) */
     project_id?: string;
     slug?: string;
+    /** when it was last changed */
     updated_at?: string;
   };
   AiEvalDatasetsAddItemsOutput: {
@@ -1057,6 +1099,7 @@ export interface Schemas {
     expected?: string | null;
     id?: string;
     input?: { [key: string]: unknown };
+    /** when it was created */
     inserted_at?: string;
     metadata?: { [key: string]: unknown };
     source?: string;
@@ -1092,17 +1135,21 @@ export interface Schemas {
     cost_micros?: number;
     created_by?: string;
     dataset_id?: string;
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     error?: string | null;
     evaluator_ids?: Array<string>;
+    /** when it ended */
     finished_at?: string | null;
     id?: string;
+    /** when it was created */
     inserted_at?: string;
     items_done?: number;
     items_total?: number;
     max_items?: number | null;
     name?: string | null;
     params?: { [key: string]: unknown };
+    /** when it started */
     started_at?: string | null;
     status?: "queued" | "running" | "completed" | "capped" | "canceled" | "failed";
     subjects?: Array<{ [key: string]: unknown }>;
@@ -1130,11 +1177,14 @@ export interface Schemas {
   AiEvaluator: {
     config?: { [key: string]: unknown };
     id?: string;
+    /** when it was created */
     inserted_at?: string;
     kind?: "exact" | "regex" | "contains" | "json_schema" | "llm_judge" | "script";
     name?: string;
+    /** the project it belongs to (`prj_…`) */
     project_id?: string;
     slug?: string;
+    /** when it was last changed */
     updated_at?: string;
   };
   AiEvaluatorsListOutput: {
@@ -1167,13 +1217,16 @@ export interface Schemas {
     check_kind?: "pii" | "regex_deny" | "max_input_tokens" | "max_cost_micros" | "json_schema" | "moderation" | "prompt_injection_heuristic";
     config?: { [key: string]: unknown };
     enabled?: boolean;
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     id?: string;
+    /** when it was created */
     inserted_at?: string;
     name?: string;
     position?: number;
     stage?: "pre" | "post";
     stream_mode?: "flag" | "buffered";
+    /** when it was last changed */
     updated_at?: string;
   };
   AiGuardrailsListOutput: {
@@ -1191,12 +1244,14 @@ export interface Schemas {
     callback_url?: string | null;
     completed_at?: string | null;
     cost_micros?: number | null;
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     error?: { [key: string]: unknown } | null;
     /** reserved against budgets while open */
     est_cost_micros?: number;
     expires_at?: string;
     id?: string;
+    /** when it was created */
     inserted_at?: string;
     key_id?: string;
     key_kind?: "sk" | "vk";
@@ -1216,6 +1271,7 @@ export interface Schemas {
     progress?: number | null;
     provider_id?: string;
     status?: "queued" | "in_progress" | "completed" | "failed" | "cancelled" | "expired";
+    /** when it was last changed */
     updated_at?: string;
     upstream_job_id?: string | null;
     upstream_model?: string;
@@ -1229,13 +1285,16 @@ export interface Schemas {
   /** an online eval: a sampled share of live requests scored asynchronously (04 §15.3) */
   AiOnlineEval: {
     enabled?: boolean;
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     evaluator_ids?: Array<string>;
     id?: string;
+    /** when it was created */
     inserted_at?: string;
     models?: Array<string>;
     name?: string;
     sample_rate?: number;
+    /** when it was last changed */
     updated_at?: string;
   };
   AiOnlineEvalsListOutput: {
@@ -1274,10 +1333,13 @@ export interface Schemas {
   AiPreset: {
     description?: string | null;
     id?: string;
+    /** when it was created */
     inserted_at?: string;
     labels?: Array<{
+      /** the environment it belongs to (`env_…`) */
       env_id?: string;
       label?: string;
+      /** when it was last changed */
       updated_at?: string;
       version?: number;
     }>;
@@ -1285,6 +1347,7 @@ export interface Schemas {
     name?: string;
     /** the version's change note */
     note?: string | null;
+    /** the project it belongs to (`prj_…`) */
     project_id?: string;
     template?: {
       /** guardrail ids or names; a request cannot remove them */
@@ -1302,11 +1365,13 @@ export interface Schemas {
       system?: string;
       transforms?: Array<string>;
     };
+    /** when it was last changed */
     updated_at?: string;
     /** the version shown */
     version?: number;
   };
   AiPresetsDeleteLabelOutput: {
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     label?: string;
     preset?: string;
@@ -1334,6 +1399,7 @@ export interface Schemas {
     variant?: string | null;
   };
   AiPresetsSetLabelOutput: {
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     label?: string;
     preset?: string;
@@ -1344,6 +1410,7 @@ export interface Schemas {
     /** pass as `after` for the next page; null on the last page */
     next?: string | null;
     versions?: Array<{
+      /** when it was created */
       inserted_at?: string;
       note?: string | null;
       template?: {
@@ -1369,23 +1436,28 @@ export interface Schemas {
   AiPrompt: {
     description?: string | null;
     id?: string;
+    /** when it was created */
     inserted_at?: string;
     labels?: Array<Schemas["AiPromptLabel"]>;
     latest_version?: number;
+    /** the project it belongs to (`prj_…`) */
     project_id?: string;
     slug?: string;
     /** managed: messages, variables and a model, called as ket/prompt:<slug>; basic: a text included in system prompts as %{ket:prompts:<slug>} */
     type?: "managed" | "basic";
+    /** when it was last changed */
     updated_at?: string;
     /** what a type change did (ai_prompts.update only) */
     warnings?: Array<string>;
   };
   /** a prompt label in one environment, pointing at a version */
   AiPromptLabel: {
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     label?: string;
     previous_version_id?: string | null;
     prompt_id?: string;
+    /** when it was last changed */
     updated_at?: string;
     version?: number | null;
     version_id?: string;
@@ -1397,6 +1469,7 @@ export interface Schemas {
     content?: string | null;
     created_by?: string;
     id?: string;
+    /** when it was created */
     inserted_at?: string;
     /** null for a basic version */
     model?: string | null;
@@ -1442,6 +1515,7 @@ export interface Schemas {
     api_type?: "openrouter" | "anthropic" | "google" | "openai" | "custom";
     auth?: "default" | "none";
     base_url?: string;
+    /** when it was created */
     created_at?: string;
     disabled?: boolean;
     /** org provider under a project scope: env ids the project disabled it in (null = all) */
@@ -1463,11 +1537,13 @@ export interface Schemas {
         env_id?: string | null;
         /** 8 hex chars of sha256(key) */
         fingerprint?: string;
+        /** when it was last changed */
         updated_at?: string;
         version?: number;
       }>;
     } | null;
     name?: string;
+    /** the organization it belongs to (`org_…`) */
     org_id?: string;
     /** org provider under a project scope: the project provider with the same slug */
     overridden_by?: string | null;
@@ -1521,6 +1597,7 @@ export interface Schemas {
     };
     /** prefix of direct model names `<slug>/<model>` */
     slug?: string;
+    /** when it was last changed */
     updated_at?: string;
   };
   AiProvidersListOutput: {
@@ -1678,15 +1755,18 @@ export interface Schemas {
   AiRateLimit: {
     concurrency?: number | null;
     enabled?: boolean;
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     global?: boolean;
     id?: string;
+    /** when it was created */
     inserted_at?: string;
     name?: string;
     rpm?: number | null;
     scope?: "env" | "key" | "user";
     scope_id?: string | null;
     tpm?: number | null;
+    /** when it was last changed */
     updated_at?: string;
   };
   AiRateLimitsListOutput: {
@@ -1774,9 +1854,11 @@ export interface Schemas {
     effective?: "off" | "on" | "reject";
     /** the environment's override; null inherits the project's */
     env?: "off" | "on" | "reject" | null;
+    /** the environment it belongs to (`env_…`) */
     env_id?: string | null;
     /** the project's mode (default off) */
     project?: "off" | "on" | "reject";
+    /** the project it belongs to (`prj_…`) */
     project_id?: string;
   };
   AiRequestsGetBodyOutput: {
@@ -1797,8 +1879,10 @@ export interface Schemas {
   /** an env routing rule (04 §7.2): the first enabled rule whose `when` holds applies `then` */
   AiRoutingRule: {
     enabled?: boolean;
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     id?: string;
+    /** when it was created */
     inserted_at?: string;
     name?: string;
     /** evaluation order, 0 first */
@@ -1810,6 +1894,7 @@ export interface Schemas {
       params?: { [key: string]: unknown };
       route?: string;
     };
+    /** when it was last changed */
     updated_at?: string;
     /** KEX over request.{model, format, kind, messages_length, est_input_tokens, has_tools, has_images, stream, properties.*}, user.{id, appId, props.*, cohorts}, inCohort(), client, key.{name, kind}, conversation.{length, tokens}, spending.*, user.spending.*, flag("key") */
     when?: string;
@@ -1873,6 +1958,7 @@ export interface Schemas {
     bias?: number;
     /** `heuristic-1` or the promoted `stm_` id */
     current_version?: string;
+    /** the project it belongs to (`prj_…`) */
     project_id?: string;
     /** newest first, at most 10 */
     versions?: Array<{
@@ -1883,6 +1969,7 @@ export interface Schemas {
       history?: Array<{ [key: string]: unknown }>;
       /** `stm_` id */
       id?: string;
+      /** when it was created */
       inserted_at?: string;
       kind?: "logistic" | "heuristic";
       /** holdout metrics: n, positives, auc, brier, ece, spearman, coverage, negative_precision (nulls when undefined) */
@@ -1909,6 +1996,7 @@ export interface Schemas {
       history?: Array<{ [key: string]: unknown }>;
       /** `stm_` id */
       id?: string;
+      /** when it was created */
       inserted_at?: string;
       kind?: "logistic" | "heuristic";
       /** holdout metrics: n, positives, auc, brier, ece, spearman, coverage, negative_precision (nulls when undefined) */
@@ -1921,6 +2009,7 @@ export interface Schemas {
     confidence_threshold?: number;
     /** estimates are written (default true) */
     enabled?: boolean;
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     /** share of follow-ups sent to the ket.judge alias (default 0: off, OD-60) */
     judge_sample?: number;
@@ -1959,8 +2048,10 @@ export interface Schemas {
     max_results?: number | null;
     /** the cost of one search in USD micros */
     price_micros?: number;
+    /** the project it belongs to (`prj_…`) */
     project_id?: string;
     slug?: string;
+    /** when it was last changed */
     updated_at?: string | null;
   };
   AiSearchProvidersListOutput: {
@@ -1980,6 +2071,7 @@ export interface Schemas {
     body_retention_days?: number;
     /** longest a drain runs after the client left (ms); null = the node default (300 s) */
     drain_max_ms?: number | null;
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     /** AI files TTL (§25.6); null = kept until deleted */
     files_retention_days?: number | null;
@@ -2080,6 +2172,7 @@ export interface Schemas {
         incidents?: Array<{
           duration_ms?: number;
           kind?: "open" | "auth" | "degraded";
+          /** when it started */
           started_at?: string;
         }>;
         requests_last_30d?: number;
@@ -2104,9 +2197,11 @@ export interface Schemas {
     budget_id?: string | null;
     callback_hosts?: Array<string>;
     display_prefix?: string;
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     expires_at?: string | null;
     id?: string;
+    /** when it was created */
     inserted_at?: string;
     last_used_at?: string | null;
     name?: string;
@@ -2119,6 +2214,7 @@ export interface Schemas {
     require_user_token?: boolean;
     revoked?: boolean;
     store_conversations?: boolean | null;
+    /** when it was last changed */
     updated_at?: string;
   };
   AiVirtualKeysCreateOutput: {
@@ -2138,6 +2234,7 @@ export interface Schemas {
     error?: string | null;
     /** `ald_...` */
     id?: string;
+    /** when it was created */
     inserted_at?: string;
     integration?: string;
     sent_at?: string | null;
@@ -2150,6 +2247,7 @@ export interface Schemas {
     dedup_key?: string;
     /** the last 50 notifications (alert_incidents.get only) */
     deliveries?: Array<Schemas["AlertDelivery"]>;
+    /** the environment it belongs to (`env_…`) */
     env_id?: string | null;
     firing_at?: string | null;
     flapping?: boolean;
@@ -2159,13 +2257,16 @@ export interface Schemas {
     labels?: { [key: string]: unknown };
     last_eval_at?: string | null;
     last_notified_at?: string | null;
+    /** the organization it belongs to (`org_…`) */
     org_id?: string;
+    /** the project it belongs to (`prj_…`) */
     project_id?: string | null;
     resolved_at?: string | null;
     rule_id?: string | null;
     severity?: "critical" | "error" | "warning" | "info";
     /** ket_rule, crash_rule, or the integration kind of an alert source */
     source?: string;
+    /** when it started */
     started_at?: string;
     state?: "pending" | "firing" | "resolved";
     summary?: string | null;
@@ -2184,6 +2285,7 @@ export interface Schemas {
     aggregation?: string | null;
     created_by?: string | null;
     enabled?: boolean;
+    /** the environment it belongs to (`env_…`) */
     env_id?: string | null;
     /** the metric's filters: value or list of values; * globs (script: "checkout-*"); event.custom: event (required), property (numeric, for sum/avg/min/max/p95), prop.<key> (a property value); krm.*: monitor, profile, any label; krm.metric: metric (required); krm.buffer: measure; event rules: subject */
     filters?: { [key: string]: unknown };
@@ -2193,6 +2295,7 @@ export interface Schemas {
     group_by?: Array<string>;
     /** `alr_...` */
     id?: string;
+    /** when it was created */
     inserted_at?: string;
     /** threshold (default): a metric over a window; event: an event metric fires on each event */
     kind?: "threshold" | "event";
@@ -2203,7 +2306,9 @@ export interface Schemas {
     /** what a window without data counts as (default keep; krm.metric: alert, kept while the monitor is offline) */
     no_data?: "keep" | "ok" | "alert";
     op?: string | null;
+    /** the organization it belongs to (`org_…`) */
     org_id?: string;
+    /** the project it belongs to (`prj_…`) */
     project_id?: string | null;
     /** re-notify a firing, unacked incident (default 14400; 0 never; else at least 300) */
     repeat_interval_s?: number;
@@ -2234,6 +2339,7 @@ export interface Schemas {
     /** default warning */
     severity?: "critical" | "error" | "warning" | "info";
     threshold?: number | null;
+    /** when it was last changed */
     updated_at?: string;
     /** default 300 */
     window_s?: number;
@@ -2322,6 +2428,7 @@ export interface Schemas {
       tz?: string;
     } | null;
     scope?: "org" | "project" | "environment";
+    /** when it was last changed */
     updated_at?: string | null;
   };
   AnalyticsFreezeOutput: {
@@ -2407,12 +2514,14 @@ export interface Schemas {
       kind?: "cloudflare_destination" | "cloudflare_logpush";
     } | null;
     client_id?: string | null;
+    /** when it was created */
     created_at?: string;
     /** `mem_` id of the creating member */
     created_by?: string | null;
     description?: string | null;
     /** the token's first 12 characters */
     display_prefix?: string;
+    /** the environment it belongs to (`env_…`) */
     env_id?: string | null;
     /** a sat whose grants its creating member no longer holds (01 §4.5) */
     exceeds_creator?: boolean;
@@ -2447,6 +2556,7 @@ export interface Schemas {
     /** the member a pat/mcp/agt token acts for */
     member_id?: string | null;
     name?: string;
+    /** the organization it belongs to (`org_…`) */
     org_id?: string;
     revoked_at?: string | null;
     rotated_from?: string | null;
@@ -2455,13 +2565,16 @@ export interface Schemas {
     surfaces?: Array<string>;
     /** the plaintext token: only in the keys.create / keys.rotate result, shown once */
     token?: string;
+    /** when it was last changed */
     updated_at?: string | null;
   };
   ApprovalRequest: {
     comment?: string | null;
+    /** when it was created */
     created_at?: string;
     decided_at?: string | null;
     decided_by?: string | null;
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     /** `{code, message}` when failed */
     error?: { [key: string]: unknown } | null;
@@ -2483,6 +2596,7 @@ export interface Schemas {
     status?: "pending" | "applied" | "rejected" | "failed" | "expired";
     /** what it changes (a flag key) */
     subject?: string | null;
+    /** when it was last changed */
     updated_at?: string;
     /** dashboard link */
     url?: string;
@@ -2500,17 +2614,20 @@ export interface Schemas {
       enabled?: boolean;
       /** `fsr_` id */
       id?: string;
+      /** when it was created */
       inserted_at?: string;
       integration_id?: string;
       last_error?: string | null;
       last_sync_at?: string | null;
       next_sync_at?: string | null;
+      /** the project it belongs to (`prj_…`) */
       project_id?: string;
       repository?: string;
       /** counts of the last sync (imported, updated, skipped, queued ...) and its warnings */
       stats?: { [key: string]: unknown };
       status?: "new" | "ok" | "error";
       type?: "release" | "artifact";
+      /** when it was last changed */
       updated_at?: string;
     } | null;
   };
@@ -2522,17 +2639,20 @@ export interface Schemas {
       enabled?: boolean;
       /** `fsr_` id */
       id?: string;
+      /** when it was created */
       inserted_at?: string;
       integration_id?: string;
       last_error?: string | null;
       last_sync_at?: string | null;
       next_sync_at?: string | null;
+      /** the project it belongs to (`prj_…`) */
       project_id?: string;
       repository?: string;
       /** counts of the last sync (imported, updated, skipped, queued ...) and its warnings */
       stats?: { [key: string]: unknown };
       status?: "new" | "ok" | "error";
       type?: "release" | "artifact";
+      /** when it was last changed */
       updated_at?: string;
     } | null;
   };
@@ -2544,17 +2664,20 @@ export interface Schemas {
       enabled?: boolean;
       /** `fsr_` id */
       id?: string;
+      /** when it was created */
       inserted_at?: string;
       integration_id?: string;
       last_error?: string | null;
       last_sync_at?: string | null;
       next_sync_at?: string | null;
+      /** the project it belongs to (`prj_…`) */
       project_id?: string;
       repository?: string;
       /** counts of the last sync (imported, updated, skipped, queued ...) and its warnings */
       stats?: { [key: string]: unknown };
       status?: "new" | "ok" | "error";
       type?: "release" | "artifact";
+      /** when it was last changed */
       updated_at?: string;
     } | null;
   };
@@ -2566,14 +2689,17 @@ export interface Schemas {
       dist?: string | null;
       error?: string | null;
       id?: string;
+      /** when it was created */
       inserted_at?: string;
       max_bytes?: number;
       name?: string | null;
+      /** the project it belongs to (`prj_…`) */
       project_id?: string;
       release?: string | null;
       size_bytes?: number | null;
       status?: "pending" | "queued" | "processing" | "done" | "failed";
       type?: string;
+      /** when it was last changed */
       updated_at?: string;
     };
     upload_method?: "PUT";
@@ -2590,11 +2716,13 @@ export interface Schemas {
       dist?: string | null;
       features?: Array<string>;
       id?: string;
+      /** when it was created */
       inserted_at?: string;
       kind?: string;
       last_used_at?: string | null;
       /** lookup path, e.g. ~/assets/app.js */
       path?: string | null;
+      /** the project it belongs to (`prj_…`) */
       project_id?: string;
       release?: string | null;
       size_bytes?: number;
@@ -2612,14 +2740,17 @@ export interface Schemas {
       dist?: string | null;
       error?: string | null;
       id?: string;
+      /** when it was created */
       inserted_at?: string;
       max_bytes?: number;
       name?: string | null;
+      /** the project it belongs to (`prj_…`) */
       project_id?: string;
       release?: string | null;
       size_bytes?: number | null;
       status?: "pending" | "queued" | "processing" | "done" | "failed";
       type?: string;
+      /** when it was last changed */
       updated_at?: string;
     }>;
   };
@@ -2629,14 +2760,17 @@ export interface Schemas {
     dist?: string | null;
     error?: string | null;
     id?: string;
+    /** when it was created */
     inserted_at?: string;
     max_bytes?: number;
     name?: string | null;
+    /** the project it belongs to (`prj_…`) */
     project_id?: string;
     release?: string | null;
     size_bytes?: number | null;
     status?: "pending" | "queued" | "processing" | "done" | "failed";
     type?: string;
+    /** when it was last changed */
     updated_at?: string;
   };
   AttachmentLink: {
@@ -2715,10 +2849,12 @@ export interface Schemas {
     /** extra columns kept as list.<column> template variables */
     columns?: Array<string>;
     consent_basis?: string | null;
+    /** when it was created */
     created_at?: string;
     /** phone region (ISO alpha-2) */
     default_region?: string | null;
     description?: string | null;
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     /** `aul_` id */
     id?: string;
@@ -2738,6 +2874,7 @@ export interface Schemas {
     source?: "upload" | "url";
     status?: "empty" | "importing" | "ready" | "failed";
     unmatched_policy?: "skip" | "create_profiles";
+    /** when it was last changed */
     updated_at?: string;
     /** https CSV or Google Sheets publish-to-web link */
     url?: string | null;
@@ -2787,10 +2924,12 @@ export interface Schemas {
   };
   AudienceSync: {
     cohort_id?: string;
+    /** when it was created */
     created_at?: string;
     destination_id?: string;
     /** remote list / tag / campaign id, set by the first run */
     destination_ref?: string | null;
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     /** runs in a row with only failures */
     failure_streak?: number;
@@ -2815,6 +2954,7 @@ export interface Schemas {
     }>;
     schedule?: "every_15m" | "every_1h" | "every_6h" | "daily" | "manual";
     status?: "active" | "paused" | "failing";
+    /** when it was last changed */
     updated_at?: string;
   };
   AudiencesListSyncMembersOutput: {
@@ -2824,6 +2964,7 @@ export interface Schemas {
       ket_created?: boolean;
       /** the CRM record id (webhook: the match value) */
       remote_id?: string | null;
+      /** when it was last changed */
       updated_at?: string;
       user_id?: string;
     }>;
@@ -2857,6 +2998,7 @@ export interface Schemas {
   };
   AuditCheckpointsOutput: {
     checkpoints?: Array<{
+      /** when it was created */
       created_at?: string;
       day?: string;
       entry_count?: number;
@@ -2880,6 +3022,7 @@ export interface Schemas {
       at?: string;
       /** field: [old, new], secrets redacted */
       changes?: { [key: string]: unknown };
+      /** the environment it belongs to (`env_…`) */
       env_id?: string | null;
       id?: string;
       ip?: string | null;
@@ -2887,6 +3030,7 @@ export interface Schemas {
       on_behalf_of?: string | null;
       /** Op name (`read:<name>` for an audited read) */
       op?: string;
+      /** the project it belongs to (`prj_…`) */
       project_id?: string | null;
       request_id?: string | null;
       resource_id?: string | null;
@@ -2901,6 +3045,7 @@ export interface Schemas {
   AuditSink: {
     /** webhook: url; syslog: host, port, protocol (tcp|tls|udp), facility; s3: url, prefix, region, access_key_id */
     config?: { [key: string]: unknown };
+    /** when it was created */
     created_at?: string;
     /** the last delivered entry's time (null: from the start of the log) */
     cursor_at?: string | null;
@@ -2917,6 +3062,7 @@ export interface Schemas {
     last_error?: string | null;
     name?: string;
     publish_checkpoints?: boolean;
+    /** when it was last changed */
     updated_at?: string;
   };
   AuditSinksListOutput: {
@@ -2954,8 +3100,10 @@ export interface Schemas {
     created_by: string;
     cut_at?: string | null;
     destination: { [key: string]: unknown };
+    /** the environment it belongs to (`env_…`) */
     env_id?: string | null;
     error?: string | null;
+    /** when it ended */
     finished_at?: string | null;
     /** the file's public header (hashes, compression, encryption recipients without keys, contents) */
     header?: { [key: string]: unknown } | null;
@@ -2963,17 +3111,20 @@ export interface Schemas {
     id: string;
     /** file name or path of the .ketbak file */
     location?: string | null;
+    /** the organization it belongs to (`org_…`) */
     org_id?: string | null;
     /** `bpl_…`, null for ad-hoc backups */
     plan_id?: string | null;
     /** file body size as stored */
     processed_bytes?: number | null;
+    /** the project it belongs to (`prj_…`) */
     project_id?: string | null;
     /** payload size before compression */
     raw_bytes?: number | null;
     scope: "instance" | "org" | "project" | "env";
     /** manual, schedule, pre_restore, cli, upload or discovered */
     source?: string;
+    /** when it started */
     started_at: string;
     /** running, uploading, verifying, ok, ok_with_warnings, failed, cancelled, expired (retention or download TTL) or deleted */
     status: string;
@@ -2990,30 +3141,37 @@ export interface Schemas {
     download_ttl_h?: number;
     enabled: boolean;
     encryption: string;
+    /** the environment it belongs to (`env_…`) */
     env_id?: string | null;
     /** `bpl_…` */
     id: string;
     include?: { [key: string]: unknown };
+    /** when it was created */
     inserted_at?: string;
     /** the plan's newest backup */
     last_backup?: {
+      /** when it ended */
       finished_at?: string | null;
       id?: string;
       processed_bytes?: number | null;
+      /** when it started */
       started_at?: string;
       status?: string;
     } | null;
     name: string;
     next_run_at?: string | null;
     next_verify_at?: string | null;
+    /** the organization it belongs to (`org_…`) */
     org_id?: string | null;
     /** a passphrase is stored (never returned) */
     passphrase_set?: boolean;
+    /** the project it belongs to (`prj_…`) */
     project_id?: string | null;
     retention?: { [key: string]: unknown };
     schedule?: string | null;
     scope: "instance" | "org" | "project" | "env";
     timezone: string;
+    /** when it was last changed */
     updated_at?: string;
     verify?: { [key: string]: unknown };
   };
@@ -3027,30 +3185,37 @@ export interface Schemas {
       download_ttl_h?: number;
       enabled: boolean;
       encryption: string;
+      /** the environment it belongs to (`env_…`) */
       env_id?: string | null;
       /** `bpl_…` */
       id: string;
       include?: { [key: string]: unknown };
+      /** when it was created */
       inserted_at?: string;
       /** the plan's newest backup */
       last_backup?: {
+        /** when it ended */
         finished_at?: string | null;
         id?: string;
         processed_bytes?: number | null;
+        /** when it started */
         started_at?: string;
         status?: string;
       } | null;
       name: string;
       next_run_at?: string | null;
       next_verify_at?: string | null;
+      /** the organization it belongs to (`org_…`) */
       org_id?: string | null;
       /** a passphrase is stored (never returned) */
       passphrase_set?: boolean;
+      /** the project it belongs to (`prj_…`) */
       project_id?: string | null;
       retention?: { [key: string]: unknown };
       schedule?: string | null;
       scope: "instance" | "org" | "project" | "env";
       timezone: string;
+      /** when it was last changed */
       updated_at?: string;
       verify?: { [key: string]: unknown };
     }>;
@@ -3085,8 +3250,10 @@ export interface Schemas {
       created_by: string;
       cut_at?: string | null;
       destination: { [key: string]: unknown };
+      /** the environment it belongs to (`env_…`) */
       env_id?: string | null;
       error?: string | null;
+      /** when it ended */
       finished_at?: string | null;
       /** the file's public header (hashes, compression, encryption recipients without keys, contents) */
       header?: { [key: string]: unknown } | null;
@@ -3094,17 +3261,20 @@ export interface Schemas {
       id: string;
       /** file name or path of the .ketbak file */
       location?: string | null;
+      /** the organization it belongs to (`org_…`) */
       org_id?: string | null;
       /** `bpl_…`, null for ad-hoc backups */
       plan_id?: string | null;
       /** file body size as stored */
       processed_bytes?: number | null;
+      /** the project it belongs to (`prj_…`) */
       project_id?: string | null;
       /** payload size before compression */
       raw_bytes?: number | null;
       scope: "instance" | "org" | "project" | "env";
       /** manual, schedule, pre_restore, cli, upload or discovered */
       source?: string;
+      /** when it started */
       started_at: string;
       /** running, uploading, verifying, ok, ok_with_warnings, failed, cancelled, expired (retention or download TTL) or deleted */
       status: string;
@@ -3142,6 +3312,7 @@ export interface Schemas {
     }>;
   };
   BehaviorSpace: {
+    /** when it was created */
     created_at?: string;
     /** the normalized definition, defaults filled */
     definition?: { [key: string]: unknown };
@@ -3154,7 +3325,9 @@ export interface Schemas {
     name?: string;
     /** vector length: the dims, or the PCA dims */
     out_dims?: number;
+    /** the project it belongs to (`prj_…`) */
     project_id?: string;
+    /** when it was last changed */
     updated_at?: string;
   };
   BehaviorSpaceModel: {
@@ -3210,6 +3383,7 @@ export interface Schemas {
     next?: string | null;
   };
   BehaviorSpacesRecomputeOutput: {
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     id?: string;
     mode?: string;
@@ -3217,6 +3391,7 @@ export interface Schemas {
     queued?: boolean;
   };
   BehaviorSpacesStatusOutput: {
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     id?: string;
     key?: string;
@@ -3267,12 +3442,14 @@ export interface Schemas {
     audience?: { [key: string]: unknown } | null;
     /** the audience: coh_ id or key */
     cohort?: string | null;
+    /** when it was created */
     created_at?: string;
     description?: string | null;
     /** the journey graph (05 §11.1): schema 1, trigger, entry, exit_on, goal, on_error, start, nodes {id: node} */
     draft?: { [key: string]: unknown };
     /** pass as expected_rev to journeys.update_draft */
     draft_rev?: number;
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     /** estimated seconds to enroll the planned recipients */
     eta_seconds?: number | null;
@@ -3298,6 +3475,7 @@ export interface Schemas {
       run?: number | null;
       /** `bcr_` id of a send_broadcast run (broadcasts.runs) */
       run_id?: string | null;
+      /** when it started */
       started_at?: string;
       /** a send_broadcast run (run_id set) has the run's status */
       state?: "planning" | "planned" | "empty" | "cancelled" | "scheduled" | "sending" | "deciding" | "waiting_for_winner" | "paused" | "completed" | "failed";
@@ -3309,6 +3487,7 @@ export interface Schemas {
     /** runs started */
     runs?: number;
     status?: "draft" | "live" | "paused" | "archived";
+    /** when it was last changed */
     updated_at?: string;
   };
   BroadcastRun: {
@@ -3318,6 +3497,7 @@ export interface Schemas {
     completed_at?: string | null;
     /** planned recipients, per phase (holdout, test, remainder, all) and per variant */
     counts?: { [key: string]: unknown };
+    /** when it was created */
     created_at?: string;
     decide_at?: string | null;
     /** metric, per-variant rates and probability to be best, guardrail exclusions, reason */
@@ -4842,6 +5022,7 @@ export interface Schemas {
     zone_id?: string;
   };
   Cohort: {
+    /** when it was created */
     created_at?: string;
     /** the stored definition; in lists a static one shows `id_count` instead of `ids` */
     definition?: { [key: string]: unknown };
@@ -4856,7 +5037,9 @@ export interface Schemas {
     /** per env (cohorts.get only): version, size, materialized_at, attempted_at, last_error */
     materializations?: Array<{ [key: string]: unknown }>;
     name?: string;
+    /** the project it belongs to (`prj_…`) */
     project_id?: string;
+    /** when it was last changed */
     updated_at?: string;
   };
   CohortsExportOutput: {
@@ -4883,6 +5066,7 @@ export interface Schemas {
     total?: number | null;
   };
   CohortsMaterializeOutput: {
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     id?: string;
     queued?: boolean;
@@ -4908,7 +5092,7 @@ export interface Schemas {
       id?: string;
       /** ISO 27001 Annex A */
       iso?: Array<string>;
-      /** built, planned or planned (roadmap #n) */
+      /** built or planned */
       status?: string;
       /** SOC 2 Trust Services Criteria */
       tsc?: string;
@@ -4963,6 +5147,7 @@ export interface Schemas {
     /** `cmp_` id */
     id?: string;
     key?: string;
+    /** the project it belongs to (`prj_…`) */
     project_id?: string;
     scope?: "global" | "user";
     ttl_seconds?: number | null;
@@ -4978,6 +5163,7 @@ export interface Schemas {
   ComputedEntry: {
     expires_at?: string | null;
     key?: string;
+    /** when it was last changed */
     updated_at?: string | null;
     /** `usr_` id; null for a global value */
     user_id?: string | null;
@@ -4993,6 +5179,7 @@ export interface Schemas {
   };
   /** a project config var with its value in each environment that sets one */
   ConfigVar: {
+    /** when it was created */
     created_at?: string;
     /** the default (null: none), used where an environment sets no value */
     default?: unknown;
@@ -5000,12 +5187,16 @@ export interface Schemas {
     /** `cfg_` id */
     id?: string;
     key?: string;
+    /** the project it belongs to (`prj_…`) */
     project_id?: string;
     /** the type every value and the default must have */
     type?: "string" | "number" | "boolean" | "json";
+    /** when it was last changed */
     updated_at?: string;
     values?: Array<{
+      /** the environment it belongs to (`env_…`) */
       env_id?: string;
+      /** when it was last changed */
       updated_at?: string;
       updated_by?: string;
       /** the value in this environment */
@@ -5026,6 +5217,7 @@ export interface Schemas {
     vars?: { [key: string]: unknown };
   };
   Connector: {
+    /** when it was created */
     created_at?: string;
     description?: string | null;
     /** per-environment configs (get only) */
@@ -5035,12 +5227,15 @@ export interface Schemas {
     kind?: "postgres" | "mysql" | "redis" | "mongodb" | "sqlite" | "clickhouse" | "http" | "prometheus" | "loki" | "tempo";
     /** the name scripts use: utils.app.db(name) */
     name?: string;
+    /** the project it belongs to (`prj_…`) */
     project_id?: string;
+    /** when it was last changed */
     updated_at?: string;
   };
   ConnectorEnvConfig: {
     /** this node's circuit breaker */
     breaker?: "closed" | "open" | "half_open";
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     /** changes when the credentials change; the credentials are never returned */
     fingerprint?: string | null;
@@ -5057,6 +5252,7 @@ export interface Schemas {
     settings?: { [key: string]: unknown };
     statement_timeout_ms?: number;
     status?: "untested" | "ok" | "failing" | "disabled";
+    /** when it was last changed */
     updated_at?: string;
     updated_by?: string;
     username?: string | null;
@@ -5101,6 +5297,7 @@ export interface Schemas {
       version?: string;
     };
     enforcement?: "strict" | "trust_sdk";
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     mode?: "auto" | "opt_in" | "opt_out" | "cookieless";
     /** the effective map of `auto`: the defaults with the overrides applied; `*` is every other region */
@@ -5156,15 +5353,18 @@ export interface Schemas {
     digest?: "hour" | "day" | "week" | null;
     digest_sent_at?: string | null;
     enabled?: boolean;
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     /** ≤ 20, all must hold: {type: level|client|release, in: [...]}, {type: tag, key, value}, {type: handled, value} */
     filters?: Array<{ [key: string]: unknown }>;
     /** `alr_` id */
     id?: string;
+    /** when it was created */
     inserted_at?: string;
     /** any (default) or all conditions */
     match?: "any" | "all";
     name?: string;
+    /** when it was last changed */
     updated_at?: string;
   };
   CrashAlertRulesDeliveriesOutput: {
@@ -5175,9 +5375,11 @@ export interface Schemas {
       /** the last failure */
       error?: string | null;
       event?: "trigger" | "resolve";
+      /** when it ended */
       finished_at?: string | null;
       /** the delivery job's id */
       id?: string;
+      /** when it was created */
       inserted_at?: string;
       issue_id?: string;
       max_attempts?: number;
@@ -5241,6 +5443,7 @@ export interface Schemas {
     ts?: string;
   };
   CrashGroupingRules: {
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     fingerprint_rules?: Array<{ [key: string]: unknown }>;
     ownership_rules?: Array<{ [key: string]: unknown }>;
@@ -5257,6 +5460,7 @@ export interface Schemas {
   CrashIssue: {
     assignee_id?: string | null;
     culprit?: string | null;
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     /** 32 hex chars */
     fingerprint?: string;
@@ -5298,6 +5502,7 @@ export interface Schemas {
     actor_kind?: string;
     data?: { [key: string]: unknown };
     id?: string;
+    /** when it was created */
     inserted_at?: string;
     issue_id?: string;
     /** comment, status, assign, priority, merge, regression or link */
@@ -5306,6 +5511,7 @@ export interface Schemas {
   CrashIssueDetail: {
     assignee_id?: string | null;
     culprit?: string | null;
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     /** 32 hex chars */
     fingerprint?: string;
@@ -5433,6 +5639,7 @@ export interface Schemas {
     /** the forge release notes (≤ 64 KiB) */
     notes?: string | null;
     prerelease?: boolean;
+    /** the project it belongs to (`prj_…`) */
     project_id?: string;
     released_at?: string | null;
     /** the version parses as semver (ordering) */
@@ -5443,6 +5650,7 @@ export interface Schemas {
   };
   CrashReleaseDeploy: {
     deployed_at?: string;
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     id?: string;
     release_id?: string;
@@ -5452,6 +5660,7 @@ export interface Schemas {
   CrashSettings: {
     /** largest attachment item kept (default 20 MiB, at most 100 MiB) */
     attachment_max_bytes?: number;
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     /** largest event.minidump attachment kept (default 100 MiB, at most 100 MiB) */
     minidump_max_bytes?: number;
@@ -5507,6 +5716,7 @@ export interface Schemas {
   Dashboard: {
     /** with include ["annotations"]: the visible annotations overlapping the range (≤ 200, oldest first) */
     annotations?: Array<Schemas["Annotation"]>;
+    /** when it was created */
     created_at?: string;
     created_by?: string | null;
     description?: string | null;
@@ -5529,10 +5739,12 @@ export interface Schemas {
     name?: string;
     /** only its owner (the creator) lists and opens it */
     private?: boolean;
+    /** the project it belongs to (`prj_…`) */
     project_id?: string;
     /** {pinned, position}: pinned in everyone's sidebar */
     sidebar?: { [key: string]: unknown } | null;
     tiles?: Array<{ [key: string]: unknown }>;
+    /** when it was last changed */
     updated_at?: string;
     variables?: { [key: string]: unknown };
   };
@@ -5555,6 +5767,7 @@ export interface Schemas {
     tiles?: Array<{ [key: string]: unknown }>;
     /** Ket ships a newer default than the row was copied from */
     update_available?: boolean;
+    /** when it was last changed */
     updated_at?: string | null;
     variables?: { [key: string]: unknown };
     /** the version of Ket's default layout */
@@ -5693,6 +5906,7 @@ export interface Schemas {
       shape?: "page" | "band";
       source?: "personal" | "project" | "default";
       update_available?: boolean;
+      /** when it was last changed */
       updated_at?: string | null;
       version?: number;
       view_key?: string;
@@ -5719,11 +5933,13 @@ export interface Schemas {
     /** texts per locale over the built-in English ones: `{locale: {strings: {key: text}, emails: {kind: {subject, body}}}}`. String keys: title, intro_md, legal_md, success_md, closed_md, submit, field.<key>, type.<type>, …; email kinds: accepted, completed, export_code, export_ready, needs_info, received, rejected, verify (Liquid) */
     content?: { [key: string]: unknown };
     created_by?: string;
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     /** the fields, in order */
     fields?: Array<{ [key: string]: unknown }>;
     /** `dsf_` id */
     id?: string;
+    /** when it was created */
     inserted_at?: string | null;
     /** where requesters live */
     jurisdictions?: { [key: string]: unknown };
@@ -5750,6 +5966,7 @@ export interface Schemas {
     theme?: { [key: string]: unknown };
     /** the draft differs from the published version */
     unpublished_changes?: boolean;
+    /** when it was last changed */
     updated_at?: string | null;
     /** the public address; `.json` after it is the published definition */
     url?: string;
@@ -5766,6 +5983,7 @@ export interface Schemas {
     deadline_at?: string | null;
     /** the data subject request it became (dsr.get) */
     dsr_id?: string | null;
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     expires_at?: string | null;
     /** uploaded documents */
@@ -5811,6 +6029,7 @@ export interface Schemas {
     }> | null;
     /** the data subject request it became (dsr.get) */
     dsr_id?: string | null;
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     expires_at?: string | null;
     /** the fields of the published form in its first language, to name the keys and choices of answers and documents; a key can be missing when the form was changed since */
@@ -5868,6 +6087,7 @@ export interface Schemas {
     /** email: Ket tells the requester when it is done */
     contact?: "none" | "email";
     deadline_at?: string | null;
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     error?: string | null;
     export_expires_at?: string | null;
@@ -5913,11 +6133,13 @@ export interface Schemas {
     dist?: string | null;
     features?: Array<string>;
     id?: string;
+    /** when it was created */
     inserted_at?: string;
     kind?: string;
     last_used_at?: string | null;
     /** lookup path, e.g. ~/assets/app.js */
     path?: string | null;
+    /** the project it belongs to (`prj_…`) */
     project_id?: string;
     release?: string | null;
     size_bytes?: number;
@@ -5953,9 +6175,11 @@ export interface Schemas {
     }>;
     /** 40-hex commit the request deploys */
     commit?: string;
+    /** when it was created */
     created_at?: string;
     created_by?: string;
     decided_by?: string | null;
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     /** `dpr_` id */
     id?: string;
@@ -5966,6 +6190,7 @@ export interface Schemas {
     /** forge_pr: a pull request that is not merged yet */
     source?: "push" | "dashboard" | "api" | "remote" | "flag" | "forge_pr";
     status?: "pending" | "applied" | "rejected" | "superseded" | "failed";
+    /** when it was last changed */
     updated_at?: string;
     /** dashboard link */
     url?: string;
@@ -5982,11 +6207,13 @@ export interface Schemas {
     facts?: { [key: string]: unknown };
     /** `dig_` id */
     id?: string;
+    /** when it was created */
     inserted_at?: string;
     /** generated (number-validated) or the fact template */
     narrative?: string;
     period_end?: string;
     period_start?: string;
+    /** the project it belongs to (`prj_…`) */
     project_id?: string;
     /** {source: model | template, attempts, checked, unmatched} */
     validator?: { [key: string]: unknown };
@@ -6222,9 +6449,11 @@ export interface Schemas {
   DsrFormsListOutput: {
     forms: Array<{
       created_by?: string;
+      /** the environment it belongs to (`env_…`) */
       env_id?: string;
       /** `dsf_` id */
       id?: string;
+      /** when it was created */
       inserted_at?: string | null;
       name?: string;
       published_at?: string | null;
@@ -6234,6 +6463,7 @@ export interface Schemas {
       submissions?: { [key: string]: number };
       /** the draft differs from the published version */
       unpublished_changes?: boolean;
+      /** when it was last changed */
       updated_at?: string | null;
       /** the public address; `.json` after it is the published definition */
       url?: string;
@@ -6282,6 +6512,7 @@ export interface Schemas {
       deadline_at?: string | null;
       /** the data subject request it became (dsr.get) */
       dsr_id?: string | null;
+      /** the environment it belongs to (`env_…`) */
       env_id?: string;
       expires_at?: string | null;
       /** uploaded documents */
@@ -6323,6 +6554,7 @@ export interface Schemas {
       deadline_at?: string | null;
       /** the data subject request it became (dsr.get) */
       dsr_id?: string | null;
+      /** the environment it belongs to (`env_…`) */
       env_id?: string;
       expires_at?: string | null;
       /** uploaded documents */
@@ -6354,6 +6586,7 @@ export interface Schemas {
   ElixirHookVersion: {
     bundle_bytes?: number | null;
     bundle_sha256?: string | null;
+    /** when it was created */
     created_at?: string;
     created_by?: string;
     diagnostics?: Array<{ [key: string]: unknown }>;
@@ -6370,11 +6603,13 @@ export interface Schemas {
     message?: string | null;
     /** 1, 2, 3… per slug */
     number?: number;
+    /** the project it belongs to (`prj_…`) */
     project_id?: string;
     /** the script's slug */
     slug?: string;
     source_sha256?: string;
     status?: "ready" | "failed";
+    /** when it was last changed */
     updated_at?: string;
   };
   ElixirHooksListOutput: {
@@ -6398,11 +6633,13 @@ export interface Schemas {
     /** object kinds sealed at rest */
     encrypted_kinds?: Array<string>;
     keys?: Array<{
+      /** when it was created */
       created_at?: string;
       /** `<env_id>:<n>`, written in each sealed object's header */
       kid?: string;
       /** active seals new objects; retired still opens old ones; destroyed is crypto-shredded */
       state?: "active" | "retired" | "destroyed";
+      /** when it was last changed */
       updated_at?: string;
       /** the vault key (keyring kid or kms:…) wrapping it */
       wrap_kid?: string;
@@ -6412,7 +6649,7 @@ export interface Schemas {
     /** the new active kid */
     kid?: string;
   };
-  /** A flag's definition plus its state in one environment (`id` = flag id); field names follow 05 §2.1 */
+  /** A flag's definition plus its state in one environment (`id` = flag id) */
   EnvFlag: {
     allow_script_control?: boolean;
     allow_user_overrides?: boolean;
@@ -6426,6 +6663,7 @@ export interface Schemas {
     /** false = kill switch: off_variant is served */
     enabled?: boolean;
     enum_values?: Array<string> | null;
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     expires_on?: string | null;
     hook_enabled?: boolean;
@@ -6446,12 +6684,14 @@ export interface Schemas {
     off_variant?: string;
     owner_member_id?: string | null;
     prerequisites?: Array<{ [key: string]: unknown }>;
+    /** the project it belongs to (`prj_…`) */
     project_id?: string;
     /** with `expr` (KEX) and compiled `kir` (KIR), `locality`, `regex`, `cohorts` */
     rules?: Array<{ [key: string]: unknown }>;
     tags?: Array<string>;
     targets?: { [key: string]: unknown };
     track_exposures?: boolean;
+    /** when it was last changed */
     updated_at?: string;
     updated_by?: string | null;
     value_schema?: { [key: string]: unknown } | null;
@@ -6479,12 +6719,15 @@ export interface Schemas {
     config_version?: number;
     id?: string;
     identity_link_env_id?: string | null;
+    /** when it was created */
     inserted_at?: string;
     kind?: "production" | "staging" | "development" | "custom";
     name?: string;
+    /** the project it belongs to (`prj_…`) */
     project_id?: string;
     retention_days?: number;
     slug?: string;
+    /** when it was last changed */
     updated_at?: string;
   };
   EnvironmentDetail: {
@@ -6506,14 +6749,17 @@ export interface Schemas {
     config_version?: number;
     id?: string;
     identity_link_env_id?: string | null;
+    /** when it was created */
     inserted_at?: string;
     kind?: "production" | "staging" | "development" | "custom";
     name?: string;
+    /** the project it belongs to (`prj_…`) */
     project_id?: string;
     /** permissions whose changes wait for a second member (environments.protection_update) */
     require_approval?: Array<string>;
     retention_days?: number;
     slug?: string;
+    /** when it was last changed */
     updated_at?: string;
   };
   EnvironmentIdentity: {
@@ -6521,12 +6767,14 @@ export interface Schemas {
     require_verified_identity?: boolean;
     /** active secrets, newest first; values are never returned here */
     secrets?: Array<{
+      /** when it was created */
       created_at?: string | null;
       kid?: string;
     }>;
   };
   EnvironmentIdentitySecret: {
     active_kids?: Array<string>;
+    /** when it was created */
     created_at?: string;
     id?: string;
     kid?: string;
@@ -6534,6 +6782,7 @@ export interface Schemas {
     secret?: string;
   };
   EnvironmentProtection: {
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     require_approval?: Array<string>;
   };
@@ -6550,6 +6799,7 @@ export interface Schemas {
       allow?: Array<string>;
       description?: string | null;
       enabled?: boolean;
+      /** when it was created */
       inserted_at?: string | null;
       /** event name, or a glob (* matches any run) */
       pattern?: string;
@@ -6559,6 +6809,7 @@ export interface Schemas {
       schema?: { [key: string]: unknown } | null;
       /** sender types allowed: client (publishable key), server (secret key), scripts, dashboard (members, agents), imports (/i/v1/import, historical captures, connectors), krm (resource monitors); null = any */
       senders?: Array<"client" | "server" | "scripts" | "dashboard" | "imports" | "krm"> | null;
+      /** when it was last changed */
       updated_at?: string | null;
     }>;
   };
@@ -6568,6 +6819,7 @@ export interface Schemas {
       allow?: Array<string>;
       description?: string | null;
       enabled?: boolean;
+      /** when it was created */
       inserted_at?: string | null;
       /** event name, or a glob (* matches any run) */
       pattern?: string;
@@ -6577,6 +6829,7 @@ export interface Schemas {
       schema?: { [key: string]: unknown } | null;
       /** sender types allowed: client (publishable key), server (secret key), scripts, dashboard (members, agents), imports (/i/v1/import, historical captures, connectors), krm (resource monitors); null = any */
       senders?: Array<"client" | "server" | "scripts" | "dashboard" | "imports" | "krm"> | null;
+      /** when it was last changed */
       updated_at?: string | null;
     };
   };
@@ -6706,9 +6959,11 @@ export interface Schemas {
     analysis?: { [key: string]: unknown };
     analyzed_at?: string | null;
     control_variant?: string;
+    /** when it was created */
     created_at?: string;
     /** ship (variant), by, at, comment */
     decision?: { [key: string]: unknown } | null;
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     flag_id?: string;
     flag_key?: string;
@@ -6734,9 +6989,11 @@ export interface Schemas {
     /** the behavior policy this experiment evaluates (05 §8.6.5; arms holdout / explore / policy, driven by the policy's lifecycle) */
     policy_id?: string | null;
     primary_metric_id?: string;
+    /** the project it belongs to (`prj_…`) */
     project_id?: string;
     rule_id?: string;
     secondary_metric_ids?: Array<string>;
+    /** when it started */
     started_at?: string | null;
     status?: "draft" | "running" | "stopped" | "concluded" | "archived";
     stop_on_guardrail?: boolean;
@@ -6744,10 +7001,13 @@ export interface Schemas {
     stop_reason?: "manual" | "guardrail" | "policy_deleted" | null;
     stopped_at?: string | null;
     unit?: string;
+    /** when it was last changed */
     updated_at?: string;
   };
   ExperimentLayer: {
+    /** when it was created */
     created_at?: string;
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     /** 0..100000 (holdouts) */
     holdout_pct?: number | null;
@@ -6756,11 +7016,14 @@ export interface Schemas {
     key?: string;
     kind?: "layer" | "holdout";
     name?: string | null;
+    /** the project it belongs to (`prj_…`) */
     project_id?: string;
     salt?: string;
+    /** when it was last changed */
     updated_at?: string;
   };
   ExperimentMetric: {
+    /** when it was created */
     created_at?: string;
     /** normalized, defaults filled */
     definition?: { [key: string]: unknown };
@@ -6771,7 +7034,9 @@ export interface Schemas {
     key?: string;
     kind?: "conversion" | "mean" | "ratio" | "funnel" | "quantile";
     name?: string;
+    /** the project it belongs to (`prj_…`) */
     project_id?: string;
+    /** when it was last changed */
     updated_at?: string;
     winsorize_pct?: number | null;
   };
@@ -6838,10 +7103,12 @@ export interface Schemas {
   ExportDestination: {
     columns?: { [key: string]: unknown } | null;
     compression?: "none" | "gzip" | "zstd";
+    /** when it was created */
     created_at?: string;
     description?: string | null;
     /** false while paused */
     enabled?: boolean;
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     filters?: { [key: string]: unknown } | null;
     format?: "parquet" | "csv" | "jsonl";
@@ -6854,6 +7121,7 @@ export interface Schemas {
     path_template?: string | null;
     region?: string | null;
     tables?: Array<string>;
+    /** when it was last changed */
     updated_at?: string;
     url?: string;
   };
@@ -6875,10 +7143,13 @@ export interface Schemas {
   ExportRun: {
     attempts?: number;
     backfill?: boolean;
+    /** when it was created */
     created_at?: string;
     destination_id?: string;
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     error?: string | null;
+    /** when it ended */
     finished_at?: string | null;
     /** `exr_` id, also the file name stem */
     id?: string;
@@ -6941,6 +7212,7 @@ export interface Schemas {
     crash_id?: string | null;
     /** null without pii:read */
     email?: string | null;
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     /** source=estimated only: the satisfaction estimate 0..1 */
     estimated_score?: number | null;
@@ -6949,6 +7221,7 @@ export interface Schemas {
     /** `fbk_` id */
     id?: string;
     identity_verified?: boolean;
+    /** when it was created */
     inserted_at?: string;
     issue_id?: string | null;
     kind?: string;
@@ -6973,6 +7246,7 @@ export interface Schemas {
     /** `srv_` id of a survey response */
     survey_id?: string | null;
     tags?: Array<string>;
+    /** when it was last changed */
     updated_at?: string;
     url?: string | null;
     user_id?: string | null;
@@ -6982,9 +7256,11 @@ export interface Schemas {
     updated?: number;
   };
   FeedbackCluster: {
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     /** `fcl_` id */
     id?: string;
+    /** when it was created */
     inserted_at?: string;
     /** linked issue (`iss_`) */
     issue_id?: string | null;
@@ -6997,6 +7273,7 @@ export interface Schemas {
     title?: string;
     /** a member set the title: never regenerated */
     title_edited?: boolean;
+    /** when it was last changed */
     updated_at?: string;
   };
   FeedbackClustersListOutput: {
@@ -7059,6 +7336,7 @@ export interface Schemas {
     };
     /** set: the env override scope */
     env_id?: string | null;
+    /** the project it belongs to (`prj_…`) */
     project_id?: string;
     scope?: "project" | "env";
     /** where the effective sentiment_options come from */
@@ -7133,12 +7411,14 @@ export interface Schemas {
     /** median of the same window over 6 weeks */
     baseline?: number;
     dedup_key?: string;
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     /** history, mad, z, relative_change, top 3 contributors {dimension, value, share} */
     facts?: { [key: string]: unknown };
     family?: "event_volume" | "dau" | "crash" | "new_issues" | "ai_cost" | "ai_errors" | "script_errors" | "srm";
     /** `fnd_` id */
     id?: string;
+    /** when it was created */
     inserted_at?: string;
     /** {event} | {issue_id} | {model_alias} | {deployment_id} | {experiment} | {metric} */
     metric?: { [key: string]: unknown };
@@ -7150,6 +7430,7 @@ export interface Schemas {
     status?: "open" | "acknowledged" | "dismissed" | "resolved";
     /** generated explanation */
     summary?: string | null;
+    /** when it was last changed */
     updated_at?: string;
     window_end?: string;
     window_start?: string;
@@ -7177,6 +7458,7 @@ export interface Schemas {
     branch_priority?: number | null;
     branch_scope?: Array<string> | null;
     client_visible?: boolean;
+    /** when it was created */
     created_at?: string;
     description?: string | null;
     enum_values?: Array<string> | null;
@@ -7193,8 +7475,10 @@ export interface Schemas {
     lifecycle?: "temporary" | "permanent";
     name?: string;
     owner_member_id?: string | null;
+    /** the project it belongs to (`prj_…`) */
     project_id?: string;
     tags?: Array<string>;
+    /** when it was last changed */
     updated_at?: string;
     value_schema?: { [key: string]: unknown } | null;
     value_type?: "boolean" | "string" | "number" | "integer" | "enum" | "json" | "branch";
@@ -7202,10 +7486,12 @@ export interface Schemas {
   };
   FlagRolloutPlan: {
     applied_rollout?: number | null;
+    /** when it was created */
     created_at?: string;
     created_by?: string;
     /** steps applied so far */
     current_step?: number;
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     flag_id?: string;
     /** the last guard check, per guard: `metric`, `breached`, `reason`, `treatment`/`control` `{n, mean}`, `checks` [{test, threshold, lift, bound | value, breached}], `error` */
@@ -7234,6 +7520,7 @@ export interface Schemas {
     status?: "active" | "paused" | "halted" | "completed" | "cancelled";
     /** when the last step was applied (or the plan set) */
     stepped_at?: string | null;
+    /** when it was last changed */
     updated_at?: string;
   };
   FlagScheduledChange: {
@@ -7242,8 +7529,10 @@ export interface Schemas {
     applied_version?: number | null;
     cancelled_by?: string | null;
     comment?: string | null;
+    /** when it was created */
     created_at?: string;
     created_by?: string;
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     /** why it failed */
     error?: string | null;
@@ -7256,6 +7545,7 @@ export interface Schemas {
     patch?: { [key: string]: unknown };
     run_at?: string;
     status?: "pending" | "applied" | "failed" | "cancelled";
+    /** when it was last changed */
     updated_at?: string;
   };
   FlagUserOverride: {
@@ -7423,6 +7713,7 @@ export interface Schemas {
       actor_id?: string;
       actor_kind?: string;
       comment?: string | null;
+      /** when it was created */
       created_at?: string;
       /** nil: a definition revision */
       env_id?: string | null;
@@ -7908,6 +8199,7 @@ export interface Schemas {
     name?: string;
     /** 40-hex object id */
     sha?: string;
+    /** when it was last changed */
     updated_at?: string;
     updated_by?: string;
   };
@@ -7954,6 +8246,7 @@ export interface Schemas {
       synced_at?: string | null;
     }>;
     canary_percent?: number;
+    /** when it was created */
     created_at?: string;
     created_by?: string;
     enabled?: boolean;
@@ -7971,7 +8264,9 @@ export interface Schemas {
     path_prefix?: string;
     paused_reason?: string | null;
     poll_seconds?: number;
+    /** the project it belongs to (`prj_…`) */
     project_id?: string;
+    /** when it was last changed */
     updated_at?: string;
     url?: string;
     username?: string | null;
@@ -8021,6 +8316,7 @@ export interface Schemas {
       branch?: string;
       /** `refs/ket/deployed/<slug>`: the live set */
       deployed?: string | null;
+      /** the environment it belongs to (`env_…`) */
       env_id?: string;
       /** the env branch head */
       head?: string | null;
@@ -8031,6 +8327,7 @@ export interface Schemas {
     }>;
     id?: string;
     max_branches?: number;
+    /** the project it belongs to (`prj_…`) */
     project_id?: string;
     /** branch globs that refuse non-fast-forward pushes and deletes */
     protected?: Array<string>;
@@ -8307,11 +8604,13 @@ export interface Schemas {
     created_by?: string | null;
     /** the last drift: detected_at, pushed_version, grafana_version, resolution (overwritten, kept, copied), original_uid, changes [{path, ket, grafana}] */
     drift?: { [key: string]: unknown } | null;
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     folder_uid?: string | null;
     grafana_version?: number | null;
     /** `gfd_` id */
     id?: string;
+    /** when it was created */
     inserted_at?: string;
     integration_id?: string;
     /** fleet, node, containers, gpus, runtime-<name>, requests, logs, ai, scripts, ket-self */
@@ -8324,6 +8623,7 @@ export interface Schemas {
     title?: string;
     /** where Ket pushes it (<uid>-ket after a copy) */
     uid?: string;
+    /** when it was last changed */
     updated_at?: string;
     /** the path in Grafana */
     url?: string | null;
@@ -8500,8 +8800,10 @@ export interface Schemas {
     next?: string | null;
   };
   InAppMessage: {
+    /** when it was created */
     created_at?: string;
     ends_at?: string | null;
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     /** `iam_` id */
     id?: string;
@@ -8510,15 +8812,18 @@ export interface Schemas {
     spec?: { [key: string]: unknown };
     starts_at?: string | null;
     status?: "draft" | "live" | "paused" | "archived";
+    /** when it was last changed */
     updated_at?: string;
     version?: number;
   };
   IncomingWebhook: {
     /** client addresses allowed to call it (CIDRs); null: any */
     allowed_cidrs?: Array<string> | null;
+    /** when it was created */
     created_at?: string;
     description?: string | null;
     enabled?: boolean;
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     /** script slugs whose handlers run; null: every script's */
     handlers?: Array<string> | null;
@@ -8535,6 +8840,7 @@ export interface Schemas {
     signature_header?: string | null;
     /** grafana: the timestamp header; when set the HMAC covers `<timestamp>:<body>` (±5 min) */
     timestamp_header?: string | null;
+    /** when it was last changed */
     updated_at?: string;
     /** where the third party POSTs */
     url?: string;
@@ -8574,6 +8880,7 @@ export interface Schemas {
     strict_schema?: boolean;
   };
   Insight: {
+    /** when it was created */
     created_at?: string;
     created_by?: string | null;
     description?: string | null;
@@ -8586,9 +8893,11 @@ export interface Schemas {
     /** `ins_` id */
     id?: string;
     name?: string;
+    /** the project it belongs to (`prj_…`) */
     project_id?: string;
     /** insight AST or SQL insight */
     query?: { [key: string]: unknown };
+    /** when it was last changed */
     updated_at?: string;
     view_name?: string | null;
   };
@@ -8891,7 +9200,7 @@ export interface Schemas {
     backends?: Array<string>;
     /** the last backup run: {last_run_at, status} */
     backup?: { [key: string]: unknown } | null;
-    /** 11 §3.3 flags: cluster, native_ttl, insert_dedup, rollups, ... */
+    /** what the backend supports: cluster, native_ttl, insert_dedup, rollups, ... */
     capabilities?: { [key: string]: unknown };
     /** the boot config names a database */
     configured?: boolean;
@@ -8899,7 +9208,7 @@ export interface Schemas {
     /** what the SQL editor accepts: ketql and the backend's raw dialect */
     dialects?: Array<string>;
     freeze?: {
-      /** analytics.freeze exists on this build (#200) */
+      /** analytics.freeze exists on this build */
       available?: boolean;
       by?: string | null;
       frozen?: boolean;
@@ -8944,13 +9253,16 @@ export interface Schemas {
     /** the credential settings that are set; values are never returned */
     credential_keys?: Array<string>;
     enabled?: boolean;
+    /** the environment it belongs to (`env_…`) */
     env_id?: string | null;
     /** per-environment differences seen from this scope */
     env_overrides?: Array<{
       config?: { [key: string]: unknown };
       credential_keys?: Array<string>;
       disabled?: boolean;
+      /** the environment it belongs to (`env_…`) */
       env_id?: string;
+      /** when it was last changed */
       updated_at?: string;
     }>;
     /** failed health checks in a row */
@@ -8962,6 +9274,7 @@ export interface Schemas {
       /** the last requests (integrations.get only) */
       deliveries?: Array<{
         body_bytes?: number | null;
+        /** when it was created */
         inserted_at?: string;
         ip?: string | null;
         reason?: string | null;
@@ -8976,6 +9289,7 @@ export interface Schemas {
     } | null;
     /** the inbound endpoint's signing secret, returned once by integrations.create */
     inbound_secret?: string | null;
+    /** when it was created */
     inserted_at?: string;
     /** catalog key (integrations.kinds) */
     kind?: string;
@@ -8983,13 +9297,16 @@ export interface Schemas {
     last_error?: string | null;
     last_run?: Schemas["IntegrationRun"] | null;
     name?: string;
+    /** the organization it belongs to (`org_…`) */
     org_id?: string;
     /** a narrower install of the same name that wins in this scope */
     overridden_by?: string | null;
+    /** the project it belongs to (`prj_…`) */
     project_id?: string | null;
     provides?: Array<string>;
     scope?: "org" | "project" | "environment";
     status?: "unknown" | "ok" | "degraded" | "failing" | "disabled";
+    /** when it was last changed */
     updated_at?: string;
   };
   IntegrationKind: {
@@ -9030,14 +9347,17 @@ export interface Schemas {
   };
   IntegrationRun: {
     created_by?: string | null;
+    /** the environment it belongs to (`env_…`) */
     env_id?: string | null;
     error?: string | null;
+    /** when it ended */
     finished_at?: string | null;
     /** `isr_...` */
     id?: string;
     integration_id?: string;
     kind?: "health" | "sync" | "backfill" | "test";
     params?: { [key: string]: unknown } | null;
+    /** when it started */
     started_at?: string;
     /** rows read/written/deduped/skipped/filtered, pages, rate-limit waits, latency_ms; filtered_out: the signals of which pull_filter kept nothing */
     stats?: { [key: string]: unknown };
@@ -9159,12 +9479,14 @@ export interface Schemas {
     period?: "24h" | "14d";
   };
   Journey: {
+    /** when it was created */
     created_at?: string;
     description?: string | null;
     /** the journey graph (05 §11.1): schema 1, trigger, entry, exit_on, goal, on_error, start, nodes {id: node} */
     draft?: { [key: string]: unknown };
     /** pass as expected_rev to journeys.update_draft */
     draft_rev?: number;
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     /** `jrn_` id */
     id?: string;
@@ -9174,6 +9496,7 @@ export interface Schemas {
     live_version?: number | null;
     name?: string;
     status?: "draft" | "live" | "paused" | "archived";
+    /** when it was last changed */
     updated_at?: string;
   };
   JourneyAudienceEstimate: {
@@ -9187,6 +9510,7 @@ export interface Schemas {
   };
   JourneyEnrollment: {
     app_user_id?: string | null;
+    /** when it was created */
     created_at?: string;
     goal_reached_at?: string | null;
     /** `enr_` id */
@@ -9200,6 +9524,7 @@ export interface Schemas {
     test?: boolean;
     /** test mode: one entry per node run (node, type, port, status, at, duration_ms, details) */
     trace?: Array<{ [key: string]: unknown }> | null;
+    /** when it was last changed */
     updated_at?: string;
     user_id?: string;
     vars?: { [key: string]: unknown };
@@ -9209,6 +9534,7 @@ export interface Schemas {
     waiting_for?: string | null;
   };
   JourneyVersion: {
+    /** when it was created */
     created_at?: string;
     /** event names it watches: start, wait, exit, goal */
     events?: { [key: string]: unknown };
@@ -9320,6 +9646,7 @@ export interface Schemas {
   KetPairing: {
     /** read this out to the other admin, who compares it before approving */
     code?: string;
+    /** when it was created */
     created_at?: string | null;
     /** why it ended, or what the last poll ran into (it goes on until it expires) */
     error?: string | null;
@@ -9381,6 +9708,7 @@ export interface Schemas {
   KetPeeringRequest: {
     /** must equal the code the requesting admin sees; reject the request otherwise */
     code?: string;
+    /** when it was created */
     created_at?: string | null;
     decided_at?: string | null;
     decided_by?: string | null;
@@ -9435,6 +9763,7 @@ export interface Schemas {
   KetShare: {
     /** also Ops that need a confirmation; the peer calls them without one */
     allow_destructive?: boolean;
+    /** when it was created */
     created_at?: string | null;
     created_by?: string | null;
     /** the data the peer reads */
@@ -9450,6 +9779,7 @@ export interface Schemas {
     ip_allow?: Array<string>;
     /** the active key (never the key itself); null once revoked */
     key?: {
+      /** when it was created */
       created_at?: string | null;
       display_prefix?: string;
       id?: string;
@@ -9472,6 +9802,7 @@ export interface Schemas {
     name?: string;
     /** Op names or patterns (`flags.*`) the peer may call; null: the read Ops of the data kinds */
     ops?: Array<string> | null;
+    /** the organization it belongs to (`org_…`) */
     org_id?: string;
     /** the Ket instance pinned by the first handshake; null before it */
     peer?: {
@@ -9494,6 +9825,7 @@ export interface Schemas {
     /** read-only SQL allowed; it needs every data kind that has rows (default: on with events or traces) */
     sql?: boolean;
     status?: "active" | "expired" | "revoked";
+    /** when it was last changed */
     updated_at?: string | null;
     updated_by?: string | null;
   };
@@ -9572,6 +9904,7 @@ export interface Schemas {
       at?: string;
       /** field: [old, new], secrets redacted */
       changes?: { [key: string]: unknown };
+      /** the environment it belongs to (`env_…`) */
       env_id?: string | null;
       id?: string;
       ip?: string | null;
@@ -9580,6 +9913,7 @@ export interface Schemas {
       on_behalf_of?: string | null;
       /** Op name (`read:<name>` for an audited read) */
       op?: string;
+      /** the project it belongs to (`prj_…`) */
       project_id?: string | null;
       request_id?: string | null;
       resource_id?: string | null;
@@ -9721,6 +10055,7 @@ export interface Schemas {
     ack_ok?: boolean | null;
     acked_at?: string | null;
     author?: string | null;
+    /** when it was created */
     created_at?: string;
     /** `krv_` id */
     id?: string;
@@ -9735,6 +10070,7 @@ export interface Schemas {
   };
   /** an enrollment key (26 §9.2); the key itself only in the create result */
   KrmEnrollmentKey: {
+    /** when it was created */
     created_at?: string;
     description?: string | null;
     display_prefix?: string;
@@ -9953,10 +10289,12 @@ export interface Schemas {
     config_error?: string | null;
     /** the current config version number */
     config_version?: number;
+    /** when it was created */
     created_at?: string;
     description?: string | null;
     dropped_total?: number;
     enabled?: boolean;
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     /** railway:<service id> for a Railway service and its replicas, cloudflare:<account id> */
     group_key?: string | null;
@@ -9989,6 +10327,7 @@ export interface Schemas {
     transport_hint?: string | null;
     /** the agent is older than the KRM this Ket ships */
     update_available?: boolean;
+    /** when it was last changed */
     updated_at?: string;
   };
   /** a monitor with its live status (26 §9.4) */
@@ -10009,10 +10348,12 @@ export interface Schemas {
     config_error?: string | null;
     /** the current config version number */
     config_version?: number;
+    /** when it was created */
     created_at?: string;
     description?: string | null;
     dropped_total?: number;
     enabled?: boolean;
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     /** railway:<service id> for a Railway service and its replicas, cloudflare:<account id> */
     group_key?: string | null;
@@ -10050,6 +10391,7 @@ export interface Schemas {
     transport_hint?: string | null;
     /** the agent is older than the KRM this Ket ships */
     update_available?: boolean;
+    /** when it was last changed */
     updated_at?: string;
   };
   KrmMonitorsInstallCommandsOutput: {
@@ -10085,14 +10427,17 @@ export interface Schemas {
   KrmProfile: {
     /** a partial monitor config */
     config?: { [key: string]: unknown };
+    /** when it was created */
     created_at?: string;
     description?: string | null;
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     /** `krp_` id */
     id?: string;
     monitor_ids?: Array<string>;
     name?: string;
     position?: number;
+    /** when it was last changed */
     updated_at?: string;
   };
   KrmProfilesListOutput: {
@@ -10131,6 +10476,7 @@ export interface Schemas {
       binary?: string;
       /** the self-monitor should run on this node */
       enabled?: boolean;
+      /** the environment it belongs to (`env_…`) */
       env_id?: string | null;
       hostname?: string;
       /** `ket@<hostname>` */
@@ -10163,6 +10509,7 @@ export interface Schemas {
       binary?: string;
       /** the self-monitor should run on this node */
       enabled?: boolean;
+      /** the environment it belongs to (`env_…`) */
       env_id?: string | null;
       hostname?: string;
       /** `ket@<hostname>` */
@@ -10195,6 +10542,7 @@ export interface Schemas {
       binary?: string;
       /** the self-monitor should run on this node */
       enabled?: boolean;
+      /** the environment it belongs to (`env_…`) */
       env_id?: string | null;
       hostname?: string;
       /** `ket@<hostname>` */
@@ -10218,6 +10566,7 @@ export interface Schemas {
   KrmSettings: {
     /** a partial monitor config every monitor of the env starts from (retention, flush, caps, …) */
     defaults?: { [key: string]: unknown };
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     max_monitors?: number;
     max_profiles?: number;
@@ -10230,6 +10579,7 @@ export interface Schemas {
   };
   /** a monitor token's metadata (`ket_krm_`); the token itself only in a mint result */
   KrmToken: {
+    /** when it was created */
     created_at?: string;
     display_prefix?: string;
     expires_at?: string | null;
@@ -11582,6 +11932,7 @@ export interface Schemas {
   MessageTemplate: {
     category?: "marketing" | "transactional" | "operational";
     channel?: "email" | "in_app" | "webhook" | "slack" | "discord";
+    /** when it was created */
     created_at?: string;
     /** 0 before the first save */
     current_version?: number;
@@ -11589,11 +11940,13 @@ export interface Schemas {
     id?: string;
     key?: string;
     name?: string;
+    /** the project it belongs to (`prj_…`) */
     project_id?: string;
     repo_paths?: { [key: string]: unknown } | null;
     source?: "stored" | "repo";
     /** subscription topic key */
     topic?: string | null;
+    /** when it was last changed */
     updated_at?: string;
     vars_schema?: { [key: string]: unknown };
     version?: {
@@ -11602,6 +11955,7 @@ export interface Schemas {
       /** per locale the parts as sent (MJML already HTML, Liquid kept), flags, warnings */
       compiled?: { [key: string]: unknown };
       content?: { [key: string]: unknown };
+      /** when it was created */
       created_at?: string;
       created_by?: string;
       version?: number;
@@ -11638,7 +11992,9 @@ export interface Schemas {
     channel?: "email" | "webhook" | "slack" | "discord";
     /** non-secret settings */
     config?: { [key: string]: unknown };
+    /** when it was created */
     created_at?: string;
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     /** `chn_` id */
     id?: string;
@@ -11649,6 +12005,7 @@ export interface Schemas {
     provider?: string;
     /** names of the stored secret fields (values are never returned) */
     secrets_set?: Array<string>;
+    /** when it was last changed */
     updated_at?: string;
     /** last passing channels.test since the settings changed */
     verified_at?: string | null;
@@ -11658,7 +12015,9 @@ export interface Schemas {
     category?: "marketing" | "transactional" | "operational";
     channel?: string;
     connection_id?: string | null;
+    /** when it was created */
     created_at?: string;
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     /** status changes, oldest first (at most 50) */
     history?: Array<{
@@ -11684,6 +12043,7 @@ export interface Schemas {
     template_id?: string | null;
     template_version?: number | null;
     topic?: string | null;
+    /** when it was last changed */
     updated_at?: string;
     user_id?: string;
     /** the broadcast variant it carried */
@@ -11700,6 +12060,7 @@ export interface Schemas {
       /** calendar window (UTC), instead of per_ms */
       window?: "minute" | "hour" | "day" | "week" | "month" | "year";
     }>;
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     on_cap?: "drop" | "defer";
     opt_in_everywhere?: boolean;
@@ -11733,18 +12094,22 @@ export interface Schemas {
     /** hex sha256 of the normalized address */
     address_hash?: string;
     channel?: string;
+    /** when it was created */
     created_at?: string;
     reason?: "hard_bounce" | "complaint" | "unsubscribe_all" | "manual" | "invalid";
   };
   MessagingTopic: {
     channels?: Array<string>;
+    /** when it was created */
     created_at?: string;
     default_status?: "opted_in" | "opted_out";
     /** `sub_` id */
     id?: string;
     key?: string;
     name?: string;
+    /** the project it belongs to (`prj_…`) */
     project_id?: string;
+    /** when it was last changed */
     updated_at?: string;
   };
   MetricsListOutput: {
@@ -11764,6 +12129,7 @@ export interface Schemas {
       logo_uri?: string | null;
       name?: string;
     };
+    /** when it was created */
     created_at?: string;
     expires_at?: string;
     /** `aut_` id of the grant (its refresh-token family) */
@@ -11787,6 +12153,7 @@ export interface Schemas {
     base_path?: string;
     concurrency?: number;
     elasticsearch?: boolean;
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     jaeger?: boolean;
     loki?: boolean;
@@ -12007,11 +12374,14 @@ export interface Schemas {
     description?: string | null;
     /** `ofr_` id */
     id?: string;
+    /** when it was created */
     inserted_at?: string;
     key?: string;
     kind?: "percent_off" | "amount_off_micros" | "trial_days" | "custom";
     name?: string;
+    /** the project it belongs to (`prj_…`) */
     project_id?: string;
+    /** when it was last changed */
     updated_at?: string;
   };
   OfferGrant: {
@@ -12095,17 +12465,21 @@ export interface Schemas {
   };
   Org: {
     id?: string;
+    /** when it was created */
     inserted_at?: string;
     name?: string;
     slug?: string;
+    /** when it was last changed */
     updated_at?: string;
   };
   OrgMember: {
+    /** when it was created */
     created_at?: string;
     disabled?: boolean;
     email?: string;
     /** project roles: project_admin, developer, analyst, viewer */
     grants?: Array<{
+      /** the project it belongs to (`prj_…`) */
       project_id?: string;
       role?: string;
     }>;
@@ -12172,6 +12546,7 @@ export interface Schemas {
     enabled?: boolean;
     /** OTLP/HTTP base path on the edge: <edge>/otlp/v1/{traces,logs,metrics} */
     endpoint?: string;
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     /** default 30 */
     federation_cache_s?: number;
@@ -12348,6 +12723,7 @@ export interface Schemas {
       id?: string;
       kind?: string;
       name?: string;
+      /** the project it belongs to (`prj_…`) */
       project_id?: string;
       project_slug?: string;
       slug?: string;
@@ -12474,6 +12850,7 @@ export interface Schemas {
       context?: string;
       detector?: string;
       id?: string;
+      /** when it was created */
       inserted_at?: string;
       /** JSON pointer of the value in the item */
       path?: string;
@@ -12496,6 +12873,7 @@ export interface Schemas {
       /** custom detectors only */
       pattern?: string | null;
     }>;
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     /** pass as `after` for the next page; null on the last page */
     next?: string | null;
@@ -12707,11 +13085,13 @@ export interface Schemas {
     assigned_at?: string | null;
     /** the model version of the last completed assignment run (its age is what serving checks) */
     assigned_model?: number | null;
+    /** when it was created */
     created_at?: string;
     /** the model version serving uses */
     current_model?: number | null;
     /** the normalized definition, defaults filled */
     definition?: { [key: string]: unknown };
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     experiment_id?: string | null;
     fitted_at?: string | null;
@@ -12723,6 +13103,7 @@ export interface Schemas {
     /** conservative | balanced | aggressive when the shares match one, else null (custom) */
     preset?: string | null;
     status?: "draft" | "learning" | "active" | "paused" | "halted";
+    /** when it was last changed */
     updated_at?: string;
   };
   PolicyModel: {
@@ -12777,6 +13158,7 @@ export interface Schemas {
     status?: "draft" | "learning" | "active" | "paused" | "halted";
   };
   PrivacySettings: {
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     geo_precision?: "city" | "region" | "country" | "none";
     /** drop: GeoIP then discard; truncate: /24 and /48 stored; full: stored */
@@ -12820,6 +13202,7 @@ export interface Schemas {
     /** label sets the guard folded */
     dropped_total?: number;
     enabled?: boolean;
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     /** label sets it may export at most */
     estimate?: number;
@@ -12827,6 +13210,7 @@ export interface Schemas {
     family?: string;
     /** `pdm_` id */
     id?: string;
+    /** when it was created */
     inserted_at?: string;
     /** default 60 */
     interval_s?: number;
@@ -12851,6 +13235,7 @@ export interface Schemas {
     /** also write points to otel_metrics (service ket.product); default true */
     store?: boolean;
     unit?: string | null;
+    /** when it was last changed */
     updated_at?: string;
   };
   ProductMetricsListOutput: {
@@ -12902,6 +13287,7 @@ export interface Schemas {
     metrics?: Array<{
       bounds?: Array<number> | null;
       computed_at?: string | null;
+      /** when it was created */
       created_at?: string;
       description?: string | null;
       dropped_total?: number;
@@ -13320,6 +13706,7 @@ export interface Schemas {
       /** what this token kind reaches */
       guidance?: string;
       kind?: "project" | "workspace" | "account";
+      /** the project it belongs to (`prj_…`) */
       project_id?: string | null;
       project_name?: string | null;
       projects_visible?: number;
@@ -13345,7 +13732,9 @@ export interface Schemas {
       last_check_at?: string | null;
       last_error?: string | null;
       name?: string;
+      /** the organization it belongs to (`org_…`) */
       org_id?: string;
+      /** the project it belongs to (`prj_…`) */
       project_id?: string | null;
       /** the token's hourly API budget from Railway's rate-limit headers (null until a call answered) */
       rate_limit?: {
@@ -13767,6 +14156,7 @@ export interface Schemas {
         progress?: number;
         to?: string;
       } | null;
+      /** the environment it belongs to (`env_…`) */
       env_id?: string | null;
       name?: string | null;
       per_replica?: boolean | null;
@@ -13806,6 +14196,7 @@ export interface Schemas {
       /** what this token kind reaches */
       guidance?: string;
       kind?: "project" | "workspace" | "account";
+      /** the project it belongs to (`prj_…`) */
       project_id?: string | null;
       project_name?: string | null;
       projects_visible?: number;
@@ -13831,7 +14222,9 @@ export interface Schemas {
       last_check_at?: string | null;
       last_error?: string | null;
       name?: string;
+      /** the organization it belongs to (`org_…`) */
       org_id?: string;
+      /** the project it belongs to (`prj_…`) */
       project_id?: string | null;
       /** the token's hourly API budget from Railway's rate-limit headers (null until a call answered) */
       rate_limit?: {
@@ -14259,6 +14652,7 @@ export interface Schemas {
       /** build logs imported too */
       build_logs?: boolean;
       deployment_status?: string | null;
+      /** the environment it belongs to (`env_…`) */
       env_id?: string | null;
       environment_id?: string | null;
       http_metrics?: boolean;
@@ -14274,6 +14668,7 @@ export interface Schemas {
       own?: boolean;
       /** false: Railway answered per deployment only, so only the service sums are stored */
       per_replica?: boolean | null;
+      /** the project it belongs to (`prj_…`) */
       project_id?: string | null;
       region?: string | null;
       /** replicas of the latest deployment */
@@ -14291,6 +14686,7 @@ export interface Schemas {
     /** build logs imported too */
     build_logs?: boolean;
     deployment_status?: string | null;
+    /** the environment it belongs to (`env_…`) */
     env_id?: string | null;
     environment_id?: string | null;
     http_metrics?: boolean;
@@ -14306,6 +14702,7 @@ export interface Schemas {
     own?: boolean;
     /** false: Railway answered per deployment only, so only the service sums are stored */
     per_replica?: boolean | null;
+    /** the project it belongs to (`prj_…`) */
     project_id?: string | null;
     region?: string | null;
     /** replicas of the latest deployment */
@@ -14326,6 +14723,7 @@ export interface Schemas {
     /** build logs imported too */
     build_logs?: boolean;
     deployment_status?: string | null;
+    /** the environment it belongs to (`env_…`) */
     env_id?: string | null;
     environment_id?: string | null;
     http_metrics?: boolean;
@@ -14341,6 +14739,7 @@ export interface Schemas {
     own?: boolean;
     /** false: Railway answered per deployment only, so only the service sums are stored */
     per_replica?: boolean | null;
+    /** the project it belongs to (`prj_…`) */
     project_id?: string | null;
     region?: string | null;
     /** replicas of the latest deployment */
@@ -14408,7 +14807,9 @@ export interface Schemas {
       last_check_at?: string | null;
       last_error?: string | null;
       name?: string;
+      /** the organization it belongs to (`org_…`) */
       org_id?: string;
+      /** the project it belongs to (`prj_…`) */
       project_id?: string | null;
       /** the token's hourly API budget from Railway's rate-limit headers (null until a call answered) */
       rate_limit?: {
@@ -14446,6 +14847,7 @@ export interface Schemas {
       healthcheck_timeout_s?: number | null;
       overlap_seconds?: number | null;
       private_domain?: string | null;
+      /** the project it belongs to (`prj_…`) */
       project_id?: string | null;
       project_name?: string | null;
       public_domain?: string | null;
@@ -14485,6 +14887,7 @@ export interface Schemas {
     /** what this token kind reaches */
     guidance?: string;
     kind?: "project" | "workspace" | "account";
+    /** the project it belongs to (`prj_…`) */
     project_id?: string | null;
     project_name?: string | null;
     projects_visible?: number;
@@ -14518,6 +14921,7 @@ export interface Schemas {
       }>;
       period_start?: string | null;
       project?: string | null;
+      /** the project it belongs to (`prj_…`) */
       project_id?: string;
       read_at?: string | null;
       services?: Array<{
@@ -14546,14 +14950,17 @@ export interface Schemas {
     checked_until?: string | null;
     conversion_event?: string;
     destination_url?: string;
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     /** `rfp_` id */
     id?: string;
+    /** when it was created */
     inserted_at?: string;
     key?: string;
     name?: string;
     rules?: { [key: string]: unknown };
     status?: "active" | "paused";
+    /** when it was last changed */
     updated_at?: string;
   };
   ReferralsCodeOutput: {
@@ -14605,6 +15012,7 @@ export interface Schemas {
     key?: string;
     kind?: "platform" | "device_type" | "feedback_source";
     label?: string;
+    /** the project it belongs to (`prj_…`) */
     project_id?: string;
   };
   ReleaseHealthGetOutput: {
@@ -14636,17 +15044,20 @@ export interface Schemas {
       enabled?: boolean;
       /** `fsr_` id */
       id?: string;
+      /** when it was created */
       inserted_at?: string;
       integration_id?: string;
       last_error?: string | null;
       last_sync_at?: string | null;
       next_sync_at?: string | null;
+      /** the project it belongs to (`prj_…`) */
       project_id?: string;
       repository?: string;
       /** counts of the last sync (imported, updated, skipped, queued ...) and its warnings */
       stats?: { [key: string]: unknown };
       status?: "new" | "ok" | "error";
       type?: "release" | "artifact";
+      /** when it was last changed */
       updated_at?: string;
     } | null;
   };
@@ -14658,17 +15069,20 @@ export interface Schemas {
       enabled?: boolean;
       /** `fsr_` id */
       id?: string;
+      /** when it was created */
       inserted_at?: string;
       integration_id?: string;
       last_error?: string | null;
       last_sync_at?: string | null;
       next_sync_at?: string | null;
+      /** the project it belongs to (`prj_…`) */
       project_id?: string;
       repository?: string;
       /** counts of the last sync (imported, updated, skipped, queued ...) and its warnings */
       stats?: { [key: string]: unknown };
       status?: "new" | "ok" | "error";
       type?: "release" | "artifact";
+      /** when it was last changed */
       updated_at?: string;
     } | null;
   };
@@ -14680,17 +15094,20 @@ export interface Schemas {
       enabled?: boolean;
       /** `fsr_` id */
       id?: string;
+      /** when it was created */
       inserted_at?: string;
       integration_id?: string;
       last_error?: string | null;
       last_sync_at?: string | null;
       next_sync_at?: string | null;
+      /** the project it belongs to (`prj_…`) */
       project_id?: string;
       repository?: string;
       /** counts of the last sync (imported, updated, skipped, queued ...) and its warnings */
       stats?: { [key: string]: unknown };
       status?: "new" | "ok" | "error";
       type?: "release" | "artifact";
+      /** when it was last changed */
       updated_at?: string;
     } | null;
   };
@@ -14724,11 +15141,13 @@ export interface Schemas {
   };
   Report: {
     attachments?: { [key: string]: unknown } | null;
+    /** when it was created */
     created_at?: string;
     created_by?: string;
     delivery?: Array<{ [key: string]: unknown }>;
     description?: string | null;
     enabled?: boolean;
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     /** `rpt_` id */
     id?: string;
@@ -14739,15 +15158,19 @@ export interface Schemas {
     narrative?: boolean;
     next_run_at?: string | null;
     params?: { [key: string]: unknown };
+    /** the project it belongs to (`prj_…`) */
     project_id?: string;
     schedule?: { [key: string]: unknown };
     source?: { [key: string]: unknown };
+    /** when it was last changed */
     updated_at?: string;
   };
   ReportRun: {
     deliveries?: Array<{ [key: string]: unknown }>;
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     error?: { [key: string]: unknown } | null;
+    /** when it ended */
     finished_at?: string | null;
     /** `rpr_` id */
     id?: string;
@@ -14795,8 +15218,10 @@ export interface Schemas {
     next?: string | null;
     runs?: Array<{
       deliveries?: Array<{ [key: string]: unknown }>;
+      /** the environment it belongs to (`env_…`) */
       env_id?: string;
       error?: { [key: string]: unknown } | null;
+      /** when it ended */
       finished_at?: string | null;
       /** `rpr_` id */
       id?: string;
@@ -14912,6 +15337,7 @@ export interface Schemas {
     user_id?: string | null;
   };
   RequestTraceSettings: {
+    /** the environment it belongs to (`env_…`) */
     env_id?: string | null;
     /** over 100 expression errors in a minute switch it off for 10 minutes on a node (only errors and forced requests are kept) */
     expression_disabled_until?: string | null;
@@ -15316,15 +15742,18 @@ export interface Schemas {
     backup_id?: string | null;
     created_by: string;
     error?: string | null;
+    /** when it ended */
     finished_at?: string | null;
     /** `rst_…` */
     id: string;
     mode: "dry_run" | "empty" | "replace";
+    /** the organization it belongs to (`org_…`) */
     org_id?: string | null;
     /** per-table counts (backup, kept for the scope, target before), schema steps, objects, config keys that differ, warnings, mismatches and the pre_restore backup id */
     report?: { [key: string]: unknown } | null;
     /** the backup restored: a catalog row (backup_id), a destination URL or a file */
     source?: { [key: string]: unknown };
+    /** when it started */
     started_at: string;
     stats?: { [key: string]: unknown };
     status: "validating" | "running" | "verifying" | "ok" | "failed" | "cancelled";
@@ -15338,15 +15767,18 @@ export interface Schemas {
       backup_id?: string | null;
       created_by: string;
       error?: string | null;
+      /** when it ended */
       finished_at?: string | null;
       /** `rst_…` */
       id: string;
       mode: "dry_run" | "empty" | "replace";
+      /** the organization it belongs to (`org_…`) */
       org_id?: string | null;
       /** per-table counts (backup, kept for the scope, target before), schema steps, objects, config keys that differ, warnings, mismatches and the pre_restore backup id */
       report?: { [key: string]: unknown } | null;
       /** the backup restored: a catalog row (backup_id), a destination URL or a file */
       source?: { [key: string]: unknown };
+      /** when it started */
       started_at: string;
       stats?: { [key: string]: unknown };
       status: "validating" | "running" | "verifying" | "ok" | "failed" | "cancelled";
@@ -15370,11 +15802,13 @@ export interface Schemas {
     /** effective retention in days; for user_kv and computed: days without a write; null = off */
     days?: number | null;
     default_days?: number | null;
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     max_days?: number;
     min_days?: number;
     /** where the data kind lives */
     stores?: string;
+    /** when it was last changed */
     updated_at?: string | null;
   };
   RevenueCustomer: {
@@ -15383,6 +15817,7 @@ export interface Schemas {
     customer_id?: string;
     origin?: string | null;
     source_id?: string;
+    /** when it was last changed */
     updated_at?: string;
   };
   RevenueCustomersListOutput: {
@@ -15400,6 +15835,7 @@ export interface Schemas {
   RevenueSettings: {
     /** the built-in approximate rates in the reporting currency */
     default_rates?: { [key: string]: unknown };
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     /** overrides: currency => reporting units per unit */
     fx_rates?: { [key: string]: unknown };
@@ -15410,9 +15846,11 @@ export interface Schemas {
     backfill_finished_at?: string | null;
     backfill_status?: "running" | "done" | "failed" | null | null;
     config?: { [key: string]: unknown };
+    /** when it was created */
     created_at?: string;
     description?: string | null;
     enabled?: boolean;
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     has_api_key?: boolean;
     has_credentials?: boolean;
@@ -15422,6 +15860,7 @@ export interface Schemas {
     name?: string;
     previous_secret_valid_until?: string | null;
     provider?: "stripe" | "app_store" | "play";
+    /** when it was last changed */
     updated_at?: string;
     /** the webhook / push endpoint to register with the provider */
     url?: string;
@@ -15469,6 +15908,7 @@ export interface Schemas {
   SSOConnection: {
     allowed_domains?: Array<string>;
     client_id?: string;
+    /** when it was created */
     created_at?: string;
     default_role?: string;
     email_claim?: string;
@@ -15492,6 +15932,7 @@ export interface Schemas {
     /** the path that starts a sign-in with this org's SSO */
     sign_in_path?: string;
     token_auth?: string;
+    /** when it was last changed */
     updated_at?: string;
   };
   SSOConnectionsListOutput: {
@@ -15508,6 +15949,7 @@ export interface Schemas {
     token_endpoint?: string | null;
   };
   Script: {
+    /** when it was created */
     created_at?: string;
     created_by?: string;
     description?: string | null;
@@ -15517,9 +15959,11 @@ export interface Schemas {
     live?: Array<Schemas["ScriptDeployment"]>;
     name?: string;
     origin?: "dashboard" | "cli" | "agent" | "template" | "git";
+    /** the project it belongs to (`prj_…`) */
     project_id?: string;
     runtime?: "js" | "elixir" | "external";
     slug?: string;
+    /** when it was last changed */
     updated_at?: string;
   };
   /** {breakers: [{deployment_id, hook, nodes: {node: {state, consecutive_failures, open_for_ms, window_calls, window_failures}}}]} */
@@ -15564,9 +16008,11 @@ export interface Schemas {
     auto_rollback?: { [key: string]: unknown };
     /** '' = the environment's own set */
     branch?: string;
+    /** when it was created */
     created_at?: string;
     created_by?: string;
     ended_at?: string | null;
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     /** the capabilities approved for this deployment: the manifest's capability map, or {all: true} for capabilities("all") (every capability, current and future) */
     granted_caps?: { [key: string]: unknown };
@@ -15597,6 +16043,7 @@ export interface Schemas {
     block_private_network?: boolean;
     /** targets scripts never reach, checked first */
     deny_hosts?: Array<string>;
+    /** the project it belongs to (`prj_…`) */
     project_id?: string;
   };
   /** {version, hooks: [{hook, family, variant, handlers: [{script, priority, stable, canary, ...}]}]} */
@@ -15649,6 +16096,7 @@ export interface Schemas {
     result_type?: string | null;
   };
   ScriptHookRegistration: {
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     family?: string;
     /** the hook id, e.g. events.trigger:signup */
@@ -15769,6 +16217,7 @@ export interface Schemas {
   ScriptSettings: {
     /** share of ok invocations whose ctx is captured (default 0.01, production 0) */
     capture_ok_rate: number;
+    /** the environment it belongs to (`env_…`) */
     env_id: string;
   };
   ScriptTestCasesGroup: {
@@ -15792,6 +16241,7 @@ export interface Schemas {
     bundle_sha256?: string | null;
     /** workerd compatibility date baked into the version */
     compat_date?: string;
+    /** when it was created */
     created_at?: string;
     created_by?: string;
     /** pinned npm imports: {pkg: {version, range, entries: {specifier: esm path}, files: {esm path: sha256}, types}} */
@@ -15808,6 +16258,7 @@ export interface Schemas {
     message?: string | null;
     /** 1, 2, 3... per script */
     number?: number;
+    /** the project it belongs to (`prj_…`) */
     project_id?: string;
     script_id?: string;
     source_sha256?: string | null;
@@ -15999,21 +16450,26 @@ export interface Schemas {
   };
   /** a project secret's metadata; the value is never part of it */
   Secret: {
+    /** when it was created */
     created_at?: string;
     description?: string | null;
     /** `sec_` id */
     id?: string;
     name?: string;
+    /** the project it belongs to (`prj_…`) */
     project_id?: string;
+    /** when it was last changed */
     updated_at?: string;
     /** the current version of each environment's value */
     values?: Array<{
       created_by?: string;
+      /** the environment it belongs to (`env_…`) */
       env_id?: string;
       /** first 8 hex chars of sha256(value): shows a change, never the value */
       fingerprint?: string;
       /** the keyring key that wraps it */
       kid?: string;
+      /** when it was last changed */
       updated_at?: string;
       version?: number;
     }>;
@@ -16024,6 +16480,7 @@ export interface Schemas {
     secrets?: Array<Schemas["Secret"]>;
   };
   SecretsRevealOutput: {
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     /** `sec_` id */
     id?: string;
@@ -16044,8 +16501,10 @@ export interface Schemas {
     /** viewers may download files (shares.export) */
     allow_export?: boolean;
     allowed_origins?: Array<string>;
+    /** when it was created */
     created_at?: string;
     created_by?: string;
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     expires_at?: string;
     export_formats?: Array<"csv" | "xlsx" | "png" | "pdf">;
@@ -16056,7 +16515,9 @@ export interface Schemas {
     locked_filters?: Array<{ [key: string]: unknown }>;
     max_range_days?: number;
     mode?: "link" | "embed";
+    /** the organization it belongs to (`org_…`) */
     org_id?: string;
+    /** the project it belongs to (`prj_…`) */
     project_id?: string;
     revoked_at?: string | null;
     /** embed URLs must be signed with the embed key */
@@ -16311,9 +16772,11 @@ export interface Schemas {
     external?: { [key: string]: unknown } | null;
     /** `srv_` id */
     id?: string;
+    /** when it was created */
     inserted_at?: string;
     key?: string;
     name?: string;
+    /** the project it belongs to (`prj_…`) */
     project_id?: string;
     questions?: Array<Schemas["SurveyQuestion"]>;
     /** surveys.get only: the state in each environment */
@@ -16327,6 +16790,7 @@ export interface Schemas {
       /** `uik_` id of a survey item */
       template?: string | null;
     } | null;
+    /** when it was last changed */
     updated_at?: string;
   };
   /** what SDKs get from /f/v1/evaluate include surveys */
@@ -16395,6 +16859,7 @@ export interface Schemas {
   };
   SurveyState: {
     ends_at?: string | null;
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     starts_at?: string | null;
     status?: "draft" | "active" | "paused" | "completed";
@@ -16404,6 +16869,7 @@ export interface Schemas {
       /** KEX boolean (flag targeting) */
       when?: string | null;
     };
+    /** when it was last changed */
     updated_at?: string | null;
   };
   SurveysEvaluateOutput: {
@@ -16442,7 +16908,9 @@ export interface Schemas {
   };
   SyncDestination: {
     config?: { [key: string]: unknown };
+    /** when it was created */
     created_at?: string;
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     /** `sdn_` id */
     id?: string;
@@ -16450,13 +16918,16 @@ export interface Schemas {
     name?: string;
     /** the credential fields that are set (values are never returned) */
     secret_keys?: Array<string>;
+    /** when it was last changed */
     updated_at?: string;
     /** last successful sync_destinations.test */
     verified_at?: string | null;
   };
   SyncDestinationsCreateOutput: {
     config?: { [key: string]: unknown };
+    /** when it was created */
     created_at?: string;
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     /** `sdn_` id */
     id?: string;
@@ -16466,6 +16937,7 @@ export interface Schemas {
     secret_keys?: Array<string>;
     /** webhook only: the generated signing secret, shown once */
     signing_secret?: string | null;
+    /** when it was last changed */
     updated_at?: string;
     /** last successful sync_destinations.test */
     verified_at?: string | null;
@@ -16548,6 +17020,7 @@ export interface Schemas {
     next?: string | null;
     versions?: Array<{
       commit?: string | null;
+      /** when it was created */
       created_at?: string;
       created_by?: string;
       version?: number;
@@ -16580,6 +17053,7 @@ export interface Schemas {
     };
     /** the SDKs record spans (default false); consent still applies */
     enabled: boolean;
+    /** the environment it belongs to (`env_…`) */
     env_id: string;
     /** events tracked inside a span carry $trace_id and $span_id (default true) */
     event_trace_ids: boolean;
@@ -16604,25 +17078,30 @@ export interface Schemas {
     click_filters?: boolean;
     created_by?: string;
     destination_url?: string;
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     expires_at?: string | null;
     /** `lnk_` id */
     id?: string;
+    /** when it was created */
     inserted_at?: string;
     name?: string | null;
     slug?: string;
     /** where the link redirects: destination with UTMs */
     target?: string;
+    /** when it was last changed */
     updated_at?: string;
     /** the short link `<public URL>/l/<slug>`, or `<links_base_url>/<slug>` (links.settings_update) */
     url?: string;
     utm?: { [key: string]: unknown };
   };
   UiBinding: {
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     item_id?: string;
     item_path?: string | null;
     slot?: string;
+    /** when it was last changed */
     updated_at?: string;
     updated_by?: string | null;
     /** {experiment: exp_… | flag: key, map: {variant: variant key | null}} */
@@ -16643,6 +17122,7 @@ export interface Schemas {
     /** the env's deployed commit */
     commit?: string;
     deployed_at?: string;
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     runtime?: string | null;
     status?: string;
@@ -16651,9 +17131,11 @@ export interface Schemas {
   };
   UiItem: {
     bindings?: Array<{
+      /** the environment it belongs to (`env_…`) */
       env_id?: string;
       slot?: string;
     }>;
+    /** when it was created */
     created_at?: string;
     /** the version each env runs */
     envs?: Array<Schemas["UiEnvVersion"]>;
@@ -16661,8 +17143,10 @@ export interface Schemas {
     id?: string;
     kind?: string;
     path?: string;
+    /** the project it belongs to (`prj_…`) */
     project_id?: string;
     title?: string | null;
+    /** when it was last changed */
     updated_at?: string;
     /** ui_kit.get: the newest 20 versions */
     versions?: Array<Schemas["UiVersion"]>;
@@ -16792,6 +17276,7 @@ export interface Schemas {
     /** a javascript: URL that reloads the current page with the parameter */
     bookmarklet?: string;
     created_by?: string;
+    /** the environment it belongs to (`env_…`) */
     env_id?: string;
     expires_at?: string;
     /** `uip_` id, also the token */
@@ -16818,6 +17303,7 @@ export interface Schemas {
   UiVersion: {
     /** the first commit seen with this tree */
     commit?: string;
+    /** when it was created */
     created_at?: string;
     /** {file, line, col, severity, code, message} */
     diagnostics?: Array<{ [key: string]: unknown }>;
@@ -17057,6 +17543,7 @@ export interface Schemas {
   };
   VerifiedDomain: {
     checked_at?: string | null;
+    /** when it was created */
     created_at?: string;
     domain?: string;
     /** `dom_` id */
@@ -17071,6 +17558,7 @@ export interface Schemas {
   };
   WebhookDelivery: {
     attempts?: number;
+    /** when it was created */
     created_at?: string;
     endpoint_id?: string;
     error?: string | null;
@@ -17086,6 +17574,7 @@ export interface Schemas {
     type?: string;
   };
   WebhookEndpoint: {
+    /** when it was created */
     created_at?: string;
     description?: string | null;
     disabled_reason?: string | null;
@@ -17097,11 +17586,13 @@ export interface Schemas {
     health?: { [key: string]: unknown };
     /** `whk_` id */
     id?: string;
+    /** the organization it belongs to (`org_…`) */
     org_id?: string;
     /** after webhooks.rotate_secret: until then requests are also signed with the old secret */
     previous_secret_valid_until?: string | null;
     /** `whsec_` signing secret; only in the create and rotate_secret results */
     secret?: string;
+    /** when it was last changed */
     updated_at?: string;
     url?: string;
   };

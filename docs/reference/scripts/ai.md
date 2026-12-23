@@ -17,7 +17,7 @@ interface AiMessage { readonly role: "system" | "user" | "assistant" | "tool"; r
 
 ### `ReasoningEffort`
 
-Superset across providers. Each target clamps per 04 §5.3 "parameter support matrix" (e.g. Anthropic: none/minimal → low).
+Superset across providers. Each target clamps to the levels its model supports (e.g. Anthropic: none/minimal → low).
 
 ```ts
 type ReasoningEffort = "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
@@ -38,7 +38,7 @@ type UsageWindows = { readonly [W in WindowUnit]: Usage }
 
 ### `AiLogMode`
 
-AI log level for one request (04 §12, OD-55): none = no row body, metadata = the admin default out of the box, full = bodies.
+AI log level for one request: none = no row body, metadata = the admin default out of the box, full = bodies.
 
 ```ts
 type AiLogMode = "none" | "metadata" | "full";
@@ -55,7 +55,7 @@ interface Conversation {
   readonly length: number;
   readonly turns: number;                // proxied requests in this conversation, including this one
   /** Cumulative: up to the previous request in sync hooks that run before routing, including this request in
-   *  ai.onResponse and every .background variant (04 §9.3). */
+   *  ai.onResponse and every .background variant. */
   readonly usage: Usage;
   readonly model: ModelRef | null;       // current sticky override (null = none)
   readonly reasoningEffort: ReasoningEffort | null;   // current sticky override
@@ -65,7 +65,7 @@ interface Conversation {
   readonly identifiedBy: "explicit" | "cache_key" | "history";
   /** false when "Store conversations" is off (env, key or ket-store-conversation): no row or history is kept;
    *  the state lives in proxy memory for 30 idle minutes (shared by every node), so overrides last that long,
-   *  and ai.conversation.ended never fires (04 §9). */
+   *  and ai.conversation.ended never fires. */
   readonly stored: boolean;
   messages(opts?: { last?: number }): Promise<AiMessage[]>;   // only if body logging is on
   /** Sticky override. From a sync hook that runs before routing (newMessage, started, initialPickModel) it also applies to this
@@ -86,7 +86,7 @@ interface Conversation {
 interface AiRequest {
   readonly id: string;                              // air_…
   readonly api: AiClientFormat;
-  readonly kind: AiModelKind;                       // "chat" unless the request hit a non-chat endpoint (04 §24)
+  readonly kind: AiModelKind;                       // "chat" unless the request hit a non-chat endpoint
   readonly rawModel: string;                        // as sent by the app
   readonly messages: ReadonlyArray<AiMessage>;      // [] unless hook({needs:["messages"]}); then last 20 / 64 KB; full via conversation.messages()
   readonly lastUserMessage: string | null;          // truncated to 4 KB; default smartDecide input. For non-chat kinds: the prompt, input text or query
@@ -105,20 +105,20 @@ interface AiRequestContext extends BaseContext {
   /** The requested model resolved to an alias, or null if the app named a raw provider model. */
   readonly requestedModel: ModelRef | null;
   readonly conversation: Conversation | null;   // null when the request carries no conversation id
-  /** Spending of the whole environment (OD-04). This user's spending is ctx.user.spending; key and alias spend come from Op ai.spend.query. */
+  /** Spending of the whole environment. This user's spending is ctx.user.spending; key and alias spend come from Op ai.spend.query. */
   readonly spending: UsageWindows;
   readonly virtualKey: { readonly id: string; readonly name: string } | null;
-  /** Effect ai.set_params. Params a target does not support are dropped and reported (04 §5.3). */
+  /** Effect ai.set_params. Params a target does not support are dropped and reported. */
   setParams(p: { temperature?: number; maxTokens?: number; reasoningEffort?: ReasoningEffort }): void;
   /** Request tag (ai_requests.tags). Effect ai.tag. */
   tag(key: string, value: string): void;
-  /** Log level for this request, over the admin-set env default (OD-55). Effect ai.set_log_mode. End-user opt-out still wins (04 §12.1). */
+  /** Log level for this request, over the admin-set env default. Effect ai.set_log_mode. End-user opt-out still wins. */
   logMode(mode: AiLogMode): void;
-  /** What happens when the app's client disconnects mid-stream: "cancel" (default) or "drain" (OD-61, 04 §3.6). Effect ai.set_abort_behavior. */
+  /** What happens when the app's client disconnects mid-stream: "cancel" (default) or "drain". Effect ai.set_abort_behavior. */
   setAbortBehavior(b: "cancel" | "drain"): void;
-  /** Targets of the requested model or alias, with provider data (R-35, 16 §13.6; planned, #318). */
+  /** Targets of the requested model or alias, with provider data (planned). */
   readonly targets: RankedList<TargetRef>;
-  /** Pareto fronts and blends over benchmark data (R-35; planned, #318). */
+  /** Pareto fronts and blends over benchmark data (planned). */
   readonly benchmarks: BenchmarksApi;
 }
 ```
@@ -147,7 +147,7 @@ interface AiResponseContext extends AiRequestContext {
   readonly model: ModelRef;
   readonly response: { readonly status: number; readonly finishReason: string | null; readonly usage: Usage; readonly latencyMs: number; readonly ttftMs: number | null;
                        readonly cacheHit: boolean; text(): Promise<string | null> /* null when body logging off */;
-                       /** message transforms that changed the prompt (04 §25.3), e.g. ["middle-out"] */
+                       /** message transforms that changed the prompt, e.g. ["middle-out"] */
                        readonly transformsApplied: ReadonlyArray<string> };
 }
 ```
@@ -160,7 +160,7 @@ interface ConversationContext extends AiRequestContext { readonly conversation: 
 
 ### `ResolveAliasContext`
 
-ai.onRequest.resolveAlias (04 §7.3b, R-27): the AI request plus the alias of the "$$ket:alias=<alias>" placeholder stage 4b resolves.
+ai.onRequest.resolveAlias: the AI request plus the alias of the "$$ket:alias=<alias>" placeholder stage 4b resolves.
 
 ```ts
 interface ResolveAliasContext extends AiRequestContext { readonly alias: ModelAlias }
@@ -168,7 +168,7 @@ interface ResolveAliasContext extends AiRequestContext { readonly alias: ModelAl
 
 ### `SatisfactionContext`
 
-A satisfaction estimate was written (04 §13.3): `score` is P(positive), `signals` the model inputs present.
+A satisfaction estimate was written: `score` is P(positive), `signals` the model inputs present.
 
 ```ts
 interface SatisfactionContext extends BaseContext {
@@ -188,17 +188,17 @@ interface BudgetContext extends BaseContext { readonly budget: { readonly scope:
 
 ### `ModelPick`
 
-undefined keeps ctx.requestedModel; an array is a fallback chain tried in order (04 §7.7).
+undefined keeps ctx.requestedModel; an array is a fallback chain tried in order.
 
 ```ts
 type ModelPick = ModelRef | ModelAlias | ReadonlyArray<ModelRef | ModelAlias>
-  /** disableFallbacks (R-35, 16 §14; planned, #320): true = only the picked target(s), no retry on other targets; the request fails if they fail. */
+  /** disableFallbacks (planned): true = only the picked target(s), no retry on other targets; the request fails if they fail. */
   | { model: ModelRef | ModelAlias; disableFallbacks?: boolean } | { chain: ReadonlyArray<ModelRef | ModelAlias>; disableFallbacks?: boolean } | undefined;
 ```
 
 ### `FetchCacheOptions`
 
-Response cache of utils.fetch (R-35, 16 §15). mode "ttl" (default when ttlMs is set) keeps the response ttlMs; mode "http" follows Cache-Control, Expires, ETag/Last-Modified revalidation, Vary and Age, capped by maxTtlMs. Every lifetime is capped at 7 days.
+Response cache of utils.fetch. mode "ttl" (default when ttlMs is set) keeps the response ttlMs; mode "http" follows Cache-Control, Expires, ETag/Last-Modified revalidation, Vary and Age, capped by maxTtlMs. Every lifetime is capped at 7 days.
 
 ```ts
 interface FetchCacheOptions {
@@ -226,7 +226,7 @@ type AliasResolution = ModelRef | string | undefined;
 
 ### `EvalScoreContext`
 
-ai.eval.score (04 §15.3): a `script` evaluator scoring an eval run item (runId, itemId) or a sampled live request (onlineEvalId, requestId).
+ai.eval.score: a `script` evaluator scoring an eval run item (runId, itemId) or a sampled live request (onlineEvalId, requestId).
 
 ```ts
 interface EvalScoreContext extends BaseContext {
@@ -247,7 +247,7 @@ type EvalScore = number | boolean | { score?: number; passed?: boolean; reason?:
 
 ### `DatasetEntry`
 
-A dataset item in Ket's import format (04 §15.3): `input` is one user message, `messages` a whole exchange; prompt `variables`, the `expected` output and free `metadata`.
+A dataset item in Ket's import format: `input` is one user message, `messages` a whole exchange; prompt `variables`, the `expected` output and free `metadata`.
 
 ```ts
 interface DatasetEntry {
@@ -260,7 +260,7 @@ interface DatasetEntry {
 
 ### `DatasetPreprocessContext`
 
-dataset.preprocess (04 §15.3): a batch (1–200) of a dataset's entries, from the preprocess dry run or apply of the dataset page or Op ai_eval_datasets.preprocess.
+dataset.preprocess: a batch (1–200) of a dataset's entries, from the preprocess dry run or apply of the dataset page or Op ai_eval_datasets.preprocess.
 
 ```ts
 interface DatasetPreprocessContext extends BaseContext {
@@ -275,7 +275,7 @@ interface DatasetPreprocessContext extends BaseContext {
 
 ### `AiModelKind`
 
-Model kinds the proxy serves (04 §24.1).
+Model kinds the proxy serves.
 
 ```ts
 type AiModelKind = "chat" | "embedding" | "rerank" | "image" | "video" | "tts" | "stt" | "decision";
@@ -283,7 +283,7 @@ type AiModelKind = "chat" | "embedding" | "rerank" | "image" | "video" | "tts" |
 
 ### `AiClientFormat`
 
-The client-facing request shape a request arrived in (04 §2.1, §24).
+The client-facing request shape a request arrived in.
 
 ```ts
 type AiClientFormat = "openai.chat" | "openai.responses" | "anthropic.messages" | "gemini.generate" | "openai.embeddings" | "openai.images"

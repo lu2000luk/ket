@@ -308,7 +308,7 @@ defmodule Ket.Ops.Compliance.Controls do
         },
         area: %Schema{type: :string},
         control: %Schema{type: :string, description: "what Ket provides"},
-        status: %Schema{type: :string, description: "built, planned or planned (roadmap #n)"},
+        status: %Schema{type: :string, description: "built or planned"},
         evidence: %Schema{
           type: :array,
           items: %Schema{type: :string},

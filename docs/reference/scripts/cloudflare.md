@@ -55,8 +55,11 @@ interface CloudflareDeliveryContext extends BaseContext {
 
 ```ts
 interface CloudflareHooksApi {
+  /** Hook cloudflare.workerException: open an issue, page someone, or skip a known error. */
   get workerException(): HookPoint<CloudflareExceptionContext>; set workerException(h: HookSlot<CloudflareExceptionContext>);
+  /** Hook cloudflare.deployChanged: also fires for a rollback and for each step of a gradual rollout. */
   get deployChanged(): HookPoint<CloudflareDeployContext>; set deployChanged(h: HookSlot<CloudflareDeployContext>);
+  /** Hook cloudflare.deliveryChanged: the place to tell someone that traces, logs or a Logpush job stopped arriving. */
   get deliveryChanged(): HookPoint<CloudflareDeliveryContext>; set deliveryChanged(h: HookSlot<CloudflareDeliveryContext>);
 }
 ```

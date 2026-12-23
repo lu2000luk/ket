@@ -83,7 +83,64 @@ defmodule KetWeb.ApiSpec do
       security: [%{"bearer" => []}, %{"cookie" => []}]
     }
     |> OpenApiSpex.resolve_schema_modules()
+    |> describe_common()
   end
+
+  # Response fields that mean the same in every Op; a schema's own description wins.
+  @common_times %{
+    created_at: "when it was created",
+    inserted_at: "when it was created",
+    updated_at: "when it was last changed",
+    started_at: "when it started",
+    finished_at: "when it ended"
+  }
+  @common_strings %{
+    env_id: "the environment it belongs to (`env_…`)",
+    project_id: "the project it belongs to (`prj_…`)",
+    org_id: "the organization it belongs to (`org_…`)"
+  }
+
+  defp describe_common(%OpenApi{} = spec) do
+    paths =
+      Map.new(spec.paths, fn {path, item} ->
+        ops = for {method, %Operation{} = op} <- Map.from_struct(item), do: {method, common(op)}
+        {path, struct(item, ops)}
+      end)
+
+    schemas = Map.new(spec.components.schemas, fn {name, s} -> {name, common(s)} end)
+    %{spec | paths: paths, components: %{spec.components | schemas: schemas}}
+  end
+
+  defp common(%Operation{responses: %{200 => %Response{content: %{} = content} = ok}} = op) do
+    content =
+      Map.new(content, fn {type, media} -> {type, %{media | schema: common(media.schema)}} end)
+
+    %{op | responses: Map.put(op.responses, 200, %{ok | content: content})}
+  end
+
+  defp common(%Schema{} = s) do
+    props =
+      s.properties &&
+        Map.new(s.properties, fn {name, p} ->
+          {name, p |> common() |> default_description(name)}
+        end)
+
+    %{
+      s
+      | properties: props,
+        items: common(s.items),
+        allOf: s.allOf && Enum.map(s.allOf, &common/1)
+    }
+  end
+
+  defp common(other), do: other
+
+  defp default_description(%Schema{description: nil, type: :string} = s, name) do
+    texts = if s.format == :"date-time", do: @common_times, else: @common_strings
+    %{s | description: texts[name]}
+  end
+
+  defp default_description(s, _name), do: s
 
   @public ~w(shares.view shares.export peering.request_create peering.request_status
              legal.verify_hash)

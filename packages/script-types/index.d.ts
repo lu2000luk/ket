@@ -37,7 +37,7 @@ declare global {
     type UserKvShape = RegOf<"userKv", Record<string, JsonValue>>;
     type UserProps = RegOf<"userProps", Record<string, JsonValue>>;
     type FlagMap = RegOf<"flags", Record<string, FlagValue>>;
-    /** Boolean, multivariate (string), number and JSON (remote config) flags; see 05 §4.3. */
+    /** Boolean, multivariate (string), number and JSON (remote config) flags. */
     type FlagValue = JsonValue;
     type ComputedMap = RegOf<"computed", Record<string, JsonValue>>;
     type CohortKey = Open<RegOf<"cohorts", string>>;
@@ -156,7 +156,7 @@ declare global {
       toJSON(): JsonObject;
       /** Direct chat inference through the Ket AI proxy (R-29, 04 §16.1): a full OpenAI Chat Completions body in, the full
        *  chat.completion object out. Routing, budgets, guardrails and logging (origin "script") apply; no streaming
-       *  (`stream: true` is invalid_input). Needs `ai: ["complete"]`. Unsupported params are dropped per 04 §5.3 and listed in `ket.droppedParams`. */
+       *  (`stream: true` is invalid_input). Needs `ai: ["complete"]`. Unsupported params are dropped and listed in `ket.droppedParams`. */
       textModelInference(model: ModelRef | ModelAlias | string, request: ChatCompletionRequest, opts?: { timeoutMs?: number }): Promise<ChatCompletion>;
       /** Embeddings through the Ket AI proxy (R-29): OpenAI embeddings body in, the OpenAI list object out (float vectors). Needs `ai: ["complete"]`. */
       embeddingModelInference(model: ModelRef | ModelAlias | string, request: EmbeddingRequest, opts?: { timeoutMs?: number }): Promise<EmbeddingResult>;
@@ -232,7 +232,7 @@ declare global {
       /** The targets (provider endpoints) this model or alias routes to, with provider data (R-35; planned, #318). */
       readonly targets: RankedList<TargetRef>;
     }
-    // ── Benchmarks and provider data (R-35, 16 §13; planned with #318: absent until built) ──
+    // ── Benchmarks and provider data (R-35, 16 §13; planned: absent until built) ──
     /** Dotted path below an item, e.g. "benchmarks.artificialAnalysis.generic.intelligence", "provider.best.ttftMs", "measured.latencyMs". */
     type MetricPath = string;
     interface BenchmarkSource {
@@ -457,7 +457,7 @@ declare global {
         readonly exceptions: ReadonlyArray<CrashException>;
         readonly tags: Readonly<Record<string, string>>; readonly fingerprint: ReadonlyArray<string>;
         readonly breadcrumbs: ReadonlyArray<{ readonly ts: EpochMs; readonly category: string; readonly message: string }>;
-        /** Human-readable rendering (format in 06 §2.9), PII-scrubbed, ≤ 256 KiB. */
+        /** Human-readable rendering (the `.txt` export's format), PII-scrubbed, ≤ 256 KiB. */
         readonly fullContent: string;
         readonly symbolicated: "none" | "ok" | "partial" | "missing" | "failed";
         readonly attachments: ReadonlyArray<{ readonly id: string; readonly name: string; readonly size: number; readonly contentType: string; read(): Promise<ArrayBuffer> }>;
@@ -579,15 +579,18 @@ declare global {
       readonly previous: string; readonly reason: string | null; readonly at: EpochMs;
     }
     interface CloudflareHooksApi {
+      /** Hook cloudflare.workerException: open an issue, page someone, or skip a known error. */
       get workerException(): HookPoint<CloudflareExceptionContext>; set workerException(h: HookSlot<CloudflareExceptionContext>);
+      /** Hook cloudflare.deployChanged: also fires for a rollback and for each step of a gradual rollout. */
       get deployChanged(): HookPoint<CloudflareDeployContext>; set deployChanged(h: HookSlot<CloudflareDeployContext>);
+      /** Hook cloudflare.deliveryChanged: the place to tell someone that traces, logs or a Logpush job stopped arriving. */
       get deliveryChanged(): HookPoint<CloudflareDeliveryContext>; set deliveryChanged(h: HookSlot<CloudflareDeliveryContext>);
     }
 
     // ───────── AI ─────────
     interface AiContentPart { readonly type: "text" | "image" | "file" | "tool_use" | "tool_result"; readonly text?: string; readonly [k: string]: JsonValue | undefined }
     interface AiMessage { readonly role: "system" | "user" | "assistant" | "tool"; readonly content: string | ReadonlyArray<AiContentPart>; readonly name?: string }
-    /** Superset across providers. Each target clamps per 04 §5.3 "parameter support matrix" (e.g. Anthropic: none/minimal → low). */
+    /** Superset across providers. Each target clamps to the levels its model supports (e.g. Anthropic: none/minimal → low). */
     type ReasoningEffort = "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
     interface Usage { readonly tokens: number; readonly inputTokens: number; readonly outputTokens: number;
                       readonly cacheReadTokens: number; readonly cacheWriteTokens: number; readonly costMicros: number; readonly requests: number }
@@ -810,9 +813,9 @@ declare global {
       };
       get satisfactionEstimated(): HookPoint<SatisfactionContext>; set satisfactionEstimated(h: HookSlot<SatisfactionContext>);
       get budgetExceeded(): HookPoint<BudgetContext>; set budgetExceeded(h: HookSlot<BudgetContext>);
-      eval: { get score(): HookPoint<EvalScoreContext>; set score(h: HookSlot<EvalScoreContext, EvalScore | undefined>) }; // 04 §15.3
+      eval: { get score(): HookPoint<EvalScoreContext>; set score(h: HookSlot<EvalScoreContext, EvalScore | undefined>) }; // ai.eval.score: scores for evaluators of kind script
       /** Return the batch transformed: map, filter (fewer entries) or split (more); undefined keeps it. Errors stop the preprocess. */
-      dataset: { get preprocess(): HookPoint<DatasetPreprocessContext>; set preprocess(h: HookSlot<DatasetPreprocessContext, DatasetEntry[] | undefined>) }; // 04 §15.3
+      dataset: { get preprocess(): HookPoint<DatasetPreprocessContext>; set preprocess(h: HookSlot<DatasetPreprocessContext, DatasetEntry[] | undefined>) }; // ai.dataset.preprocess: rewrites or drops entries of an eval dataset
       /** The env's models with benchmark data, outside AI request hooks; needs ai: ["decide"] (R-35, 16 §13.6; planned, #318). */
       models(): ModelRegistry;
       /** AI prompts of the project (04 §15.1); needs ai: ["prompts"]. Works whatever the AI request templating setting. */
@@ -822,7 +825,7 @@ declare global {
          *  Throws KetError("not_found") for an unknown prompt or label. */
         get(slug: string, opts?: { label?: string; version?: number; variables?: JsonObject }): Promise<AiPromptResult>;
       };
-      /** Call a model alias through the Ket proxy (logged, counted in spending). Unsupported params are dropped per 04 §5.3. */
+      /** Call a model alias through the Ket proxy (logged, counted in spending). Unsupported params are dropped. */
       complete(req: { model: ModelRef | ModelAlias; messages: ReadonlyArray<AiMessage>; maxTokens?: number; temperature?: number; reasoningEffort?: ReasoningEffort; timeoutMs?: number }): Promise<{ text: string; usage: Usage }>;
     }
 
@@ -2010,6 +2013,7 @@ declare global {
   const feedback: Ket.FeedbackApi;
   const krm: Ket.KrmApi;
   const railway: Ket.RailwayHooksApi;
+  /** Hooks on your Cloudflare Workers; utils.cloudflare reads the workers, Logpush jobs and edge logs. */
   const cloudflare: Ket.CloudflareHooksApi;
   const ai: Ket.AiApi;
   const flags: Ket.FlagsApi;

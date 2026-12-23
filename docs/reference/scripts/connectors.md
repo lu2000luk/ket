@@ -123,7 +123,7 @@ interface HttpConnectorClient {
 
 ### `ObsTime`
 
-prometheus, loki and tempo connectors (12 §7.2). Times are unix seconds (values above 1e11 are read as ms) or ISO 8601.
+prometheus, loki and tempo connectors. Times are unix seconds (values above 1e11 are read as ms) or ISO 8601.
 
 ```ts
 type ObsTime = number | string;

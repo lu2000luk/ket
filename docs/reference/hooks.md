@@ -17,11 +17,11 @@ can handle. `reply` = the workflow's JSON answer is the result.
 
 | Hook id | Script API | Call site | Sync timeout | On error | Sync: call site waits before | Returns | Effects (sync) | `.background` | External | Tier |
 |---|---|---|---|---|---|---|---|---|---|---|
-| `events.trigger:<key>` | `events.event(name).trigger` | ingest | 5 s / 30 s | log | the user's next sync event or lifecycle hook (per-user order, §6.3) | — | — | effects: — | `.background` | v1 |
+| `events.trigger:<key>` | `events.event(name).trigger` | ingest | 5 s / 30 s | log | the user's next sync event or lifecycle hook (per-user order) | — | — | effects: — | `.background` | v1 |
 | `events.transform` | `events.transform` | ingest | 200 ms / 1 s | open | the batch goes to the batcher | `TransformResult \| void` | — | effects: — | `.background` | v1 |
-| `users.created` | `users.created` | users | 5 s / 30 s | log | the user's next sync event or lifecycle hook (per-user order, §6.3) | — | — | effects: — | `.background` | v1 |
-| `users.identified` | `users.identified` | users | 5 s / 30 s | log | the user's next sync event or lifecycle hook (per-user order, §6.3) | — | — | effects: — | `.background` | v1 |
-| `users.merged` | `users.merged` | users | 5 s / 30 s | log | the user's next sync event or lifecycle hook (per-user order, §6.3) | — | — | effects: — | `.background` | v1 |
+| `users.created` | `users.created` | users | 5 s / 30 s | log | the user's next sync event or lifecycle hook (per-user order) | — | — | effects: — | `.background` | v1 |
+| `users.identified` | `users.identified` | users | 5 s / 30 s | log | the user's next sync event or lifecycle hook (per-user order) | — | — | effects: — | `.background` | v1 |
+| `users.merged` | `users.merged` | users | 5 s / 30 s | log | the user's next sync event or lifecycle hook (per-user order) | — | — | effects: — | `.background` | v1 |
 | `users.deleted` | `users.deleted` | compliance | 1 min / 15 min | retry | the DSR is marked complete | — | — | alias (always durable) | yes | v1 |
 | `sessions.ended` | `sessions.ended` | analytics | 5 s / 30 s | log | — | — | — | effects: — | `.background` | v1 |
 | `cohorts.entered:<key>` | `cohorts.cohort(key).entered` | cohorts | 30 s / 15 min | retry | the recompute job finishes | — | — | alias (always durable) | yes | v1 |

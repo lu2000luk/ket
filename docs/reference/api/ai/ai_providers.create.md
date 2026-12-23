@@ -18,7 +18,7 @@ POST /api/v1/orgs/{org_id}/ai/providers
 | Confirmation | production |
 | MCP tool | [`ai_providers_create`](../../mcp/ai.md#ai_providers_create) |
 
-Creates a provider (R-8: data, not a vendor list). Org scope (org_id only; needs ai:admin granted at org
+Creates a provider (data, not a vendor list). Org scope (org_id only; needs ai:admin granted at org
 scope): usable by every project, never custom, one key for all. Project scope (project_id): the project's own,
 for every environment or only env_id; a project provider with an org provider's slug overrides it. apiType is
 openrouter, anthropic, google, openai (any OpenAI-compatible server) or custom (needs script_id). The key is

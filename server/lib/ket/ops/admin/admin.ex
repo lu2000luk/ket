@@ -344,14 +344,15 @@ defmodule Ket.Ops.Admin.AnalyticsInfo do
         capabilities: %Schema{
           type: :object,
           additionalProperties: true,
-          description: "11 §3.3 flags: cluster, native_ttl, insert_dedup, rollups, ..."
+          description:
+            "what the backend supports: cluster, native_ttl, insert_dedup, rollups, ..."
         },
         freeze: %Schema{
           type: :object,
           properties: %{
             available: %Schema{
               type: :boolean,
-              description: "analytics.freeze exists on this build (#200)"
+              description: "analytics.freeze exists on this build"
             },
             frozen: %Schema{type: :boolean},
             since: %Schema{type: :string, format: :"date-time", nullable: true},

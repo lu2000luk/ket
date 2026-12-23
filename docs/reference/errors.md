@@ -210,7 +210,7 @@ Codes with many causes answer the cause and fix of the case at hand.
 | `forbidden` | The key was issued with grants, and they do not cover this. | Create a key with the grants it needs. An existing key can only lose grants. Page: API keys. [Docs](../admin/keys.md#narrow-a-key-later). |
 | `forbidden` | The environment does not accept OpenTelemetry data. | Turn the receiver on in the ingest settings. Page: Ingest settings. [Docs](../guides/opentelemetry.md). |
 | `forbidden` | The flag does not let scripts change it in this environment. | Turn on script control in the flag's settings. Page: Flags. [Docs](../guides/feature-flags.md). |
-| `forbidden` | The key of this machine does not allow it. | Check the enrollment key and the monitor on the Nodes page. Page: Nodes. [Docs](../hosting/krm/platform-monitors.md). |
+| `forbidden` | The key of this machine does not allow it. | Check the enrollment key and the monitor on the Nodes page. Page: Nodes. [Docs](../hosting/krm/troubleshooting.md). |
 | `forbidden` | The field identifies people, and you may not see personal data here. | Ask an admin for a role with `pii:read`. Page: Members. [Docs](../reference/permissions.md). |
 | `identity_unverified` | The key is made for one user at a time and needs that user's signed token. | Sign a `ket-user-token` in your backend and send it with the request. [Docs](../recipes/identity-verification/README.md). |
 | `unavailable` | The analytics database (ClickHouse, Doris or DuckDB) did not answer. | Check that it runs and that its URL and password are right. The doctor names what is wrong. `docker compose exec ket /opt/ket/bin/ket-entry doctor` Setting: `KET_CH_URL`. Page: Health. [Docs](../hosting/troubleshooting.md#readiness-stays-at-503). |

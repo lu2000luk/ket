@@ -18,7 +18,7 @@ GET /api/v1/projects/{project_id}/ai/direct-models/default
 | Confirmation | never |
 | MCP tool | [`ai_direct_models_get_default`](../../mcp/ai.md#ai_direct_models_get_default) |
 
-Reads "new catalog models allow direct access" (OD-57): the project's value (default false) and, with env_id,
+Reads "new catalog models allow direct access": the project's value (default false) and, with env_id,
 that environment's override (null inherits) and the effective value. While effective, every catalog model
 without an explicit per-model choice (ai_direct_models.set) can be requested directly as
 `<provider slug>/<upstream_model>`; an explicit off still blocks. vk keys also need allow_raw_models.

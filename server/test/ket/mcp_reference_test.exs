@@ -83,9 +83,14 @@ defmodule Ket.MCP.ReferenceTest do
     assert ReferenceData.unplan("Runs\n(04 §2.1, §24), e.g.") == "Runs, e.g."
     assert ReferenceData.unplan("05 §8.2, by kind") == "By kind"
     assert ReferenceData.unplan("05 §11.6 spec") == "Spec"
+    assert ReferenceData.unplan("(off by default,\nOD-69: x; 04 §9)") == "(off by default: x)"
+    assert ReferenceData.unplan("its R-19 grants (AGPL §13 link)") == "its grants (AGPL §13 link)"
+
+    assert ReferenceData.unplan([%{"description" => "a (01 §2)", "k" => "(01 §2)"}]) ==
+             [%{"description" => "a", "k" => "(01 §2)"}]
 
     for {rel, text} <- outputs, Enum.any?(Reference.dirs(), &String.starts_with?(rel, &1)) do
-      refute text =~ ~r/\d{2} §/u, "#{rel} still cites the plan"
+      refute text =~ ~r/\b\d{2} §|\(§|\b(OD|ADR|R)-\d/u, "#{rel} still cites the plan"
     end
   end
 

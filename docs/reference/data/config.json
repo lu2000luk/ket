@@ -1649,7 +1649,7 @@
       "example": null,
       "group": "Scripts runtime",
       "key": "external_hook_max_bytes",
-      "meaning": "external scripts (n8n, Node-RED, Activepieces, Windmill, any workflow; 12 §5): largest request body; a longer ctx is cut and carries a single-use ctx_url",
+      "meaning": "external scripts (n8n, Node-RED, Activepieces, Windmill, any workflow): largest request body; a longer ctx is cut and carries a single-use ctx_url",
       "name": "KET_EXTERNAL_HOOK_MAX_BYTES",
       "required": false,
       "secret": false,

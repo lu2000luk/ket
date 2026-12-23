@@ -42,7 +42,7 @@ interface ChatCompletionRequest {
   readonly stop?: string | ReadonlyArray<string>; readonly seed?: number; readonly frequency_penalty?: number; readonly presence_penalty?: number;
   readonly reasoning_effort?: ReasoningEffort; readonly logprobs?: boolean; readonly top_logprobs?: number; readonly n?: number;
   readonly stream?: false;
-  /** Any other Chat Completions field passes through (dropped with a warning where the target lacks it, 04 §5.3). */
+  /** Any other Chat Completions field passes through (dropped with a warning where the target lacks it). */
   readonly [param: string]: unknown;
 }
 ```

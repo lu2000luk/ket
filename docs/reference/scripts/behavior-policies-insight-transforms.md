@@ -161,7 +161,7 @@ interface PolicyModel {
 
 ### `PolicyResults`
 
-Op policies.results / policies.check: the policy's experiment, arms holdout / explore / policy (05 §8.6.5).
+Op policies.results / policies.check: the policy's experiment, arms holdout / explore / policy.
 
 ```ts
 interface PolicyResults {
@@ -272,7 +272,7 @@ type InsightExportFormat = "csv" | "xlsx" | "png" | "pdf";
 
 ### `InsightRunOptions`
 
-Overrides of the insight's or dashboard's own variables (15 §5.5).
+Overrides of the insight's or dashboard's own variables.
 
 ```ts
 interface InsightRunOptions {
@@ -306,11 +306,11 @@ interface InsightExportOptions extends InsightRunOptions {
 
 ```ts
 interface InsightsApi {
-  /** Hook insights.transform:<name>, sync only, sandbox pool, no capabilities (02 §10.9). */
+  /** Hook insights.transform:<name>, sync only, sandbox pool, no capabilities. */
   transform(name: string): { get run(): HookPoint<InsightTransformContext>; set run(h: HookSlot<InsightTransformContext, InsightTransformResult>) };
   /** Runs a saved insight in this env as the script (capability insights: "read"; SQL insights too; PII-tagged values masked unless pii). */
   run(id: string, opts?: InsightRunOptions): Promise<InsightTable & { readonly meta: JsonObject }>;
-  /** A saved insight or a dashboard as a file (R-33, 15 §6), ≤ 8 MiB; pass it as Discord files or Slack attachments. */
+  /** A saved insight or a dashboard as a file, ≤ 8 MiB; pass it as Discord files or Slack attachments. */
   export(target: { insight: string } | { dashboard: string } | { report: string }, opts: InsightExportOptions): Promise<KetFile>;
 }
 ```

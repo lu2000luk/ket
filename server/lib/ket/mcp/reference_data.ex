@@ -98,8 +98,8 @@ defmodule Ket.MCP.ReferenceData do
     %{
       protocol_versions: Ket.MCP.supported(),
       server_info: Ket.MCP.server_info(),
-      # exactly what `tools/list` answers with `?toolsets=all` (toolset, Op, permission, risk in `_meta`)
-      tools: Catalog.tools(),
+      # what `tools/list` answers, minus plan citations, with `?toolsets=all` (toolset, Op, permission, risk in `_meta`)
+      tools: unplan(Catalog.tools()),
       resources: Resources.list(ctx),
       resource_templates: Resources.templates(ctx),
       prompts: Prompts.list(),
@@ -215,24 +215,40 @@ defmodule Ket.MCP.ReferenceData do
     })
   end
 
-  @cite ~S"\d{2} §[\d.]+(?:, (?:\d{2} §[\d.]+|§[\d.]+|OD-\d+|ADR-\d+|R-\d+))*"
+  @ref ~S"(?:(?:\d{2} )?§\d+(?:\.\d+)*(?: level \d+)?|(?:OD|ADR|R)-\d+)"
+  @cite @ref <> "(?:[,;] " <> @ref <> ")*"
 
   @doc """
   Drops plan citations such as "(01 §13)", "(05 §8.4, OD-48)", "…, 19 §12)" or a leading "05 §8.2, " from text the docs show
-  (`.env.example` comments, Op and tool descriptions): readers do not have the plan.
+  (`.env.example` comments, Op and tool descriptions): readers do not have the plan. In a map or list, every
+  `description` and `summary` inside it; examples and other values stay as they are.
   """
-  @spec unplan(String.t()) :: String.t()
+  @spec unplan(term()) :: term()
   # the patterns are built only from the constant @cite, never from input
   # sobelow_skip ["DOS.Regex"]
-  def unplan(text) do
+  def unplan(text) when is_binary(text) do
     text
     |> String.replace(Regex.compile!("^" <> @cite <> "[:,]? (.)", "u"), fn m ->
       m |> String.last() |> String.upcase()
     end)
     |> String.replace(Regex.compile!("\\s\\(" <> @cite <> "\\)", "u"), "")
-    |> String.replace(Regex.compile!("\\(" <> @cite <> "[:,] ", "u"), "(")
-    |> String.replace(Regex.compile!(", " <> @cite <> "\\)", "u"), ")")
+    |> String.replace(Regex.compile!("\\(" <> @cite <> "[:,;]? ", "u"), "(")
+    |> String.replace(Regex.compile!("[,;]\\s+" <> @cite <> "(?=[;:)])", "u"), "")
+    |> String.replace(Regex.compile!("\\b(the|its) " <> @cite <> " ", "u"), "\\1 ")
   end
+
+  def unplan(m) when is_map(m) do
+    Map.new(m, fn
+      {k, v} when k in ["description", "summary"] -> {k, unplan(v)}
+      {k, v} when is_map(v) or is_list(v) -> {k, unplan(v)}
+      kv -> kv
+    end)
+  end
+
+  def unplan(l) when is_list(l),
+    do: Enum.map(l, &if(is_map(&1) or is_list(&1), do: unplan(&1), else: &1))
+
+  def unplan(v), do: v
 
   defp blank(""), do: nil
   defp blank(v), do: v

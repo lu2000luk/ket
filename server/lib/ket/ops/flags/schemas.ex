@@ -153,8 +153,7 @@ defmodule Ket.Ops.Flags.EnvFlag do
   OpenApiSpex.schema(%{
     title: "EnvFlag",
     type: :object,
-    description:
-      "A flag's definition plus its state in one environment (`id` = flag id); field names follow 05 §2.1",
+    description: "A flag's definition plus its state in one environment (`id` = flag id)",
     properties:
       Map.merge(Map.drop(Definition.schema().properties, [:created_at]), %{
         env_id: %Schema{type: :string},

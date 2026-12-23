@@ -14,7 +14,7 @@ function hook<C, R>(options: Ket.HookOptions<C>, handler: Ket.Handler<C, R>): Ke
 ### `capabilities`
 
 Declare what this script may do. Evaluated at manifest extraction; new capabilities need approval on deploy.
-`"all"` requests every capability at its widest level, including ones later Ket versions add (R-26).
+`"all"` requests every capability at its widest level, including ones later Ket versions add.
 
 ```ts
 function capabilities(caps: Ket.Capabilities | "all"): void;
@@ -85,6 +85,8 @@ const railway: Ket.RailwayHooksApi;
 Type: [`Ket.RailwayHooksApi`](railway.md#railwayhooksapi).
 
 ### `cloudflare`
+
+Hooks on your Cloudflare Workers; utils.cloudflare reads the workers, Logpush jobs and edge logs.
 
 ```ts
 const cloudflare: Ket.CloudflareHooksApi;

@@ -655,7 +655,7 @@ defmodule Ket.Error.Fixes do
       {:forbidden, ["enrollment key", "monitor is disabled", "KRM tokens"],
        "The key of this machine does not allow it.",
        "Check the enrollment key and the monitor on the Nodes page.",
-       page: {"/$org/$project/$env/nodes", "Nodes"}, docs: "hosting/krm/platform-monitors.md"},
+       page: {"/$org/$project/$env/nodes", "Nodes"}, docs: "hosting/krm/troubleshooting.md"},
       {:forbidden, ["pii:read"],
        "The field identifies people, and you may not see personal data here.",
        "Ask an admin for a role with `pii:read`.",

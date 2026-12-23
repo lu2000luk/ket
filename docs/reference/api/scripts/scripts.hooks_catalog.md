@@ -22,7 +22,7 @@ Every hook family a script can register: its id, how the script registers it (ap
 the ctx and result types in @ket/script-types, the default and max timeout, the effects it may return, and
 its .background variant. Hooks are sync (awaited, may change the call: e.g. set a conversation's model) by
 default; a script that only records, notifies or calls out should register the .background id so it never
-adds latency (R-5). Keyed ids take :<key>, e.g. events.trigger.background:signup. Filter with q. With
+adds latency. Keyed ids take :<key>, e.g. events.trigger.background:signup. Filter with q. With
 registered: true it also lists the hook ids the project's live deployments register (keyed instances such as
 jobs.run:<name>), per environment, with the script and its deployed version.
 
