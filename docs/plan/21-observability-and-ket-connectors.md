@@ -232,7 +232,7 @@ As built (Milestone H, #397): the contract is `Ket.Integrations.Obs` (`matrix/0`
   - "Called from" on the request detail.
 - Not built here:
   - tile source pickers (#410);
-  - `utils.obs` (#413);
+  - `utils.obs` (#413, §10);
   - the dashboard Federation tab (#414);
   - the §14 DSR "data not held by Ket" list;
   - docs (#415).
@@ -650,49 +650,40 @@ A `ket` install with `push` sends local data to the remote, through the forward 
 - **Erasures.** Tombstones are `sha256(salt:id)` with a salt per environment. A person with nothing else here gets a local `erase` request (`reference: peer:<int_>`); on DuckDB and Doris, where requests do not run, the tables that name the user are cleared. The rows the integration wrote go last: they alone tell who a hash names, so a failed run keeps its position and starts over. `dsr_forward` needs the type `manual` (#274) on the remote; without it the remote answers `unsupported_feature` and the run says so. It needs no write mode: a request changes no data.
 - **Calls (§9.3).** `peering.call` runs the Op through the registry with the share actor, so the audit log has one entry, that Op's. `ket_peers.op` also needs the Op's own permission locally, `integrations:write` for anything but a read, `pii:read` when the share is raw, and a model's confirmation when the remote Op writes.
 - **Push (§9.4).** A `ket` install is a destination of the forward rules (signals `events` and `alerts` besides the three of OTLP) for the kinds its share's `push` takes. Events go as JSON batches, not KPK. A peer's events carry `$peer` and `$peer_via` (the environments they were in), telemetry `x-ket-forwarded`; both end loops. The receiving side applies the push filter, `push_events_per_s` and the pinned instance id. A pushed incident notifies through the default routes of the environment and is not forwarded again.
-- **Not built.** `request_traces.share_id` (§11): the audit log has every call of a share. The dashboard's Sources picker entries and the insight source "peer" are #414, scripts #413.
+- **Not built.** `request_traces.share_id` (§11): the audit log has every call of a share. The dashboard's Sources picker entries and the insight source "peer" are #414; scripts are §10.
 
 ## 10. Scripts
 
 - **Peers.** `utils.ket.connect(name)` returns a client for the `ket` install `name` (resolved like integrations, 12 §2.2). It has the shape of the local script API for the namespaces the share allows (`events`, `users`, `insights`, `flags`, `computed`, `cohorts`, `crash`, `feedback`, `ai`), each method calling the matching remote Op through §9.3. A method the share does not allow throws `forbidden_capability` with `details.peer_scope`.
-- **Raw Ops.** `connector.op(name, input)` calls any Op the share allows, typed from the cached remote schemas.
-- **SQL.** `connector.sql(query, params?, opts?)` runs read-only KetQL (or the remote's raw dialect with `dialect`) through §9.1.
+- **Raw Ops.** `client.op(name, input)` calls any Op the share allows, typed from the cached remote schemas.
+- **SQL.** `client.sql(query, params?, opts?)` runs read-only KetQL (or the remote's raw dialect with `dialect`) through §9.1.
 - **Federated queries.** `utils.obs.query(…)`, `utils.obs.promql(…)`, `utils.obs.logql(…)` and `utils.obs.traceql(…)` run `obs.query` and the §5.3 Ops in the script's env.
 - **Capabilities.** `ketPeers: { [name]: "read" | "write" }` (write allows non-read Ops and pushes) and `obs: "read"`; `capabilities("all")` includes both (R-26).
 - **Where.** Allowed in every hook class, bounded by the hook deadline like `utils.app.db`. In sync request-path hooks the peer call counts against the hook's time budget, and a timeout throws `deadline_exceeded`.
 - **Generated types.** `ket types` adds `ketPeers` to `Register` (03 §7): per peer, its allowed Op names with input and output types from the cached schemas. Untyped projects get the open client, checked at runtime.
 
-Types (added to `packages/script-types/index.d.ts` and the 03 §7 block together by #413; shown here unchecked until then; hooks-dts stays green because none of these are hooks):
+Types: `Ket.KetPeerClient`, `Ket.PeerMap`, `Ket.ObsUtils` and the two capabilities in `packages/script-types/index.d.ts` and the 03 §7 block. A script:
 
-```ts nocheck planned script API (R-40): lands in packages/script-types/index.d.ts and the 03 §7 block with #413
-type PeerMap = RegOf<"ketPeers", Record<string, { ops: Record<string, { input: JsonObject; output: JsonValue }> }>>;
-interface KetPeerClient<P = unknown> {
-  readonly name: string;
-  /** Instance facts from the last handshake. */
-  info(): Promise<{ instanceId: string; ketVersion: string; apiVersion: string; dataKinds: string[]; mode: "read" | "read_write"; expiresAt: EpochMs | null }>;
-  op<O extends string>(name: O, input?: JsonObject, opts?: { timeoutMs?: number; wait?: boolean }): Promise<JsonValue>;
-  /** Read-only: KetQL by default; `dialect` picks the remote's raw dialect. */
-  sql<R extends JsonObject = JsonObject>(query: string, params?: ReadonlyArray<JsonValue>, opts?: QueryOptions & { env?: string; dialect?: "ketql" | "raw" }): Promise<SqlResult<R>>;
-  events: Pick<EventsApi, "track" | "count" | "list">;
-  users: Pick<UsersApi, "get" | "find">;
-  insights: Pick<InsightsApi, "run">;
-  flags: Pick<FlagsApi, "evaluate">;
-  computed: Pick<ComputedApi, "get">;
-}
-interface ObsUtils {
-  query(q: { shape: "trace_get" | "trace_search" | "log_search" | "metric_range" | "labels"; query: JsonObject; sources?: "all" | ReadonlyArray<string>; timeoutMs?: number }): Promise<{ result: JsonValue; sources: ReadonlyArray<{ name: string; status: "ok" | "error" | "timeout"; partial: boolean }> }>;
-  promql(query: string, opts?: { start?: EpochMs; end?: EpochMs; stepMs?: number }): Promise<JsonValue>;
-  logql(query: string, opts?: { start?: EpochMs; end?: EpochMs; limit?: number }): Promise<JsonValue>;
-  traceql(query: string, opts?: { start?: EpochMs; end?: EpochMs; limit?: number }): Promise<JsonValue>;
-}
-interface Utils {
-  ket: { connect<N extends Open<Extract<keyof PeerMap, string>>>(name: N): KetPeerClient<N extends keyof PeerMap ? PeerMap[N] : unknown> };
-  obs: ObsUtils;
-}
-interface Capabilities { ketPeers?: { [name: string]: "read" | "write" }; obs?: "read" }
+```ts
+capabilities({ ketPeers: { partner: "read" }, obs: "read" });
+schedules.cron("compare", "0 6 * * *").run = async () => {
+  const partner = utils.ket.connect("partner");
+  const { rows } = await partner.sql<{ n: number }>("SELECT count() AS n FROM events WHERE event = {e:String}", { e: "purchase" });
+  const { flags } = await partner.op("flags.list", { limit: 10 });
+  const slow = await utils.obs.query({ shape: "trace_search", query: { min_duration_ms: 2000 } });
+  console.log("partner", { purchases: rows[0]?.n ?? 0, flags, slow: slow.result, partial: slow.partial });
+};
 ```
 
-The `Pick` lists name the methods of the local namespaces that exist in `index.d.ts` when #413 lands; the build row adjusts them to the then-current local API and keeps the rule "same shape as local".
+**As built (Milestone H, #413).** `Ket.Peering.Script` (bridge ops `ket_peers.info/op/sql`), `utils.ket` and `utils.obs` in the shim, `Ket.Ops.ScriptTypes.TsSchema`; no table, no new Op, no new limit.
+
+- **Client.** "Same shape as local" covers the callable part of each local namespace: `events.trigger`, `users.get`, `insights.run`, `flags.get`, `flags.override`, `computed.get/set/delete`. The local `cohorts`, `crash` and `feedback` have hooks only and `ai` runs models here, so those Ops are called with `.op`. A peer's user is a snapshot without `kv` and the other handles. `connect(name, {env})` sets the environment of every call; without it the only shared one, else the one with the local environment's slug. `env_id` and `project_id` of an input are filled in here, `org_id` by the remote (`peering.call`), and `{appId}` becomes the id that user has in the remote environment (02 §8.1).
+- **SQL.** `params` are named (`{name:Type}`), as `sql.query` takes them, not positional. `dialect: "raw"` is the remote's `analytics_backend`. Rows come as objects, the `SqlResult` of `utils.app.db`.
+- **Permissions.** The `ketPeers` entry is the whole local authority of a script, as `connectors` is: an admin approved it at deploy, so the per-Op permissions `ket_peers.op` asks of members are not asked again. `read` runs Ops of risk `read` only. A scratch run acts as its member, with that member's permissions. `forbidden_capability` carries `peer_scope` (`peer`, `op`, `data_kinds`, `mode`, `sql`, `pii`, `expires_at` of the last handshake) both when the cached list lacks the Op and when the peer refuses.
+- **Limits.** A call and an SQL query count as connector queries of the invocation (03 §5.4). The wait is the least of the hook's remaining time, `timeoutMs` and `KET_PEERING_CALL_TIMEOUT_MS`. `utils.obs.query` cuts its per-source timeout to the remaining time, so a slow source makes the answer partial.
+- **No writes** in `scripts.test` (a would-do effect; `mocks.ops["ket_peers.op:<peer>:<op>"]` answers), in hooks with cached results and in read-only scratch runs.
+- **`obs`** covers the bridge ops of `metrics` too, because `obs.promql` was a bridge op of `metrics` first (26 §15.2). `utils.obs.sources()` lists the sources; `traceql` with `stepMs` is a metrics query. Without `pii`, personal data is masked as in `obs.query`.
+- **Types.** `ket types` prints the cached schemas of every visible `ket` install; inputs keep what they require, outputs are optional and nullable (an output schema promises nothing), more than 6 levels are `JsonValue`. Op names stay open: one the file does not have takes any input and answers `any`.
 
 # Part C — Common
 

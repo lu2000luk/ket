@@ -213,7 +213,7 @@ Options: `script` (the entry path; default the file `ket scripts test` pairs wit
 |---|---|
 | `mockFetch({ "https://api.example.com/*": { status: 200, body: "…" } })` | answers matching fetches; `.calls` lists what matched. Unmocked fetches fail. |
 | `mockConnector(name, handlers)` | answers `utils.app.db(name)`: an operation (`get`, `sql.query`, …) → a value or a function of the payload |
-| `mockOp(op, answer)` | answers any other bridge op (`ai.smart_decide`, `users.get`, `jobs.enqueue`, …) |
+| `mockOp(op, answer)` | answers any other bridge op (`ai.smart_decide`, `users.get`, `jobs.enqueue`, …); `ket_peers.op:<peer>:<op>` answers one Op of a [connected Ket](../guides/ket-to-ket.md#use-it-from-a-script) |
 | `mockKv({ [user]: { key: value } })`, `kv.get(user, key)`, `kv.set(…)`, `kv.all(user)` | seed and read the local User Store |
 | `configure({ … })` | defaults for every invoke of the file: `script`, `root`, `secrets`, `config`, `models`, `clients`, `flags`, `passthrough` |
 | `reset()` | clears the User Store, computed values, users and every mock |

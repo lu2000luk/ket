@@ -16,7 +16,9 @@ defmodule Ket.Peering do
     * **Calls and pushes (21 §9.3, §9.4).** `Ket.Peering.Remote` calls the peer, `Ket.Peering.Push` checks what a
       peer sends here; the forward rules (`Ket.Otel.Forward`) send to it through `Ket.Peering.Kind`.
 
-  Not here: the script client (#413), the dashboard (#414).
+    * **Scripts (21 §10).** `Ket.Peering.Script` answers `utils.ket.connect(name)`.
+
+  Not here: the dashboard (#414).
   """
   use Boundary,
     deps: [
@@ -38,6 +40,7 @@ defmodule Ket.Peering do
       Ket.Otel,
       Ket.Query,
       Ket.Repo,
+      Ket.Scripts,
       Ket.Tenancy,
       Ket.Types.JSON,
       Ket.Vault
@@ -62,6 +65,7 @@ defmodule Ket.Peering do
       Rows,
       Scope,
       Scopes,
+      Script,
       Seal,
       Share,
       Shares,

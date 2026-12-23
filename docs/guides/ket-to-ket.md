@@ -5,7 +5,7 @@ its subsidiaries, a staging instance calls the flags of production. The instance
 **sharing** side, the one that uses it the **connecting** side. An instance can be both, with any number of peers.
 
 Connecting copies nothing. After it, the connecting side can [query](#query-shared-data) what is shared,
-[copy](#copy-data-here) it, [call Ops](#call-ops) and [send its own data](#send-data-as-it-comes-in). The sharing side decides what the other one may read and call, and can end it
+[copy](#copy-data-here) it, [call Ops](#call-ops), [use both in scripts](#use-it-from-a-script) and [send its own data](#send-data-as-it-comes-in). The sharing side decides what the other one may read and call, and can end it
 at any time.
 
 ```sh
@@ -210,6 +210,48 @@ actor; the one here has who called it, without the input. With `wait: true` a lo
 An assistant can run it too: an Op that writes waits for your approval first, and a read-only MCP connection does not
 offer `ket_peers_op` at all.
 
+## Use it from a script
+
+`utils.ket.connect(name)` gives a [script](../scripts/writing.md) the other instance, by the name of its integration.
+The script declares the peer; `"write"` is for Ops that change something there.
+
+```ts
+capabilities({ ketPeers: { partner: "write" } });
+
+events.event("signup").trigger.background = async (ctx) => {
+  const appId = ctx.user?.appId;
+  if (!appId) return; // an anonymous user has no id on the other instance
+
+  const partner = utils.ket.connect("partner");
+  const user = await partner.users.get({ appId });
+  if (user?.props.plan === "pro") await partner.computed.set("referred", true, { user: { appId } });
+
+  const { flags } = await partner.op("flags.list", { limit: 20 });
+  const top = await partner.sql("SELECT event, count() AS n FROM events GROUP BY event ORDER BY n DESC LIMIT 5");
+  console.log("partner", { flags: flags?.length, top: top.rows });
+};
+```
+
+| Method | Runs there |
+|---|---|
+| `op(name, input, { timeoutMs, env, wait })` | any Op the share allows |
+| `sql(query, params, { dialect })` | one SELECT; `params` are the values of `{name:Type}` in it, `dialect: "raw"` is the SQL of its analytics database |
+| `info()` | nothing: version, data kinds and environments, as of the last handshake |
+| `events.trigger`, `users.get`, `insights.run`, `flags.get`, `flags.override`, `computed.get`, `computed.set`, `computed.delete` | the same as the local function of that name |
+
+- **Environment.** `env_id`, `project_id` and `org_id` of an input are filled in: the only environment the share reaches, else the
+  one with the slug of the script's own. Name another with `env`, or once in `connect("partner", { env: "shop/staging" })`.
+- **Users** are named by `appId`. A `usr_` id differs on every instance, so an `id` must come from the other one.
+  `users.get` answers `null` only when the other instance does not have that user; a name that is not connected here throws
+  `not_found`.
+- **Refusals.** What the share does not allow throws `forbidden_capability` with `details.peer_scope`, the share as this
+  side knows it.
+- **Time.** A call waits at most for the least of the hook's deadline, `timeoutMs` and `KET_PEERING_CALL_TIMEOUT_MS`, then throws
+  `deadline_exceeded`. A call crosses the network, so prefer `.background` hooks. It counts as a [connector query](../scripts/limits.md) of the run.
+- **Types.** `ket types` writes the Ops of each peer with their input and output, so `op("…")` completes and checks. Run it
+  again after the share changed and the next handshake.
+- **Tests.** `ket_peers.op:partner:flags.list` in `mocks.ops` answers one Op. A write never runs in a test.
+
 ## Send data as it comes in
 
 An instance near its users (the edge) can send what it collects to a central one, all the time.
@@ -294,8 +336,9 @@ address, such as a public name inside a VPN, set
 | `handshake_required` | the key was used before the first hello | connect through a `ket` integration, or call `GET /api/v1/peering/hello` first |
 | `forbidden` with `reason` | the share does not allow the call: `mode`, `data_kinds`, `ops`, `allow_destructive`, `sql`, `row_filter`, `push`, `pii` or `scope` (project or environment) | the sharing admin changes that field with `ket_shares.update` |
 | "names no environment", "shares no environment" | `env` or `remote_env` is missing or not shared | use a name from the message |
-| the integration shows `erasures not forwarded` | the other instance does not take them: an older version, a share without `events`, or an analytics database without data subject requests | upgrade it or change the share, or set `dsr_forward` to `false` |
+| the integration shows `erasures not forwarded` | the other instance does not take them: an older version, or a share without `events` | upgrade it or change the share, or set `dsr_forward` to `false` |
 | events or alerts are not sent | the share has no `push` for the kind, or the handshake is older than the change | change `push`, then `ket_peers.handshake` |
+| a script gets `forbidden_capability` with `details.peer_scope` | the share does not allow the Op | the sharing admin adds it with `ket_shares.update`, then `ket_peers.handshake` here |
 | `code_mismatch` | something between the two instances changed the request | check the address and proxies; do not approve |
 | `too_large` | the other instance answered more than this one reads | raise the `KET_PEERING_MAX_…` variable the message names |
 | `rate_limited` | the share's own limit | raise `limits`, or call less |

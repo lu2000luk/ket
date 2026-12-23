@@ -219,6 +219,31 @@ defmodule Ket.Scripts.ManifestTest do
       assert Capabilities.escalation(%{"kv" => "read"}, @all) == [label]
     end
 
+    test "ketPeers and obs (21 §10): levels, the grant diff, bridge permissions" do
+      caps = %{"ketPeers" => %{"partner" => "read"}, "obs" => "read"}
+      assert Capabilities.validate(caps) == {:ok, caps}
+
+      for bad <- [
+            %{"ketPeers" => %{"p" => "admin"}},
+            %{"ketPeers" => "read"},
+            %{"obs" => "write"}
+          ],
+          do: assert({:error, _} = Capabilities.validate(bad))
+
+      assert Capabilities.escalation(nil, caps) == ["ketPeers.partner: read", "obs: read"]
+      more = put_in(caps, ["ketPeers", "partner"], "write")
+      assert Capabilities.escalation(caps, more) == ["ketPeers.partner: write"]
+      assert Capabilities.escalation(more, caps) == []
+
+      # utils.obs.promql is a bridge op of metrics
+      assert Capabilities.grants(caps) == ["ket_peers:read", "metrics:read", "obs:read"]
+      assert "ket_peers:write" in Capabilities.grants(more)
+      assert Grants.peer(%{grants: caps}, "partner") == {:ok, :read}
+      assert Grants.peer(%{grants: @all}, "anything") == {:ok, :write}
+      assert {:error, %{code: :forbidden}} = Grants.peer(%{grants: caps}, "other")
+      assert "obs:read" in Capabilities.grants(@all)
+    end
+
     test "grants: every coarse permission the bridge catalog knows" do
       g = Capabilities.grants(@all)
 

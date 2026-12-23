@@ -11,4 +11,5 @@ declare global { namespace Ket { interface Register {
   flags: { "new-checkout": boolean; "pricing-page": "control" | "a" | "b" };
   computed: { "pricing:discount": number };
   cohorts: "power-users";
+  ketPeers: { "partner": { ops: { "flags.list": { input: { "env_id"?: string; "limit"?: number }; output: { "flags"?: ReadonlyArray<{ "key"?: string | null }> | null } }; "computed.set": { input: { "env_id"?: string; "key": string; "value": Ket.JsonValue }; output: { "version"?: number | null } } } } };
 } } } export {};

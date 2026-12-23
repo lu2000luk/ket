@@ -9,6 +9,7 @@ defmodule Ket.Scripts.Bridge.Grants do
     * `events.trigger`: the event name is in `events` (a list), or `events: "*"`;
     * `appdb.query`: the connector has an entry in `connectors` (`connector/2`: `"write"` runs with write access
       where that env's config allows it, `"read"` reads);
+    * `ket_peers.*`: the peer has an entry in `ketPeers` (`peer/2`: `"write"` also runs Ops that are not reads);
     * `flags.set_state`, the rollout plan writes (`flags.set_rollout_plan`, `flags.pause_rollout`,
       `flags.resume_rollout`, `flags.cancel_rollout`, `flags.advance_rollout`, `flags.check_rollout_guards`) and
       the scheduled change writes (`flags.schedule_change`, `flags.update_scheduled_change`,
@@ -118,6 +119,44 @@ defmodule Ket.Scripts.Bridge.Grants do
   end
 
   defp flag(g, key), do: if(get(g, key) == true, do: :ok, else: deny("#{key}: true"))
+
+  @doc """
+  The access the invocation has on the Ket peer `name` (21 §10): `{:ok, :write | :read}` or `forbidden`. From
+  `grants` (`ketPeers: {name: "read" | "write"}`) when the context has them, else from the capability list. What a
+  test, a read-only scratch run or a cached hook may not write is `Ket.Peering.Script`'s to say.
+  """
+  def peer(call, name) do
+    case peer_level(call, name) do
+      "write" ->
+        {:ok, :write}
+
+      "read" ->
+        {:ok, :read}
+
+      _ ->
+        {:error,
+         Error.new(
+           :forbidden,
+           "this deployment was not granted the Ket peer #{name}: declare capabilities({ ketPeers: { \"#{name}\": \"read\" } }) and deploy again",
+           %{capability: "ketPeers.#{name}"}
+         )}
+    end
+  end
+
+  defp peer_level(%{grants: g}, name) when is_map(g),
+    do: if(Capabilities.all?(g), do: "write", else: get(get(g, "ketPeers") || %{}, name))
+
+  defp peer_level(call, _name) do
+    has? = fn needed ->
+      Enum.any?(call[:capabilities] || [], &Ket.Authz.covers?(&1, needed))
+    end
+
+    cond do
+      has?.("ket_peers:write") -> "write"
+      has?.("ket_peers:read") -> "read"
+      true -> nil
+    end
+  end
 
   # stored manifests have string keys; one built in code may use atoms
   defp get(map, key) when is_map(map) do

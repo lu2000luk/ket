@@ -166,7 +166,6 @@
       "example:utils.hash",
       "example:utils.hours",
       "example:utils.metrics",
-      "example:utils.minutes",
       "example:utils.railway",
       "example:utils.scratchpad",
       "example:utils.seconds",

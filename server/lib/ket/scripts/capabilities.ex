@@ -19,6 +19,9 @@ defmodule Ket.Scripts.Capabilities do
   runs with). As built (#565, 27 §18.1):
   `railway: "read" | "admin"` grants `railway:read` / `railway:admin` (`utils.railway`); `all` includes `read` only,
   `admin` (it changes the deployment) must be named.
+  As built (#413, 21 §10): `ketPeers: %{name => "read" | "write"}`, the `ket` integrations `utils.ket.connect` may
+  call (`ket_peers:read`; `write` adds Ops that are not reads: `Ket.Scripts.Bridge.Grants.peer/2`), and
+  `obs: "read"` for `utils.obs`, which grants `obs:read` and, for its PromQL, `metrics:read`.
 
   `capabilities("all")` (R-26) is stored as `%{"all" => true}` and must stand alone: every capability at its widest
   level, including ones a later Ket version adds (`all?/1`; `Ket.Scripts.Bridge.Grants` passes every fine-grained
@@ -41,8 +44,11 @@ defmodule Ket.Scripts.Capabilities do
     "annotations" => @rw,
     "legal" => @rw,
     "metrics" => ~w(read),
-    "railway" => ~w(read admin)
+    "railway" => ~w(read admin),
+    "obs" => ~w(read)
   }
+  # %{name => "read" | "write"}
+  @named ~w(connectors ketPeers)
   # never part of `all` (R-46: scaling changes the deployment, so it is granted by name)
   @by_name_only ~w(railway:admin)
   @flags ~w(jobs offers journeys messaging pii)
@@ -65,6 +71,8 @@ defmodule Ket.Scripts.Capabilities do
     "legal" => "write",
     "metrics" => "read",
     "railway" => "read",
+    "obs" => "read",
+    "ketPeers" => %{"*" => "write"},
     "events" => "*",
     "connectors" => %{"*" => "write"},
     "notify" => "*",
@@ -138,13 +146,13 @@ defmodule Ket.Scripts.Capabilities do
       else: {:error, "expected a subset of #{inspect(@ai)}"}
   end
 
-  defp check("connectors", m) when is_map(m) do
+  defp check(k, m) when k in @named and is_map(m) do
     if Enum.all?(m, fn {n, l} -> to_string(n) =~ @name and l in @rw end),
       do: {:ok, Map.new(m, fn {n, l} -> {to_string(n), l} end)},
       else: {:error, "expected {name: \"read\" | \"write\"}"}
   end
 
-  defp check(k, _) when k in ["events", "ai", "connectors", "notify"],
+  defp check(k, _) when k in ["events", "ai", "connectors", "ketPeers", "notify"],
     do: {:error, "invalid value"}
 
   defp check(_k, _), do: {:error, "unknown capability"}
@@ -206,8 +214,8 @@ defmodule Ket.Scripts.Capabilities do
       {"ai", list} ->
         for a <- list, do: {"ai." <> a, 1, "ai: #{a}"}
 
-      {"connectors", m} ->
-        Enum.map(m, &connector/1)
+      {k, m} when k in @named ->
+        Enum.map(m, &named(k, &1))
 
       {k, true} ->
         [{k, 1, "#{k}: true"}]
@@ -217,8 +225,7 @@ defmodule Ket.Scripts.Capabilities do
     end)
   end
 
-  defp connector({n, l}),
-    do: {"connectors." <> n, if(l == "write", do: 2, else: 1), "connectors.#{n}: #{l}"}
+  defp named(k, {n, l}), do: {"#{k}.#{n}", if(l == "write", do: 2, else: 1), "#{k}.#{n}: #{l}"}
 
   @doc "The bridge permissions (`kv:write`, `events:write`, ...) a deployment with `caps` grants its invocations."
   @spec grants(map() | nil) :: [String.t()]
@@ -242,6 +249,10 @@ defmodule Ket.Scripts.Capabilities do
       {"adSpend", v} ->
         ["ad_spend:#{v}"]
 
+      # obs.promql is a bridge op of `metrics` too
+      {"obs", v} ->
+        ["obs:#{v}", "metrics:read"]
+
       {k, v} when is_map_key(@leveled, k) ->
         ["#{k}:#{v}"]
 
@@ -250,6 +261,9 @@ defmodule Ket.Scripts.Capabilities do
 
       {"connectors", m} when map_size(m) > 0 ->
         [if("write" in Map.values(m), do: "connectors:write", else: "connectors:read")]
+
+      {"ketPeers", m} when map_size(m) > 0 ->
+        [if("write" in Map.values(m), do: "ket_peers:write", else: "ket_peers:read")]
 
       {"ai", list} ->
         Enum.map(list, &if(&1 in ["decide", "prompts"], do: "ai:read", else: "ai:write"))

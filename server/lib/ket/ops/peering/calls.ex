@@ -13,6 +13,9 @@ defmodule Ket.Ops.Peering.Calls do
   end
 
   @doc false
+  # a script's grant on the peer is its `ketPeers` capability (21 §10); the share decides the rest
+  def allowed(%Actor{kind: :script}, _target, _perms), do: :ok
+
   def allowed(actor, target, perms) do
     case actor
          |> Authz.missing(perms, target)
@@ -73,7 +76,10 @@ defmodule Ket.Ops.Peering.Calls do
 
   @doc false
   # an analytics query on the peer
-  def query(actor, input, target, perms, body) do
+  # `opts`: those of the Op's run/3
+  def query(actor, input, opts, perms, body) do
+    target = opts[:target]
+
     with :ok <- allowed(actor, target, ["analytics:read" | perms]),
          {:ok, inst} <- install(target, input.integration),
          {:ok, env} <- Remote.env(inst, input.env),
@@ -82,7 +88,7 @@ defmodule Ket.Ops.Peering.Calls do
              inst,
              "query",
              Map.put(body, :env_id, env),
-             if(input.timeout_ms, do: [timeout: input.timeout_ms], else: [])
+             if(ms = wait_ms(input, opts), do: [timeout: ms], else: [])
            ) do
       {:ok, r, env}
     else
@@ -93,6 +99,10 @@ defmodule Ket.Ops.Peering.Calls do
         error
     end
   end
+
+  @doc false
+  # a hook's deadline (`Ket.Peering.Script`) may be under the Op's shortest timeout_ms
+  def wait_ms(input, opts), do: opts[:peer_timeout_ms] || input.timeout_ms
 end
 
 defmodule Ket.Ops.Peering.PeersOp do
@@ -198,7 +208,7 @@ defmodule Ket.Ops.Peering.PeersOp do
          {:ok, result} <-
            Remote.op(inst, input.op, input.input || %{},
              wait: input.wait == true,
-             timeout: input.timeout_ms
+             timeout: Calls.wait_ms(input, opts)
            ) do
       # not the input: it is the peer's to redact
       {:ok, %{result: result},
@@ -307,7 +317,7 @@ defmodule Ket.Ops.Peering.PeersSQL do
       |> Map.reject(fn {_, v} -> v == nil end)
 
     with {:ok, r, env} <-
-           Calls.query(actor, input, opts[:target], Calls.pii(actor), %{sql: sql}) do
+           Calls.query(actor, input, opts, Calls.pii(actor), %{sql: sql}) do
       {
         :ok,
         %{
@@ -390,7 +400,7 @@ defmodule Ket.Ops.Peering.PeersQuery do
   @impl true
   def run(actor, input, opts) do
     with {:ok, r, _env} <-
-           Calls.query(actor, input, opts[:target], [], %{insight: input.insight}),
+           Calls.query(actor, input, opts, [], %{insight: input.insight}),
          do: {:ok, r}
   end
 end

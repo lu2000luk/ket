@@ -830,6 +830,7 @@ defmodule Ket.Ops.Peering.Call do
   Op `peering.call` (21 §9.3): runs an Op of this instance for a peer. The Op runs through `Ket.Ops.run/4` with the
   same share actor, so the gate, the share's scope, masking and limits are the Op's own, and so is the audit entry.
   """
+  alias Ket.Ops.Catalog
   alias Ket.Ops.Peering.Schemas
   alias OpenApiSpex.Schema
 
@@ -903,7 +904,17 @@ defmodule Ket.Ops.Peering.Call do
   def run(actor, input, opts) do
     opts = Keyword.take(opts, [:ip, :user_agent, :peer])
 
-    with {:ok, result} <- Ket.Ops.run(input.op, actor, input.input || %{}, opts),
+    with {:ok, result} <- Ket.Ops.run(input.op, actor, args(actor, input), opts),
          do: {:ok, %{result: result}}
+  end
+
+  # the caller cannot know the id of this org: nothing the peer reads names it
+  defp args(actor, input) do
+    args = input.input || %{}
+
+    case Ket.Ops.fetch(input.op) do
+      {:ok, op} -> Catalog.defaults(op, actor, args)
+      :error -> args
+    end
   end
 end

@@ -58,6 +58,11 @@ interface Utils {
   metrics: MetricsApi;
   /** Ket on Railway (27 §18.1); needs capabilities({ railway: "read" }), scale.apply needs railway: "admin". */
   railway: RailwayApi;
+  /** Another Ket instance by the name of its integration (21 §10); needs capabilities({ ketPeers: { "<name>": "read" | "write" } }).
+   *  `env`: the environment its calls name when they give none. */
+  ket: { connect<N extends Open<Extract<keyof PeerMap, string>>>(name: N, opts?: { env?: string }): KetPeerClient<N extends keyof PeerMap ? PeerMap[N] : unknown> };
+  /** Traces, logs and metrics of the env and its federated sources (21 §10); needs capabilities({ obs: "read" }). */
+  obs: ObsUtils;
   /** Surveys linked to form platforms (14 §10.4); no capability. */
   surveys: SurveysUtils;
   /** Cap, the proof-of-work CAPTCHA (12 §8); no capability. */

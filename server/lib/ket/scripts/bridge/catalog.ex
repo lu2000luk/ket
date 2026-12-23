@@ -146,6 +146,16 @@ defmodule Ket.Scripts.Bridge.Catalog do
     "legal_documents.create" => {"legal:write", {:op, "legal_documents.create", "legal:write"}},
     # utils.metrics (26 §15.2, #554): KRM series, PromQL and the monitors; read only (configuration Ops need
     # monitors:write through their own grants)
+    # utils.ket.connect(name) (21 §10, #413): the grant of each peer and the risk of its Op are the handler's; Peering
+    # depends on this boundary, so its module is named at run time
+    "ket_peers.info" => {"ket_peers:read", {Module.concat(["Ket", "Peering", "Script"]), :info}},
+    "ket_peers.op" => {"ket_peers:read", {Module.concat(["Ket", "Peering", "Script"]), :op}},
+    "ket_peers.sql" => {"ket_peers:read", {Module.concat(["Ket", "Peering", "Script"]), :sql}},
+    # utils.obs (21 §4.4, §5.3); obs.promql is below, under metrics
+    "obs.query" => {"obs:read", {:op, "obs.query", "analytics:read"}},
+    "obs.sources" => {"obs:read", {:op, "obs.sources", "analytics:read"}},
+    "obs.logql" => {"obs:read", {:op, "obs.logql", "analytics:read"}},
+    "obs.traceql" => {"obs:read", {:op, "obs.traceql", "analytics:read"}},
     "krm_metrics.query" => {"metrics:read", {:op, "krm_metrics.query", "analytics:read"}},
     "krm_metrics.latest" => {"metrics:read", {:op, "krm_metrics.latest", "analytics:read"}},
     "obs.promql" => {"metrics:read", {:op, "obs.promql", "analytics:read"}},
