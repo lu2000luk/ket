@@ -126,7 +126,8 @@ defmodule Ket.Webhooks do
                       release.created annotation.created annotation.updated annotation.deleted
                       release.imported legal_document.expiring legal_document.published
                       legal_document.facts_changed legal_document.signed legal_document.declined
-                      legal_document.signature_expired legal_request.received subprocessors.changed
+                      legal_document.signature_expired legal_request.received
+                      legal_request.needs_review subprocessors.changed
                       forge_pr.opened git_source.failing git_source.recovered git_source.write_failed)
 
   @legal_document_example %{
@@ -361,8 +362,9 @@ defmodule Ket.Webhooks do
     },
     "legal_request.received" => %{
       description:
-        "Somebody objected to an announced sub-processor change (22 §13.2). The text and the sender are read with " <>
-          "`legal_requests.get`.",
+        "Somebody objected to an announced sub-processor change (22 §13.2, type `objection`), or asked for a document " <>
+          "on a request page and confirmed the email address (22 §16, type `document`, with `page_id` and `template`). " <>
+          "Who it is and what they wrote is read with `legal_requests.get`.",
       example: %{
         id: "lrq_01h455vb4pex5vsknk084sn02q",
         project_id: "prj_01h455vb4pex5vsknk084sn02q",
@@ -370,7 +372,27 @@ defmodule Ket.Webhooks do
         status: "needs_review",
         document_id: "lgd_01h455vb4pex5vsknk084sn02q",
         document_version: 3,
-        party_id: "lgp_01h455vb4pex5vsknk084sn02q"
+        party_id: "lgp_01h455vb4pex5vsknk084sn02q",
+        reason: nil,
+        page_id: nil,
+        template: nil
+      }
+    },
+    "legal_request.needs_review" => %{
+      description:
+        "A document asked for on a request page waits for `legal_requests.approve` or `.reject` (22 §16.3). `reason`: " <>
+          "`approval` (the page wants it), `domain`, `party`, `failed` (`legal_requests.get` has the error) or `voided`.",
+      example: %{
+        id: "lrq_01h455vb4pex5vsknk084sn02q",
+        project_id: "prj_01h455vb4pex5vsknk084sn02q",
+        type: "document",
+        status: "needs_review",
+        reason: "approval",
+        document_id: nil,
+        document_version: nil,
+        party_id: nil,
+        page_id: "lrp_01h455vb4pex5vsknk084sn02q",
+        template: "ket-dpa"
       }
     },
     "subprocessors.changed" => %{

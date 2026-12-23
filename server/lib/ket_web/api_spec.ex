@@ -626,7 +626,22 @@ defmodule KetWeb.ApiSpec do
      "The page of the objection link in a notice: what changes and the form."},
     {:post, "/p/v1/legal/objection/{token}", "Object to a sub-processor change",
      ["application/x-www-form-urlencoded"], "text/html",
-     "`{text, name}`: files a legal request (`legal_requests.list`) for a member to decide."}
+     "`{text, name}`: files a legal request (`legal_requests.list`) for a member to decide."},
+    {:get, "/p/v1/legal/{org}/{project}/request/{slug}", "Request an agreement", nil, "text/html",
+     "The page where a customer asks for a document (`legal_request_pages.publish`), without JavaScript: `?document=` (a template key), `?lang=`. 404 when it was never published, 410 when closed."},
+    {:post, "/p/v1/legal/{org}/{project}/request/{slug}", "Send a request for an agreement",
+     ["application/x-www-form-urlencoded"], "text/html",
+     "The fields of the form with its `form_token`: mails a link or a code and redirects (303). The answer is the same whoever is known; 422 with the form and its errors, 429 over a limit."},
+    {:get, "/p/v1/legal/request/{token}", "Confirm a request for an agreement", nil, "text/html",
+     "The page after sending, or the page of the mailed link; only its POST confirms."},
+    {:post, "/p/v1/legal/request/{token}", "Confirm a request for an agreement",
+     ["application/x-www-form-urlencoded"], "text/html",
+     "`{step: code, code}`, `{step: resend}`, or the confirmation of the mailed link: redirects to the status page."},
+    {:get, "/p/v1/legal/status/{token}", "Status of a request for an agreement", nil, "text/html",
+     "The filled document to check, then how the request stands, with the reason of a rejection and the links to sign and to download. `/edit` changes the answers, `/preview.pdf` is the draft."},
+    {:post, "/p/v1/legal/status/{token}", "Send a checked request for an agreement",
+     ["application/x-www-form-urlencoded"], "text/html",
+     "Issues the document at once and redirects to its signature page, or leaves it to a member."}
   ]
 
   @doc "The edge routes in the document, as `{method, path}`."
