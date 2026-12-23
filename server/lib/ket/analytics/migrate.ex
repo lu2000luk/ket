@@ -715,6 +715,27 @@ defmodule Ket.Analytics.Migrate do
     end)
   end
 
+  @doc """
+  A checksum of every row of a base table that does not depend on their order and is equal on every backend holding
+  the same rows (hex; the sum of the rows' SHA-256 in the comparison form of `verify/3`).
+  """
+  @spec table_digest(side, String.t()) :: String.t()
+  def table_digest(%__MODULE__{} = s, table) do
+    types = Schema.types(table)
+
+    s
+    |> pages(table)
+    |> Stream.concat()
+    |> Enum.reduce(0, fn row, sum ->
+      check = Enum.zip_with(row, types, &to_check/2)
+      <<n::256>> = :crypto.hash(:sha256, :erlang.term_to_binary(check, [:deterministic]))
+      sum + n
+    end)
+    |> rem(2 ** 256)
+    |> Integer.to_string(16)
+    |> String.downcase()
+  end
+
   @doc "Rows `pages/3` yields for the same `env_ids`."
   @spec rows(side, String.t(), [binary] | nil) :: non_neg_integer
   def rows(%__MODULE__{} = s, table, env_ids) do

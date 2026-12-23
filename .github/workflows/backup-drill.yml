@@ -1,0 +1,59 @@
+name: backup-drill
+
+# The restore drill (docs/plan/13 §8.8, 08 §7): Ket on Postgres and ClickHouse is backed up to a file and to fake R2
+# and Hugging Face stores, its volumes are destroyed, and each backup is restored, also into SQLite and DuckDB. Every
+# leg must hold the same rows, event checksums, flag evaluations and scripts. The recovery times are compared with
+# those of the last good run; a slowdown over max_regression is a warning.
+# Manual only, like every workflow here. To run it weekly, add `schedule: [{ cron: "17 4 * * 1" }]` under `on`.
+on:
+  workflow_dispatch:
+    inputs:
+      events:
+        description: "events in the backed-up instance"
+        required: false
+        default: "20000"
+      max_regression:
+        description: "slower recovery than the last good run, in percent, that is reported"
+        required: false
+        default: "20"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup-drill
+
+jobs:
+  drill:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: jdx/mise-action@v5.2.10
+        with:
+          install_args: node
+      - run: node --test scripts/backup-drill/test/drill.test.mjs
+      - uses: actions/cache/restore@v6.1.0
+        with:
+          path: .drill/baseline.json
+          key: backup-drill-rto-${{ inputs.events || '20000' }}-${{ github.run_id }}
+          restore-keys: backup-drill-rto-${{ inputs.events || '20000' }}-
+      - name: Drill
+        env:
+          EVENTS: ${{ inputs.events || '20000' }}
+          MAX_REGRESSION: ${{ inputs.max_regression || '20' }}
+        run: >-
+          node scripts/backup-drill/drill.mjs --build --events "$EVENTS"
+          --baseline .drill/baseline.json --max-regression "$MAX_REGRESSION"
+      # only reached when every leg passed: this run is what the next one is compared with
+      - run: cp .drill/result.json .drill/baseline.json
+      - uses: actions/cache/save@v6.1.0
+        with:
+          path: .drill/baseline.json
+          key: backup-drill-rto-${{ inputs.events || '20000' }}-${{ github.run_id }}
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: backup-drill
+          path: .drill/result.json
+          if-no-files-found: ignore

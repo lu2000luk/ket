@@ -18,6 +18,8 @@ defmodule Ket.Backups do
     * **Restore** (#253): `Ket.Backups.Restore` (validation, dry run, `empty` and `replace` by scope with a
       `pre_restore` backup, schema rules, cross-kind writers, checkpoint resume, verification), queued as
       `Ket.Backups.Jobs.Restore`; maintenance mode is `Ket.Maintenance`.
+    * **Check** (#124): `Ket.Backups.Check` compares what two instances hold (rows, event checksums, flag
+      evaluations, script deployments): `ket backup check`, the restore drill's assertions.
   """
   use Boundary,
     deps: [
@@ -47,6 +49,7 @@ defmodule Ket.Backups do
     ],
     exports: [
       Backup,
+      Check,
       Destination,
       Format,
       Lifecycle,

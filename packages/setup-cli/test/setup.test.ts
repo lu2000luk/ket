@@ -472,6 +472,7 @@ test("ghcr auth: a private image asks for a token and logs in over stdin, once",
   const f = fakeDocker((args, opts) => {
     if (args[0] === "manifest")
       return loggedIn ? {} : { code: 1, err: "unauthorized: authentication required" };
+    if (args[0] === "image") return { code: 1 };
     if (args[0] === "login") {
       assert.equal(opts?.input, "ghp_tok\n");
       loggedIn = true;
@@ -482,7 +483,7 @@ test("ghcr auth: a private image asks for a token and logs in over stdin, once",
   await checkImage(f.docker, makeUi(t), "ghcr.io/o/ket:1");
   assert.deepEqual(
     f.calls.map((c) => c.args[0]),
-    ["manifest", "login", "manifest"],
+    ["manifest", "image", "login", "manifest"],
   );
   assert.ok(f.calls.every((c) => !c.args.includes("ghp_tok")));
   assert.ok(!t.output().includes("ghp_tok"));

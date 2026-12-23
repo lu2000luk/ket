@@ -957,6 +957,7 @@ R-31 (13 Part A) adds Ket-made backups: plans per scope, the `.ketbak` format, S
 - Restore runbooks per component in docs; `bin/ket eval "Ket.Release.restore_check()"` verifies schema versions, key ids present, CH tables readable after restore.
 - Optional lower analytics RPO **[added, later]**: archive sealed WAL segments to object storage (`kind: wal-archive`) before deletion; restore replays them into CH (dedup tokens make it idempotent). Gives minutes-level RPO for events without CH replication.
 - **Restore drill in CI** (`backup-drill`, weekly): compose stack with fixtures → run all backup jobs → destroy volumes → restore into fresh stack → assert row counts, checksums of `events` sample (`cityHash64` aggregates), flag evaluations identical, scripts deploy. Records RTO; regression > 20 % flags the run.
+- As built (Milestone H, #124): the drill is `scripts/backup-drill/drill.mjs` on `deploy/compose/backup-drill.yml`, run by the workflow `backup-drill.yml`; decisions and what it asserts in 13 §8.8. The workflow is manual like every workflow here (R-25), with the weekly cron as a comment. `ket backup check` replaces the `Ket.Release.restore_check()` planned above: it runs in the image like every `ket` command, needs no node, and also compares two instances.
 - Backup budgets: CH backup must not raise ingest p99 above P1 (backup runs with `max_backup_bandwidth` **[verify setting name]** throttling); measured in the nightly k6 run that overlaps a backup window.
 
 Answered

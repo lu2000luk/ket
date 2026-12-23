@@ -36,6 +36,13 @@ interface Fake {
   restoreCode: number;
   report: unknown;
   keyring: string;
+  /** Files of the secrets volume of an earlier, unfinished restore. */
+  left?: string[];
+  /** The disk is full for as long as `left` is there. */
+  full?: boolean;
+  /** Files of the data storage, and what a failed restore prints. */
+  data?: string;
+  err?: string;
 }
 
 /** A docker CLI that answers what ket-setup restore runs; nothing exists before. */
@@ -48,6 +55,13 @@ function fakeDocker(f: Fake) {
     if (a0 === "version")
       return ok(JSON.stringify({ Client: { Version: "29.0" }, Server: { Version: "29.0" } }));
     if (a0 === "info" || a0 === "manifest" || a0 === "pull") return ok("{}");
+    if (a0 === "volume" && a1 === "ls")
+      return ok(f.left === undefined ? "" : "ket-data\nket-secrets");
+    if (a0 === "volume" && a1 === "rm") delete f.left;
+    if (args.includes("df"))
+      return ok(`overlay 1 1 ${f.full && f.left ? 300_000 : 100 * 1024 ** 2} 1% /\n`);
+    if (args.includes("ls") && args.includes("/v")) return ok(f.data);
+    if (args.includes("ls") && args.includes("/s")) return ok((f.left ?? []).join("\n"));
     if (a0 === "ps") return ok("");
     if (a1 === "inspect") return { code: 1, out: "", err: "No such object" };
     if (a0 === "inspect") return ok("running 0 healthy");
@@ -57,7 +71,7 @@ function fakeDocker(f: Fake) {
       return {
         code: f.restoreCode,
         out: `${JSON.stringify(f.report, null, 2)}\n`,
-        err: f.restoreCode === 0 ? "" : "✖ restore_mismatch",
+        err: f.restoreCode === 0 ? "" : (f.err ?? "✖ restore_mismatch"),
       };
     if (args.join(" ").includes(".ket-setup-keyring.json")) return ok(f.keyring);
     return ok();
@@ -84,7 +98,12 @@ async function cli(
 ) {
   const fd = fakeDocker(f);
   const t = memTerm(input);
-  const code = await run(argv, makeUi(t), env, { docker: fd.docker, cwd: CWD, io: memIo(files) });
+  // answers are read line by line, as on a terminal without raw keys
+  const code = await run(argv, { ...makeUi(t), tty: true }, env, {
+    docker: fd.docker,
+    cwd: CWD,
+    io: memIo(files),
+  });
   return { code, calls: fd.calls, out: t.output(), files };
 }
 
@@ -361,4 +380,70 @@ test("restore --bill honours [docs]: the site image is pulled and its container 
     r.out,
     /Docs site {4}ghcr\.io\/lu2000luk\/ket-docs:0\.1\.0 at http:\/\/localhost:8080\/docs/,
   );
+});
+
+test("a restore is marked until it is verified; running it again replaces an unfinished one", async () => {
+  const env = { KET_BACKUP_PASSPHRASE: "p" };
+  const f = fake({ left: [".ket-setup-restore", "KET_CH_PASSWORD"] });
+  const no = await cli(["restore", "/backups/x.ketbak", "--name", "ket"], f, ["n"], env);
+  assert.notEqual(no.code, 0);
+  assert.ok(f.left, "nothing is removed without a yes");
+  const r = await cli(["restore", "/backups/x.ketbak", "--yes"], f, [], env);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /An earlier restore of ket did not finish/);
+  const gone = idx(r.calls, (a) => a.join(" ") === "volume rm ket-data");
+  const vol = idx(r.calls, (a) => a[0] === "volume" && a[1] === "create");
+  const mark = idx(r.calls, (a) => a.at(-1) === "cat > /s/.ket-setup-restore");
+  const load = idx(r.calls, (a) => a.includes("restore") && a.includes("backup"));
+  const lift = idx(r.calls, (a) => (a.at(-1) ?? "").endsWith("&& rm -f /s/.ket-setup-restore"));
+  const ket = idx(r.calls, (a) => a[1] === "-d" && a[a.indexOf("--name") + 1] === "ket");
+  const order = [gone, vol, mark, load, lift, ket];
+  assert.ok(gone >= 0 && order.every((x, i) => i === 0 || order[i - 1] < x), order.join(" "));
+  assert.match(r.calls[lift].opts?.input ?? "", /KET_ENCRYPTION_KEYS", source = "pasted"/);
+});
+
+test("a restore that filled the disk is cleared before the free space is checked", async () => {
+  const f = fake({ left: [".ket-setup-restore"], full: true });
+  const r = await cli(["restore", "/backups/x.ketbak", "--yes"], f, [], {
+    KET_BACKUP_PASSPHRASE: "p",
+  });
+  assert.equal(r.code, 0, r.out);
+  const gone = idx(r.calls, (a) => a.join(" ") === "volume rm ket-data");
+  assert.ok(gone >= 0 && gone < idx(r.calls, (a) => a.includes("df")));
+});
+
+test("data of an earlier restore outside the install is named with the command that empties it", async () => {
+  const run = (bill: string, over: Partial<Fake>) =>
+    cli(
+      ["restore", "/backups/x.ketbak", "--bill", "bill.toml", "--yes"],
+      fake(over),
+      ["postgres://u:p@db/ket"],
+      { KET_BACKUP_PASSPHRASE: "p" },
+      { "/backups/x.ketbak": "", [join(CWD, "bill.toml")]: bill },
+    );
+  const bind = FIXTURE.replace(
+    /kind = "volume".*\nsource = "ket-data"/,
+    'kind = "bind"\nsource = "/srv/ket"',
+  );
+  assert.notEqual(bind, FIXTURE);
+  const held = await run(bind, { data: "app.db\nobjects" });
+  assert.equal(held.code, 1, held.out);
+  assert.match(held.out, /the directory \/srv\/ket already holds app\.db/);
+  assert.match(held.out, /source=\/srv\/ket,target=\/v --entrypoint find .* -delete/);
+  assert.ok(held.calls.every((c) => c.args[1] !== "create" && c.args[1] !== "-d"));
+  assert.equal((await run(bind, { data: "lost+found" })).code, 0);
+
+  const pg = FIXTURE.replace(
+    'kind = "sqlite"',
+    'kind = "postgres"\nmanaged = false\nurl = { secret = "KET_APP_DB_URL", source = "pasted" }',
+  );
+  const refused = {
+    restoreCode: 2,
+    err: "✖ empty mode needs a target without orgs: use replace, or a fresh install",
+  };
+  const r = await run(pg, { ...refused, left: [".ket-setup-restore"] });
+  assert.equal(r.code, 2, r.out);
+  assert.match(r.out, /may have left data that ket-setup cannot remove/);
+  assert.match(r.out, /Fix: .*KET_APP_DB_URL: psql .*DROP SCHEMA public CASCADE/);
+  assert.doesNotMatch(r.out, /check the source address/);
 });
