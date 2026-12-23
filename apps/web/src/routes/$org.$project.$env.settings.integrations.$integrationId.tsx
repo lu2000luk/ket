@@ -13,7 +13,7 @@ function ProjectIntegration() {
   const { integrationId } = Route.useParams();
   return (
     <IntegrationDetail
-      place={{ orgId: org.id, orgBase: `/${org.slug}/settings/integrations`, project, env }}
+      place={{ org, orgId: org.id, orgBase: `/${org.slug}/settings/integrations`, project, env }}
       id={integrationId}
       back={`/${org.slug}/${project.slug}/${env.slug}/settings/integrations`}
       canWrite={can(project, "integrations:write")}

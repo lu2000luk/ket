@@ -2,10 +2,12 @@
 // search, minimum severity, service, a trace or span (`?trace_id=`, `?span_id=`, set by the trace page), attribute
 // filters (`key=value` chips, and a Cloudflare ray id in the search box; `?res=` resource attributes, e.g. a node's `ket.krm.monitor`), the time range and a live mode; a row opens the record's drawer. The Sources picker
 // (21 §4.5) adds the peers and federated integrations: rows then come from obs.query with a Source column.
+
 import { createFileRoute } from "@tanstack/react-router";
 import { Search, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useBounds } from "@/components/ai-obs/parts";
+import { ConnectButton } from "@/components/cloudflare/launcher";
 import {
   FilterBar,
   type FilterDef,
@@ -45,7 +47,7 @@ function attrList(v: unknown): string[] {
 }
 
 function LogsPage() {
-  const { project, env } = Route.useRouteContext();
+  const { org, project, env } = Route.useRouteContext();
   const { search, set } = useUrlSearch();
   const bounds = useBounds("1h");
   const [live, setLive] = useState(false);
@@ -217,7 +219,16 @@ function LogsPage() {
                   }}
                 />
               ) : (
-                <EmptyState title={t("otel.logs_empty")} action={<OtlpSnippet />} />
+                <EmptyState
+                  title={t("otel.logs_empty")}
+                  action={
+                    <OtlpSnippet>
+                      <ConnectButton org={org} envId={env.id} size="sm">
+                        {t("cf.from_workers")}
+                      </ConnectButton>
+                    </OtlpSnippet>
+                  }
+                />
               )
             }
           />

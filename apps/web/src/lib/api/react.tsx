@@ -39,9 +39,22 @@ const SHOWN_IN: Record<string, string[]> = {
   railway_limits: ["railway_settings", "railway_scale"],
   railway_oauth: ["railway"],
   railway_autoscale: ["railway_scale"],
-  integrations: ["railway"],
+  integrations: ["railway", "cloudflare"],
+  // Cloudflare (#588): connecting makes an integration, and each part shows on the others' lists and the status
+  cloudflare: [
+    "integrations",
+    "cloudflare_destinations",
+    "cloudflare_logpush",
+    "cloudflare_workers",
+    "cloudflare_zones",
+    "cloudflare_metrics",
+  ],
+  cloudflare_destinations: ["cloudflare", "cloudflare_workers"],
+  cloudflare_logpush: ["cloudflare"],
+  cloudflare_workers: ["cloudflare", "cloudflare_destinations", "cloudflare_metrics"],
+  cloudflare_metrics: ["cloudflare_workers"],
   // a Tail Worker is a destination, and its Workers show it
-  cloudflare_tail: ["cloudflare_destinations", "cloudflare_workers"],
+  cloudflare_tail: ["cloudflare", "cloudflare_destinations", "cloudflare_workers"],
 };
 // results of analytics runs, not definitions: a save must not re-run a (possibly minutes-long) query
 const COMPUTE = new Set([

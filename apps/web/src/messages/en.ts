@@ -7,6 +7,7 @@ import { aiObsEn } from "./ai-obs";
 import { annotationsEn } from "./annotations";
 import { backupsEn } from "./backups";
 import { broadcastsEn } from "./broadcasts";
+import { cloudflareEn } from "./cloudflare";
 import { compliance } from "./compliance";
 import { crashes } from "./crashes";
 import { dashboardsEn } from "./dashboards";
@@ -87,6 +88,7 @@ export const en = {
   ...mcpEn,
   ...docsAdminEn,
   ...nodesEn,
+  ...cloudflareEn,
   ...railwayEn,
   ...opsAlertsEn,
   ...peopleEn,

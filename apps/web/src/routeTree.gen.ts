@@ -250,6 +250,11 @@ import { Route as OrgProjectEnvMessagingBroadcastsBroadcastIdIndexRouteImport } 
 import { Route as OrgProjectEnvReportsReportIdRunsRunIdRouteImport } from './routes/$org.$project.$env.reports.$reportId.runs.$runId'
 import { Route as OrgProjectEnvScriptsScriptIdVersionsIndexRouteImport } from './routes/$org.$project.$env.scripts.$scriptId.versions.index'
 import { Route as OrgProjectEnvScriptsScriptIdVersionsVersionIdRouteImport } from './routes/$org.$project.$env.scripts.$scriptId.versions.$versionId'
+import { Route as OrgProjectEnvSettingsIntegrationsCloudflareIndexRouteImport } from './routes/$org.$project.$env.settings.integrations.cloudflare.index'
+import { Route as OrgProjectEnvSettingsIntegrationsCloudflareLogpushRouteImport } from './routes/$org.$project.$env.settings.integrations.cloudflare.logpush'
+import { Route as OrgProjectEnvSettingsIntegrationsCloudflareMetricsRouteImport } from './routes/$org.$project.$env.settings.integrations.cloudflare.metrics'
+import { Route as OrgProjectEnvSettingsIntegrationsCloudflareWorkersRouteImport } from './routes/$org.$project.$env.settings.integrations.cloudflare.workers'
+import { Route as OrgProjectEnvSettingsIntegrationsCloudflareZonesRouteImport } from './routes/$org.$project.$env.settings.integrations.cloudflare.zones'
 import { Route as OrgProjectEnvMessagingBroadcastsBroadcastIdRunsIndexRouteImport } from './routes/$org.$project.$env.messaging.broadcasts.$broadcastId.runs.index'
 import { Route as OrgProjectEnvMessagingBroadcastsBroadcastIdRunsRunIdRouteImport } from './routes/$org.$project.$env.messaging.broadcasts.$broadcastId.runs.$runId'
 
@@ -1622,6 +1627,36 @@ const OrgProjectEnvScriptsScriptIdVersionsVersionIdRoute =
     path: '/versions/$versionId',
     getParentRoute: () => OrgProjectEnvScriptsScriptIdRoute,
   } as any)
+const OrgProjectEnvSettingsIntegrationsCloudflareIndexRoute =
+  OrgProjectEnvSettingsIntegrationsCloudflareIndexRouteImport.update({
+    id: '/settings/integrations/cloudflare/',
+    path: '/settings/integrations/cloudflare/',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvSettingsIntegrationsCloudflareLogpushRoute =
+  OrgProjectEnvSettingsIntegrationsCloudflareLogpushRouteImport.update({
+    id: '/settings/integrations/cloudflare/logpush',
+    path: '/settings/integrations/cloudflare/logpush',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvSettingsIntegrationsCloudflareMetricsRoute =
+  OrgProjectEnvSettingsIntegrationsCloudflareMetricsRouteImport.update({
+    id: '/settings/integrations/cloudflare/metrics',
+    path: '/settings/integrations/cloudflare/metrics',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvSettingsIntegrationsCloudflareWorkersRoute =
+  OrgProjectEnvSettingsIntegrationsCloudflareWorkersRouteImport.update({
+    id: '/settings/integrations/cloudflare/workers',
+    path: '/settings/integrations/cloudflare/workers',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvSettingsIntegrationsCloudflareZonesRoute =
+  OrgProjectEnvSettingsIntegrationsCloudflareZonesRouteImport.update({
+    id: '/settings/integrations/cloudflare/zones',
+    path: '/settings/integrations/cloudflare/zones',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
 const OrgProjectEnvMessagingBroadcastsBroadcastIdRunsIndexRoute =
   OrgProjectEnvMessagingBroadcastsBroadcastIdRunsIndexRouteImport.update({
     id: '/messaging/broadcasts/$broadcastId/runs/',
@@ -1874,9 +1909,14 @@ export interface FileRoutesByFullPath {
   '/$org/$project/$env/issues/$issueId/occurrences/$crashId': typeof OrgProjectEnvIssuesIssueIdOccurrencesCrashIdRoute
   '/$org/$project/$env/reports/$reportId/runs/$runId': typeof OrgProjectEnvReportsReportIdRunsRunIdRoute
   '/$org/$project/$env/scripts/$scriptId/versions/$versionId': typeof OrgProjectEnvScriptsScriptIdVersionsVersionIdRoute
+  '/$org/$project/$env/settings/integrations/cloudflare/logpush': typeof OrgProjectEnvSettingsIntegrationsCloudflareLogpushRoute
+  '/$org/$project/$env/settings/integrations/cloudflare/metrics': typeof OrgProjectEnvSettingsIntegrationsCloudflareMetricsRoute
+  '/$org/$project/$env/settings/integrations/cloudflare/workers': typeof OrgProjectEnvSettingsIntegrationsCloudflareWorkersRoute
+  '/$org/$project/$env/settings/integrations/cloudflare/zones': typeof OrgProjectEnvSettingsIntegrationsCloudflareZonesRoute
   '/$org/$project/$env/compliance/requests/forms/': typeof OrgProjectEnvComplianceRequestsFormsIndexRoute
   '/$org/$project/$env/messaging/broadcasts/$broadcastId/': typeof OrgProjectEnvMessagingBroadcastsBroadcastIdIndexRoute
   '/$org/$project/$env/scripts/$scriptId/versions/': typeof OrgProjectEnvScriptsScriptIdVersionsIndexRoute
+  '/$org/$project/$env/settings/integrations/cloudflare/': typeof OrgProjectEnvSettingsIntegrationsCloudflareIndexRoute
   '/$org/$project/$env/messaging/broadcasts/$broadcastId/runs/$runId': typeof OrgProjectEnvMessagingBroadcastsBroadcastIdRunsRunIdRoute
   '/$org/$project/$env/messaging/broadcasts/$broadcastId/runs/': typeof OrgProjectEnvMessagingBroadcastsBroadcastIdRunsIndexRoute
 }
@@ -2110,9 +2150,14 @@ export interface FileRoutesByTo {
   '/$org/$project/$env/issues/$issueId/occurrences/$crashId': typeof OrgProjectEnvIssuesIssueIdOccurrencesCrashIdRoute
   '/$org/$project/$env/reports/$reportId/runs/$runId': typeof OrgProjectEnvReportsReportIdRunsRunIdRoute
   '/$org/$project/$env/scripts/$scriptId/versions/$versionId': typeof OrgProjectEnvScriptsScriptIdVersionsVersionIdRoute
+  '/$org/$project/$env/settings/integrations/cloudflare/logpush': typeof OrgProjectEnvSettingsIntegrationsCloudflareLogpushRoute
+  '/$org/$project/$env/settings/integrations/cloudflare/metrics': typeof OrgProjectEnvSettingsIntegrationsCloudflareMetricsRoute
+  '/$org/$project/$env/settings/integrations/cloudflare/workers': typeof OrgProjectEnvSettingsIntegrationsCloudflareWorkersRoute
+  '/$org/$project/$env/settings/integrations/cloudflare/zones': typeof OrgProjectEnvSettingsIntegrationsCloudflareZonesRoute
   '/$org/$project/$env/compliance/requests/forms': typeof OrgProjectEnvComplianceRequestsFormsIndexRoute
   '/$org/$project/$env/messaging/broadcasts/$broadcastId': typeof OrgProjectEnvMessagingBroadcastsBroadcastIdIndexRoute
   '/$org/$project/$env/scripts/$scriptId/versions': typeof OrgProjectEnvScriptsScriptIdVersionsIndexRoute
+  '/$org/$project/$env/settings/integrations/cloudflare': typeof OrgProjectEnvSettingsIntegrationsCloudflareIndexRoute
   '/$org/$project/$env/messaging/broadcasts/$broadcastId/runs/$runId': typeof OrgProjectEnvMessagingBroadcastsBroadcastIdRunsRunIdRoute
   '/$org/$project/$env/messaging/broadcasts/$broadcastId/runs': typeof OrgProjectEnvMessagingBroadcastsBroadcastIdRunsIndexRoute
 }
@@ -2356,9 +2401,14 @@ export interface FileRoutesById {
   '/$org/$project/$env/issues/$issueId/occurrences/$crashId': typeof OrgProjectEnvIssuesIssueIdOccurrencesCrashIdRoute
   '/$org/$project/$env/reports/$reportId/runs/$runId': typeof OrgProjectEnvReportsReportIdRunsRunIdRoute
   '/$org/$project/$env/scripts/$scriptId/versions/$versionId': typeof OrgProjectEnvScriptsScriptIdVersionsVersionIdRoute
+  '/$org/$project/$env/settings/integrations/cloudflare/logpush': typeof OrgProjectEnvSettingsIntegrationsCloudflareLogpushRoute
+  '/$org/$project/$env/settings/integrations/cloudflare/metrics': typeof OrgProjectEnvSettingsIntegrationsCloudflareMetricsRoute
+  '/$org/$project/$env/settings/integrations/cloudflare/workers': typeof OrgProjectEnvSettingsIntegrationsCloudflareWorkersRoute
+  '/$org/$project/$env/settings/integrations/cloudflare/zones': typeof OrgProjectEnvSettingsIntegrationsCloudflareZonesRoute
   '/$org/$project/$env/compliance/requests/forms/': typeof OrgProjectEnvComplianceRequestsFormsIndexRoute
   '/$org/$project/$env/messaging/broadcasts/$broadcastId/': typeof OrgProjectEnvMessagingBroadcastsBroadcastIdIndexRoute
   '/$org/$project/$env/scripts/$scriptId/versions/': typeof OrgProjectEnvScriptsScriptIdVersionsIndexRoute
+  '/$org/$project/$env/settings/integrations/cloudflare/': typeof OrgProjectEnvSettingsIntegrationsCloudflareIndexRoute
   '/$org/$project/$env/messaging/broadcasts/$broadcastId/runs/$runId': typeof OrgProjectEnvMessagingBroadcastsBroadcastIdRunsRunIdRoute
   '/$org/$project/$env/messaging/broadcasts/$broadcastId/runs/': typeof OrgProjectEnvMessagingBroadcastsBroadcastIdRunsIndexRoute
 }
@@ -2603,9 +2653,14 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/issues/$issueId/occurrences/$crashId'
     | '/$org/$project/$env/reports/$reportId/runs/$runId'
     | '/$org/$project/$env/scripts/$scriptId/versions/$versionId'
+    | '/$org/$project/$env/settings/integrations/cloudflare/logpush'
+    | '/$org/$project/$env/settings/integrations/cloudflare/metrics'
+    | '/$org/$project/$env/settings/integrations/cloudflare/workers'
+    | '/$org/$project/$env/settings/integrations/cloudflare/zones'
     | '/$org/$project/$env/compliance/requests/forms/'
     | '/$org/$project/$env/messaging/broadcasts/$broadcastId/'
     | '/$org/$project/$env/scripts/$scriptId/versions/'
+    | '/$org/$project/$env/settings/integrations/cloudflare/'
     | '/$org/$project/$env/messaging/broadcasts/$broadcastId/runs/$runId'
     | '/$org/$project/$env/messaging/broadcasts/$broadcastId/runs/'
   fileRoutesByTo: FileRoutesByTo
@@ -2839,9 +2894,14 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/issues/$issueId/occurrences/$crashId'
     | '/$org/$project/$env/reports/$reportId/runs/$runId'
     | '/$org/$project/$env/scripts/$scriptId/versions/$versionId'
+    | '/$org/$project/$env/settings/integrations/cloudflare/logpush'
+    | '/$org/$project/$env/settings/integrations/cloudflare/metrics'
+    | '/$org/$project/$env/settings/integrations/cloudflare/workers'
+    | '/$org/$project/$env/settings/integrations/cloudflare/zones'
     | '/$org/$project/$env/compliance/requests/forms'
     | '/$org/$project/$env/messaging/broadcasts/$broadcastId'
     | '/$org/$project/$env/scripts/$scriptId/versions'
+    | '/$org/$project/$env/settings/integrations/cloudflare'
     | '/$org/$project/$env/messaging/broadcasts/$broadcastId/runs/$runId'
     | '/$org/$project/$env/messaging/broadcasts/$broadcastId/runs'
   id:
@@ -3084,9 +3144,14 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/issues/$issueId/occurrences/$crashId'
     | '/$org/$project/$env/reports/$reportId/runs/$runId'
     | '/$org/$project/$env/scripts/$scriptId/versions/$versionId'
+    | '/$org/$project/$env/settings/integrations/cloudflare/logpush'
+    | '/$org/$project/$env/settings/integrations/cloudflare/metrics'
+    | '/$org/$project/$env/settings/integrations/cloudflare/workers'
+    | '/$org/$project/$env/settings/integrations/cloudflare/zones'
     | '/$org/$project/$env/compliance/requests/forms/'
     | '/$org/$project/$env/messaging/broadcasts/$broadcastId/'
     | '/$org/$project/$env/scripts/$scriptId/versions/'
+    | '/$org/$project/$env/settings/integrations/cloudflare/'
     | '/$org/$project/$env/messaging/broadcasts/$broadcastId/runs/$runId'
     | '/$org/$project/$env/messaging/broadcasts/$broadcastId/runs/'
   fileRoutesById: FileRoutesById
@@ -4795,6 +4860,41 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrgProjectEnvScriptsScriptIdVersionsVersionIdRouteImport
       parentRoute: typeof OrgProjectEnvScriptsScriptIdRoute
     }
+    '/$org/$project/$env/settings/integrations/cloudflare/': {
+      id: '/$org/$project/$env/settings/integrations/cloudflare/'
+      path: '/settings/integrations/cloudflare'
+      fullPath: '/$org/$project/$env/settings/integrations/cloudflare/'
+      preLoaderRoute: typeof OrgProjectEnvSettingsIntegrationsCloudflareIndexRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/settings/integrations/cloudflare/logpush': {
+      id: '/$org/$project/$env/settings/integrations/cloudflare/logpush'
+      path: '/settings/integrations/cloudflare/logpush'
+      fullPath: '/$org/$project/$env/settings/integrations/cloudflare/logpush'
+      preLoaderRoute: typeof OrgProjectEnvSettingsIntegrationsCloudflareLogpushRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/settings/integrations/cloudflare/metrics': {
+      id: '/$org/$project/$env/settings/integrations/cloudflare/metrics'
+      path: '/settings/integrations/cloudflare/metrics'
+      fullPath: '/$org/$project/$env/settings/integrations/cloudflare/metrics'
+      preLoaderRoute: typeof OrgProjectEnvSettingsIntegrationsCloudflareMetricsRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/settings/integrations/cloudflare/workers': {
+      id: '/$org/$project/$env/settings/integrations/cloudflare/workers'
+      path: '/settings/integrations/cloudflare/workers'
+      fullPath: '/$org/$project/$env/settings/integrations/cloudflare/workers'
+      preLoaderRoute: typeof OrgProjectEnvSettingsIntegrationsCloudflareWorkersRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/settings/integrations/cloudflare/zones': {
+      id: '/$org/$project/$env/settings/integrations/cloudflare/zones'
+      path: '/settings/integrations/cloudflare/zones'
+      fullPath: '/$org/$project/$env/settings/integrations/cloudflare/zones'
+      preLoaderRoute: typeof OrgProjectEnvSettingsIntegrationsCloudflareZonesRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
     '/$org/$project/$env/messaging/broadcasts/$broadcastId/runs/': {
       id: '/$org/$project/$env/messaging/broadcasts/$broadcastId/runs/'
       path: '/messaging/broadcasts/$broadcastId/runs'
@@ -5095,8 +5195,13 @@ interface OrgProjectEnvRouteChildren {
   OrgProjectEnvComplianceRequestsFormsFormIdRoute: typeof OrgProjectEnvComplianceRequestsFormsFormIdRoute
   OrgProjectEnvIssuesIssueIdOccurrencesCrashIdRoute: typeof OrgProjectEnvIssuesIssueIdOccurrencesCrashIdRoute
   OrgProjectEnvReportsReportIdRunsRunIdRoute: typeof OrgProjectEnvReportsReportIdRunsRunIdRoute
+  OrgProjectEnvSettingsIntegrationsCloudflareLogpushRoute: typeof OrgProjectEnvSettingsIntegrationsCloudflareLogpushRoute
+  OrgProjectEnvSettingsIntegrationsCloudflareMetricsRoute: typeof OrgProjectEnvSettingsIntegrationsCloudflareMetricsRoute
+  OrgProjectEnvSettingsIntegrationsCloudflareWorkersRoute: typeof OrgProjectEnvSettingsIntegrationsCloudflareWorkersRoute
+  OrgProjectEnvSettingsIntegrationsCloudflareZonesRoute: typeof OrgProjectEnvSettingsIntegrationsCloudflareZonesRoute
   OrgProjectEnvComplianceRequestsFormsIndexRoute: typeof OrgProjectEnvComplianceRequestsFormsIndexRoute
   OrgProjectEnvMessagingBroadcastsBroadcastIdIndexRoute: typeof OrgProjectEnvMessagingBroadcastsBroadcastIdIndexRoute
+  OrgProjectEnvSettingsIntegrationsCloudflareIndexRoute: typeof OrgProjectEnvSettingsIntegrationsCloudflareIndexRoute
   OrgProjectEnvMessagingBroadcastsBroadcastIdRunsRunIdRoute: typeof OrgProjectEnvMessagingBroadcastsBroadcastIdRunsRunIdRoute
   OrgProjectEnvMessagingBroadcastsBroadcastIdRunsIndexRoute: typeof OrgProjectEnvMessagingBroadcastsBroadcastIdRunsIndexRoute
 }
@@ -5305,10 +5410,20 @@ const OrgProjectEnvRouteChildren: OrgProjectEnvRouteChildren = {
     OrgProjectEnvIssuesIssueIdOccurrencesCrashIdRoute,
   OrgProjectEnvReportsReportIdRunsRunIdRoute:
     OrgProjectEnvReportsReportIdRunsRunIdRoute,
+  OrgProjectEnvSettingsIntegrationsCloudflareLogpushRoute:
+    OrgProjectEnvSettingsIntegrationsCloudflareLogpushRoute,
+  OrgProjectEnvSettingsIntegrationsCloudflareMetricsRoute:
+    OrgProjectEnvSettingsIntegrationsCloudflareMetricsRoute,
+  OrgProjectEnvSettingsIntegrationsCloudflareWorkersRoute:
+    OrgProjectEnvSettingsIntegrationsCloudflareWorkersRoute,
+  OrgProjectEnvSettingsIntegrationsCloudflareZonesRoute:
+    OrgProjectEnvSettingsIntegrationsCloudflareZonesRoute,
   OrgProjectEnvComplianceRequestsFormsIndexRoute:
     OrgProjectEnvComplianceRequestsFormsIndexRoute,
   OrgProjectEnvMessagingBroadcastsBroadcastIdIndexRoute:
     OrgProjectEnvMessagingBroadcastsBroadcastIdIndexRoute,
+  OrgProjectEnvSettingsIntegrationsCloudflareIndexRoute:
+    OrgProjectEnvSettingsIntegrationsCloudflareIndexRoute,
   OrgProjectEnvMessagingBroadcastsBroadcastIdRunsRunIdRoute:
     OrgProjectEnvMessagingBroadcastsBroadcastIdRunsRunIdRoute,
   OrgProjectEnvMessagingBroadcastsBroadcastIdRunsIndexRoute:
