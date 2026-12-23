@@ -67,6 +67,8 @@
 | [utils](utils.md) | `Utils`, `CapUtils`, `CapResult`, `SurveysUtils` |
 | [Railway; metrics are read through utils.metrics with the railway.* names](railway-metrics-are-read-through-utils-metrics-with-the-railway-names.md) | `RailwayReplicaStatus`, `RailwayReplica`, `RailwayLayout`, `RailwayScaleChange`, `RailwayEdgeLog`, `RailwayApi` |
 | [metrics](metrics.md) | `MetricPoint`, `MetricSeries`, `MetricsQuery`, `Monitor`, `MetricsApi` |
+| [Ket peers](ket-peers.md) | `PeerMap`, `PeerOps`, `PeerOpInput`, `PeerOpOutput`, `PeerCallOptions`, `PeerInfo`, `PeerUser`, `KetPeerClient` |
+| [Observability queries](observability-queries.md) | `ObsSourceStatus`, `ObsUtils` |
 | [ad spend](ad-spend.md) | `AdSpendRow`, `AdSpendGoal`, `AdSpendReportQuery`, `AdSpendReport`, `AdSpendFix`, `AdSpendDiagnosis`, `AdSpendUtils` |
 | [annotations](annotations.md) | `Annotation`, `AnnotationsUtils` |
 | [legal](legal.md) | `LegalDocument`, `LegalParty`, `LegalUtils` |

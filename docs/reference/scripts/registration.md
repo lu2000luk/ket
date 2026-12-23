@@ -112,6 +112,8 @@ interface Capabilities {
   legal?: "read" | "write";                           // utils.legal: read = documents, status; write = issue (22 §18)
   metrics?: "read";                                   // utils.metrics: KRM series, PromQL and monitors (26 §15.2)
   railway?: "read" | "admin";                         // utils.railway: read = status, replicas, edge logs, scale preview; admin = scale.apply (27 §18.1; `all` gives read)
+  ketPeers?: { [name: string]: "read" | "write" };    // utils.ket.connect(name): write also runs Ops that are not reads (21 §10)
+  obs?: "read";                                       // utils.obs: obs.query, PromQL, LogQL, TraceQL (21 §10); includes metrics: "read"
   // No net or secrets entries: any host and any project secret are allowed (R-1, §5.5, §11).
 }
 ```
