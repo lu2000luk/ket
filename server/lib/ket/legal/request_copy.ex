@@ -177,6 +177,15 @@ defmodule Ket.Legal.RequestCopy do
   @spec missing(map(), String.t()) :: [String.t()]
   def missing(content, locale), do: @keys -- ["legal" | Map.keys(content[locale] || %{})]
 
+  @doc "What each key says in `locale` without a text of its own: that of its language, else English."
+  @spec fallbacks(map(), String.t()) :: %{String.t() => String.t()}
+  def fallbacks(content, locale) do
+    case locale |> String.split("-") |> hd() do
+      ^locale -> @default
+      lang -> Map.merge(@default, Map.reject(content[lang] || %{}, &(elem(&1, 1) in [nil, ""])))
+    end
+  end
+
   @doc "The text `key` in `locale` (its language, else English) with `values`."
   @spec text(map(), String.t(), String.t(), map()) :: String.t()
   def text(content, locale, key, values \\ %{}) do

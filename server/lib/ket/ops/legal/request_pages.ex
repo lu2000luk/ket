@@ -469,6 +469,7 @@ defmodule Ket.Ops.Legal.RequestPagesCreate do
   alias Ket.Legal.{RequestForm, RequestPages}
   alias Ket.Ops.Legal.{Common, RequestPageItem}
   alias Ket.Ops.Legal.RequestPageSchemas, as: S
+  import Ket.Ops.DsrForms.Schemas, only: [store_logo: 1]
 
   defmodule Input do
     @moduledoc false
@@ -517,9 +518,10 @@ defmodule Ket.Ops.Legal.RequestPagesCreate do
 
   @impl true
   def run(actor, input, opts) do
-    attrs = S.given(input, [:name, :slug, :env_id | RequestForm.parts()])
+    keys = [:name, :slug, :env_id | RequestForm.parts()]
 
-    with {:ok, p} <- RequestPages.create(opts[:target].project_id, attrs, actor.id),
+    with {:ok, input} <- store_logo(input),
+         {:ok, p} <- RequestPages.create(opts[:target].project_id, S.given(input, keys), actor.id),
          do: {:ok, S.full(p), %{page_id: [nil, p.id], slug: [nil, p.slug]}}
   end
 end
@@ -529,6 +531,7 @@ defmodule Ket.Ops.Legal.RequestPagesUpdate do
   alias Ket.Legal.{RequestForm, RequestPages}
   alias Ket.Ops.Legal.{Common, RequestPageItem}
   alias Ket.Ops.Legal.RequestPageSchemas, as: S
+  import Ket.Ops.DsrForms.Schemas, only: [store_logo: 1]
 
   defmodule Input do
     @moduledoc false
@@ -574,10 +577,11 @@ defmodule Ket.Ops.Legal.RequestPagesUpdate do
 
   @impl true
   def run(_actor, input, opts) do
-    attrs = S.given(input, [:name, :slug, :env_id | RequestForm.parts()])
+    keys = [:name, :slug, :env_id | RequestForm.parts()]
 
     with {:ok, old} <- RequestPages.get(opts[:target].project_id, input.id),
-         {:ok, p} <- RequestPages.update(old, attrs),
+         {:ok, input} <- store_logo(input),
+         {:ok, p} <- RequestPages.update(old, S.given(input, keys)),
          do: {:ok, S.full(p), S.changes(old, p)}
   end
 end
@@ -776,6 +780,11 @@ defmodule Ket.Ops.Legal.RequestPagesPreview do
           items: %Schema{type: :string},
           description: "text keys this locale leaves to the English default"
         },
+        strings: %Schema{
+          type: :object,
+          additionalProperties: %Schema{type: :string},
+          description: "what each text key says in this locale while content does not replace it"
+        },
         problems: %Schema{
           type: :array,
           items: S.problem(),
@@ -806,6 +815,7 @@ defmodule Ket.Ops.Legal.RequestPagesPreview do
           html: "<!doctype html><html lang=\"en\" dir=\"ltr\">…</html>",
           locale: "en",
           missing: [],
+          strings: %{"title" => "Request an agreement"},
           problems: []
         },
         note: "the form"

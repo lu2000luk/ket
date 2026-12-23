@@ -10615,6 +10615,8 @@ export interface Schemas {
       font?: string;
       /** an uploaded icon (/api/v1/icons/…) */
       logo?: string;
+      /** a new logo: base64 PNG, WebP or SVG, at most 256 KB; stored as `logo` */
+      logo_data?: string;
       /** corner radius in px */
       radius?: number;
       /** default auto: as the visitor's device */
@@ -10701,6 +10703,8 @@ export interface Schemas {
       code?: string;
       message?: string;
     }>;
+    /** what each text key says in this locale while content does not replace it */
+    strings?: { [key: string]: string };
   };
   LegalRequestsPage: {
     /** pass as `after` for the next page; null on the last page */
@@ -10790,12 +10794,16 @@ export interface Schemas {
         font?: string;
         /** an uploaded icon (/api/v1/icons/…) */
         logo?: string;
+        /** a new logo: base64 PNG, WebP or SVG, at most 256 KB; stored as `logo` */
+        logo_data?: string;
         /** corner radius in px */
         radius?: number;
         /** default auto: as the visitor's device */
         scheme?: "auto" | "light" | "dark";
       } | null;
     };
+    /** the English texts of the public pages and notice mails, by the keys page.texts replaces */
+    page_texts?: { [key: string]: string };
     /** paper of rendered PDFs */
     paper?: "a4" | "letter";
     /** the certificate that seals signed PDFs; null: they are not sealed */
@@ -32168,6 +32176,8 @@ export interface Ops {
         font?: string;
         /** an uploaded icon (/api/v1/icons/…) */
         logo?: string;
+        /** a new logo: base64 PNG, WebP or SVG, at most 256 KB; stored as `logo` */
+        logo_data?: string;
         /** corner radius in px */
         radius?: number;
         /** default auto: as the visitor's device */
@@ -32356,6 +32366,8 @@ export interface Ops {
           font?: string;
           /** an uploaded icon (/api/v1/icons/…) */
           logo?: string;
+          /** a new logo: base64 PNG, WebP or SVG, at most 256 KB; stored as `logo` */
+          logo_data?: string;
           /** corner radius in px */
           radius?: number;
           /** default auto: as the visitor's device */
@@ -32521,6 +32533,8 @@ export interface Ops {
         font?: string;
         /** an uploaded icon (/api/v1/icons/…) */
         logo?: string;
+        /** a new logo: base64 PNG, WebP or SVG, at most 256 KB; stored as `logo` */
+        logo_data?: string;
         /** corner radius in px */
         radius?: number;
         /** default auto: as the visitor's device */
@@ -32769,6 +32783,8 @@ export interface Ops {
           font?: string;
           /** an uploaded icon (/api/v1/icons/…) */
           logo?: string;
+          /** a new logo: base64 PNG, WebP or SVG, at most 256 KB; stored as `logo` */
+          logo_data?: string;
           /** corner radius in px */
           radius?: number;
           /** default auto: as the visitor's device */

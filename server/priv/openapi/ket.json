@@ -11612,6 +11612,17 @@
             "type": "array",
             "x-struct": null,
             "x-validate": null
+          },
+          "strings": {
+            "additionalProperties": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "description": "what each text key says in this locale while content does not replace it",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
           }
         },
         "title": "LegalRequestPagesPreviewOutput",
@@ -39765,6 +39776,14 @@
                     "x-struct": null,
                     "x-validate": null
                   },
+                  "logo_data": {
+                    "description": "a new logo: base64 PNG, WebP or SVG, at most 256 KB; stored as `logo`",
+                    "maxLength": 349625,
+                    "type": "string",
+                    "writeOnly": true,
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "radius": {
                     "description": "corner radius in px",
                     "maximum": 24,
@@ -39790,6 +39809,18 @@
                 "x-validate": null
               }
             },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "page_texts": {
+            "additionalProperties": {
+              "description": "",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "description": "the English texts of the public pages and notice mails, by the keys page.texts replaces",
             "type": "object",
             "x-struct": null,
             "x-validate": null
@@ -50646,6 +50677,14 @@
                 "description": "an uploaded icon (/api/v1/icons/…)",
                 "maxLength": 200,
                 "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "logo_data": {
+                "description": "a new logo: base64 PNG, WebP or SVG, at most 256 KB; stored as `logo`",
+                "maxLength": 349625,
+                "type": "string",
+                "writeOnly": true,
                 "x-struct": null,
                 "x-validate": null
               },
@@ -131299,6 +131338,14 @@
                         "x-struct": null,
                         "x-validate": null
                       },
+                      "logo_data": {
+                        "description": "a new logo: base64 PNG, WebP or SVG, at most 256 KB; stored as `logo`",
+                        "maxLength": 349625,
+                        "type": "string",
+                        "writeOnly": true,
+                        "x-struct": null,
+                        "x-validate": null
+                      },
                       "radius": {
                         "description": "corner radius in px",
                         "maximum": 24,
@@ -142703,6 +142750,10 @@
                           "accent": "#1d4ed8"
                         }
                       },
+                      "page_texts": {
+                        "subscribe": "Get notified about changes",
+                        "subscribe_button": "Subscribe"
+                      },
                       "paper": "a4",
                       "seal": {
                         "issuer": "Acme Ltd",
@@ -149108,6 +149159,10 @@
                         "theme": {
                           "accent": "#1d4ed8"
                         }
+                      },
+                      "page_texts": {
+                        "subscribe": "Get notified about changes",
+                        "subscribe_button": "Subscribe"
                       },
                       "paper": "a4",
                       "seal": {
@@ -231944,6 +231999,10 @@
                           "accent": "#1d4ed8"
                         }
                       },
+                      "page_texts": {
+                        "subscribe": "Get notified about changes",
+                        "subscribe_button": "Subscribe"
+                      },
                       "paper": "a4",
                       "seal": {
                         "issuer": "Acme Ltd",
@@ -232406,6 +232465,14 @@
                             "x-struct": null,
                             "x-validate": null
                           },
+                          "logo_data": {
+                            "description": "a new logo: base64 PNG, WebP or SVG, at most 256 KB; stored as `logo`",
+                            "maxLength": 349625,
+                            "type": "string",
+                            "writeOnly": true,
+                            "x-struct": null,
+                            "x-validate": null
+                          },
                           "radius": {
                             "description": "corner radius in px",
                             "maximum": 24,
@@ -232691,6 +232758,10 @@
                         "theme": {
                           "accent": "#1d4ed8"
                         }
+                      },
+                      "page_texts": {
+                        "subscribe": "Get notified about changes",
+                        "subscribe_button": "Subscribe"
                       },
                       "paper": "a4",
                       "seal": {
@@ -237273,6 +237344,14 @@
                         "description": "an uploaded icon (/api/v1/icons/…)",
                         "maxLength": 200,
                         "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "logo_data": {
+                        "description": "a new logo: base64 PNG, WebP or SVG, at most 256 KB; stored as `logo`",
+                        "maxLength": 349625,
+                        "type": "string",
+                        "writeOnly": true,
                         "x-struct": null,
                         "x-validate": null
                       },
@@ -247370,6 +247449,14 @@
                             "x-struct": null,
                             "x-validate": null
                           },
+                          "logo_data": {
+                            "description": "a new logo: base64 PNG, WebP or SVG, at most 256 KB; stored as `logo`",
+                            "maxLength": 349625,
+                            "type": "string",
+                            "writeOnly": true,
+                            "x-struct": null,
+                            "x-validate": null
+                          },
                           "radius": {
                             "description": "corner radius in px",
                             "maximum": 24,
@@ -247541,7 +247628,10 @@
                       "html": "<!doctype html><html lang=\"en\" dir=\"ltr\">…</html>",
                       "locale": "en",
                       "missing": [],
-                      "problems": []
+                      "problems": [],
+                      "strings": {
+                        "title": "Request an agreement"
+                      }
                     }
                   }
                 },
@@ -298775,6 +298865,10 @@
                           "accent": "#1d4ed8"
                         }
                       },
+                      "page_texts": {
+                        "subscribe": "Get notified about changes",
+                        "subscribe_button": "Subscribe"
+                      },
                       "paper": "a4",
                       "seal": null,
                       "signing": {
@@ -298965,6 +299059,10 @@
                         "theme": {
                           "accent": "#1d4ed8"
                         }
+                      },
+                      "page_texts": {
+                        "subscribe": "Get notified about changes",
+                        "subscribe_button": "Subscribe"
                       },
                       "paper": "a4",
                       "seal": {

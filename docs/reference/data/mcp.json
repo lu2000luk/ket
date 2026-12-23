@@ -157784,6 +157784,13 @@
                   "null"
                 ]
               },
+              "logo_data": {
+                "description": "a new logo: base64 PNG, WebP or SVG, at most 256 KB; stored as `logo`",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
               "radius": {
                 "description": "corner radius in px",
                 "type": [
@@ -158330,6 +158337,11 @@
               "logo": {
                 "description": "an uploaded icon (/api/v1/icons/…)",
                 "maxLength": 200,
+                "type": "string"
+              },
+              "logo_data": {
+                "description": "a new logo: base64 PNG, WebP or SVG, at most 256 KB; stored as `logo`",
+                "maxLength": 349625,
                 "type": "string"
               },
               "radius": {
@@ -158927,6 +158939,13 @@
               },
               "logo": {
                 "description": "an uploaded icon (/api/v1/icons/…)",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "logo_data": {
+                "description": "a new logo: base64 PNG, WebP or SVG, at most 256 KB; stored as `logo`",
                 "type": [
                   "string",
                   "null"
@@ -159766,6 +159785,13 @@
                   "null"
                 ]
               },
+              "logo_data": {
+                "description": "a new logo: base64 PNG, WebP or SVG, at most 256 KB; stored as `logo`",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
               "radius": {
                 "description": "corner radius in px",
                 "type": [
@@ -160492,6 +160518,11 @@
                     "maxLength": 200,
                     "type": "string"
                   },
+                  "logo_data": {
+                    "description": "a new logo: base64 PNG, WebP or SVG, at most 256 KB; stored as `logo`",
+                    "maxLength": 349625,
+                    "type": "string"
+                  },
                   "radius": {
                     "description": "corner radius in px",
                     "maximum": 24,
@@ -160683,6 +160714,19 @@
             },
             "type": [
               "array",
+              "null"
+            ]
+          },
+          "strings": {
+            "additionalProperties": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "what each text key says in this locale while content does not replace it",
+            "type": [
+              "object",
               "null"
             ]
           }
@@ -161229,6 +161273,13 @@
               },
               "logo": {
                 "description": "an uploaded icon (/api/v1/icons/…)",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "logo_data": {
+                "description": "a new logo: base64 PNG, WebP or SVG, at most 256 KB; stored as `logo`",
                 "type": [
                   "string",
                   "null"
@@ -161785,6 +161836,11 @@
               "logo": {
                 "description": "an uploaded icon (/api/v1/icons/…)",
                 "maxLength": 200,
+                "type": "string"
+              },
+              "logo_data": {
+                "description": "a new logo: base64 PNG, WebP or SVG, at most 256 KB; stored as `logo`",
+                "maxLength": 349625,
                 "type": "string"
               },
               "radius": {
@@ -162381,6 +162437,13 @@
               },
               "logo": {
                 "description": "an uploaded icon (/api/v1/icons/…)",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "logo_data": {
+                "description": "a new logo: base64 PNG, WebP or SVG, at most 256 KB; stored as `logo`",
                 "type": [
                   "string",
                   "null"
@@ -164678,6 +164741,13 @@
                       "null"
                     ]
                   },
+                  "logo_data": {
+                    "description": "a new logo: base64 PNG, WebP or SVG, at most 256 KB; stored as `logo`",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
                   "radius": {
                     "description": "corner radius in px",
                     "type": [
@@ -164699,6 +164769,20 @@
                 ]
               }
             },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "page_texts": {
+            "additionalProperties": {
+              "description": "",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "the English texts of the public pages and notice mails, by the keys page.texts replaces",
             "type": [
               "object",
               "null"
@@ -165304,6 +165388,13 @@
                       "null"
                     ]
                   },
+                  "logo_data": {
+                    "description": "a new logo: base64 PNG, WebP or SVG, at most 256 KB; stored as `logo`",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
                   "radius": {
                     "description": "corner radius in px",
                     "type": [
@@ -165325,6 +165416,20 @@
                 ]
               }
             },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "page_texts": {
+            "additionalProperties": {
+              "description": "",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "the English texts of the public pages and notice mails, by the keys page.texts replaces",
             "type": [
               "object",
               "null"
@@ -165921,6 +166026,13 @@
                       "null"
                     ]
                   },
+                  "logo_data": {
+                    "description": "a new logo: base64 PNG, WebP or SVG, at most 256 KB; stored as `logo`",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
                   "radius": {
                     "description": "corner radius in px",
                     "type": [
@@ -165942,6 +166054,20 @@
                 ]
               }
             },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "page_texts": {
+            "additionalProperties": {
+              "description": "",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "the English texts of the public pages and notice mails, by the keys page.texts replaces",
             "type": [
               "object",
               "null"
@@ -166529,6 +166655,11 @@
                     "maxLength": 200,
                     "type": "string"
                   },
+                  "logo_data": {
+                    "description": "a new logo: base64 PNG, WebP or SVG, at most 256 KB; stored as `logo`",
+                    "maxLength": 349625,
+                    "type": "string"
+                  },
                   "radius": {
                     "description": "corner radius in px",
                     "maximum": 24,
@@ -167070,6 +167201,13 @@
                       "null"
                     ]
                   },
+                  "logo_data": {
+                    "description": "a new logo: base64 PNG, WebP or SVG, at most 256 KB; stored as `logo`",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
                   "radius": {
                     "description": "corner radius in px",
                     "type": [
@@ -167091,6 +167229,20 @@
                 ]
               }
             },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "page_texts": {
+            "additionalProperties": {
+              "description": "",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "the English texts of the public pages and notice mails, by the keys page.texts replaces",
             "type": [
               "object",
               "null"

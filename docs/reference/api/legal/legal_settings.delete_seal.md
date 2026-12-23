@@ -80,6 +80,10 @@ Response `200`:
       "accent": "#1d4ed8"
     }
   },
+  "page_texts": {
+    "subscribe": "Get notified about changes",
+    "subscribe_button": "Subscribe"
+  },
   "paper": "a4",
   "seal": null,
   "signing": {

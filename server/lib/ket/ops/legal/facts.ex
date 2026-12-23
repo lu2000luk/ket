@@ -217,6 +217,7 @@ defmodule Ket.Ops.Legal.SettingsUpdate do
   @moduledoc "Op `legal_settings.update` (22 §18)."
 
   alias Ket.{Legal, Op}
+  alias Ket.Ops.DsrForms.Schemas
   alias Ket.Ops.Legal.{Common, SettingsItem}
 
   defmodule Input do
@@ -266,13 +267,11 @@ defmodule Ket.Ops.Legal.SettingsUpdate do
     keys =
       ~w(company default_locale paper cookies legal_bases notice_days page esign_provider signing signing_authorities)a
 
-    attrs =
-      for {k, v} <- input |> Op.params() |> Map.take(keys), into: %{} do
-        # `company`, `page` and `signing` keep an explicit null: it removes the key
-        {k, if(k == :cookies, do: Common.json(v), else: strings(v))}
-      end
+    given = input |> Op.params() |> Map.take(keys)
 
-    with {:ok, {old, new}} <- Legal.update_settings(opts[:target].project_id, attrs),
+    with {:ok, given} <- store_logo(given),
+         attrs = Map.new(given, fn {k, v} -> {k, attr(k, v)} end),
+         {:ok, {old, new}} <- Legal.update_settings(opts[:target].project_id, attrs),
          {:ok, view} <- Common.settings_detail(new) do
       changes =
         for k <- keys,
@@ -283,6 +282,15 @@ defmodule Ket.Ops.Legal.SettingsUpdate do
       {:ok, view, changes}
     end
   end
+
+  defp store_logo(%{page: %{} = page} = given),
+    do: with({:ok, page} <- Schemas.store_logo(page), do: {:ok, %{given | page: page}})
+
+  defp store_logo(given), do: {:ok, given}
+
+  # `company`, `page` and `signing` keep an explicit null: it removes the key
+  defp attr(:cookies, v), do: Common.json(v)
+  defp attr(_, v), do: strings(v)
 
   # a cast object has atom keys; a null in it is one the caller wrote and removes the key
   defp strings(%{} = m), do: Map.new(m, fn {k, v} -> {to_string(k), strings(v)} end)

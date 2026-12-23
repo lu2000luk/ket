@@ -51,7 +51,10 @@ Response `200`:
   "html": "<!doctype html><html lang=\"en\" dir=\"ltr\">…</html>",
   "locale": "en",
   "missing": [],
-  "problems": []
+  "problems": [],
+  "strings": {
+    "title": "Request an agreement"
+  }
 }
 ```
 

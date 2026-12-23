@@ -224,6 +224,7 @@ defmodule Ket.Legal.RequestPages do
       html: IO.iodata_to_binary(html),
       locale: locale,
       missing: if(locale == "en", do: [], else: RequestCopy.missing(f["content"], locale)),
+      strings: RequestCopy.fallbacks(f["content"], locale),
       problems: RequestForm.publish_problems(p)
     }
   end

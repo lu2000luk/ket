@@ -764,6 +764,16 @@ defmodule KetWeb.LegalRequestsTest do
     assert {:error, _} =
              run(c, "legal_request_pages.create", %{"name" => "B", "slug" => "subscribe"})
 
+    svg =
+      ~s(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><path d="M0 0h8v8z"/></svg>)
+
+    logo = %{"radius" => 4, "logo_data" => Base.encode64(svg)}
+
+    assert %{theme: %{"radius" => 4, "logo" => "/api/v1/icons/" <> _} = theme} =
+             run!(c, "legal_request_pages.update", %{"id" => "dpa", "theme" => logo})
+
+    refute is_map_key(theme, "logo_data")
+
     for {parts, why} <- [
           {%{"content" => %{"en" => %{"nope" => "x"}}}, "is not a text of the page"},
           {%{"content" => %{"en" => %{"request_link_mail" => "hi"}}},
@@ -807,6 +817,16 @@ defmodule KetWeb.LegalRequestsTest do
 
     assert out.html =~ "Vertrag anfordern &lt;x&gt;" and out.locale == "de" and
              "submit" in out.missing
+
+    # what an own text replaces, for the builder
+    assert out.strings["title"] == "Request an agreement" and out.strings["submit"] == "Continue"
+
+    swiss = %{"locales" => ["de-CH"], "content" => %{"de" => %{"title" => "Vertrag anfordern"}}}
+
+    %{strings: strings} =
+      run!(c, "legal_request_pages.preview", %{"id" => "dpa", "draft" => swiss})
+
+    assert strings["title"] == "Vertrag anfordern"
 
     assert ["countersign", "notify_integration", "template", "variable"] =
              out.problems |> Enum.map(& &1.code) |> Enum.uniq() |> Enum.sort()
