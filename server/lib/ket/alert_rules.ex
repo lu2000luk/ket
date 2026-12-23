@@ -762,25 +762,37 @@ defmodule Ket.AlertRules do
     inc
   end
 
-  # 12 §7.4: a firing incident is a point annotation, a resolved one the region it fired over
-  # peers with an `alerts` forward rule hear of it too (21 §9.4), except of what a peer told us: they would echo
+  # a transition reaches the peers (21 §9.4) and Grafana
   defp annotate(inc, transition) do
+    forward(inc, transition)
+    grafana(inc, transition)
+  end
+
+  # peers with an `alerts` forward rule hear of it (21 §9.4), except of what a peer told us: they would echo
+  defp forward(%{source: "ket_peer"}, _transition), do: :ok
+
+  defp forward(inc, transition) do
+    alert = %{
+      "id" => inc.id,
+      "title" => inc.title,
+      "status" => Atom.to_string(transition),
+      "severity" => inc.severity,
+      "summary" => inc.summary,
+      "labels" => inc.labels || %{},
+      "source" => inc.source
+    }
+
+    scope = Map.take(inc, [:org_id, :project_id, :env_id])
+    Repo.after_commit(fn -> Forward.alert(Map.put(scope, :alert, alert)) end)
+    :ok
+  end
+
+  # an env incident is a chart annotation (`bus/2`, 22 §19) and reaches Grafana as one; an incident outside an
+  # environment has no chart: a one-off Grafana annotation (12 §7.4), a point firing, the region it fired over resolved
+  defp grafana(%{env_id: env}, _transition) when is_binary(env), do: :ok
+
+  defp grafana(inc, transition) do
     at = inc.firing_at || inc.started_at
-
-    if inc.source != "ket_peer" do
-      alert = %{
-        "id" => inc.id,
-        "title" => inc.title,
-        "status" => Atom.to_string(transition),
-        "severity" => inc.severity,
-        "summary" => inc.summary,
-        "labels" => inc.labels || %{},
-        "source" => inc.source
-      }
-
-      scope = Map.take(inc, [:org_id, :project_id, :env_id])
-      Repo.after_commit(fn -> Forward.alert(Map.put(scope, :alert, alert)) end)
-    end
 
     {text, until} =
       if transition == :resolved,
@@ -788,8 +800,8 @@ defmodule Ket.AlertRules do
         else: {"Firing: " <> inc.title, nil}
 
     Ket.Integrations.annotate(
-      %{org_id: inc.org_id, project_id: inc.project_id, env_id: inc.env_id},
-      "incidents",
+      %{org_id: inc.org_id, project_id: inc.project_id, env_id: nil},
+      "incident",
       %{text: text, at: at, until: until, tags: [inc.source, inc.severity]}
     )
   end

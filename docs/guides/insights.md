@@ -140,7 +140,7 @@ Events without that group are left out. See [groups](analytics.md#groups).
 | Send it on a schedule | a report ([`reports.create`](../reference/api/insights/reports.create.md)) by email, Slack or webhook |
 | Show it to people without an account | a public link or an embed ([`shares.create`](../reference/api/insights/shares.create.md)) |
 | Download it | CSV, XLSX, SVG or JSON: see [exporting](exporting.md) |
-| Mark a deploy or an incident on every chart | an annotation ([`annotations.create`](../reference/api/insights/annotations.create.md), or `ket annotate` from CI) |
+| Mark a deploy or an incident on every chart | an [annotation](annotations.md) ([`annotations.create`](../reference/api/insights/annotations.create.md), or `ket annotate` from CI) |
 | Use the users behind a number | **Save as cohort** ([`cohorts.create_from_insight`](../reference/api/cohorts/cohorts.create_from_insight.md)) |
 
 ## Asking in plain language

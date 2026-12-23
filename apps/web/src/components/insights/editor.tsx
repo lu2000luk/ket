@@ -21,6 +21,7 @@ import {
   LayoutDashboard,
   LayoutGrid,
   type LucideIcon,
+  MessageSquarePlus,
   Play,
   RefreshCw,
   Save,
@@ -31,6 +32,8 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AgentChangeLine } from "@/components/agent/change-line";
+import { useAnnotationsHere } from "@/components/annotations/context";
+import { AnnotationsToggle } from "@/components/annotations/toggle";
 import { fmtCompact, fmtDuration, fmtRatio } from "@/components/charts/format";
 import { AddToDashboardDialog } from "@/components/dashboards/add-to-dashboard";
 import { Choice } from "@/components/data/parts";
@@ -45,6 +48,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Menu, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@/components/ui/menu";
 import { Progress } from "@/components/ui/progress";
+import { TIMED_INSIGHTS } from "@/lib/annotations";
 import { ApiError, useOpMutation } from "@/lib/api";
 import { type ExportTarget, withoutEnv } from "@/lib/exports";
 import { formatAgo, formatDateTime, type MessageKey, t } from "@/lib/i18n";
@@ -229,6 +233,16 @@ export function InsightEditor({
     }
   };
 
+  const annotations = useAnnotationsHere();
+  // kinds with a time axis: annotations show on their charts
+  const timed = TIMED_INSIGHTS.includes(q.kind);
+  const annotate = timed &&
+    annotations?.canWrite && {
+      id: "annotate",
+      label: t("ann.add_ellipsis"),
+      icon: <MessageSquarePlus aria-hidden />,
+      onSelect: () => annotations.write(),
+    };
   const showSeries = q.kind !== "paths" || !!q.paths?.funnel_step;
   const meta = result.data?.meta;
   const progress = result.progress;
@@ -283,6 +297,7 @@ export function InsightEditor({
         overflow={
           canWrite && saved
             ? [
+                annotate,
                 {
                   id: "save-as",
                   label: t("insights.save_as"),
@@ -392,6 +407,7 @@ export function InsightEditor({
                 {q.kind === "trends" && isShareViz(viz.type) && (
                   <ShareVizOptions viz={viz} onChange={setViz} />
                 )}
+                {timed && <AnnotationsToggle size="icon-sm" />}
                 <CacheMenu envId={env.id} canClear={canWrite} />
                 <Button
                   variant="ghost"

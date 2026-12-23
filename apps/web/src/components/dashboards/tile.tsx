@@ -8,6 +8,7 @@ import {
   ArrowLeft,
   ArrowRight,
   ChartColumn,
+  MessageSquarePlus,
   Pencil,
   RefreshCw,
   Scaling,
@@ -16,6 +17,7 @@ import {
 } from "lucide-react";
 import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { spendColumns } from "@/components/ad-spend/spend-insight-editor";
+import { AnnotationScope, useAnnotationsHere } from "@/components/annotations/context";
 import { BarList } from "@/components/charts/bar-list";
 import { DataTable } from "@/components/charts/chart-frame";
 import { toColumns } from "@/components/charts/data";
@@ -47,6 +49,7 @@ import {
 } from "@/components/ui/action-menu";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { TIMED_INSIGHTS } from "@/lib/annotations";
 import { useOpQuery } from "@/lib/api";
 import {
   type DashboardVariables,
@@ -214,7 +217,13 @@ export function DashboardTile({
       ? tileExport(tile, insight, ctx, title)
       : null,
   );
+  const annotations = useAnnotationsHere();
+  // a chart over time: what annotations mark
+  const timed =
+    tile.type !== "stat" &&
+    (insight ? TIMED_INSIGHTS.includes(insight.query.kind) : obs || external);
   const list = tileActions(tile, {
+    onAnnotate: timed && annotations?.canWrite ? () => annotations.write() : undefined,
     href: insight && tile.type !== "query" ? href : undefined,
     actions,
     onRefresh,
@@ -411,7 +420,9 @@ export function DashboardTile({
         </div>
       </header>
       <CardActions.Provider value={list}>
-        <div className="min-h-0 flex-1 overflow-auto px-4 pb-4">{body}</div>
+        <div className="min-h-0 flex-1 overflow-auto px-4 pb-4">
+          <AnnotationScope insightId={tile.insight_id ?? undefined}>{body}</AnnotationScope>
+        </div>
       </CardActions.Provider>
     </ContextMenu>
   );
@@ -494,6 +505,7 @@ function tileActions(
     onRefresh,
     asTable,
     onAsTable,
+    onAnnotate,
     exp,
   }: {
     href?: string;
@@ -502,6 +514,7 @@ function tileActions(
     /** the "View as table" state of a chart tile; undefined hides the item */
     asTable?: boolean;
     onAsTable: (on: boolean) => void;
+    onAnnotate?: () => void;
     exp: ExportActions;
   },
 ): ActionList {
@@ -555,6 +568,13 @@ function tileActions(
       label: t("chart.view_table"),
       checked: asTable,
       onSelect: () => onAsTable(!asTable),
+    },
+    // a right click on the chart offers it at that time instead
+    !!onAnnotate && {
+      id: "annotate",
+      label: t("ann.add_ellipsis"),
+      icon: <MessageSquarePlus aria-hidden />,
+      onSelect: onAnnotate,
     },
     exp.ready && exportSubmenu(exp),
     ...write,

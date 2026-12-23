@@ -20,7 +20,8 @@ defmodule Ket.Integrations.Kind do
   - optional `deliver/3` (notification channels and sinks: `message` = `%{title, text, severity, url, dedup_key,
     action}`), `receive/3` (a verified inbound request: `%{headers, body, received_at, verified}`), `sync/3` (one
     import run: `%{kind: :sync | :backfill, params, cursor}` → `{:ok, stats, new_cursor}`), `query/3`
-    (`data_source` passthrough) and `annotate/3` (`annotation_sink`: one `Ket.Integrations.Annotations` payload).
+    (`data_source` passthrough) and `annotate/3` (`annotation_sink`: one `Ket.Integrations.Annotations` one-off
+    payload; rows go through `Ket.Integrations.Annotations.push/1`).
   - optional `poll_interval_s/2` (`config`, the names of the credentials that are set): how often the minute tick
     starts a `sync` run, nil for never; `sync/3` keeps `pulled_at` (ms) in its cursor. An install whose last run is
     three intervals old is `degraded`.

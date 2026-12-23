@@ -141,6 +141,12 @@ const ALL_NAV: NavSection[] = [
         perm: "insights:read",
         key: "d",
       },
+      {
+        to: "/annotations",
+        label: "nav.annotations",
+        icon: MessageSquareText,
+        perm: "insights:read",
+      },
       { to: "/reports", label: "nav.reports", icon: CalendarClock, perm: "insights:read" },
       { to: "/web", label: "nav.web", icon: Globe, perm: "insights:read", key: "w" },
       { to: "/revenue", label: "nav.revenue", icon: DollarSign, perm: "insights:read" },
@@ -425,6 +431,12 @@ const ALL_NAV: NavSection[] = [
         label: "nav.product_metrics",
         icon: Gauge,
         perm: "analytics:read",
+      },
+      {
+        to: "/settings/annotations",
+        label: "nav.annotations",
+        icon: MessageSquareText,
+        perm: "insights:read",
       },
       {
         to: "/settings/crash-alerts",

@@ -7,8 +7,8 @@ Ket works with Grafana five ways:
   panels and Grafana alerting run on saved insights and KetQL.
 - **Grafana alerts in Ket**: a `grafana` integration is a webhook contact point; every alert becomes a Ket
   incident (with Ket's own, on `/alerts`).
-- **Ket changes in Grafana**: the same integration posts annotations for deploys, flag changes, release deploys,
-  experiments and incidents.
+- **Annotations both ways**: the same integration keeps Ket's [chart annotations](../../guides/annotations.md)
+  (deploys, releases, flags, experiments, incidents, notes) and Grafana's in step.
 - **Ket dashboards in Grafana**: the integration creates the Ket Prometheus, Loki and Tempo data sources and
   generated dashboards for nodes, runtimes, requests, logs, the AI gateway, scripts and Ket itself, and keeps
   them in sync.
@@ -166,23 +166,77 @@ With **forward** on, new and resolved incidents are also sent through the scope'
 environment install also runs the environment's `webhooks.receive:<integration name>` script handlers with
 `{source: "grafana", status, incidents, raw}`.
 
-## Annotations from Ket
+## Annotations both ways
 
-Give the integration the Grafana URL and a service-account token with the Editor role
-(`annotations:create`); "Test connection" reads one annotation to check them. Optional: a dashboard UID (else the
-annotations are organization-wide), the annotated events and extra tags.
+Give the integration the Grafana URL and a service-account token with the Editor role (it needs
+`annotations:read`, `annotations:create`, `annotations:write` and `annotations:delete`); "Test connection" reads one
+annotation to check them. Then choose the direction:
 
-| Event | When |
+| `annotations` | What happens |
 |---|---|
-| `deploys` | a script deploy or rollback, canary steps, promotions and rollbacks, a quarantined script |
-| `flags` | flag rule changes, halted rollouts, failed scheduled changes |
-| `releases` | a release deploy (`releases.deploy`) |
-| `experiments` | an experiment started, stopped or concluded |
-| `incidents` | an incident fires (a point) and resolves (a region from firing to resolved) |
+| `push` (default) | Ket's annotations are created, changed and deleted in Grafana |
+| `pull` | Grafana's annotations appear on Ket's charts |
+| `both` | both, and an edit on either side reaches the other |
 
-Every annotation is tagged `ket`, the environment slug and the event kind, plus details such as
-`script:<slug>` or `release:<version>`; filter on them in a dashboard's annotation query ("Filter by: Tags").
-Failed posts retry with backoff for about 20 minutes and never hold up the change itself.
+| Setting | Default | |
+|---|---|---|
+| `annotation_kinds` | every kind except `ai_routing` | the kinds to push: `manual`, `api`, `deploy`, `release`, `flag`, `experiment`, `incident`, `broadcast`, `script_deploy`, `ai_routing`, `infra` |
+| `annotation_tags` | all | pull only the Grafana annotations with one of these tags |
+| `dashboard_uid` | organization-wide | push to and pull from this dashboard only |
+| `tags` | none | extra tags on everything Ket pushes |
+| `poll_interval_s` | 60 | how often Ket reads Grafana, 15 seconds to a day; Grafana has no webhook for annotations |
+| `annotation_window_days` | 7 | how far back each pull looks, up to 90 days |
+
+An integration of an environment pushes that environment's annotations and the project-wide ones, and puts what it
+pulls in that environment. An integration of a project covers all its environments. An integration of the
+organization only pushes: pulled annotations need a project to go to.
+
+### What is pushed
+
+Annotations of the whole project. Those made on one Ket dashboard or insight stay in Ket. A pushed annotation has
+the tags `ket`, `ket:<environment slug>`, `ket:<kind>` and `ket:id:<ann_…>`, then its own tags (such as
+`release:4.2.0` or `flag:new-checkout`) and the extra `tags`. Filter on them in a dashboard's annotation query
+("Filter by: Tags"). Keep the `ket:id:` tag: Ket recognizes its copies by it.
+
+Hiding an annotation in Ket, or switching its kind off, removes the copy in Grafana. Showing it again creates a new
+one. An incident is a region that starts when it fires and gets its end when it resolves. Incidents of organization
+and instance alert rules have no project and are posted once per change.
+
+### What is pulled
+
+Every annotation a person or another tool wrote, as kind Grafana, with Grafana's text, time and tags. Copies of
+Ket's own annotations are never imported, also when two integrations or two Ket instances share a Grafana. For
+older history, run a backfill ([`integrations.backfill`](../../reference/api/integrations/integrations.backfill.md))
+with the range you want.
+
+### Edits and deletions
+
+| Change | Result |
+|---|---|
+| the text, time or tags of an annotation edited on one side | the other side follows (`both`) |
+| both sides edited it between two pulls | different fields: both edits are kept; the same field: the later edit wins |
+| Ket's annotation deleted in Ket | deleted in Grafana |
+| Ket's annotation deleted in Grafana | hidden in Ket, marked "Deleted in Grafana"; **Show on charts** creates it in Grafana again |
+| Grafana's annotation deleted in Grafana | deleted in Ket at the next pull |
+| Grafana's annotation hidden in Ket | stays in Grafana, and stays hidden in Ket |
+| Grafana's annotation deleted in Ket (API) | stays in Grafana, and the next pull brings it back: hide it instead |
+
+With `push`, an edit or deletion made in Grafana is not read, so Ket's next change overwrites only the fields it
+changes.
+
+### When it does not work
+
+Failed pushes retry with backoff for about 20 minutes, then hourly until Grafana takes them, and never hold up the
+change itself. Changes made while the integration is disabled wait the same way. **Sync now** sends everything that
+waits at once, and any annotation from before the integration. The integration's page shows the last pull with its
+counts and its error.
+
+| Message | Fix |
+|---|---|
+| `an organization integration cannot pull annotations` | add the Grafana integration in the project's or the environment's settings |
+| Grafana answers 401 | the token is wrong or expired: create one for the service account and save it in the integration |
+| Grafana answers 403 | give the service account the Editor role |
+| `… synced annotations are missing in Grafana and no other can be read there` | the token may have lost read access, so Ket deleted nothing: give the service account `annotations:read` on the dashboard. If the annotations were deleted in Grafana, click **Sync now** |
 
 ## Dashboards in Grafana
 

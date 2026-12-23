@@ -9,18 +9,19 @@ defmodule Ket.Annotations.Auto do
   |---|---|---|
   | `release.deployed` | `deploy` | moment at `deployed_at`, the deploy's env |
   | `release.created` | `release` | moment at `first_seen_at`, every env |
-  | `flag.changed`, `flag.rollout_halted` | `flag` | moment naming the flag and the change |
+  | `flag.changed`, `flag.rollout_halted`, `flag.scheduled_change_failed` | `flag` | moment naming the flag and the change |
   | `experiment.started`, `.stopped`, `.concluded` | `experiment` | moment per event |
   | `incident.firing` → `incident.resolved` | `incident` | range, open (ends "now") while firing |
   | `broadcast.run_started` → `.run_completed` / `.run_failed` | `broadcast` | range of the run |
-  | `script.deployed`, `script.canary_*` | `script_deploy` | moment |
+  | `script.deployed`, `script.canary_*`, `script.quarantined` | `script_deploy` | moment |
   | `ai.routing_changed` | `ai_routing` | moment (off by default) |
 
   Two more come without an event: Cloudflare audit logs (`Ket.Cloudflare.Logpush`) write `deploy` for workers and
   `infra` for WAF rules, DNS records, cache purges and page rules.
 
   `annotation.*` events are never mapped (no echo). Rows are written whatever the kind toggles say: turning a kind
-  on shows its history.
+  on shows its history. A row carries the tag `release:<version>`, `flag:<key>`, `experiment:<key>` or `script:<slug>`
+  of what it is about, to filter by here and in Grafana.
   """
   require Logger
 
@@ -69,6 +70,7 @@ defmodule Ket.Annotations.Auto do
   defp map("release.deployed", o, at, _ev) do
     moment("deploy", "deploy:#{o["id"]}", ts(o["deployed_at"]) || at, "Deployed #{o["version"]}")
     |> Map.put(:url, o["url"])
+    |> tagged("release", o["version"])
   end
 
   defp map("release.created", o, at, _ev) do
@@ -79,27 +81,34 @@ defmodule Ket.Annotations.Auto do
       "Release #{o["version"]}"
     )
     |> Map.put(:env_id, nil)
+    |> tagged("release", o["version"])
   end
 
   defp map("flag.changed", o, at, ev) do
     ref = "flag:#{o["flag_id"]}:#{ev[:env_id]}:#{o["version"]}"
+
     moment("flag", ref, at, "Flag #{o["flag_key"]}: #{o["change"]}")
+    |> tagged("flag", o["flag_key"])
   end
 
-  defp map("flag.rollout_halted", o, at, ev),
-    do:
-      moment(
-        "flag",
-        event_ref("flag.rollout_halted", o, ev),
-        at,
-        "Flag #{o["flag_key"]}: rollout halted (#{o["action"]})"
-      )
+  defp map("flag." <> what = type, o, at, ev)
+       when what in ["rollout_halted", "scheduled_change_failed"] do
+    text =
+      if what == "rollout_halted",
+        do: "rollout halted (#{o["action"]})",
+        else: "scheduled change failed: #{o["error"]}"
+
+    moment("flag", event_ref(type, o, ev), at, "Flag #{o["flag_key"]}: #{text}")
+    |> tagged("flag", o["flag_key"])
+  end
 
   defp map("experiment." <> what, o, at, ev) when what in ["started", "stopped", "concluded"] do
     time = ts(o["started_at"] || o["stopped_at"] || get_in(o, ["decision", "at"])) || at
     ship = get_in(o, ["decision", "ship"])
     text = "Experiment #{o["key"]} #{what}" <> if(ship, do: " (shipped #{ship})", else: "")
+
     moment("experiment", event_ref("experiment." <> what, o, ev), time, text)
+    |> tagged("experiment", o["key"])
   end
 
   defp map("incident.firing", o, at, _ev) do
@@ -158,8 +167,19 @@ defmodule Ket.Annotations.Auto do
   defp map("script.deployed", o, at, ev) do
     verb = if o["rollback"], do: "Rolled back", else: "Deployed"
     text = "#{verb} script #{o["slug"]} v#{o["version"]} (#{o["track"]})"
+
     moment("script_deploy", event_ref("script.deployed", o, ev), at, text)
+    |> tagged("script", o["slug"])
   end
+
+  defp map("script.quarantined" = type, o, at, ev),
+    do:
+      moment(
+        "script_deploy",
+        event_ref(type, o, ev),
+        at,
+        "Script #{o["reason"] || "quarantined"}"
+      )
 
   defp map("script.canary_" <> what = type, o, at, ev)
        when what in ["stepped", "promoted", "rolled_back"] do
@@ -186,6 +206,11 @@ defmodule Ket.Annotations.Auto do
 
   defp moment(kind, ref, at, text),
     do: %{kind: kind, source_ref: ref, starts_at: at, ends_at: nil, open: false, text: clip(text)}
+
+  defp tagged(attrs, _what, nil), do: attrs
+
+  defp tagged(attrs, what, name),
+    do: Map.put(attrs, :tags, List.wrap(Annotation.tag("#{what}:#{name}")))
 
   # one row per delivered event: the event id is the same on every retry of its dispatch
   defp event_ref(type, o, ev) do

@@ -1,8 +1,8 @@
 defmodule Ket.Integrations.GrafanaTest do
   # The `grafana` kind (12 §7.3, §7.4, roadmap #239): Grafana Alerting webhook fixtures, signed with and without
   # the timestamp header, pass the edge and become `grafana` incidents (resolved by the resolved fixture, forwarded
-  # through the default routes when asked); deploys, flag changes, release deploys and incidents reach a fake
-  # Grafana annotations API with the right tags. App env and Oban are node-global: not async.
+  # through the default routes when asked); one-off incident annotations reach a fake Grafana (chart annotations:
+  # `grafana_annotations_test.exs`). App env and Oban are node-global: not async.
   use Ket.RepoCase, async: false
 
   import Ecto.Query, only: [from: 2]
@@ -11,9 +11,8 @@ defmodule Ket.Integrations.GrafanaTest do
 
   alias Ket.{AlertRules, Integrations, Ops}
   alias Ket.AlertRules.{Delivery, Incident}
-  alias Ket.Crashes.Releases
   alias Ket.Ingest.RateLimit
-  alias Ket.Integrations.{Annotations, Integration}
+  alias Ket.Integrations.Integration
   alias Ket.Integrations.Jobs.{Annotate, Receive}
   alias Ket.Integrations.Kinds.Grafana
   alias Ket.Test.ConnectorsFixture
@@ -281,9 +280,15 @@ defmodule Ket.Integrations.GrafanaTest do
 
       # a second install that only wants incidents
       {:ok, _} =
-        grafana(c, prj(c), "grafana-incidents", %{"url" => c.base, "events" => ["incidents"]}, %{
-          "token" => "glsa_good"
-        })
+        grafana(
+          c,
+          prj(c),
+          "grafana-incidents",
+          %{"url" => c.base, "annotation_kinds" => ["incident"]},
+          %{
+            "token" => "glsa_good"
+          }
+        )
 
       %{sink: sink}
     end
@@ -292,7 +297,7 @@ defmodule Ket.Integrations.GrafanaTest do
       assert {:ok, %{ok: true}} = run(c, "integrations.test", prj(c, %{id: "grafana"}))
       assert_received {:grafana, "GET", "/api/annotations", "Bearer glsa_good", ""}
 
-      assert {:ok, %{ok: false, error: "Grafana refused the token (HTTP 401)"}} =
+      assert {:ok, %{ok: false, error: "Grafana refused the token (HTTP 401)" <> _}} =
                run(
                  c,
                  "integrations.test",
@@ -306,88 +311,23 @@ defmodule Ket.Integrations.GrafanaTest do
                )
     end
 
-    test "deploys, flag changes and release deploys carry the env and kind tags", c do
-      :ok =
-        Integrations.annotate(%{env_id: c.env}, "deploys", %{
-          text: "Deployed checkout v3",
-          tags: ["script:checkout"]
-        })
+    test "an incident outside an environment is a one-off annotation, firing then resolved, on every sink",
+         c do
+      external = %{
+        source: "grafana",
+        org_id: c.org,
+        project_id: c.project,
+        dedup_key: "k1",
+        title: "Disk low",
+        severity: "warning"
+      }
 
-      :ok =
-        Annotations.on_event(%{
-          type: "flags.rules_changed",
-          org_id: c.org,
-          project_id: c.project,
-          env_id: c.env,
-          object: %{"key" => "new-checkout"}
-        })
-
-      # not an annotated type
-      :ok =
-        Annotations.on_event(%{
-          type: "feedback.created",
-          org_id: c.org,
-          env_id: c.env,
-          object: %{}
-        })
-
-      assert {:ok, _} = Releases.deploy(c.project, c.env, "web@1.4.0", %{})
-
-      assert [:ok, :ok, :ok] = annotations()
-
-      bodies =
-        for _ <- 1..3 do
-          assert_received {:grafana, "POST", "/api/annotations", "Bearer glsa_good", body}
-          Jason.decode!(body)
-        end
-
-      by_kind = Map.new(bodies, fn b -> {Enum.at(b["tags"], 2), b} end)
-
-      assert %{
-               "text" => "Deployed checkout v3",
-               "tags" => ["ket", "prod", "deploys", "script:checkout", "prod-cluster"],
-               "dashboardUID" => "ket-ops",
-               "time" => t
-             } = by_kind["deploys"]
-
-      assert is_integer(t)
-      refute Map.has_key?(by_kind["deploys"], "timeEnd")
-
-      assert %{
-               "text" => "Flag rules changed: new-checkout",
-               "tags" => ["ket", "prod", "flags", "flags.rules_changed" | _]
-             } =
-               by_kind["flags"]
-
-      assert %{
-               "text" => "Release web@1.4.0 deployed",
-               "tags" => ["ket", "prod", "releases", "release:web@1.4.0" | _]
-             } =
-               by_kind["releases"]
-
-      refute_received {:grafana, _, _, _, _}
-    end
-
-    test "an incident is a point when it fires and a region when it resolves, on every sink", c do
-      {:ok, inc} =
-        AlertRules.open_external(%{
-          source: "grafana",
-          org_id: c.org,
-          project_id: c.project,
-          env_id: c.env,
-          dedup_key: "k1",
-          title: "Disk low",
-          severity: "warning"
-        })
-
+      {:ok, inc} = AlertRules.open_external(external)
       assert [:ok, :ok] = annotations()
       assert_received {:grafana, "POST", "/api/annotations", _, firing}
       assert_received {:grafana, "POST", "/api/annotations", _, _}
 
-      assert %{
-               "text" => "Firing: Disk low",
-               "tags" => ["ket", "prod", "incidents", "grafana", "warning" | _]
-             } =
+      assert %{"text" => "Firing: Disk low", "tags" => ["ket", "ket:incident", "grafana" | _]} =
                Jason.decode!(firing)
 
       assert [%Incident{id: id}] = AlertRules.close_external(c.org, "grafana", "k1")
@@ -397,9 +337,13 @@ defmodule Ket.Integrations.GrafanaTest do
       region = Jason.decode!(region)
       assert region["text"] == "Resolved: Disk low"
       assert region["timeEnd"] >= region["time"]
+
+      # one in an environment is a chart annotation instead (`incident.*` on the bus)
+      {:ok, _} = AlertRules.open_external(Map.merge(external, %{env_id: c.env, dedup_key: "k2"}))
+      assert [] = annotations()
     end
 
-    test "a failed post retries; a disabled or deleted sink drops its annotation", c do
+    test "a failed post retries; a disabled sink drops its annotation", c do
       {:ok, _} =
         run(
           c,
@@ -407,11 +351,11 @@ defmodule Ket.Integrations.GrafanaTest do
           prj(c, %{id: "grafana", credentials: %{"token" => "glsa_bad"}})
         )
 
-      :ok = Integrations.annotate(%{env_id: c.env}, "deploys", %{text: "x"})
-      assert [{:error, "Grafana refused the token (HTTP 401)"}] = annotations()
+      :ok = Integrations.annotate(prj(c), "deploy", %{text: "x"})
+      assert [{:error, "Grafana refused the token (HTTP 401)" <> _}] = annotations()
 
       {:ok, _} = run(c, "integrations.update", prj(c, %{id: "grafana", enabled: false}))
-      :ok = Integrations.annotate(%{env_id: c.env}, "deploys", %{text: "x"})
+      :ok = Integrations.annotate(prj(c), "deploy", %{text: "x"})
       assert [] = annotations()
     end
   end

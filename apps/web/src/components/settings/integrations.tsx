@@ -41,6 +41,7 @@ import { type OpInput, useOpQuery } from "@/lib/api";
 import { useOpPages } from "@/lib/data";
 import { formatNumber, type MessageKey, t } from "@/lib/i18n";
 import type { MeEnv } from "@/lib/session";
+import { GrafanaAnnotations } from "./grafana-annotations";
 import { GrafanaDashboards } from "./grafana-dashboards";
 import {
   Ago,
@@ -893,6 +894,12 @@ export function IntegrationDetail({
         <EnvOverride i={i} kind={kind} place={place} env={place.env} canWrite={canWrite} />
       )}
       {i.inbound && <Inbound i={i} target={target} canWrite={canWrite && own} />}
+      {i.kind === "grafana" && (i.provides ?? []).includes("annotation_sink") && (
+        <GrafanaAnnotations
+          config={i.config ?? {}}
+          runs={runs.data?.pages.flatMap((p) => p.runs ?? []) ?? []}
+        />
+      )}
       {place.env && i.kind === "grafana" && (i.provides ?? []).includes("dashboard_sink") && (
         <GrafanaDashboards envId={place.env.id} install={i.name ?? id} canWrite={canWrite} />
       )}

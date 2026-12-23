@@ -19,6 +19,7 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { AnnotationsToggle } from "@/components/annotations/toggle";
 import { AddToDashboardDialog } from "@/components/dashboards/add-to-dashboard";
 import { Choice } from "@/components/data/parts";
 import { ConfirmDialog, SaveDialog } from "@/components/insights/dialogs";
@@ -340,6 +341,7 @@ export function MetricInsightEditor({
                   : t("insights.result")}
               </span>
               <div className="ms-auto flex flex-wrap items-center gap-2">
+                <AnnotationsToggle size="icon-sm" />
                 <Choice
                   size="sm"
                   label={t("insights.chart_type")}

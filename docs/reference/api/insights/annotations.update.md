@@ -21,7 +21,7 @@ PATCH /api/v1/projects/{project_id}/annotations/{id}
 
 Changes an annotation's text, time (starts_at, ends_at; null ends_at makes it a moment), tags, color, url,
 scope or env (null: every env). Omitted fields are kept. Automatic annotations cannot be edited (hide them
-with annotations.hide). Sends annotation.updated for manual and API ones.
+with annotations.hide). Sends annotation.updated for manual and API ones; synced ones change in Grafana too.
 
 ## Parameters
 
@@ -35,9 +35,9 @@ with annotations.hide). Sends annotation.updated for manual and API ones.
 | `scope` | body | "project" \| "dashboard" \| "insight" |  | project (every time chart), dashboard (its tiles) or insight (wherever it shows) |
 | `scope_id` | body | string |  | `dsh_` (scope dashboard) or `ins_` (scope insight) |
 | `starts_at` | body | string (date-time) |  | the moment, or the start of a range |
-| `tags` | body | string[] |  |  |
+| `tags` | body | string[] |  | labels to filter by |
 | `text` | body | string |  | ≤ 1000 characters of inline Markdown (bold, italics, links, code) |
-| `url` | body | string |  | an http(s) link to what it marks |
+| `url` | body | string \| null |  | an http(s) link to what it marks; null: none |
 
 ## Example
 
@@ -60,6 +60,7 @@ Response `200`:
   "created_by": "key_01h455vb4pex5vsknk084sn02q",
   "ends_at": null,
   "env_id": "env_01h455vb4pex5vsknk084sn02q",
+  "grafana": [],
   "hidden": false,
   "hidden_at": null,
   "id": "ann_01h455vb4pex5vsknk084sn02q",

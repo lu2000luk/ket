@@ -13,6 +13,11 @@ defmodule Ket.Annotations do
     * **Retention**: manual and API rows are kept until deleted; automatic ones for `retention_days` (default 2
       years), pruned daily (`Ket.Annotations.Jobs.Prune`, `prune/1`).
 
+    * **Changes**: every write emits the telemetry event `[:ket, :annotations, :changed]` (`%{op, annotation, by}`,
+      `op` `:upserted` or `:deleted`, `by` the install that wrote it), which the Grafana sync pushes from (22 §21,
+      `Ket.Integrations.Annotations`). Its state per install is the row's `grafana` column, changed only through
+      `sync/3`.
+
   The Ops `annotations.*`, the webhook events `annotation.*` and `include: ["annotations"]` on `insights.run`,
   `insights.query` and `dashboards.get` are in `Ket.Ops.Annotations`.
   """
@@ -20,7 +25,7 @@ defmodule Ket.Annotations do
     deps: [Ket.Error, Ket.ID, Ket.Repo, Ket.Tenancy, Ket.Types.JSON],
     exports: [Annotation, Auto, Settings, Jobs.Prune]
 
-  import Ecto.Query, only: [from: 2, where: 3, dynamic: 2]
+  import Ecto.Query, only: [from: 2, where: 3, dynamic: 2, lock: 2]
 
   alias Ket.Annotations.{Annotation, Auto, Jobs, Settings}
   alias Ket.{Error, Repo, Tenancy}
@@ -195,7 +200,21 @@ defmodule Ket.Annotations do
   @doc "Creates an annotation of the project (`attrs` as `Annotation.changeset/2` takes them)."
   @spec create(String.t(), map()) :: {:ok, Annotation.t()} | {:error, Ecto.Changeset.t()}
   def create(project_id, attrs),
-    do: %Annotation{project_id: project_id} |> Annotation.changeset(attrs) |> Repo.insert()
+    do:
+      %Annotation{project_id: project_id}
+      |> Annotation.changeset(attrs)
+      |> Repo.insert()
+      |> changed()
+
+  # after the write (in the caller's transaction when it has one)
+  defp changed(result, op \\ :upserted, by \\ nil)
+
+  defp changed({:ok, %Annotation{} = a} = ok, op, by) do
+    :telemetry.execute([:ket, :annotations, :changed], %{}, %{op: op, annotation: a, by: by})
+    ok
+  end
+
+  defp changed(other, _op, _by), do: other
 
   @doc "Changes `text`, `starts_at`, `ends_at`, `tags`, `color`, `scope`/`scope_id`, `env_id`, `url`."
   @spec update(Annotation.t(), map()) :: {:ok, Annotation.t()} | {:error, Ecto.Changeset.t()}
@@ -213,22 +232,28 @@ defmodule Ket.Annotations do
         :url
       ])
 
-    a |> Annotation.changeset(attrs) |> Repo.update()
+    a |> Annotation.changeset(attrs) |> Repo.update() |> changed()
   end
 
-  @spec delete(Annotation.t()) :: {:ok, Annotation.t()} | {:error, Ecto.Changeset.t()}
-  def delete(%Annotation{} = a), do: Repo.delete(a)
+  @spec delete(Annotation.t(), String.t() | nil) ::
+          {:ok, Annotation.t()} | {:error, Ecto.Changeset.t()}
+  def delete(%Annotation{} = a, by \\ nil),
+    do: a |> Repo.delete(stale_error_field: :id) |> changed(:deleted, by)
 
   @doc "Hides `a` (kept; `unhide/1` restores it), recording who."
   @spec hide(Annotation.t(), String.t() | nil) :: {:ok, Annotation.t()}
   def hide(%Annotation{hidden_at: %DateTime{}} = a, _by), do: {:ok, a}
 
   def hide(%Annotation{} = a, by),
-    do: a |> Ecto.Changeset.change(hidden_at: DateTime.utc_now(), hidden_by: by) |> Repo.update()
+    do:
+      a
+      |> Ecto.Changeset.change(hidden_at: DateTime.utc_now(), hidden_by: by)
+      |> Repo.update()
+      |> changed()
 
   @spec unhide(Annotation.t()) :: {:ok, Annotation.t()}
   def unhide(%Annotation{} = a),
-    do: a |> Ecto.Changeset.change(hidden_at: nil, hidden_by: nil) |> Repo.update()
+    do: a |> Ecto.Changeset.change(hidden_at: nil, hidden_by: nil) |> Repo.update() |> changed()
 
   @doc """
   Writes an automatic annotation (`source` `auto`): inserts it, or updates the row with the same `kind` and
@@ -247,6 +272,7 @@ defmodule Ket.Annotations do
       {:error, %Ecto.Changeset{errors: [{:project_id, _} | _]}} -> write.()
       other -> other
     end
+    |> changed()
   end
 
   defp write_auto(project_id, attrs) do
@@ -276,6 +302,109 @@ defmodule Ket.Annotations do
   end
 
   defp earliest(a, b), do: if(DateTime.compare(a, b) == :gt, do: b, else: a)
+
+  # --- the Grafana sync (22 §21) -------------------------------------------------------------------------------------
+
+  @doc "The annotation `id` of any project, or nil."
+  @spec fetch(String.t()) :: Annotation.t() | nil
+  def fetch(id) do
+    case Ket.ID.decode(id, "ann") do
+      {:ok, _} -> Repo.get(Annotation, id)
+      _ -> nil
+    end
+  end
+
+  @doc "The row install `int` created from its remote annotation (`source_ref`), or nil."
+  @spec imported(String.t(), String.t()) :: Annotation.t() | nil
+  def imported(project_id, ref),
+    do: Repo.get_by(Annotation, project_id: project_id, kind: "grafana", source_ref: ref)
+
+  @doc "The project's rows overlapping `from`..`to` that install `int` has a sync state on."
+  @spec synced(String.t(), String.t(), DateTime.t(), DateTime.t()) :: [Annotation.t()]
+  def synced(project_id, int, from, to) do
+    from(a in Annotation, where: a.project_id == ^project_id)
+    |> by_range(from, to)
+    |> where([a], fragment("CAST(? AS TEXT) LIKE ?", a.grafana, ^"%\"#{int}\"%"))
+    |> Repo.all()
+  end
+
+  @doc "Ket's own project-wide rows overlapping `from`..`to` without a sync state of install `int`, newest first."
+  @spec unsynced(String.t(), String.t(), DateTime.t(), DateTime.t(), pos_integer()) ::
+          [Annotation.t()]
+  def unsynced(project_id, int, from, to, limit) do
+    from(a in Annotation,
+      where:
+        a.project_id == ^project_id and a.scope == "project" and a.source != "grafana" and
+          is_nil(a.hidden_at),
+      order_by: [desc: a.starts_at],
+      limit: ^limit
+    )
+    |> by_range(from, to)
+    |> where([a], fragment("CAST(? AS TEXT) NOT LIKE ?", a.grafana, ^"%\"#{int}\"%"))
+    |> Repo.all()
+  end
+
+  @doc """
+  Creates a row of source `grafana` from install `int`'s remote annotation, with its sync `state`
+  (`attrs` as `create/2`, plus `source_ref`).
+  """
+  @spec import_row(String.t(), String.t(), map(), map()) ::
+          {:ok, Annotation.t()} | {:error, Ecto.Changeset.t()}
+  def import_row(project_id, int, attrs, state) do
+    %Annotation{project_id: project_id, grafana: %{int => state}}
+    |> Annotation.changeset(Map.merge(attrs, %{kind: "grafana", source: "grafana"}))
+    |> Repo.insert()
+    |> changed(:upserted, int)
+  end
+
+  @doc """
+  Changes install `int`'s sync state of row `id` under the row's lock: `fun` gets the row and its state (nil
+  without one) and returns `{:ok, state, attrs}` (nil drops the state; `attrs` changes the row too, also
+  `hidden_at`/`hidden_by`) or `{:error, reason}`, which changes nothing. `{:error, :gone}` when the row is deleted.
+  """
+  @spec sync(String.t(), String.t(), (Annotation.t(), map() | nil ->
+                                        {:ok, map() | nil, map()} | {:error, term()})) ::
+          {:ok, Annotation.t()} | {:error, term()}
+  def sync(id, int, fun) do
+    Repo.transact_write(fn ->
+      q = from(a in Annotation, where: a.id == ^id)
+      q = if Repo.dialect() == :postgres, do: lock(q, "FOR UPDATE"), else: q
+
+      with %Annotation{} = a <- Repo.one(q),
+           {:ok, state, attrs} <- fun.(a, (a.grafana || %{})[int]) do
+        write_sync(a, int, state, attrs)
+      else
+        nil -> {:error, :gone}
+        {:error, _} = e -> e
+      end
+    end)
+    |> case do
+      {:ok, {a, true}} -> changed({:ok, a}, :upserted, int)
+      {:ok, {a, false}} -> {:ok, a}
+      error -> error
+    end
+  end
+
+  defp write_sync(a, int, state, attrs) do
+    grafana =
+      if state, do: Map.put(a.grafana || %{}, int, state), else: Map.delete(a.grafana || %{}, int)
+
+    {hide, attrs} = Map.split(attrs, [:hidden_at, :hidden_by])
+    changed? = attrs != %{} or hide != %{}
+
+    cs =
+      a
+      |> Annotation.changeset(attrs)
+      |> Ecto.Changeset.change(Map.put(hide, :grafana, grafana))
+
+    # the sync state alone is no edit: `updated_at` stays (the pull compares it with Grafana's `updated`)
+    cs = if changed?, do: cs, else: Ecto.Changeset.force_change(cs, :updated_at, a.updated_at)
+
+    case Repo.update(cs) do
+      {:ok, new} -> {:ok, {new, changed?}}
+      error -> error
+    end
+  end
 
   # --- settings ----------------------------------------------------------------------------------------------------
 
