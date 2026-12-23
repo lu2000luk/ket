@@ -72,6 +72,9 @@ import { Route as OrgProjectEnvSqlRouteImport } from './routes/$org.$project.$en
 import { Route as OrgProjectEnvUserStoreRouteImport } from './routes/$org.$project.$env.user-store'
 import { Route as OrgSettingsIntegrationsIndexRouteImport } from './routes/$org.settings.integrations.index'
 import { Route as OrgSettingsIntegrationsIntegrationIdRouteImport } from './routes/$org.settings.integrations.$integrationId'
+import { Route as OrgSettingsKetSharesIndexRouteImport } from './routes/$org.settings.ket-shares.index'
+import { Route as OrgSettingsKetSharesShareIdRouteImport } from './routes/$org.settings.ket-shares.$shareId'
+import { Route as OrgSettingsKetSharesRequestsRouteImport } from './routes/$org.settings.ket-shares.requests'
 import { Route as OrgSettingsWebhooksIndexRouteImport } from './routes/$org.settings.webhooks.index'
 import { Route as OrgSettingsWebhooksWebhookIdRouteImport } from './routes/$org.settings.webhooks.$webhookId'
 import { Route as SReportEnvIdTokenRouteImport } from './routes/s.report.$envId.$token'
@@ -567,6 +570,24 @@ const OrgSettingsIntegrationsIntegrationIdRoute =
   OrgSettingsIntegrationsIntegrationIdRouteImport.update({
     id: '/settings/integrations/$integrationId',
     path: '/settings/integrations/$integrationId',
+    getParentRoute: () => OrgRoute,
+  } as any)
+const OrgSettingsKetSharesIndexRoute =
+  OrgSettingsKetSharesIndexRouteImport.update({
+    id: '/settings/ket-shares/',
+    path: '/settings/ket-shares/',
+    getParentRoute: () => OrgRoute,
+  } as any)
+const OrgSettingsKetSharesShareIdRoute =
+  OrgSettingsKetSharesShareIdRouteImport.update({
+    id: '/settings/ket-shares/$shareId',
+    path: '/settings/ket-shares/$shareId',
+    getParentRoute: () => OrgRoute,
+  } as any)
+const OrgSettingsKetSharesRequestsRoute =
+  OrgSettingsKetSharesRequestsRouteImport.update({
+    id: '/settings/ket-shares/requests',
+    path: '/settings/ket-shares/requests',
     getParentRoute: () => OrgRoute,
   } as any)
 const OrgSettingsWebhooksIndexRoute =
@@ -1683,10 +1704,13 @@ export interface FileRoutesByFullPath {
   '/$org/$project/$env/sql': typeof OrgProjectEnvSqlRoute
   '/$org/$project/$env/user-store': typeof OrgProjectEnvUserStoreRoute
   '/$org/settings/integrations/$integrationId': typeof OrgSettingsIntegrationsIntegrationIdRoute
+  '/$org/settings/ket-shares/$shareId': typeof OrgSettingsKetSharesShareIdRoute
+  '/$org/settings/ket-shares/requests': typeof OrgSettingsKetSharesRequestsRoute
   '/$org/settings/webhooks/$webhookId': typeof OrgSettingsWebhooksWebhookIdRoute
   '/s/report/$envId/$token': typeof SReportEnvIdTokenRoute
   '/$org/$project/$env/': typeof OrgProjectEnvIndexRoute
   '/$org/settings/integrations/': typeof OrgSettingsIntegrationsIndexRoute
+  '/$org/settings/ket-shares/': typeof OrgSettingsKetSharesIndexRoute
   '/$org/settings/webhooks/': typeof OrgSettingsWebhooksIndexRoute
   '/$org/$project/$env/agent/$': typeof OrgProjectEnvAgentSplatRoute
   '/$org/$project/$env/ai/budgets': typeof OrgProjectEnvAiBudgetsRoute
@@ -1921,10 +1945,13 @@ export interface FileRoutesByTo {
   '/$org/$project/$env/sql': typeof OrgProjectEnvSqlRoute
   '/$org/$project/$env/user-store': typeof OrgProjectEnvUserStoreRoute
   '/$org/settings/integrations/$integrationId': typeof OrgSettingsIntegrationsIntegrationIdRoute
+  '/$org/settings/ket-shares/$shareId': typeof OrgSettingsKetSharesShareIdRoute
+  '/$org/settings/ket-shares/requests': typeof OrgSettingsKetSharesRequestsRoute
   '/$org/settings/webhooks/$webhookId': typeof OrgSettingsWebhooksWebhookIdRoute
   '/s/report/$envId/$token': typeof SReportEnvIdTokenRoute
   '/$org/$project/$env': typeof OrgProjectEnvIndexRoute
   '/$org/settings/integrations': typeof OrgSettingsIntegrationsIndexRoute
+  '/$org/settings/ket-shares': typeof OrgSettingsKetSharesIndexRoute
   '/$org/settings/webhooks': typeof OrgSettingsWebhooksIndexRoute
   '/$org/$project/$env/agent/$': typeof OrgProjectEnvAgentSplatRoute
   '/$org/$project/$env/ai/budgets': typeof OrgProjectEnvAiBudgetsRoute
@@ -2161,10 +2188,13 @@ export interface FileRoutesById {
   '/$org/$project/$env/sql': typeof OrgProjectEnvSqlRoute
   '/$org/$project/$env/user-store': typeof OrgProjectEnvUserStoreRoute
   '/$org/settings/integrations/$integrationId': typeof OrgSettingsIntegrationsIntegrationIdRoute
+  '/$org/settings/ket-shares/$shareId': typeof OrgSettingsKetSharesShareIdRoute
+  '/$org/settings/ket-shares/requests': typeof OrgSettingsKetSharesRequestsRoute
   '/$org/settings/webhooks/$webhookId': typeof OrgSettingsWebhooksWebhookIdRoute
   '/s/report/$envId/$token': typeof SReportEnvIdTokenRoute
   '/$org/$project/$env/': typeof OrgProjectEnvIndexRoute
   '/$org/settings/integrations/': typeof OrgSettingsIntegrationsIndexRoute
+  '/$org/settings/ket-shares/': typeof OrgSettingsKetSharesIndexRoute
   '/$org/settings/webhooks/': typeof OrgSettingsWebhooksIndexRoute
   '/$org/$project/$env/agent/$': typeof OrgProjectEnvAgentSplatRoute
   '/$org/$project/$env/ai/budgets': typeof OrgProjectEnvAiBudgetsRoute
@@ -2406,10 +2436,13 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/sql'
     | '/$org/$project/$env/user-store'
     | '/$org/settings/integrations/$integrationId'
+    | '/$org/settings/ket-shares/$shareId'
+    | '/$org/settings/ket-shares/requests'
     | '/$org/settings/webhooks/$webhookId'
     | '/s/report/$envId/$token'
     | '/$org/$project/$env/'
     | '/$org/settings/integrations/'
+    | '/$org/settings/ket-shares/'
     | '/$org/settings/webhooks/'
     | '/$org/$project/$env/agent/$'
     | '/$org/$project/$env/ai/budgets'
@@ -2644,10 +2677,13 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/sql'
     | '/$org/$project/$env/user-store'
     | '/$org/settings/integrations/$integrationId'
+    | '/$org/settings/ket-shares/$shareId'
+    | '/$org/settings/ket-shares/requests'
     | '/$org/settings/webhooks/$webhookId'
     | '/s/report/$envId/$token'
     | '/$org/$project/$env'
     | '/$org/settings/integrations'
+    | '/$org/settings/ket-shares'
     | '/$org/settings/webhooks'
     | '/$org/$project/$env/agent/$'
     | '/$org/$project/$env/ai/budgets'
@@ -2883,10 +2919,13 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/sql'
     | '/$org/$project/$env/user-store'
     | '/$org/settings/integrations/$integrationId'
+    | '/$org/settings/ket-shares/$shareId'
+    | '/$org/settings/ket-shares/requests'
     | '/$org/settings/webhooks/$webhookId'
     | '/s/report/$envId/$token'
     | '/$org/$project/$env/'
     | '/$org/settings/integrations/'
+    | '/$org/settings/ket-shares/'
     | '/$org/settings/webhooks/'
     | '/$org/$project/$env/agent/$'
     | '/$org/$project/$env/ai/budgets'
@@ -3521,6 +3560,27 @@ declare module '@tanstack/react-router' {
       path: '/settings/integrations/$integrationId'
       fullPath: '/$org/settings/integrations/$integrationId'
       preLoaderRoute: typeof OrgSettingsIntegrationsIntegrationIdRouteImport
+      parentRoute: typeof OrgRoute
+    }
+    '/$org/settings/ket-shares/': {
+      id: '/$org/settings/ket-shares/'
+      path: '/settings/ket-shares'
+      fullPath: '/$org/settings/ket-shares/'
+      preLoaderRoute: typeof OrgSettingsKetSharesIndexRouteImport
+      parentRoute: typeof OrgRoute
+    }
+    '/$org/settings/ket-shares/$shareId': {
+      id: '/$org/settings/ket-shares/$shareId'
+      path: '/settings/ket-shares/$shareId'
+      fullPath: '/$org/settings/ket-shares/$shareId'
+      preLoaderRoute: typeof OrgSettingsKetSharesShareIdRouteImport
+      parentRoute: typeof OrgRoute
+    }
+    '/$org/settings/ket-shares/requests': {
+      id: '/$org/settings/ket-shares/requests'
+      path: '/settings/ket-shares/requests'
+      fullPath: '/$org/settings/ket-shares/requests'
+      preLoaderRoute: typeof OrgSettingsKetSharesRequestsRouteImport
       parentRoute: typeof OrgRoute
     }
     '/$org/settings/webhooks/': {
@@ -5304,8 +5364,11 @@ interface OrgRouteChildren {
   OrgSettingsSsoRoute: typeof OrgSettingsSsoRoute
   OrgSettingsIndexRoute: typeof OrgSettingsIndexRoute
   OrgSettingsIntegrationsIntegrationIdRoute: typeof OrgSettingsIntegrationsIntegrationIdRoute
+  OrgSettingsKetSharesShareIdRoute: typeof OrgSettingsKetSharesShareIdRoute
+  OrgSettingsKetSharesRequestsRoute: typeof OrgSettingsKetSharesRequestsRoute
   OrgSettingsWebhooksWebhookIdRoute: typeof OrgSettingsWebhooksWebhookIdRoute
   OrgSettingsIntegrationsIndexRoute: typeof OrgSettingsIntegrationsIndexRoute
+  OrgSettingsKetSharesIndexRoute: typeof OrgSettingsKetSharesIndexRoute
   OrgSettingsWebhooksIndexRoute: typeof OrgSettingsWebhooksIndexRoute
 }
 
@@ -5325,8 +5388,11 @@ const OrgRouteChildren: OrgRouteChildren = {
   OrgSettingsIndexRoute: OrgSettingsIndexRoute,
   OrgSettingsIntegrationsIntegrationIdRoute:
     OrgSettingsIntegrationsIntegrationIdRoute,
+  OrgSettingsKetSharesShareIdRoute: OrgSettingsKetSharesShareIdRoute,
+  OrgSettingsKetSharesRequestsRoute: OrgSettingsKetSharesRequestsRoute,
   OrgSettingsWebhooksWebhookIdRoute: OrgSettingsWebhooksWebhookIdRoute,
   OrgSettingsIntegrationsIndexRoute: OrgSettingsIntegrationsIndexRoute,
+  OrgSettingsKetSharesIndexRoute: OrgSettingsKetSharesIndexRoute,
   OrgSettingsWebhooksIndexRoute: OrgSettingsWebhooksIndexRoute,
 }
 

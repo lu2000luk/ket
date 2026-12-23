@@ -3,13 +3,8 @@
 // inbound endpoint, the project page's env override and the per-project switch of an org install.
 import { configure, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import {
-  filterKinds,
-  schemaFields,
-  splitChanges,
-  statText,
-  switchDefaults,
-} from "@/components/settings/integrations";
+import { filterKinds, statText } from "@/components/settings/integrations";
+import { schemaFields, splitChanges, switchDefaults } from "@/components/settings/kind-schema";
 import type { OpName } from "@/lib/api";
 import { env, me, mockApi, org, project, signedIn } from "@/test/api";
 import { renderRoute } from "@/test/render";

@@ -275,7 +275,8 @@ function Releases({
 function WebAnalytics() {
   const { org, project, env } = Route.useRouteContext();
   const vocab = useVocab(project, env);
-  const sources = useAnalyticsSources(project, env);
+  // `insights.web` does not ask another Ket
+  const sources = useAnalyticsSources(project, env).filter((s) => !s.source?.startsWith("peer:"));
   const [source, setSource] = useState<string | undefined>(undefined);
   const [range, setRange] = useState<DateRange>({ from: "-7d" });
   const [interval, setBucket] = useState<Interval | undefined>(undefined);
