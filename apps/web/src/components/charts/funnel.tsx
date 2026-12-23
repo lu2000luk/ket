@@ -42,14 +42,14 @@ export function Funnel({
             onSelect: onSelect && (() => onSelect(i, r.breakdown)),
           };
         }}
-        className="flex gap-3 overflow-x-auto rounded-md pb-2 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="fade-edges flex gap-3 overflow-x-auto rounded-md pb-2 outline-none focus-visible:ring-2 focus-visible:ring-ring"
         // a horizontal scroller must be keyboard-scrollable
         tabIndex={0}
         aria-label={label}
         aria-describedby={describedBy}
       >
         {steps.map((s, i) => (
-          <li key={`${s.step}-${s.event}`} className="flex min-w-32 flex-1 flex-col gap-2">
+          <li key={`${s.step}-${s.event}`} className="flex min-w-28 flex-1 flex-col gap-2">
             <div className="truncate font-medium text-sm" title={s.label}>
               {i + 1}. {s.label}
             </div>

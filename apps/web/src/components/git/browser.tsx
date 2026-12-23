@@ -40,7 +40,11 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
-import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
+import {
+  SegmentedControl,
+  SegmentedControlItem,
+  SlidingIndicator,
+} from "@/components/ui/segmented-control";
 import {
   Select,
   SelectGroup,
@@ -227,7 +231,7 @@ function RepoTabs({
   return (
     <nav
       aria-label={t("repo.sections")}
-      className="-mt-2 flex min-w-0 gap-5 overflow-x-auto border-b [scrollbar-width:none]"
+      className="fade-edges relative z-0 -mt-2 flex min-w-0 gap-5 overflow-x-auto border-b [scrollbar-width:none]"
     >
       {items.map((i) => (
         <GitLink
@@ -235,10 +239,10 @@ function RepoTabs({
           search={i.search}
           aria-current={tab === i.id ? "page" : undefined}
           className={cn(
-            "-mb-px flex h-9 shrink-0 items-center gap-2 border-b-2 font-medium text-body outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset [&_svg]:size-4 [&_svg]:shrink-0",
+            "flex h-9 shrink-0 items-center gap-2 font-medium text-body outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset [&_svg]:size-4 [&_svg]:shrink-0",
             tab === i.id
-              ? "border-foreground text-foreground [&_svg]:text-foreground"
-              : "border-transparent text-muted-foreground hover:text-foreground [&_svg]:text-muted-foreground",
+              ? "text-foreground [&_svg]:text-foreground"
+              : "text-muted-foreground hover:text-foreground [&_svg]:text-muted-foreground",
           )}
         >
           {i.icon}
@@ -250,6 +254,7 @@ function RepoTabs({
           )}
         </GitLink>
       ))}
+      <SlidingIndicator className="top-auto bottom-0 z-10 h-0.5 translate-y-0 bg-foreground" />
     </nav>
   );
 }

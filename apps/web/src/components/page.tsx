@@ -227,7 +227,8 @@ export function PageTabs({ tabs, className }: { tabs: PageTab[]; className?: str
   const row = useRef<HTMLElement>(null);
   const path = useLocation({ select: (l) => l.pathname });
   // the open tab is in view, also where the row does not fit
-  // biome-ignore lint/correctness/useExhaustiveDependencies: another path is another open tab
+  const width = tabs.map((tab) => `${tab.label}${tab.count ?? ""}`).join();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: another path is another open tab, a late count moves it
   useLayoutEffect(() => {
     const at = row.current?.querySelector<HTMLElement>("[data-status=active]");
     if (!row.current || !at) return;
@@ -235,7 +236,7 @@ export function PageTabs({ tabs, className }: { tabs: PageTab[]; className?: str
     const { scrollLeft, clientWidth } = row.current;
     if (x < scrollLeft || x + w > scrollLeft + clientWidth)
       row.current.scrollLeft = x - (clientWidth - w) / 2;
-  }, [path]);
+  }, [path, width]);
   return (
     <ContextMenu
       actions={linkUnder}

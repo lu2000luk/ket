@@ -3,7 +3,7 @@
 
 import type { Schemas } from "@ket/api";
 import { createFileRoute } from "@tanstack/react-router";
-import { History, Pencil, Trash2 } from "lucide-react";
+import { History, Pencil, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { KindLabel, kindOptions } from "@/components/kind-label";
 import {
@@ -154,7 +154,12 @@ function Sources({ envId, write }: { envId: string; write: boolean }) {
       title={t("settings.revenue_sources")}
       description={t("settings.revenue_sources_body")}
       actions={
-        write && <Button onClick={() => setEditing("new")}>{t("settings.add_source")}</Button>
+        write && (
+          <Button onClick={() => setEditing("new")}>
+            <Plus aria-hidden />
+            {t("settings.add_source")}
+          </Button>
+        )
       }
     >
       <Loaded q={q}>

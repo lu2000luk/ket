@@ -2,7 +2,7 @@
 // fingerprint shows a change); set or rotate this env's value, reveal it (audited), delete the secret.
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { Eye, KeyRound, Trash2 } from "lucide-react";
+import { Eye, KeyRound, Plus, Trash2 } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { ErrorFix } from "@/components/error-fix";
 import { OptionalField, OptionalFields } from "@/components/optional-field";
@@ -64,7 +64,12 @@ function Secrets() {
       <PageHeader
         title={t("secrets.title")}
         actions={
-          write && <Button onClick={() => setDialog({ kind: "new" })}>{t("secrets.new")}</Button>
+          write && (
+            <Button onClick={() => setDialog({ kind: "new" })}>
+              <Plus aria-hidden />
+              {t("secrets.new")}
+            </Button>
+          )
         }
       />
       {q.isError ? (

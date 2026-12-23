@@ -2,7 +2,7 @@
 // and matched, the texts, limits against abuse, and who signs for us and hears about requests. Languages, look, origins
 // and captcha are those of the data request form builder.
 import { Link } from "@tanstack/react-router";
-import { FileText, Trash2 } from "lucide-react";
+import { FileText, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import {
   Block,
@@ -273,6 +273,7 @@ export function FieldsPanel({ page, set, locale }: PagePartProps) {
                 <Button type="button" variant="outline" size="sm" disabled={fields.length >= 30} />
               }
             >
+              <Plus aria-hidden />
               {t("dsrf.add_field")}
             </MenuTrigger>
             <MenuPopup align="end">

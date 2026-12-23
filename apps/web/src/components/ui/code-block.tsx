@@ -32,7 +32,10 @@ export function CodeBlock({
       >
         {text}
       </ContextMenu>
-      {copyButton && <CopyButton text={text} label={label} className="absolute end-2 top-2" />}
+      {/* opaque: a long line scrolls under it */}
+      {copyButton && (
+        <CopyButton text={text} label={label} className="absolute end-2 top-2 bg-muted" />
+      )}
     </figure>
   );
 }

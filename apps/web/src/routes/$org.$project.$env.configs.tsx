@@ -3,7 +3,7 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { Eraser, Pencil } from "lucide-react";
+import { Eraser, Pencil, Plus } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { ErrorFix } from "@/components/error-fix";
 import { KindLabel, kindOptions } from "@/components/kind-label";
@@ -64,7 +64,14 @@ function Configs() {
     <Page>
       <PageHeader
         title={t("configs.title")}
-        actions={write && <Button onClick={() => setEditing("new")}>{t("configs.new")}</Button>}
+        actions={
+          write && (
+            <Button onClick={() => setEditing("new")}>
+              <Plus aria-hidden />
+              {t("configs.new")}
+            </Button>
+          )
+        }
       />
       {q.isError ? (
         <QueryError error={q.error} retry={() => q.refetch()} />

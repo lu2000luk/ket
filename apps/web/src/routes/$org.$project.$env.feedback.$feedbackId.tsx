@@ -612,7 +612,7 @@ function TagsField({ tags, onSave }: { tags: string[]; onSave: (tags: string[]) 
       <form className="flex flex-col gap-2" onSubmit={add}>
         <Field>
           <FieldLabel>{t("fb.tags")}</FieldLabel>
-          <div className="flex gap-2">
+          <div className="flex w-full gap-2">
             <Input
               value={draft}
               maxLength={64}

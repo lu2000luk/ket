@@ -178,8 +178,9 @@ export function pieOption(s: PieSpec, th: ChartTheme): Option {
         center: ["50%", legend ? "56%" : "50%"],
         padAngle: 1,
         itemStyle: { borderRadius: 3 },
-        label: { color: th.ink, fontSize: 11, formatter: "{b} {d}%" },
-        labelLine: { lineStyle: { color: th.grid } },
+        // short lines and no outer margin: in a narrow tile the names keep their room
+        label: { color: th.ink, fontSize: 11, formatter: "{b} {d}%", bleedMargin: 0 },
+        labelLine: { length: 8, length2: 6, lineStyle: { color: th.grid } },
         data: s.slices.filter((x) => x.value > 0),
       },
     ],

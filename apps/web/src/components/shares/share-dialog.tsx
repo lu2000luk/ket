@@ -437,7 +437,7 @@ function Created({
       <DialogPanel className="flex flex-col gap-4">
         <Field>
           <FieldLabel>{t("share.url")}</FieldLabel>
-          <div className="flex gap-2">
+          <div className="flex w-full gap-2">
             <Input readOnly value={created.url} className="font-mono" aria-label={t("share.url")} />
             <CopyButton text={created.url} label={t("share.copy_link")} />
           </div>

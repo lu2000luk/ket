@@ -143,7 +143,7 @@ function SearchBox({ search }: { search: IssueSearch }) {
       <Input
         aria-label={t("issues.search")}
         size="sm"
-        className="font-mono"
+        className="font-mono [&_input]:pe-8 [&_input]:text-ellipsis"
         value={query}
         maxLength={500}
         placeholder={t("issues.search_placeholder")}
