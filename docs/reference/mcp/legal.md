@@ -129,6 +129,30 @@ List legal documents. Permission `legal:read`, risk read (read-only, idempotent)
 | `template_id` | string |  | template id (`lgt_...`) |
 | `type` | "dpa" \| "baa" \| "subprocessors" \| "ropa" \| "privacy_policy" \| "cookie_policy" \| "terms" \| "custom" |  | what kind of document |
 
+### `legal_documents_public_url`
+
+Get the public addresses of a legal document. Permission `legal:read`, risk read (read-only, idempotent) · REST: [`legal_documents.public_url`](../api/legal/legal_documents.public_url.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `id` | string | yes | document id (`lgd_...`) or number, e.g. `DPA-2026-0001` |
+| `project_id` | string | yes | Project id (`prj_...`) |
+
+### `legal_documents_publish`
+
+Publish a legal document. Permission `legal:admin`, risk write · REST: [`legal_documents.publish`](../api/legal/legal_documents.publish.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `env_ids` | string[] |  | environments (id or slug) whose banner changes; default: the document's |
+| `id` | string | yes | document id (`lgd_...`) or number, e.g. `DPA-2026-0001` |
+| `note` | string |  | what changed, for the public changelog |
+| `project_id` | string | yes | Project id (`prj_...`) |
+| `reprompt` | boolean |  | privacy and cookie policies: ask every visitor for consent again (sets the cookie banner's policy_version). Leave false for a change of wording |
+| `set_banner_link` | boolean |  | privacy and cookie policies: link the banner to this address (default true) |
+| `slug` | string |  | the last part of the address (default: the one it had, else privacy, cookies, terms, subprocessors, ropa); documents with the same slug and another locale are the languages of one page |
+
 ### `legal_documents_render`
 
 Render the next version of a legal document. Permission `legal:write`, risk write · REST: [`legal_documents.render`](../api/legal/legal_documents.render.md).
@@ -138,6 +162,16 @@ Render the next version of a legal document. Permission `legal:write`, risk writ
 | `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
 | `id` | string | yes | document id (`lgd_...`) or number, e.g. `DPA-2026-0001` |
 | `note` | string |  | what changed, for the version list |
+| `project_id` | string | yes | Project id (`prj_...`) |
+
+### `legal_documents_unpublish`
+
+Take a published legal document down. Permission `legal:admin`, risk write · REST: [`legal_documents.unpublish`](../api/legal/legal_documents.unpublish.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `id` | string | yes | document id (`lgd_...`) or number, e.g. `DPA-2026-0001` |
 | `project_id` | string | yes | Project id (`prj_...`) |
 
 ### `legal_documents_update`
@@ -169,6 +203,17 @@ List a legal document's versions. Permission `legal:read`, risk read (read-only,
 | `id` | string | yes | document id (`lgd_...`) or number, e.g. `DPA-2026-0001` |
 | `limit` | integer |  | page size (default 50) |
 | `project_id` | string | yes | Project id (`prj_...`) |
+
+### `legal_documents_void`
+
+Void a legal document. Permission `legal:admin`, risk destructive (destructive) · REST: [`legal_documents.void`](../api/legal/legal_documents.void.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `id` | string | yes | document id (`lgd_...`) or number, e.g. `DPA-2026-0001` |
+| `project_id` | string | yes | Project id (`prj_...`) |
+| `reason` | string | yes | why, kept with the document |
 
 ### `legal_envelopes_create`
 
@@ -328,6 +373,7 @@ Add a legal counterparty. Permission `legal:write`, risk write · REST: [`legal_
 | `group_key` | string |  | group key of the linked customer account |
 | `group_type` | string |  | group type of the linked customer account |
 | `legal_name` | string | yes | registered company name |
+| `notices` | boolean |  | tell its contacts about sub-processor changes while it has a DPA (default true) |
 | `project_id` | string | yes | Project id (`prj_...`) |
 | `registration_number` | string |  | company register number |
 | `signatory` | object \| null |  | who signs for the party (personal data: null without `pii:read`) |
@@ -379,11 +425,195 @@ Change a legal counterparty. Permission `legal:write`, risk write (idempotent) �
 | `group_type` | string \| null |  | group type of the linked customer account |
 | `id` | string | yes | party id (`lgp_...`) |
 | `legal_name` | string |  | registered company name |
+| `notices` | boolean |  | tell its contacts about sub-processor changes while it has a DPA (default true) |
 | `project_id` | string | yes | Project id (`prj_...`) |
 | `registration_number` | string \| null |  | company register number |
 | `signatory` | object \| null |  | who signs for the party (personal data: null without `pii:read`) |
 | `vat_number` | string \| null |  | VAT number |
 | `website` | string \| null |  | http(s) URL |
+
+### `legal_request_pages_close`
+
+Close a legal request page. Permission `legal:admin`, risk write · REST: [`legal_request_pages.close`](../api/legal/legal_request_pages.close.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `id` | string | yes | `lrp_` id or slug |
+| `project_id` | string | yes | Project id (`prj_...`) |
+
+### `legal_request_pages_create`
+
+Create a legal request page. Permission `legal:admin`, risk write · REST: [`legal_request_pages.create`](../api/legal/legal_request_pages.create.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `content` | object |  | locale → text key → text, in place of the English default; legal is Markdown above the button, empty by default. Keys: title, pick, pick_button, other, company, legal_name, address, country, country_choose, registration_number, vat_number, website, signatory, signatory_name, signatory_title, email, email_help, details, more, lines_help, choose, optional, captcha_noscript, legal, submit, err_summary, err_required, err_long, err_email, err_country, err_website, err_choice, err_value, err_form, err_captcha, err_domain, err_free_mail, err_domain_needed, sent, sent_text, code_text, code, code_button, err_code, resend, resent, verify, verify_text, verify_button, dead_link, dead_link_text, closed, closed_text, not_found, not_found_text, rate_limited, rate_limited_text, unavailable, unavailable_text, check, check_text, edit, save, pdf, confirm_auto, confirm_review, no_preview, state_document, state_reference, state_company, state_signatory, state_reason, needs_review, needs_review_text, approved, approved_text, refresh, signing, signing_text, signing_button, waiting, waiting_text, signed, signed_text, signed_button, rejected, rejected_text, declined, declined_text, expired, expired_text, again, request_link_subject, request_link_mail, request_code_subject, request_code_mail, request_received_subject, request_received_mail, request_rejected_subject, request_rejected_mail |
+| `custom_fields` | object[] |  | more questions; the answers are for you (legal_requests.get custom), not in the document |
+| `documents` | object[] |  | the documents offered, in order; default ket-dpa with review |
+| `env_id` | string |  | the environment whose facts, email connection and integrations it uses; default: the first production one (`env_...` or its slug) |
+| `fields` | object |  | what the form asks besides the company's name and the signer's name and email |
+| `locales` | string[] |  | the first is the default; default ["en"] |
+| `name` | string | yes | what members call it |
+| `notify` | string[] |  | notification integrations told when a request waits for a member |
+| `project_id` | string | yes | Project id (`prj_...`) |
+| `protection` | object |  | abuse limits |
+| `signing` | object |  | how the document is signed |
+| `slug` | string | yes | the last part of its address: lowercase letters, digits and dashes, unique in the project |
+| `theme` | object \| null |  | every color of the pages comes from accent, background and contrast |
+| `verification` | object |  | how a customer proves who they are |
+
+### `legal_request_pages_delete`
+
+Delete a legal request page. Permission `legal:admin`, risk destructive (destructive) · REST: [`legal_request_pages.delete`](../api/legal/legal_request_pages.delete.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `id` | string | yes | `lrp_` id or slug |
+| `project_id` | string | yes | Project id (`prj_...`) |
+
+### `legal_request_pages_embed_code`
+
+Get the code that puts a legal request page on a site. Permission `legal:read`, risk read (read-only, idempotent) · REST: [`legal_request_pages.embed_code`](../api/legal/legal_request_pages.embed_code.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `id` | string | yes | `lrp_` id or slug |
+| `project_id` | string | yes | Project id (`prj_...`) |
+
+### `legal_request_pages_get`
+
+Get a legal request page. Permission `legal:read`, risk read (read-only, idempotent) · REST: [`legal_request_pages.get`](../api/legal/legal_request_pages.get.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `id` | string | yes | `lrp_` id or slug |
+| `project_id` | string | yes | Project id (`prj_...`) |
+
+### `legal_request_pages_list`
+
+List legal request pages. Permission `legal:read`, risk read (read-only, idempotent) · REST: [`legal_request_pages.list`](../api/legal/legal_request_pages.list.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `after` | string |  | `next` of the previous page |
+| `limit` | integer |  | page size (default 50) |
+| `project_id` | string | yes | Project id (`prj_...`) |
+| `q` | string |  | searches name and slug |
+
+### `legal_request_pages_preview`
+
+Preview a legal request page. Permission `legal:admin`, risk read (read-only, idempotent) · REST: [`legal_request_pages.preview`](../api/legal/legal_request_pages.preview.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `document` | string |  | one of the documents offered, default the first |
+| `draft` | object |  | changes on top of the draft, as legal_request_pages.update takes them; not saved |
+| `id` | string | yes | `lrp_` id or slug |
+| `locale` | string |  | default: the page's first locale |
+| `page` | string |  | what to show, default form |
+| `project_id` | string | yes | Project id (`prj_...`) |
+| `scheme` | "light" \| "dark" |  | default: the page's own |
+
+### `legal_request_pages_publish`
+
+Publish a legal request page. Permission `legal:admin`, risk egress (open world) · REST: [`legal_request_pages.publish`](../api/legal/legal_request_pages.publish.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `id` | string | yes | `lrp_` id or slug |
+| `project_id` | string | yes | Project id (`prj_...`) |
+
+### `legal_request_pages_update`
+
+Change a legal request page. Permission `legal:admin`, risk write · REST: [`legal_request_pages.update`](../api/legal/legal_request_pages.update.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `content` | object |  | locale → text key → text, in place of the English default; legal is Markdown above the button, empty by default. Keys: title, pick, pick_button, other, company, legal_name, address, country, country_choose, registration_number, vat_number, website, signatory, signatory_name, signatory_title, email, email_help, details, more, lines_help, choose, optional, captcha_noscript, legal, submit, err_summary, err_required, err_long, err_email, err_country, err_website, err_choice, err_value, err_form, err_captcha, err_domain, err_free_mail, err_domain_needed, sent, sent_text, code_text, code, code_button, err_code, resend, resent, verify, verify_text, verify_button, dead_link, dead_link_text, closed, closed_text, not_found, not_found_text, rate_limited, rate_limited_text, unavailable, unavailable_text, check, check_text, edit, save, pdf, confirm_auto, confirm_review, no_preview, state_document, state_reference, state_company, state_signatory, state_reason, needs_review, needs_review_text, approved, approved_text, refresh, signing, signing_text, signing_button, waiting, waiting_text, signed, signed_text, signed_button, rejected, rejected_text, declined, declined_text, expired, expired_text, again, request_link_subject, request_link_mail, request_code_subject, request_code_mail, request_received_subject, request_received_mail, request_rejected_subject, request_rejected_mail |
+| `custom_fields` | object[] |  | more questions; the answers are for you (legal_requests.get custom), not in the document |
+| `documents` | object[] |  | the documents offered, in order; default ket-dpa with review |
+| `env_id` | string |  | the environment whose facts, email connection and integrations it uses; default: the first production one (`env_...` or its slug) |
+| `fields` | object |  | what the form asks besides the company's name and the signer's name and email |
+| `id` | string | yes | `lrp_` id or slug |
+| `locales` | string[] |  | the first is the default; default ["en"] |
+| `name` | string |  | what members call it |
+| `notify` | string[] |  | notification integrations told when a request waits for a member |
+| `project_id` | string | yes | Project id (`prj_...`) |
+| `protection` | object |  | abuse limits |
+| `signing` | object |  | how the document is signed |
+| `slug` | string |  | the last part of its address: lowercase letters, digits and dashes, unique in the project |
+| `theme` | object \| null |  | every color of the pages comes from accent, background and contrast |
+| `verification` | object |  | how a customer proves who they are |
+
+### `legal_requests_approve`
+
+Accept a legal request. Permission `legal:admin`, risk egress (open world) · REST: [`legal_requests.approve`](../api/legal/legal_requests.approve.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `answer` | string |  | an objection: mailed to who sent it; a document: the message in the signing email |
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `id` | string | yes | `lrq_` id |
+| `project_id` | string | yes | Project id (`prj_...`) |
+
+### `legal_requests_get`
+
+Get a legal request. Permission `legal:read`, risk read (read-only, idempotent) · REST: [`legal_requests.get`](../api/legal/legal_requests.get.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `id` | string | yes | `lrq_` id |
+| `project_id` | string | yes | Project id (`prj_...`) |
+
+### `legal_requests_list`
+
+List legal requests. Permission `legal:read`, risk read (read-only, idempotent) · REST: [`legal_requests.list`](../api/legal/legal_requests.list.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `after` | string |  | `next` of the previous page |
+| `document_id` | string |  | `lgd_` id |
+| `limit` | integer |  | page size (default 50) |
+| `page_id` | string |  | `lrp_` id |
+| `project_id` | string | yes | Project id (`prj_...`) |
+| `status` | string |  |  |
+| `type` | "objection" \| "document" |  |  |
+
+### `legal_requests_mark_spam`
+
+Mark a legal request as spam. Permission `legal:admin`, risk destructive (destructive) · REST: [`legal_requests.mark_spam`](../api/legal/legal_requests.mark_spam.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `id` | string | yes | `lrq_` id |
+| `project_id` | string | yes | Project id (`prj_...`) |
+
+### `legal_requests_reject`
+
+Reject a legal request. Permission `legal:admin`, risk egress (open world) · REST: [`legal_requests.reject`](../api/legal/legal_requests.reject.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `answer` | string |  | the reason, mailed to who sent it; needed for a document, shown on its status page |
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `id` | string | yes | `lrq_` id |
+| `project_id` | string | yes | Project id (`prj_...`) |
+
+### `legal_requests_resend_verification`
+
+Send a legal request's verification again. Permission `legal:admin`, risk egress (open world) · REST: [`legal_requests.resend_verification`](../api/legal/legal_requests.resend_verification.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `id` | string | yes | `lrq_` id |
+| `project_id` | string | yes | Project id (`prj_...`) |
 
 ### `legal_settings_delete_seal`
 
@@ -420,8 +650,12 @@ Change the project's legal settings. Permission `legal:admin`, risk write (idemp
 |---|---|---|---|
 | `company` | object |  | the owner's company facts templates read as owner.* |
 | `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `cookies` | object[] |  | cookies and storage of your sites, for the cookie policy (an update replaces the list). What the Ket SDK stores is listed by itself; an entry with the same name replaces it, with hidden: true it goes |
 | `default_locale` | string |  | locale, e.g. en or pt-BR |
 | `esign_provider` | string |  | who collects signatures when an envelope names no provider: ket, or an integration that provides esign (id or name) |
+| `legal_bases` | object |  | the legal basis (GDPR Art 6) of a consent purpose (analytics, marketing, personalization, replay, ai_logging) or processing activity (analytics, crashes, feedback, ai, messaging, privacy, agreements, accounts); merged, null removes one |
+| `notice_days` | integer |  | days between a sub-processor notice and its effective date; keep it equal to your DPA |
+| `page` | object |  | the public pages and notice mails; the given keys replace the stored ones, null removes one |
 | `paper` | "a4" \| "letter" |  | paper of rendered PDFs |
 | `project_id` | string | yes | Project id (`prj_...`) |
 | `signing` | object |  | the built-in e-signature; null puts an option back to its default |
@@ -553,3 +787,112 @@ List a legal template's versions. Permission `legal:read`, risk read (read-only,
 | `id` | string | yes | template id (`lgt_...`) or key, e.g. `ket-dpa` |
 | `limit` | integer |  | page size (default 50) |
 | `project_id` | string | yes | Project id (`prj_...`) |
+
+### `ropa_export`
+
+Export the record of processing activities. Permission `legal:read`, risk read (read-only, idempotent) · REST: [`ropa.export`](../api/legal/ropa.export.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `env_id` | string |  | the environment to read; default: the first production one (`env_...` or its slug) |
+| `format` | "xlsx" \| "csv" |  | xlsx (default): a sheet each for activities, recipients, retention, measures and the organisation; csv: the activities |
+| `project_id` | string | yes | Project id (`prj_...`) |
+
+### `ropa_get`
+
+Get the record of processing activities. Permission `legal:read`, risk read (read-only, idempotent) · REST: [`ropa.get`](../api/legal/ropa.get.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `env_id` | string |  | the environment to read; default: the first production one (`env_...` or its slug) |
+| `project_id` | string | yes | Project id (`prj_...`) |
+
+### `ropa_update_manual`
+
+Add or correct a processing activity. Permission `legal:write`, risk write · REST: [`ropa.update_manual`](../api/legal/ropa.update_manual.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `data` | string \| null |  | categories of data |
+| `data_subjects` | string \| null |  | e.g. employees |
+| `hidden` | boolean |  | leave it out of the record |
+| `key` | string |  | an activity of ropa.get; leave it out to add one |
+| `legal_basis` | string \| null |  | in words, e.g. legal obligation, Art 6(1)(c) |
+| `name` | string \| null |  |  |
+| `project_id` | string | yes | Project id (`prj_...`) |
+| `purpose` | string \| null |  |  |
+| `recipients` | string \| null |  |  |
+| `remove` | boolean |  | delete an activity added by hand, or drop every correction of a generated one |
+| `retention` | string \| null |  |  |
+| `transfers` | string \| null |  | countries outside the EEA and the safeguard |
+
+### `subprocessor_subscribers_list`
+
+List who gets sub-processor notices. Permission `legal:read`, risk read (read-only, idempotent) · REST: [`subprocessor_subscribers.list`](../api/legal/subprocessor_subscribers.list.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `after` | string |  | `next` of the previous page |
+| `limit` | integer |  | page size (default 50) |
+| `project_id` | string | yes | Project id (`prj_...`) |
+| `status` | "pending" \| "confirmed" \| "unsubscribed" |  |  |
+
+### `subprocessor_subscribers_remove`
+
+Delete a sub-processor notice subscriber. Permission `legal:write`, risk destructive (destructive) · REST: [`subprocessor_subscribers.remove`](../api/legal/subprocessor_subscribers.remove.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `id` | string | yes | `sps_` id |
+| `project_id` | string | yes | Project id (`prj_...`) |
+
+### `subprocessors_list`
+
+List the sub-processors. Permission `legal:read`, risk read (read-only, idempotent) · REST: [`subprocessors.list`](../api/legal/subprocessors.list.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `after` | string |  | `next` of the previous page |
+| `env_id` | string |  | the environment to read; default: the first production one (`env_...` or its slug) |
+| `limit` | integer |  | page size (default 50) |
+| `project_id` | string | yes | Project id (`prj_...`) |
+| `q` | string |  | search: case-insensitive substring of the name, category or purpose |
+
+### `subprocessors_publish_notice`
+
+Publish the sub-processor list and tell customers. Permission `legal:admin`, risk egress (open world) · REST: [`subprocessors.publish_notice`](../api/legal/subprocessors.publish_notice.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `document_id` | string |  | the sub-processor document (id or number); default: the project's published one |
+| `dry_run` | boolean |  | only return the changes and how many would be told |
+| `effective_at` | string (date) \| null (date) |  | the day the change takes effect; default: today plus notice_days of the legal settings |
+| `note` | string |  | a sentence for the mail and the changelog, e.g. why |
+| `parties` | boolean |  | mail the contacts of customers with a DPA (default true) |
+| `project_id` | string | yes | Project id (`prj_...`) |
+| `subscribers` | boolean |  | mail the confirmed subscribers (default true) |
+
+### `subprocessors_update_entry`
+
+Correct, hide or add a sub-processor. Permission `legal:write`, risk write · REST: [`subprocessors.update_entry`](../api/legal/subprocessors.update_entry.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `category` | string \| null |  | e.g. hosting, support, payments |
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `country` | string \| null |  | two-letter code, e.g. US |
+| `data` | string \| null |  | personal data it gets |
+| `dpa_url` | string \| null |  | http(s) URL |
+| `hidden` | boolean |  | leave it out of documents and notices |
+| `host` | string \| null |  |  |
+| `key` | string |  | an entry of subprocessors.list; leave it out to add one |
+| `location` | string \| null |  | where the data lies |
+| `mechanism` | "adequacy" \| "sccs" \| "dpf" \| "bcr" \| "derogation" \| "none" \| null |  | what covers a transfer outside the EEA |
+| `name` | string \| null |  | legal name |
+| `project_id` | string | yes | Project id (`prj_...`) |
+| `purpose` | string \| null |  |  |
+| `remove` | boolean |  | delete an entry added by hand, or drop every correction of a generated one |
+| `since` | string (date) \| null (date) |  |  |

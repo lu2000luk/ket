@@ -6,6 +6,7 @@
 | Operation | Route | Summary |
 |---|---|---|
 | [`legal.verify_hash`](legal.verify_hash.md) | `GET /api/v1/legal/verify/{sha256}` | Check whether a PDF was issued here |
+| [`legal_assist.run`](legal_assist.run.md) | `POST /api/v1/projects/{project_id}/legal/assist` | Draft, explain, review or check a legal text |
 | [`legal_documents.archive`](legal_documents.archive.md) | `POST /api/v1/projects/{project_id}/legal/documents/{id}/archive` | Archive a legal document |
 | [`legal_documents.create`](legal_documents.create.md) | `POST /api/v1/projects/{project_id}/legal/documents` | Issue a legal document |
 | [`legal_documents.create_from_pdf`](legal_documents.create_from_pdf.md) | `POST /api/v1/projects/{project_id}/legal/documents/from-pdf` | Add a legal document from a PDF |

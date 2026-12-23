@@ -18,7 +18,7 @@ GET /api/v1/projects/{project_id}/legal/settings
 | Confirmation | never |
 | MCP tool | [`legal_settings_get`](../../mcp/legal.md#legal_settings_get) |
 
-Returns the owner's company facts that legal templates print as owner.* (legal name, address, privacy contact, signatory, governing law…; null when not set), the default locale of new documents, the paper size of PDFs, the options of the built-in e-signature (defaults filled in), who may sign for the owner and the seal's certificate.
+Returns the owner's company facts that legal templates print as owner.* (legal name, address, privacy contact, signatory, governing law…; null when not set), the default locale and paper of documents, the cookies and legal bases policies name, the days of notice of a sub-processor change, the look of the public pages, the options of the built-in e-signature (defaults filled in), who may sign for the owner and the seal's certificate.
 
 ## Parameters
 
@@ -59,8 +59,26 @@ Response `200`:
     "vat_number": null,
     "website": null
   },
+  "cookies": [
+    {
+      "lifetime": "30 days",
+      "name": "session_id",
+      "necessary": true,
+      "purpose": "keeps you signed in",
+      "type": "cookie"
+    }
+  ],
   "default_locale": "en",
   "esign_provider": "ket",
+  "legal_bases": {
+    "analytics": "legitimate_interests"
+  },
+  "notice_days": 30,
+  "page": {
+    "theme": {
+      "accent": "#1d4ed8"
+    }
+  },
   "paper": "a4",
   "seal": {
     "issuer": "Acme Ltd",
