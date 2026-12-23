@@ -530,6 +530,17 @@ defmodule Ket.Peering.Peers do
     |> Page.query([asc: :op], opts[:limit], opts[:after])
   end
 
+  @doc "Every cached Op of integration `id` as `{name, spec}`, by name."
+  @spec op_specs(String.t()) :: [{String.t(), map()}]
+  def op_specs(id),
+    do:
+      Repo.all(
+        from s in PeerSchema,
+          where: s.integration_id == ^id,
+          order_by: s.op,
+          select: {s.op, s.spec}
+      )
+
   @doc "The cached Op `op` of integration `id`, or nil."
   @spec op_schema(String.t(), String.t()) :: PeerSchema.t() | nil
   def op_schema(id, op), do: Repo.get_by(PeerSchema, integration_id: id, op: op)

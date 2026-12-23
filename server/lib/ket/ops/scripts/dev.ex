@@ -7,12 +7,16 @@ defmodule Ket.Ops.ScriptTypes.Generate do
   (name => kind), computed keys (typed from `value_schema.type`), cohort names, the project registries
   (`platforms`, `deviceTypes`, `feedbackSources`), config vars (`config`, key => var type; `| null` when the var
   has no default and, with `env_id`, no value in that environment) and, with `env_id`, that environment's flags
-  (key => value type). shortcut: `models`, `userKv` and `userProps` stay untyped (open) until the AI model registry
-  (#138) and a user-property schema exist; each list but config (all of its at most 500 vars) is capped at its
+  (key => value type). `ketPeers` (21 §10) are the connected Ket instances of the project (with `env_id`, of
+  that environment): each with the Ops its share allows and their input and output types, from the schemas the last
+  handshake cached (`Ket.Ops.ScriptTypes.TsSchema`); no peer is called. shortcut: `models`, `userKv` and `userProps`
+  stay untyped (open) until the AI model registry (#138) and a user-property schema exist; each list but config (all of its at most 500 vars) is capped at its
   first page (200, events 1000).
   """
-  alias Ket.{Cohorts, Computed, ConfigVars, Connectors, Events, Secrets, Tenancy}
+  alias Ket.{Cohorts, Computed, ConfigVars, Connectors, Events, Integrations, Secrets, Tenancy}
   alias Ket.Flags.Store
+  alias Ket.Ops.ScriptTypes.TsSchema
+  alias Ket.Peering.Peers
   alias Ket.Scripts.Build
   alias OpenApiSpex.Schema
 
@@ -63,7 +67,8 @@ defmodule Ket.Ops.ScriptTypes.Generate do
     client), computed keys, cohorts, the platform/device/feedback-source registries and (with env_id) that
     environment's flags autocomplete and type-check. Names stay open strings, so new ones never break a build.
     Config vars are typed by their type (nullable without a default or, with env_id, a value in that environment).
-    Model aliases are untyped until that registry exists.
+    ketPeers types utils.ket.connect(name).op(name, input) from the Ops each connected Ket instance shares, as cached
+    by its last handshake. Model aliases are untyped until that registry exists.
     """,
     permission: "scripts:read",
     scope: :project,
@@ -131,10 +136,23 @@ defmodule Ket.Ops.ScriptTypes.Generate do
       {"deviceTypes", {:union, registry(p, :device_type)}},
       {"feedbackSources", {:union, registry(p, :feedback_source)}},
       {"flags",
-       {:object, if(env_id, do: Enum.map(Store.list(env_id), &{&1.key, flag_type(&1)}), else: [])}}
+       {:object, if(env_id, do: Enum.map(Store.list(env_id), &{&1.key, flag_type(&1)}), else: [])}},
+      {"ketPeers", {:object, peers(t, env_id)}}
     ]
     |> Enum.reject(fn {_, {_, l}} -> l == [] end)
   end
+
+  defp peers(t, env_id) do
+    for %{row: %{kind: "ket"} = i, overridden_by: nil} <-
+          Integrations.list(%{org_id: t.org_id, project_id: t.project_id, env_id: env_id}),
+        ops = Peers.op_specs(i.id),
+        ops != [],
+        do: {i.name, "{ ops: { #{Enum.map_join(ops, "; ", &peer_op/1)} } }"}
+  end
+
+  defp peer_op({op, spec}),
+    do:
+      "#{ts_string(op)}: { input: #{TsSchema.type(spec["input_schema"], :input)}; output: #{TsSchema.type(spec["output_schema"], :output)} }"
 
   defp page({:ok, {rows, _next}}, f), do: Enum.map(rows, f)
   defp page(_, _f), do: []

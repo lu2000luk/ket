@@ -11,6 +11,8 @@ defmodule Ket.Scripts.Bridge.TestMode do
   #   * `mode: :live_read`: reads hit real data (the capability checks still apply); `fetch` mocks still answer;
   #     connectors run read-only whatever the grant (`Grants.connector/2`), and `ext.call` (a loaded Elixir function
   #     that may write anything) is a would-do in both modes, answering `mocks.ops["ext.call"]` or `{}`;
+  #   * `ket_peers.op` (another Ket instance): an Op that is not a read is a would-do too; mocks are
+  #     `mocks.ops["ket_peers.op:<peer>:<op>"]`, else `mocks.ops["ket_peers.op"]` (`Ket.Peering.Script`);
   #   * `secrets.get` answers from `mocks.secrets` (name => value) in both modes, never from the vault.
   #
   # Capability, allowlist and quota checks ran before this, exactly as for a deployed invocation.
@@ -31,6 +33,9 @@ defmodule Ket.Scripts.Bridge.TestMode do
     send(test.sink, {:ket_would_do, call.inv, entry})
     {:ok, data}
   end
+
+  # only its handler knows whether the peer's Op writes
+  def run(_test, _call, "ket_peers.op", _args, real), do: real.()
 
   # the vault never answers a test, live_read included: the value would reach a scripts:write caller (03 §11)
   def run(test, _call, "secrets.get", args, _real), do: mock(test.mocks, "secrets.get", args)

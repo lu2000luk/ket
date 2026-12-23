@@ -12,7 +12,13 @@ defmodule Ket.Scripts.Bridge.Dispatch do
   @inflight :ket_inflight
   @op ~r/\A[a-z][a-z0-9_]*(\.[a-z0-9_]+)*\z/
   # ops with their own per-invocation counter (03 §5.4 limits table)
-  @metered %{"net.fetch" => :net_fetch, "appdb.query" => :appdb_query}
+  @metered %{
+    "net.fetch" => :net_fetch,
+    "appdb.query" => :appdb_query,
+    # a call to another instance counts as a connector query (21 §10)
+    "ket_peers.op" => :appdb_query,
+    "ket_peers.sql" => :appdb_query
+  }
 
   @doc "The live call context of invocation `inv`, or the error that rejects every call of it."
   def authorize(inv, opts \\ [])
@@ -411,6 +417,7 @@ defmodule Ket.Scripts.Bridge.Dispatch do
     not_found: :not_found,
     conflict: :conflict,
     forbidden: :forbidden_capability,
+    forbidden_capability: :forbidden_capability,
     unavailable: :unavailable,
     rate_limited: :rate_limited,
     quota_exceeded: :quota_exceeded,

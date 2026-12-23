@@ -65,6 +65,8 @@ defmodule Ket.Scripts do
     ],
     exports: [
       Bridge,
+      Bridge.Dispatch,
+      Bridge.Grants,
       Build,
       Bundles,
       Canary,

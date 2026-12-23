@@ -34,6 +34,10 @@ defmodule Ket.Ops.ParityTest do
     "offers.revoke" => "offers.revoke",
     "messages.send" => "messages.send",
     "krm_monitors.list" => "krm_monitors.list",
+    # utils.ket (21 §10): the handler checks the capability of the peer and runs the Op
+    "ket_peers.info" => "ket_peers.ops",
+    "ket_peers.op" => "ket_peers.op",
+    "ket_peers.sql" => "ket_peers.sql",
     # utils.railway (27 §18.1): the script reads Ket.Railway in its env; the Ops are the instance-level twins
     "railway.status" => "railway.status",
     "railway.replicas" => "railway_replicas.list",
