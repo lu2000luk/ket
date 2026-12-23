@@ -108,15 +108,20 @@ defmodule Ket.Boot do
     repo = Ket.Repo.impl()
 
     if Ket.Repo.dialect(repo) == :postgres do
-      repo.checkout(fn ->
-        repo.query!("SELECT pg_advisory_lock($1)", [@lock_key])
+      # no timeouts: the default 15 s closes the connection under a first boot on a slow host, or while another
+      # node migrates
+      repo.checkout(
+        fn ->
+          repo.query!("SELECT pg_advisory_lock($1)", [@lock_key], timeout: :infinity)
 
-        try do
-          fun.()
-        after
-          repo.query!("SELECT pg_advisory_unlock($1)", [@lock_key])
-        end
-      end)
+          try do
+            fun.()
+          after
+            repo.query!("SELECT pg_advisory_unlock($1)", [@lock_key])
+          end
+        end,
+        timeout: :infinity
+      )
     else
       repo.query!(
         "CREATE TABLE IF NOT EXISTS ket_boot_locks (name TEXT PRIMARY KEY, owner TEXT NOT NULL, expires_at INTEGER NOT NULL)"
