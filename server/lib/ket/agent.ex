@@ -47,6 +47,7 @@ defmodule Ket.Agent do
       Ket.Feedback,
       Ket.Groups,
       Ket.ID,
+      Ket.Legal,
       Ket.Query,
       Ket.Repo,
       Ket.Scripts,
@@ -89,6 +90,11 @@ defmodule Ket.Agent do
 
   @doc "The SQL editor's and query builder's inline help (15 §8.1): `Ket.Agent.SQLAssist.assist/4`."
   defdelegate sql_assist(actor, target, attrs, opts \\ []), to: Ket.Agent.SQLAssist, as: :assist
+
+  @doc "The legal helper (22 §17): `Ket.Agent.LegalAssist.assist/5`."
+  defdelegate legal_assist(actor, target, env, attrs, opts),
+    to: Ket.Agent.LegalAssist,
+    as: :assist
 
   @doc "Explain this chart (07 §8.4): `Ket.Agent.Explain.explain/4`."
   defdelegate explain(actor, target, attrs, opts \\ []), to: Ket.Agent.Explain

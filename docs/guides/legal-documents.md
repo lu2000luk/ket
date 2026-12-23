@@ -243,6 +243,76 @@ A push to an environment branch checks the files. Documents use the text of the 
 environment, so a deploy is the review. When environments hold different texts, `legal_templates.list` shows the one of
 the first production environment.
 
+## Ask the legal helper
+
+`legal_assist.run` drafts, explains, reviews and checks legal texts with your own AI provider. Every answer carries
+"Not legal advice": show it, and have a lawyer check what you sign. It never sends, signs, approves or publishes.
+
+| `task` | You pass | You get |
+|---|---|---|
+| `draft` | `prompt`; `template_id` to change one, or `clause: true` for a single clause | `content` that passes the same checks as `legal_templates.create`, a `diff` against the old text, `change_summary` |
+| `explain` | `document_id`, `template_id`, `file` or `text`; optional `reader`, `selection` | `explanation`: each clause in plain words with the quote it is about |
+| `review` | the counterparty's `file` or `text`, and your `document_id` or `template_id` | `deviations`: clause, both wordings, `risk` (high, medium, low), a suggested answer |
+| `check` | `document_id`, or `file`/`text` with `type` | `findings`: where the text and the installation disagree |
+| `fill` | `document_id` or `template_id`; `prompt` with what the customer asked for | `vars` that fit the template, and `ask` for what nobody told |
+| `summarize` | nothing, or the sub-processor document | `text` for the `note` of `subprocessors.publish_notice` |
+
+Check a privacy policy that was written by hand:
+
+```bash
+curl -X POST https://ket.example.com/api/v1/projects/$PROJECT/legal/assist \
+  -H "Authorization: Bearer $KET_KEY" -H "Content-Type: application/json" \
+  -d '{"task": "check", "type": "privacy_policy", "text": "# Privacy Policy\n\nWe use no AI providers."}'
+```
+
+```json
+{
+  "task": "check",
+  "status": "ok",
+  "disclaimer": "Not legal advice: have a lawyer check it before you rely on it.",
+  "risk": "high",
+  "findings": [
+    {
+      "kind": "missing_recipient",
+      "severity": "high",
+      "source": "facts",
+      "message": "The document names no AI provider, but the environment Production uses 2: OpenAI, Mistral AI."
+    }
+  ]
+}
+```
+
+Findings with `source: "facts"` are compared without a model: recipients the text does not name or that are gone,
+other retention periods, transfers without a safeguard, places nobody recorded, purposes without a legal basis. They are
+returned even when no model answers. Findings with `source: "model"` are statements that contradict the facts.
+
+Review what a customer sent back:
+
+```bash
+jq -n --arg data "$(base64 -w0 redline.docx)" \
+  '{task: "review", document_id: "DPA-2026-0001", file: {name: "redline.docx", data: $data}}' |
+curl -X POST https://ket.example.com/api/v1/projects/$PROJECT/legal/assist \
+  -H "Authorization: Bearer $KET_KEY" -H "Content-Type: application/json" -d @-
+```
+
+A DOCX is read with its tracked changes and comments (`revisions` counts the changes), so changes nobody tracked stand
+out. A scanned PDF has no text: run text recognition first, or paste the text. An old `.doc` has to be saved as `.docx`.
+
+- **Quotes.** Every quote is looked up in its text. A wrong one is sent back to the model once; `verified: false` marks
+  one that is still not there.
+- **`save: true`** stores a draft in the template (`key` for a new one, or `template_id`) without publishing it, and the
+  change summary becomes the note of its next version. For `fill` it stores the values in the document without rendering
+  it. It needs `legal:write`. The dashboard agent shows an approval card first, an MCP client gets
+  `confirmation_required`.
+- **Status.** `low_confidence` is usable but needs a closer look, `failed` lists what was wrong in `errors`.
+- **Personal data.** Names, titles and emails of the counterparty's people are hidden from the model. `include_personal:
+  true` shows them and needs `pii:read`; so does reading a stored PDF that was uploaded. Files you send are not kept, but
+  your AI provider receives the text.
+- **Models.** `model_mode` is `smart` (default) or `fast`, as set in the agent settings of the environment. The call needs
+  `agent:read` there, shows up in AI observability as an agent call and is audited without the texts.
+- **Limits.** `KET_LEGAL_ASSIST_MAX_KB` (400 KiB of text per document), `KET_LEGAL_ASSIST_PER_MINUTE` (10 calls per
+  member) and `KET_LEGAL_ASSIST_TIMEOUT_S` (300 seconds per model answer).
+
 ## From a script
 
 ```ts

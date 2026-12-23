@@ -66,6 +66,9 @@ defmodule Ket.Config do
     render_fonts_dir: [type: {:or, [:string, nil]}],
     legal_template_max_kb: [type: {:in, 1..4096}, default: 256],
     legal_pdf_max_mb: [type: {:in, 1..100}, default: 25],
+    legal_assist_max_kb: [type: {:in, 1..4096}, default: 400],
+    legal_assist_per_minute: [type: {:in, 1..1000}, default: 10],
+    legal_assist_timeout_s: [type: {:in, 10..1800}, default: 300],
     external_hook_max_bytes: [type: :pos_integer, default: 262_144],
     external_hook_ctx_ttl_s: [type: :pos_integer, default: 900],
     external_hook_max_timeout_ms: [type: :pos_integer, default: 30_000],
@@ -283,6 +286,10 @@ defmodule Ket.Config do
     # legal documents (22 §26): one template body, one uploaded PDF
     {:legal_template_max_kb, "KET_LEGAL_TEMPLATE_MAX_KB", :pos_int, false},
     {:legal_pdf_max_mb, "KET_LEGAL_PDF_MAX_MB", :pos_int, false},
+    # the legal helper (22 §17): text of one document, calls per member and minute, one model answer
+    {:legal_assist_max_kb, "KET_LEGAL_ASSIST_MAX_KB", :pos_int, false},
+    {:legal_assist_per_minute, "KET_LEGAL_ASSIST_PER_MINUTE", :pos_int, false},
+    {:legal_assist_timeout_s, "KET_LEGAL_ASSIST_TIMEOUT_S", :pos_int, false},
     {:external_hook_max_bytes, "KET_EXTERNAL_HOOK_MAX_BYTES", :pos_int, false},
     {:external_hook_ctx_ttl_s, "KET_EXTERNAL_HOOK_CTX_TTL_S", :pos_int, false},
     {:external_hook_max_timeout_ms, "KET_EXTERNAL_HOOK_MAX_TIMEOUT_MS", :pos_int, false},

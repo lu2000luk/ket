@@ -281,6 +281,7 @@ defmodule Ket.Ops.Legal.Common do
         ),
       version: number("the last published, shipped or deployed version; 0: never published"),
       has_draft: %Schema{type: :boolean, description: "unpublished changes (stored templates)"},
+      draft_note: nullable("what changed in the draft"),
       created_by: nullable(""),
       created_at: at(""),
       updated_at: at("")
@@ -299,6 +300,7 @@ defmodule Ket.Ops.Legal.Common do
       source: t.source,
       version: t.version,
       has_draft: t.draft != nil,
+      draft_note: t.draft_note,
       created_by: t.created_by,
       created_at: t.inserted_at,
       updated_at: t.updated_at
@@ -318,6 +320,7 @@ defmodule Ket.Ops.Legal.Common do
         source: "stored",
         version: 1,
         has_draft: false,
+        draft_note: nil,
         created_by: @ids.member,
         created_at: @now,
         updated_at: @now

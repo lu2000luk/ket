@@ -41,7 +41,7 @@ defmodule Ket.Ops.PeerGate do
   # raw SQL (and the ES query DSL) can name any table
   @sql_ops ~w(sql obs.es_search)
   # they call an AI provider on this instance's bill: only when a pattern names them
-  @costly ~w(insights.ask insights.summarize sql.assist)
+  @costly ~w(insights.ask insights.summarize sql.assist legal_assist.run)
 
   # ways around the gate, other credentials, and decisions a person of this instance takes
   @never ~w(ops.call shares.view shares.export report_runs.view approval_requests.approve

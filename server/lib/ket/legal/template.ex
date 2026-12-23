@@ -22,6 +22,8 @@ defmodule Ket.Legal.Template do
     field :audience, :string
     field :source, :string
     field :draft, Ket.Types.JSON
+    # what changed in the draft: the note of the version it becomes
+    field :draft_note, :string
     field :version, :integer, default: 0
     field :created_by, :string
     field :deleted_at, :utc_datetime_usec
@@ -43,12 +45,13 @@ defmodule Ket.Legal.Template do
   @doc false
   def changeset(t, attrs) do
     t
-    |> cast(attrs, [:key, :name, :type, :audience, :source, :draft, :created_by])
+    |> cast(attrs, [:key, :name, :type, :audience, :source, :draft, :draft_note, :created_by])
     |> validate_required([:project_id, :key, :name, :type, :audience, :source])
     |> validate_format(:key, @key,
       message: "is 1..64 lower-case letters, digits, dashes and underscores"
     )
     |> validate_length(:name, max: 200)
+    |> validate_length(:draft_note, max: 500)
     |> validate_inclusion(:type, @types)
     |> validate_inclusion(:audience, @audiences)
     |> validate_inclusion(:source, @sources)
