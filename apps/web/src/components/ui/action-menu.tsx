@@ -29,7 +29,7 @@ import { TableCell, TableRow } from "@/components/ui/table";
 import { actionOf, isMac, shortcutText } from "@/lib/actions";
 import { t } from "@/lib/i18n";
 import { toast } from "@/lib/toast";
-import { cn } from "@/lib/utils";
+import { cn, pinnedCell } from "@/lib/utils";
 
 export interface ActionConfirm {
   title: string;
@@ -329,7 +329,12 @@ export function ActionRow({
       >
         {children}
         {actions && (
-          <TableCell>
+          <TableCell
+            className={cn(
+              pinnedCell,
+              "end-0 bg-background in-data-[slot=card]:bg-card [tr:hover>&]:bg-inherit",
+            )}
+          >
             <div className="flex justify-end gap-2">
               {actionGroups(actions).flatMap((g) =>
                 g.items.map((a) => (
@@ -467,8 +472,15 @@ export function ContextMenu({
         </ContextMenuPrimitive.Trigger>
         <ContextMenuPrimitive.Portal>
           <ContextMenuPrimitive.Positioner className="z-50">
-            {/* the keyboard's menu is there at once (DESIGN.md "Motion") */}
-            <MenuPanel className={where?.keyboard ? "transition-none" : undefined}>
+            {/* the keyboard's menu is there at once (DESIGN.md "Motion"); Base UI takes every right click for the
+                keyboard's too, since a `contextmenu` event has no click count */}
+            <MenuPanel
+              className={
+                where?.keyboard
+                  ? "transition-none"
+                  : "data-[instant=click]:transition-[scale,opacity]"
+              }
+            >
               {where && <ActionItems actions={listAt(where)} run={run} />}
             </MenuPanel>
           </ContextMenuPrimitive.Positioner>

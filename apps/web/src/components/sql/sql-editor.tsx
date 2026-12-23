@@ -5,6 +5,7 @@
 import * as monaco from "monaco-editor";
 import EditorWorker from "monaco-editor/editor/editor.worker?worker";
 import { useEffect, useRef } from "react";
+import { EDITOR_OPTIONS, followKetTheme, KET_THEME } from "@/components/editor/theme";
 import {
   completionWords,
   type Dialect,
@@ -45,8 +46,6 @@ export interface SqlEditorProps {
 // one provider per language the editor can switch to; each answers for this editor's model only
 const LANGUAGES = ["sql", "pgsql", "mysql"];
 
-const isDark = () => document.documentElement.classList.contains("dark");
-
 export default function SqlEditor(props: SqlEditorProps) {
   const el = useRef<HTMLDivElement>(null);
   const ed = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
@@ -59,15 +58,11 @@ export default function SqlEditor(props: SqlEditorProps) {
     const editor = monaco.editor.create(el.current as HTMLElement, {
       value: props.value,
       language: monacoLanguage(props.dialect, props.active),
-      automaticLayout: true,
-      minimap: { enabled: false },
-      scrollBeyondLastLine: false,
-      fontSize: 13,
+      ...EDITOR_OPTIONS,
       tabSize: 2,
       wordWrap: "on",
       ariaLabel: props.label,
-      theme: isDark() ? "vs-dark" : "vs",
-      fixedOverflowWidgets: true,
+      theme: KET_THEME,
     });
     ed.current = editor;
     // the input is a textarea, or an EditContext div where the browser supports it
@@ -102,13 +97,7 @@ export default function SqlEditor(props: SqlEditorProps) {
       ),
     ];
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => live.current.onRun());
-    const themeObserver = new MutationObserver(() =>
-      monaco.editor.setTheme(isDark() ? "vs-dark" : "vs"),
-    );
-    themeObserver.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ["class"],
-    });
+    const unfollow = followKetTheme(monaco);
     props.onReady?.({
       insert(text) {
         const sel = editor.getSelection();
@@ -130,7 +119,7 @@ export default function SqlEditor(props: SqlEditorProps) {
       focus: () => editor.focus(),
     });
     return () => {
-      themeObserver.disconnect();
+      unfollow();
       for (const s of subs) s.dispose();
       editor.dispose();
       ed.current = null;

@@ -56,7 +56,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { ChromeTips } from "@/components/ui/tooltip";
 import { formatNumber, t } from "@/lib/i18n";
-import { cn } from "@/lib/utils";
+import { cn, pinnedCell } from "@/lib/utils";
 
 export interface Column<T> {
   id: string;
@@ -178,10 +178,7 @@ export function nextRow(key: string, current: number, count: number): number | n
 /** A Ket ID ("dsh_01J…"), as opposed to a row key made of a name or an index. */
 const KET_ID = /^[a-z]{2,8}_[0-9A-Za-z]{6,}$/;
 
-// cells scrolled under a pinned one fade out instead of being cut
-const PINNED =
-  "sticky before:pointer-events-none before:absolute before:inset-y-0 before:-start-3 before:w-3 before:bg-inherit before:mask-l-from-0% rtl:before:mask-l-from-100% rtl:before:mask-r-from-0%";
-const MENU_CELL = cn(PINNED, "end-0 w-10 min-w-10 max-w-10 px-1 text-end last:pe-2");
+const MENU_CELL = cn(pinnedCell, "end-0 w-10 min-w-10 max-w-10 px-1 text-end last:pe-2");
 
 export function DataGrid<T>({
   id,
@@ -664,7 +661,7 @@ export function DataGrid<T>({
                                       "w-full min-w-48 max-w-0 truncate font-medium"
                                     : "max-w-80 truncate",
                                 c.sticky && [
-                                  PINNED,
+                                  pinnedCell,
                                   "bg-card [tr:hover>&]:bg-muted [tr:focus-visible>&]:bg-muted",
                                   hasMenu ? "end-10" : "end-0",
                                 ],

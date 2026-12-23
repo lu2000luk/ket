@@ -76,7 +76,7 @@ function Timings({ log, trace }: { log: EdgeHttpLog; trace: RequestTrace | null 
               log.edge_kind === "cloudflare" ? "reqtrace.cf.origin" : "reqtrace.edge.upstream",
             ),
             us: log.upstream_ms * 1000,
-            fill: `color-mix(in oklch, ${categoryColor("edge")} 60%, var(--card))`,
+            fill: `color-mix(in oklab, ${categoryColor("edge")} 60%, var(--card))`,
           },
         ]),
     ...(trace
