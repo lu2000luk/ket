@@ -40,6 +40,8 @@ const SHOWN_IN: Record<string, string[]> = {
   railway_oauth: ["railway"],
   railway_autoscale: ["railway_scale"],
   integrations: ["railway"],
+  // a Tail Worker is a destination, and its Workers show it
+  cloudflare_tail: ["cloudflare_destinations", "cloudflare_workers"],
 };
 // results of analytics runs, not definitions: a save must not re-run a (possibly minutes-long) query
 const COMPUTE = new Set([
