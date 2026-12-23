@@ -1,0 +1,30 @@
+{
+  "description": "Recorded model answers of eval case legal/legal_explain_document (22 §17, #429).",
+  "source": "handwritten, 2026-12-23",
+  "upstream_responses": [
+    {
+      "status": 200,
+      "body": {
+        "id": "chatcmpl-eval-1",
+        "object": "chat.completion",
+        "created": 0,
+        "model": "gpt-mock",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "{\"summary\": \"Both sides keep each other's secrets for a year and owe at most EUR 100,000.\", \"explanation\": [{\"clause\": \"1. Term\", \"quote\": \"This agreement binds Acme Ltd and Example GmbH for 12 months.\", \"text\": \"The duties last one year.\"}, {\"clause\": \"2. Liability\", \"quote\": \"Each party's liability is limited to EUR 100,000.\", \"text\": \"Neither side can be made to pay more than EUR 100,000.\"}], \"confidence\": 0.92}"
+            },
+            "finish_reason": "stop"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 1200,
+          "completion_tokens": 80,
+          "total_tokens": 1280
+        }
+      }
+    }
+  ]
+}

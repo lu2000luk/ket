@@ -1,0 +1,79 @@
+{
+  "id": "legal_review_docx",
+  "category": "legal",
+  "op": "legal_assist.run",
+  "input": {
+    "task": "review",
+    "document_id": "$document"
+  },
+  "template": {
+    "default_locale": "en",
+    "locales": {
+      "en": {
+        "title": "Mutual NDA",
+        "body": "# Mutual NDA\n\n## 1. Term\n\nThis agreement binds {{ owner.legal_name }} and {{ party.legal_name }} for {{ vars.months }} months.\n\n## 2. Liability\n\nEach party's liability is limited to EUR 100,000.\n\n{% signature \"owner\" %}\n\n{% signature \"party\" %}\n"
+      }
+    },
+    "vars_schema": {
+      "type": "object",
+      "properties": {
+        "months": {
+          "type": "integer",
+          "title": "Term in months"
+        }
+      }
+    },
+    "filled_by": {
+      "months": "owner"
+    }
+  },
+  "party": {
+    "legal_name": "Example GmbH",
+    "address": "Berlin",
+    "country": "DE",
+    "signatory": {
+      "name": "Max Muster",
+      "title": "CEO",
+      "email": "max@example.com"
+    }
+  },
+  "document": {
+    "vars": {
+      "months": 12
+    }
+  },
+  "docx": {
+    "document": "<w:p><w:r><w:t xml:space=\"preserve\">Mutual NDA</w:t></w:r></w:p><w:p><w:r><w:t xml:space=\"preserve\">1. Term</w:t></w:r></w:p><w:p><w:r><w:t xml:space=\"preserve\">This agreement binds Acme Ltd and Example GmbH for 12 months.</w:t></w:r></w:p><w:p><w:r><w:t xml:space=\"preserve\">2. Liability</w:t></w:r></w:p><w:p><w:r><w:t xml:space=\"preserve\">Each party's liability is </w:t></w:r><w:del w:id=\"1\" w:author=\"C\"><w:r><w:delText xml:space=\"preserve\">limited to EUR 100,000</w:delText></w:r></w:del><w:ins w:id=\"2\" w:author=\"C\"><w:r><w:t xml:space=\"preserve\">unlimited</w:t></w:r></w:ins><w:r><w:t xml:space=\"preserve\">.</w:t></w:r><w:r><w:commentReference w:id=\"0\"/></w:r></w:p><w:p><w:r><w:t xml:space=\"preserve\">3. Penalty</w:t></w:r></w:p><w:p><w:r><w:t xml:space=\"preserve\">Acme Ltd pays EUR 50,000 for each breach.</w:t></w:r></w:p>",
+    "comments": "<w:comment w:id=\"0\" w:author=\"C\"><w:p><w:r><w:t xml:space=\"preserve\">Our policy</w:t></w:r></w:p></w:comment>"
+  },
+  "expect": {
+    "output": {
+      "status": "ok",
+      "repaired": true,
+      "risk": "high",
+      "revisions": 2,
+      "deviations": [
+        {
+          "clause": "2. Liability",
+          "risk": "high",
+          "change": "changed",
+          "verified": true,
+          "suggestion": "Restore the cap; offer EUR 250,000."
+        },
+        {
+          "clause": "3. Penalty",
+          "risk": "medium",
+          "change": "added",
+          "ours": null,
+          "verified": true
+        }
+      ]
+    },
+    "model_calls": 2,
+    "prompt_contains": [
+      "[-limited to EUR 100,000-]{+unlimited+}",
+      "[comment: Our policy]",
+      "a quote is not in its text"
+    ]
+  }
+}
