@@ -59,6 +59,7 @@ import { Route as AdminRequestsSettingsRouteImport } from './routes/admin.reques
 import { Route as OrgProjectEnvIndexRouteImport } from './routes/$org.$project.$env.index'
 import { Route as OrgProjectEnvSplatRouteImport } from './routes/$org.$project.$env.$'
 import { Route as OrgProjectEnvAlertsRouteImport } from './routes/$org.$project.$env.alerts'
+import { Route as OrgProjectEnvAnnotationsRouteImport } from './routes/$org.$project.$env.annotations'
 import { Route as OrgProjectEnvConfigsRouteImport } from './routes/$org.$project.$env.configs'
 import { Route as OrgProjectEnvDebugArtifactsRouteImport } from './routes/$org.$project.$env.debug-artifacts'
 import { Route as OrgProjectEnvGitRouteImport } from './routes/$org.$project.$env.git'
@@ -149,6 +150,7 @@ import { Route as OrgProjectEnvRevenueIndexRouteImport } from './routes/$org.$pr
 import { Route as OrgProjectEnvRevenueExploreRouteImport } from './routes/$org.$project.$env.revenue.explore'
 import { Route as OrgProjectEnvScriptsIndexRouteImport } from './routes/$org.$project.$env.scripts.index'
 import { Route as OrgProjectEnvScriptsScriptIdRouteImport } from './routes/$org.$project.$env.scripts.$scriptId'
+import { Route as OrgProjectEnvSettingsAnnotationsRouteImport } from './routes/$org.$project.$env.settings.annotations'
 import { Route as OrgProjectEnvSettingsAutomationRouteImport } from './routes/$org.$project.$env.settings.automation'
 import { Route as OrgProjectEnvSettingsBackupsRouteImport } from './routes/$org.$project.$env.settings.backups'
 import { Route as OrgProjectEnvSettingsCrashAlertsRouteImport } from './routes/$org.$project.$env.settings.crash-alerts'
@@ -501,6 +503,12 @@ const OrgProjectEnvAlertsRoute = OrgProjectEnvAlertsRouteImport.update({
   path: '/alerts',
   getParentRoute: () => OrgProjectEnvRoute,
 } as any)
+const OrgProjectEnvAnnotationsRoute =
+  OrgProjectEnvAnnotationsRouteImport.update({
+    id: '/annotations',
+    path: '/annotations',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
 const OrgProjectEnvConfigsRoute = OrgProjectEnvConfigsRouteImport.update({
   id: '/configs',
   path: '/configs',
@@ -1016,6 +1024,12 @@ const OrgProjectEnvScriptsScriptIdRoute =
   OrgProjectEnvScriptsScriptIdRouteImport.update({
     id: '/scripts/$scriptId',
     path: '/scripts/$scriptId',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvSettingsAnnotationsRoute =
+  OrgProjectEnvSettingsAnnotationsRouteImport.update({
+    id: '/settings/annotations',
+    path: '/settings/annotations',
     getParentRoute: () => OrgProjectEnvRoute,
   } as any)
 const OrgProjectEnvSettingsAutomationRoute =
@@ -1671,6 +1685,7 @@ export interface FileRoutesByFullPath {
   '/admin/requests/': typeof AdminRequestsIndexRoute
   '/$org/$project/$env/$': typeof OrgProjectEnvSplatRoute
   '/$org/$project/$env/alerts': typeof OrgProjectEnvAlertsRoute
+  '/$org/$project/$env/annotations': typeof OrgProjectEnvAnnotationsRoute
   '/$org/$project/$env/configs': typeof OrgProjectEnvConfigsRoute
   '/$org/$project/$env/debug-artifacts': typeof OrgProjectEnvDebugArtifactsRoute
   '/$org/$project/$env/git': typeof OrgProjectEnvGitRoute
@@ -1740,6 +1755,7 @@ export interface FileRoutesByFullPath {
   '/$org/$project/$env/requests/settings': typeof OrgProjectEnvRequestsSettingsRoute
   '/$org/$project/$env/revenue/explore': typeof OrgProjectEnvRevenueExploreRoute
   '/$org/$project/$env/scripts/$scriptId': typeof OrgProjectEnvScriptsScriptIdRouteWithChildren
+  '/$org/$project/$env/settings/annotations': typeof OrgProjectEnvSettingsAnnotationsRoute
   '/$org/$project/$env/settings/automation': typeof OrgProjectEnvSettingsAutomationRoute
   '/$org/$project/$env/settings/backups': typeof OrgProjectEnvSettingsBackupsRoute
   '/$org/$project/$env/settings/crash-alerts': typeof OrgProjectEnvSettingsCrashAlertsRoute
@@ -1909,6 +1925,7 @@ export interface FileRoutesByTo {
   '/admin/requests': typeof AdminRequestsIndexRoute
   '/$org/$project/$env/$': typeof OrgProjectEnvSplatRoute
   '/$org/$project/$env/alerts': typeof OrgProjectEnvAlertsRoute
+  '/$org/$project/$env/annotations': typeof OrgProjectEnvAnnotationsRoute
   '/$org/$project/$env/configs': typeof OrgProjectEnvConfigsRoute
   '/$org/$project/$env/debug-artifacts': typeof OrgProjectEnvDebugArtifactsRoute
   '/$org/$project/$env/git': typeof OrgProjectEnvGitRoute
@@ -1974,6 +1991,7 @@ export interface FileRoutesByTo {
   '/$org/$project/$env/requests/$requestId': typeof OrgProjectEnvRequestsRequestIdRoute
   '/$org/$project/$env/requests/settings': typeof OrgProjectEnvRequestsSettingsRoute
   '/$org/$project/$env/revenue/explore': typeof OrgProjectEnvRevenueExploreRoute
+  '/$org/$project/$env/settings/annotations': typeof OrgProjectEnvSettingsAnnotationsRoute
   '/$org/$project/$env/settings/automation': typeof OrgProjectEnvSettingsAutomationRoute
   '/$org/$project/$env/settings/backups': typeof OrgProjectEnvSettingsBackupsRoute
   '/$org/$project/$env/settings/crash-alerts': typeof OrgProjectEnvSettingsCrashAlertsRoute
@@ -2149,6 +2167,7 @@ export interface FileRoutesById {
   '/admin/requests/': typeof AdminRequestsIndexRoute
   '/$org/$project/$env/$': typeof OrgProjectEnvSplatRoute
   '/$org/$project/$env/alerts': typeof OrgProjectEnvAlertsRoute
+  '/$org/$project/$env/annotations': typeof OrgProjectEnvAnnotationsRoute
   '/$org/$project/$env/configs': typeof OrgProjectEnvConfigsRoute
   '/$org/$project/$env/debug-artifacts': typeof OrgProjectEnvDebugArtifactsRoute
   '/$org/$project/$env/git': typeof OrgProjectEnvGitRoute
@@ -2218,6 +2237,7 @@ export interface FileRoutesById {
   '/$org/$project/$env/requests/settings': typeof OrgProjectEnvRequestsSettingsRoute
   '/$org/$project/$env/revenue/explore': typeof OrgProjectEnvRevenueExploreRoute
   '/$org/$project/$env/scripts/$scriptId': typeof OrgProjectEnvScriptsScriptIdRouteWithChildren
+  '/$org/$project/$env/settings/annotations': typeof OrgProjectEnvSettingsAnnotationsRoute
   '/$org/$project/$env/settings/automation': typeof OrgProjectEnvSettingsAutomationRoute
   '/$org/$project/$env/settings/backups': typeof OrgProjectEnvSettingsBackupsRoute
   '/$org/$project/$env/settings/crash-alerts': typeof OrgProjectEnvSettingsCrashAlertsRoute
@@ -2394,6 +2414,7 @@ export interface FileRouteTypes {
     | '/admin/requests/'
     | '/$org/$project/$env/$'
     | '/$org/$project/$env/alerts'
+    | '/$org/$project/$env/annotations'
     | '/$org/$project/$env/configs'
     | '/$org/$project/$env/debug-artifacts'
     | '/$org/$project/$env/git'
@@ -2463,6 +2484,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/requests/settings'
     | '/$org/$project/$env/revenue/explore'
     | '/$org/$project/$env/scripts/$scriptId'
+    | '/$org/$project/$env/settings/annotations'
     | '/$org/$project/$env/settings/automation'
     | '/$org/$project/$env/settings/backups'
     | '/$org/$project/$env/settings/crash-alerts'
@@ -2632,6 +2654,7 @@ export interface FileRouteTypes {
     | '/admin/requests'
     | '/$org/$project/$env/$'
     | '/$org/$project/$env/alerts'
+    | '/$org/$project/$env/annotations'
     | '/$org/$project/$env/configs'
     | '/$org/$project/$env/debug-artifacts'
     | '/$org/$project/$env/git'
@@ -2697,6 +2720,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/requests/$requestId'
     | '/$org/$project/$env/requests/settings'
     | '/$org/$project/$env/revenue/explore'
+    | '/$org/$project/$env/settings/annotations'
     | '/$org/$project/$env/settings/automation'
     | '/$org/$project/$env/settings/backups'
     | '/$org/$project/$env/settings/crash-alerts'
@@ -2871,6 +2895,7 @@ export interface FileRouteTypes {
     | '/admin/requests/'
     | '/$org/$project/$env/$'
     | '/$org/$project/$env/alerts'
+    | '/$org/$project/$env/annotations'
     | '/$org/$project/$env/configs'
     | '/$org/$project/$env/debug-artifacts'
     | '/$org/$project/$env/git'
@@ -2940,6 +2965,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/requests/settings'
     | '/$org/$project/$env/revenue/explore'
     | '/$org/$project/$env/scripts/$scriptId'
+    | '/$org/$project/$env/settings/annotations'
     | '/$org/$project/$env/settings/automation'
     | '/$org/$project/$env/settings/backups'
     | '/$org/$project/$env/settings/crash-alerts'
@@ -3430,6 +3456,13 @@ declare module '@tanstack/react-router' {
       path: '/alerts'
       fullPath: '/$org/$project/$env/alerts'
       preLoaderRoute: typeof OrgProjectEnvAlertsRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/annotations': {
+      id: '/$org/$project/$env/annotations'
+      path: '/annotations'
+      fullPath: '/$org/$project/$env/annotations'
+      preLoaderRoute: typeof OrgProjectEnvAnnotationsRouteImport
       parentRoute: typeof OrgProjectEnvRoute
     }
     '/$org/$project/$env/configs': {
@@ -4060,6 +4093,13 @@ declare module '@tanstack/react-router' {
       path: '/scripts/$scriptId'
       fullPath: '/$org/$project/$env/scripts/$scriptId'
       preLoaderRoute: typeof OrgProjectEnvScriptsScriptIdRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/settings/annotations': {
+      id: '/$org/$project/$env/settings/annotations'
+      path: '/settings/annotations'
+      fullPath: '/$org/$project/$env/settings/annotations'
+      preLoaderRoute: typeof OrgProjectEnvSettingsAnnotationsRouteImport
       parentRoute: typeof OrgProjectEnvRoute
     }
     '/$org/$project/$env/settings/automation': {
@@ -4896,6 +4936,7 @@ const OrgProjectEnvScriptsScriptIdRouteWithChildren =
 interface OrgProjectEnvRouteChildren {
   OrgProjectEnvSplatRoute: typeof OrgProjectEnvSplatRoute
   OrgProjectEnvAlertsRoute: typeof OrgProjectEnvAlertsRoute
+  OrgProjectEnvAnnotationsRoute: typeof OrgProjectEnvAnnotationsRoute
   OrgProjectEnvConfigsRoute: typeof OrgProjectEnvConfigsRoute
   OrgProjectEnvDebugArtifactsRoute: typeof OrgProjectEnvDebugArtifactsRoute
   OrgProjectEnvGitRoute: typeof OrgProjectEnvGitRoute
@@ -4960,6 +5001,7 @@ interface OrgProjectEnvRouteChildren {
   OrgProjectEnvRequestsSettingsRoute: typeof OrgProjectEnvRequestsSettingsRoute
   OrgProjectEnvRevenueExploreRoute: typeof OrgProjectEnvRevenueExploreRoute
   OrgProjectEnvScriptsScriptIdRoute: typeof OrgProjectEnvScriptsScriptIdRouteWithChildren
+  OrgProjectEnvSettingsAnnotationsRoute: typeof OrgProjectEnvSettingsAnnotationsRoute
   OrgProjectEnvSettingsAutomationRoute: typeof OrgProjectEnvSettingsAutomationRoute
   OrgProjectEnvSettingsBackupsRoute: typeof OrgProjectEnvSettingsBackupsRoute
   OrgProjectEnvSettingsCrashAlertsRoute: typeof OrgProjectEnvSettingsCrashAlertsRoute
@@ -5062,6 +5104,7 @@ interface OrgProjectEnvRouteChildren {
 const OrgProjectEnvRouteChildren: OrgProjectEnvRouteChildren = {
   OrgProjectEnvSplatRoute: OrgProjectEnvSplatRoute,
   OrgProjectEnvAlertsRoute: OrgProjectEnvAlertsRoute,
+  OrgProjectEnvAnnotationsRoute: OrgProjectEnvAnnotationsRoute,
   OrgProjectEnvConfigsRoute: OrgProjectEnvConfigsRoute,
   OrgProjectEnvDebugArtifactsRoute: OrgProjectEnvDebugArtifactsRoute,
   OrgProjectEnvGitRoute: OrgProjectEnvGitRoute,
@@ -5137,6 +5180,7 @@ const OrgProjectEnvRouteChildren: OrgProjectEnvRouteChildren = {
   OrgProjectEnvRevenueExploreRoute: OrgProjectEnvRevenueExploreRoute,
   OrgProjectEnvScriptsScriptIdRoute:
     OrgProjectEnvScriptsScriptIdRouteWithChildren,
+  OrgProjectEnvSettingsAnnotationsRoute: OrgProjectEnvSettingsAnnotationsRoute,
   OrgProjectEnvSettingsAutomationRoute: OrgProjectEnvSettingsAutomationRoute,
   OrgProjectEnvSettingsBackupsRoute: OrgProjectEnvSettingsBackupsRoute,
   OrgProjectEnvSettingsCrashAlertsRoute: OrgProjectEnvSettingsCrashAlertsRoute,
