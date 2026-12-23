@@ -233,7 +233,6 @@ export const shareShots: Shot[] = [
       { click: "Embed" },
       { fill: "Allowed origins", value: "https://admin.example.com, https://*.example.com" },
       { click: "Require signed URLs", role: "switch" },
-      { click: "Create embed" },
     ],
   },
   {

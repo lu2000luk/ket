@@ -437,6 +437,8 @@ const invocationDetailOps: Record<string, Fixture> = {
 };
 
 const gitOps: Record<string, Fixture> = {
+  "git_source.get": { source: null },
+  "git_source.migration_status": { migration: null, plan: null },
   "git_repos.get": {
     default_branch: "main",
     envs: [{ slug: "production", branch: "env/production", head: HEAD, deployed: HEAD, ahead: 0 }],

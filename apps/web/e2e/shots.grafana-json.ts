@@ -279,6 +279,6 @@ export const GRAFANA_JSON_SHOTS: Shot[] = [
     name: "empty",
     route: list,
     ops: { ...ops, "dashboards.list": { dashboards: [], next: null } },
-    waitFor: "Import Grafana dashboard",
+    waitFor: "No dashboards yet",
   },
 ];
