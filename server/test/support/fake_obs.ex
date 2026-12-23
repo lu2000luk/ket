@@ -19,19 +19,21 @@ defmodule Ket.Test.FakeObs do
   `Authorization: Bearer <key>` when started with a key. `rate_limit(f, n)` makes the next `n` GETs answer 429
   with `Retry-After: 0`; `requests(f)` lists `{path, query}` of the GETs.
 
-  `start(data, key, vendor)` answers as one of the vendors of `Ket.Test.FakeObsVendors` (#398) instead: its paths, its
+  `start(data, key, vendor)` answers as one of the vendors of `Ket.Test.FakeObsVendors` (#398) or
+  `Ket.Test.FakeObsSaas` (#399) instead: its paths, its
   auth headers, reads by POST (listed in `requests/1` as `{path, body}`); OTLP export paths are still `posts/1`.
   """
   use Boundary, check: [in: false, out: false]
   import Plug.Conn
 
   alias Ket.Integrations.Obs.{Otlp, Wire}
-  alias Ket.Test.FakeObsVendors
+  alias Ket.Test.{FakeObsSaas, FakeObsVendors}
 
   def start(data \\ %{}, key \\ nil, vendor \\ nil) do
     st = %{
       vendor: vendor,
       retry_after: 0,
+      cut: nil,
       spans: data[:spans] || [],
       logs: data[:logs] || [],
       samples: data[:samples] || [],
@@ -72,6 +74,9 @@ defmodule Ket.Test.FakeObs do
   def rate_limit(%{agent: a}, n, retry_after \\ 0),
     do: Agent.update(a, &%{&1 | limited: n, retry_after: retry_after})
 
+  @doc "Reads of traces, logs and Grail metrics over more than `ms` answer half of their rows, marked as partial (#399)."
+  def cut(%{agent: a}, ms), do: Agent.update(a, &%{&1 | cut: ms})
+
   def requests(%{agent: a}), do: Agent.get(a, &Enum.reverse(&1.requests))
   def posts(%{agent: a}), do: Agent.get(a, &Enum.reverse(&1.posts))
 
@@ -104,9 +109,9 @@ defmodule Ket.Test.FakeObs do
   end
 
   defp answer(conn, body, st, agent) do
-    asked = if body == "", do: conn.query_params, else: Jason.decode!(body)
+    asked = asked(body, conn)
     Agent.update(agent, &%{&1 | requests: [{conn.request_path, asked} | &1.requests]})
-    answer = if st.vendor, do: FakeObsVendors.reply(st.vendor, conn, asked, st), else: :pass
+    answer = if st.vendor, do: vendor(st).reply(st.vendor, conn, asked, st), else: :pass
 
     case if(answer == :pass, do: reply(conn.path_info, conn.query_params, st), else: answer) do
       {:ok, body} ->
@@ -123,17 +128,31 @@ defmodule Ket.Test.FakeObs do
     end
   end
 
+  # a POST's JSON, or its text (SQL)
+  defp asked("", conn), do: conn.query_params
+
+  defp asked(body, _conn) do
+    case Jason.decode(body) do
+      {:ok, json} -> json
+      _ -> body
+    end
+  end
+
+  defp vendor(st), do: if(FakeObsSaas.vendor?(st.vendor), do: FakeObsSaas, else: FakeObsVendors)
+
   # an unauthenticated POST of a first kind stays a 401; a vendor's export headers are checked by the goldens
   defp export?(%{method: "POST"} = conn, %{vendor: nil} = st),
     do: st.key == nil or authorized?(conn, st)
 
   defp export?(conn, _st),
-    do: conn.method == "POST" and conn.request_path =~ ~r{/v1/(traces|logs|metrics)\z}
+    do:
+      conn.method == "POST" and
+        conn.request_path =~ ~r{/(v1/(traces|logs|metrics)|api/v2/(logs|series))\z}
 
   defp authorized?(conn, %{vendor: nil} = st),
     do: get_req_header(conn, "authorization") == ["Bearer " <> st.key]
 
-  defp authorized?(conn, st), do: FakeObsVendors.authorized?(st.vendor, conn, st.key)
+  defp authorized?(conn, st), do: vendor(st).authorized?(st.vendor, conn, st.key)
 
   @doc "A Tempo or Prometheus read below a vendor's prefix."
   def compatible(path_info, params, st), do: reply(path_info, params, st)

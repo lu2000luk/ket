@@ -907,7 +907,7 @@ Get the push guide of an observability kind. Permission `integrations:read`, ris
 | `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
 | `env_id` | string | yes | Environment id (`env_...`) |
 | `integration` | string |  | an observability install (id or name): its URLs fill the vendor side |
-| `kind` | string |  | an observability kind (integrations.kinds with a `matrix`: jaeger, zipkin, tempo, loki, prometheus, openobserve, signoz, uptrace, hyperdx, otel_clickhouse, elastic_apm), without an install |
+| `kind` | string |  | an observability kind (integrations.kinds with a `matrix`: jaeger, zipkin, tempo, loki, prometheus, openobserve, signoz, uptrace, hyperdx, otel_clickhouse, elastic_apm, datadog, honeycomb, newrelic, axiom, grafana_cloud, dynatrace, betterstack), without an install |
 | `mint_key` | boolean |  | mint an ingest-only secret key (surfaces: sdk) for the guide instead of a placeholder; needs keys:write |
 | `signals` | "traces" \| "logs" \| "metrics"[] |  | default: every signal the kind receives |
 

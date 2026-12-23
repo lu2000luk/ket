@@ -3,8 +3,9 @@ defmodule Ket.Integrations.Kinds do
   The kinds catalog (12 §2.3): every `Ket.Integrations.Kind` module Ket ships, by key. Later rows add theirs here
   (#232 alert channels, #233 script sources, #238 OTLP export, #239 Grafana, #241 Prometheus/Loki/Tempo data sources,
   #397 Jaeger/Zipkin observability kinds, #398 the open-source ones: OpenObserve, SigNoz, Uptrace, HyperDX,
-  ClickHouse with the Collector's schema and Elastic APM, #242 Cap, #243 to #245 analytics
-  imports, #247 Uptime Kuma and the Alertmanager receiver, R-31 backup targets, R-32 forges and form platforms (`google_forms`, `typeform`, `tally`, `jotform`, `surveymonkey`,
+  ClickHouse with the Collector's schema and Elastic APM, #399 the SaaS ones: Datadog, Honeycomb, New Relic, Axiom,
+  Grafana Cloud, Dynatrace and Better Stack, #242 Cap, #243 to #245 analytics imports,
+  #247 Uptime Kuma and the Alertmanager receiver, R-31 backup targets, R-32 forges and form platforms (`google_forms`, `typeform`, `tally`, `jotform`, `surveymonkey`,
   `formbricks`, `limesurvey`, `fillout`, `form_webhook`),
   R-41 ad spend: `google_ads`, `meta_ads`, `linkedin_ads`; R-46 `railway`; R-47 `cloudflare`). `config :ket, Ket.Integrations,
   kinds: %{"key" => Module}` adds kinds (tests).
@@ -54,6 +55,13 @@ defmodule Ket.Integrations.Kinds do
     "hyperdx" => Obs.HyperDX,
     "otel_clickhouse" => Obs.OtelClickHouse,
     "elastic_apm" => Obs.ElasticAPM,
+    "datadog" => Obs.Datadog,
+    "honeycomb" => Obs.Honeycomb,
+    "newrelic" => Obs.NewRelic,
+    "axiom" => Obs.Axiom,
+    "grafana_cloud" => Obs.GrafanaCloud,
+    "dynatrace" => Obs.Dynatrace,
+    "betterstack" => Obs.BetterStack,
     "posthog" => Ket.Integrations.Kinds.PostHog,
     "cap" => Ket.Integrations.Kinds.Cap,
     "uptime_kuma" => Ket.Integrations.Kinds.UptimeKuma,

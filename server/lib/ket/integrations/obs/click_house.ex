@@ -358,7 +358,11 @@ defmodule Ket.Integrations.Obs.ClickHouse do
         read(inst, "traces", conds, n, dir, defaults)
       end,
       fn ids, from, to, n ->
-        ids |> Enum.chunk_every(@ids) |> whole(inst, time("Timestamp", from, to), n, defaults)
+        time = time("Timestamp", from, to)
+
+        Common.whole(ids, @ids, n, fn ids, n ->
+          read(inst, "traces", ["TraceId IN (#{strings(ids)})" | time], n, "ASC", defaults)
+        end)
       end
     )
   end
@@ -434,19 +438,6 @@ defmodule Ket.Integrations.Obs.ClickHouse do
 
   def query(_inst, _q, _defaults),
     do: {:error, "this kind answers normalized queries (Ket.Obs.Query)"}
-
-  # every span of the traces, up to `n`
-  defp whole(chunks, inst, time, n, defaults) do
-    Enum.reduce_while(chunks, {:ok, [], false}, fn ids, {:ok, acc, _more?} ->
-      conds = ["TraceId IN (#{strings(ids)})" | time]
-
-      case read(inst, "traces", conds, n - length(acc), "ASC", defaults) do
-        {:ok, spans, false} -> {:cont, {:ok, acc ++ spans, false}}
-        {:ok, spans, true} -> {:halt, {:ok, acc ++ spans, true}}
-        failure -> {:halt, failure}
-      end
-    end)
-  end
 
   defp values(inst, value, from, conds) do
     sql =

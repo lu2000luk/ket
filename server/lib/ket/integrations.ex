@@ -76,6 +76,7 @@ defmodule Ket.Integrations do
       Jobs.Run
     ]
 
+  import Cachex.Spec, only: [hook: 1]
   import Ecto.Query, only: [from: 2, lock: 2]
 
   require Logger
@@ -110,9 +111,16 @@ defmodule Ket.Integrations do
   def jobs,
     do: [queues: [integrations: 5], crontab: [Health.cron(), Pull.cron(), Heartbeat.cron()]]
 
-  @doc "Children of every node: the annotations listener on the internal event bus (12 §7.4)."
+  @doc "Children of every node: the annotations listener on the internal event bus (12 §7.4), the vendor lookup cache."
   def child_specs,
-    do: [%{id: Annotations, start: {Annotations, :attach, []}, restart: :temporary}]
+    do: [
+      %{id: Annotations, start: {Annotations, :attach, []}, restart: :temporary},
+      Supervisor.child_spec(
+        {Cachex,
+         [Obs.cache(), [hooks: [hook(module: Cachex.Limit.Scheduled, args: {1000, [], []})]]]},
+        id: Obs.cache()
+      )
+    ]
 
   @doc """
   Queues an annotation of `kind` (`deploys`, `flags`, `releases`, `experiments`, `incidents`) for the

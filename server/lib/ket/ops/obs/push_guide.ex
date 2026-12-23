@@ -24,7 +24,8 @@ defmodule Ket.Ops.Obs.PushGuide do
           type: :string,
           description:
             "an observability kind (integrations.kinds with a `matrix`: jaeger, zipkin, tempo, loki, prometheus, " <>
-              "openobserve, signoz, uptrace, hyperdx, otel_clickhouse, elastic_apm), without an install"
+              "openobserve, signoz, uptrace, hyperdx, otel_clickhouse, elastic_apm, datadog, honeycomb, newrelic, axiom, " <>
+              "grafana_cloud, dynatrace, betterstack), without an install"
         },
         signals: %Schema{
           type: :array,
@@ -77,8 +78,9 @@ defmodule Ket.Ops.Obs.PushGuide do
     summary: "Get the push guide of an observability kind",
     description: """
     Returns ready-to-paste configuration that sends the same traces, logs and metrics to a vendor (jaeger, zipkin,
-    tempo, loki, prometheus, openobserve, signoz, uptrace, hyperdx, otel_clickhouse, elastic_apm) and to this environment's OTLP receiver: an OpenTelemetry Collector config and a
-    Grafana Alloy config with both exporters in the same pipelines, the OTEL_EXPORTER_OTLP_* variables for SDK
+    tempo, loki, prometheus, openobserve, signoz, uptrace, hyperdx, otel_clickhouse, elastic_apm, datadog, honeycomb,
+    newrelic, axiom, grafana_cloud, dynatrace, betterstack) and to this environment's OTLP receiver: an OpenTelemetry
+    Collector config and a Grafana Alloy config with both exporters in the same pipelines, the OTEL_EXPORTER_OTLP_* variables for SDK
     dual shipping, and vendor notes. Give an install (`integration`, its URLs fill the vendor side) or a `kind`.
     The key is a placeholder unless `mint_key` is true: then an ingest-only secret key (surfaces: sdk) is minted
     and returned once (needs keys:write; not available to models).
