@@ -19,10 +19,7 @@
       }
     },
     "model_calls": 2,
-    "prompt_contains": [
-      "owner.* (legal_name",
-      "does not declare"
-    ],
+    "prompt_contains": ["owner.* (legal_name", "does not declare"],
     "after": [
       {
         "op": "legal_templates.get",

@@ -132,7 +132,7 @@ defmodule Ket.Ops.Peering.Calls do
       {:error,
        Error.new(
          :forbidden,
-         "a script asks another Ket instance through its ketPeers capability: use utils.ket.connect(name).insights.query instead of source",
+         "a script asks another Ket instance through its ketPeers capability: leave out source and use utils.ket.connect(name).op(\"insights.query\", { ... })",
          %{reason: "peer_source"}
        )}
 

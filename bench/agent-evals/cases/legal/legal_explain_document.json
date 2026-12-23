@@ -60,13 +60,7 @@
       "masked": true
     },
     "model_calls": 1,
-    "prompt_contains": [
-      "an engineer",
-      "•••"
-    ],
-    "prompt_excludes": [
-      "Max Muster",
-      "max@example.com"
-    ]
+    "prompt_contains": ["an engineer", "•••"],
+    "prompt_excludes": ["Max Muster", "max@example.com"]
   }
 }

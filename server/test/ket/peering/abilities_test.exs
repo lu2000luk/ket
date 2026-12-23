@@ -336,7 +336,13 @@ defmodule Ket.Peering.AbilitiesTest do
     assert {:error, %{code: :forbidden}} = Calls.insight(partner, source, ast, target: target)
 
     # nor does a script reach a peer past its ketPeers grant
-    script = %Actor{kind: :script, org_id: c.local.org, scopes: ["insights:read"], env_ids: [c.local.env]}
+    script = %Actor{
+      kind: :script,
+      org_id: c.local.org,
+      scopes: ["insights:read"],
+      env_ids: [c.local.env]
+    }
+
     assert {:error, %{code: :forbidden}} = Calls.insight(script, source, ast, target: target)
 
     # what cannot ask a peer says so instead of counting nothing

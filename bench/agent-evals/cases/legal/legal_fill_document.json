@@ -64,13 +64,8 @@
       }
     },
     "model_calls": 1,
-    "prompt_contains": [
-      "Example GmbH",
-      "[names hidden]"
-    ],
-    "prompt_excludes": [
-      "Max Muster"
-    ],
+    "prompt_contains": ["Example GmbH", "[names hidden]"],
+    "prompt_excludes": ["Max Muster"],
     "after": [
       {
         "op": "legal_documents.get",

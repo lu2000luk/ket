@@ -6,12 +6,7 @@
     "task": "summarize"
   },
   "published": "ket-subprocessors",
-  "providers_after": [
-    [
-      "oa",
-      "https://api.openai.com/v1"
-    ]
-  ],
+  "providers_after": [["oa", "https://api.openai.com/v1"]],
   "expect": {
     "output": {
       "status": "ok",
@@ -19,8 +14,6 @@
       "text": "We add OpenAI as a sub-processor: it answers AI requests of our product."
     },
     "model_calls": 2,
-    "prompt_contains": [
-      "does not name OpenAI"
-    ]
+    "prompt_contains": ["does not name OpenAI"]
   }
 }

@@ -155,7 +155,7 @@ All of these run live on the sharing instance and are read-only. `integration` i
 - **Insights:** `ket_peers.query` takes an insight as `insights.query` does and answers the same. Or name the other
   environment as the `source` of an insight here, `peer:<int_id>/<env_id>`: `insights.query`, saved insights and
   dashboard tiles then ask the other instance each time. `insights.sources` lists these sources, the insight editor has
-  them in its source picker.
+  them in its source picker. A script asks with `utils.ket.connect(name)` instead, which checks its `ketPeers` grant.
 - **SQL:** `ket_peers.sql` runs a SELECT, in KetQL or the SQL of the other side's analytics database. The share needs
   `sql: true` and `pii: "raw"`, because the values of a query cannot be masked. Only the views of the shared data kinds exist.
 - **Traces, logs and metrics:** the other instance is a source of the [federated queries](opentelemetry.md) here, named
