@@ -71,6 +71,17 @@ defmodule Ket.Ops.Integrations.Kinds do
               syncs: false,
               queries: false,
               matrix: nil,
+              vendor: %{
+                name: "Slack Technologies, LLC",
+                purpose: "alert notifications",
+                data: "alert titles, details and links, which can name a person",
+                country: "US",
+                location: nil,
+                mechanism: "sccs",
+                dpa_url: "https://slack.com/terms-of-service/data-processing",
+                hosts: [],
+                personal: true
+              },
               docs: "docs/admin/integrations/README.md"
             }
           ]

@@ -31,6 +31,7 @@ defmodule Ket.Integrations do
     deps: [
       Ket.Actor,
       Ket.Alerts,
+      Ket.Compliance,
       Ket.Connectors,
       Ket.Analytics,
       Ket.Egress,
@@ -51,6 +52,7 @@ defmodule Ket.Integrations do
       AdSpend,
       AdSpend.Versions,
       Annotations,
+      ComplianceSource,
       EnvOverride,
       Forms,
       Imports,
@@ -68,6 +70,7 @@ defmodule Ket.Integrations do
       Run,
       Schema,
       ScriptSource,
+      Vendors,
       Jobs.Annotate,
       Jobs.Health,
       Jobs.Heartbeat,
