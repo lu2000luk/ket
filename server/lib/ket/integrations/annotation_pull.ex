@@ -166,12 +166,17 @@ defmodule Ket.Integrations.AnnotationPull do
     if theirs == [] or st["claim"] != nil do
       :same
     else
-      ours = for {k, v} <- Sync.content(a, inst), base[k] != v, do: k
-      newer? = ms(a.updated_at) > (item["updated"] || 0)
-      take = if newer?, do: theirs -- ours, else: theirs
+      take = theirs -- kept(inst, a, item, base)
       if theirs -- take != [], do: Sync.queue(inst.id, a, %{})
       if take == [], do: :same, else: apply_edit(inst, a, st, remote, take)
     end
+  end
+
+  # the fields Ket changed since `base` too, when its edit is the later one
+  defp kept(inst, a, item, base) do
+    if ms(a.updated_at) > (item["updated"] || 0),
+      do: for({k, v} <- Sync.content(a, inst), base[k] != v, do: k),
+      else: []
   end
 
   defp apply_edit(inst, a, st, remote, take) do

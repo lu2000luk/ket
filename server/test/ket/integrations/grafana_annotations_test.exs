@@ -6,8 +6,8 @@ defmodule Ket.Integrations.GrafanaAnnotationsTest do
 
   import Ecto.Query, only: [from: 2]
 
-  alias Ket.{Integrations, Ops, Tenancy}
   alias Ket.Annotations.{Annotation, Auto}
+  alias Ket.{Integrations, Ops, Tenancy}
   alias Ket.Integrations.{AnnotationPull, Integration}
   alias Ket.Integrations.Jobs.{Annotate, Pull, Run}
   alias Ket.Integrations.Kinds.Grafana
@@ -90,10 +90,10 @@ defmodule Ket.Integrations.GrafanaAnnotationsTest do
 
     defp api(conn, "GET", ["api", "annotations"], _) do
       q = conn.query_string |> URI.query_decoder() |> Enum.to_list()
-      one = fn k -> Enum.find_value(q, fn {a, v} -> if a == k, do: v end) end
+      one = Map.new(q)
       tags = for {"tags", v} <- q, do: v
-      {from, to} = {int(one.("from")), int(one.("to"))}
-      dash = one.("dashboardUID")
+      {from, to} = {int(one["from"]), int(one["to"])}
+      dash = one["dashboardUID"]
 
       list =
         for r <- rows(),
@@ -102,7 +102,7 @@ defmodule Ket.Integrations.GrafanaAnnotationsTest do
             dash == nil or r["dashboardUID"] == dash,
             do: r
 
-      json(conn, 200, list |> Enum.sort_by(&(-&1["timeEnd"])) |> Enum.take(int(one.("limit"))))
+      json(conn, 200, list |> Enum.sort_by(&(-&1["timeEnd"])) |> Enum.take(int(one["limit"])))
     end
 
     defp api(conn, "GET", ["api", "annotations", id], _),
@@ -311,7 +311,7 @@ defmodule Ket.Integrations.GrafanaAnnotationsTest do
 
       push()
       assert [_, inc] = Enum.sort_by(FakeGrafana.rows(), & &1["text"])
-      assert inc["timeEnd"] - inc["time"] in 3_599_000..3_601_000
+      assert (inc["timeEnd"] - inc["time"]) in 3_599_000..3_601_000
     end
 
     test "a lost answer never duplicates; a failure keeps the job; notes on one dashboard stay in Ket",

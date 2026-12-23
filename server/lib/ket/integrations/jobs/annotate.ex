@@ -7,6 +7,8 @@ defmodule Ket.Integrations.Jobs.Annotate do
   """
   use Oban.Worker, queue: :integrations, max_attempts: 8
 
+  alias Ket.Integrations.Annotations
+
   @doc "Queues the push of a row (`args` `int`, `ann`, `env`, optional `delete`), unless one already waits."
   @spec row(map()) :: {:ok, Oban.Job.t()} | {:error, term()}
   def row(args) do
@@ -21,5 +23,5 @@ defmodule Ket.Integrations.Jobs.Annotate do
   def backoff(%Oban.Job{attempt: n}), do: min(trunc(:math.pow(2, n) * 5), 3_600)
 
   @impl Oban.Worker
-  def perform(%Oban.Job{args: args}), do: Ket.Integrations.Annotations.push(args)
+  def perform(%Oban.Job{args: args}), do: Annotations.push(args)
 end

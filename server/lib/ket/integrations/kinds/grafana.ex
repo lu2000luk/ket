@@ -43,7 +43,7 @@ defmodule Ket.Integrations.Kinds.Grafana do
       title: "Grafana",
       category: :observability,
       description:
-        "Grafana alerts in as incidents; annotations out; Ket data sources and generated dashboards pushed and kept in sync.",
+        "Grafana alerts in as incidents; chart annotations both ways; Ket data sources and generated dashboards pushed and kept in sync.",
       inbound: [scheme: :grafana],
       docs: "docs/admin/integrations/grafana.md"
     }
@@ -58,7 +58,7 @@ defmodule Ket.Integrations.Kinds.Grafana do
         "token" => %{
           "type" => "string",
           "title" => "Service account token",
-          "description" => "Editor role (annotations:create)",
+          "description" => "Editor role (annotations:read, create, write and delete)",
           "writeOnly" => true,
           "maxLength" => 512
         },

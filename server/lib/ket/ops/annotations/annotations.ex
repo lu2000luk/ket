@@ -304,7 +304,10 @@ defmodule Ket.Ops.Annotations.Update do
     t = opts[:target]
 
     patch =
-      input |> Op.params() |> Map.take(@fields) |> Map.merge(Op.nulls(opts, [:ends_at, :env_id, :url]))
+      input
+      |> Op.params()
+      |> Map.take(@fields)
+      |> Map.merge(Op.nulls(opts, [:ends_at, :env_id, :url]))
 
     with {:ok, a} <- Common.fetch(t, input.id),
          :ok <- editable(a),
