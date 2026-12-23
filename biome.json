@@ -34,6 +34,7 @@
       "!server/priv/openapi",
       "!server/priv/static/r",
       "!server/priv/static/dsr",
+      "!server/priv/static/legal",
       "!server/priv/static/sign",
       "!apps/web/e2e/dsr/pages.json",
       "!apps/web/e2e/legal/pages.json",

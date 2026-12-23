@@ -17,7 +17,7 @@ it("is the list the cookie policy of the server prints", () => {
 it("lists every name the SDK stores something under", () => {
   // `ket:${h}:s` → `ket:*:s`; the literals that look like one and are none
   const other =
-    /^ket(:probe|:consent.*|:flags:rules:.*|-ui:.*|_[sp]k_.*|-send:.*|_ui_preview|_ref|-(user|session|conversation|message)-.*|-edge|-node|-consent.*|:)$/;
+    /^ket(:probe|:consent.*|:flags:rules:.*|-ui:.*|_[sp]k_.*|-send:.*|_ui_preview|_ref|-(user|session|conversation|message)-.*|-edge(-ray)?|-node|-consent.*|:)$/;
   const found = [
     ...src.matchAll(/["`(^\s;)](ket[:_-](?:\$\{(?:[^{}`]|\$\{[^}]*\}|`)*?\}|[\w:-])*)/g),
   ]

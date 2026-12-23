@@ -54,28 +54,18 @@
     {
       "title": "Encryption",
       "gdpr": "Art 32(1)(a)",
-      "measures": [
-        "TLS on public listeners",
-        "personal data encrypted at rest"
-      ]
+      "measures": ["TLS on public listeners", "personal data encrypted at rest"]
     },
     {
       "title": "Integrity",
       "gdpr": "Art 32(1)(b)",
-      "measures": [
-        "changes are written to an audit log"
-      ]
+      "measures": ["changes are written to an audit log"]
     }
   ],
   "processing": {
     "nature": "collection, storage, analysis, display and deletion of data about the use of the services",
-    "data_subjects": [
-      "end users of the apps and websites that use the services"
-    ],
-    "data_categories": [
-      "product usage events and sessions",
-      "feedback sent by users"
-    ]
+    "data_subjects": ["end users of the apps and websites that use the services"],
+    "data_categories": ["product usage events and sessions", "feedback sent by users"]
   },
   "retention": [
     {

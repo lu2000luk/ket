@@ -1167,7 +1167,8 @@ function connect(peer, base = {}) {
             props: u.properties ?? {}
           };
         } catch (e) {
-          if (e instanceof KetError && e.code === "not_found") return null;
+          const there = e instanceof KetError ? e.details?.remote_details : void 0;
+          if (there?.field === "user" && e.code === "not_found") return null;
           throw e;
         }
       }
