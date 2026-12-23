@@ -65038,7 +65038,7 @@
         "readOnlyHint": true,
         "title": "List the federated observability sources"
       },
-      "description": "List the federated observability sources.\n\nLists the sources obs.query asks in this environment, in merge order: local (Ket's own traces, logs and\nmetrics), Ket peers (one source per environment they share), then every enabled observability integration whose provides include otel_federated\n(Tempo, Jaeger, Zipkin, Loki, Prometheus, ...), each with the signals it answers, its health and whether a\ntrace can be imported from it (obs.import_trace).\n\nRisk: read. Permission: analytics:read.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\"}",
+      "description": "List the federated observability sources.\n\nLists the sources obs.query asks in this environment, in merge order: local (Ket's own traces, logs and\nmetrics), Ket peers (one source per environment they share), then every enabled observability integration whose provides include otel_federated (its federated_signals setting narrows the signals)\n(Tempo, Jaeger, Zipkin, Loki, Prometheus, ...), each with the signals it answers, its health and whether a\ntrace can be imported from it (obs.import_trace).\n\nRisk: read. Permission: analytics:read.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\"}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -112704,9 +112704,9 @@
             "type": "array"
           },
           "source": {
-            "description": "which collector's events count (12 §9.4): sdk (Ket's SDKs), all, import:<kind> (posthog, umami, matomo) or one import integration `int_...`; default the environment's primary analytics source",
-            "maxLength": 64,
-            "pattern": "^(sdk|all|import:[a-z][a-z0-9_]{0,31}|int_[0-9a-z]{26})$",
+            "description": "which collector's events count (12 §9.4): sdk (Ket's SDKs), all, import:<kind> (posthog, umami, matomo), one import integration `int_...`, or a connected Ket instance (`peer:int_.../env_...`, asked live; `insights.sources` lists them); default the environment's primary analytics source",
+            "maxLength": 72,
+            "pattern": "^(sdk|all|import:[a-z][a-z0-9_]{0,31}|int_[0-9a-z]{26}|peer:int_[0-9a-z]{26}(/env_[0-9a-z]{26})?)$",
             "type": [
               "string",
               "null"
@@ -113837,7 +113837,7 @@
         "readOnlyHint": true,
         "title": "Analytics sources"
       },
-      "description": "Analytics sources.\n\nThe analytics sources of one environment that `insights.query` and `insights.web` take as `source`: Ket's SDK\n(`sdk`), everything (`all`), each analytics import kind (`import:umami`, ...) and each import (`int_...`; a\ndisabled one too, its history stays).\n`aggregate_only` sources (Plausible; Matomo while its Visits Log is off) answer web analytics and trends of the\nimported numbers only; other insights refuse them with `details.reason: \"aggregate_only\"`. `primary` is the\nenvironment's primary analytics source (`ingest.update_settings`).\n\nRisk: read. Permission: insights:read.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\"}",
+      "description": "Analytics sources.\n\nThe analytics sources of one environment that `insights.query` and `insights.web` take as `source`: Ket's SDK\n(`sdk`), everything (`all`), each analytics import kind (`import:umami`, ...) and each import (`int_...`; a\ndisabled one too, its history stays), and each environment a connected Ket instance shares events of\n(`peer:int_.../env_...`, asked live by `insights.query` and saved insights; not by `insights.web`).\n`aggregate_only` sources (Plausible; Matomo while its Visits Log is off) answer web analytics and trends of the\nimported numbers only; other insights refuse them with `details.reason: \"aggregate_only\"`. `primary` is the\nenvironment's primary analytics source (`ingest.update_settings`).\n\nRisk: read. Permission: insights:read.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\"}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -113865,7 +113865,7 @@
                   ]
                 },
                 "kind": {
-                  "description": "integration kind; null for sdk and all",
+                  "description": "integration kind (ket: another Ket instance); null for sdk and all",
                   "type": [
                     "string",
                     "null"
@@ -113885,7 +113885,7 @@
                   ]
                 },
                 "source": {
-                  "description": "what a query's `source` takes: sdk, all, import:<kind> or int_...",
+                  "description": "what a query's `source` takes: sdk, all, import:<kind>, int_... or peer:int_.../env_...",
                   "type": [
                     "string",
                     "null"
@@ -184027,6 +184027,263 @@
     {
       "_meta": {
         "io.ket/core": false,
+        "io.ket/op": "ket_peers.pairings",
+        "io.ket/permission": "integrations:read",
+        "io.ket/risk": "read",
+        "io.ket/toolset": "peering"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "List the pairings this environment started"
+      },
+      "description": "List the pairings this environment started.\n\nThe pairings started in this environment with ket_peers.pair, newest first, paged with limit/after: each with its\ncode, the other instance, what was asked for and the state ket_peers.pair_status shows. pending: true gives only\nthose that still wait for an admin of the other instance.\n\nRisk: read. Permission: integrations:read.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"pending\":true}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "after": {
+            "description": "`next` of the previous page",
+            "type": "string"
+          },
+          "env_id": {
+            "description": "Environment id (`env_...`)",
+            "type": "string"
+          },
+          "limit": {
+            "description": "page size (default 50)",
+            "maximum": 200,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "pending": {
+            "description": "only the pairings that still wait for the other admin (default false)",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "env_id"
+        ],
+        "type": "object"
+      },
+      "name": "ket_peers_pairings",
+      "outputSchema": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pairings": {
+            "items": {
+              "properties": {
+                "code": {
+                  "description": "read this out to the other admin, who compares it before approving",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "created_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "error": {
+                  "description": "why it ended, or what the last poll ran into (it goes on until it expires)",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "expires_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "id": {
+                  "description": "`kpr_` id",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "integration_id": {
+                  "description": "once connected",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "name": {
+                  "description": "the integration it becomes",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "remote": {
+                  "properties": {
+                    "instance_id": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "name": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "url": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "requested": {
+                  "properties": {
+                    "data_kinds": {
+                      "description": "the data the peer reads",
+                      "items": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "type": [
+                        "array",
+                        "null"
+                      ]
+                    },
+                    "duration_s": {
+                      "description": "how long the share should last; null: no end",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "envs": {
+                      "description": "environment ids or slugs, or \"*\" for every current and future one",
+                      "oneOf": [
+                        {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        {
+                          "items": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "type": [
+                            "array",
+                            "null"
+                          ]
+                        }
+                      ]
+                    },
+                    "mode": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "ops": {
+                      "description": "Op names or patterns (`flags.*`) the peer may call; null: the read Ops of the data kinds",
+                      "items": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "type": [
+                        "array",
+                        "null"
+                      ]
+                    },
+                    "projects": {
+                      "description": "project ids or slugs, or \"*\" for every current and future one",
+                      "oneOf": [
+                        {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        {
+                          "items": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "type": [
+                            "array",
+                            "null"
+                          ]
+                        }
+                      ]
+                    },
+                    "push": {
+                      "description": "what the requester wants to send",
+                      "items": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "type": [
+                        "array",
+                        "null"
+                      ]
+                    }
+                  },
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "status": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "List the pairings this environment started"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
         "io.ket/op": "ket_peers.query",
         "io.ket/permission": "integrations:read",
         "io.ket/risk": "read",
@@ -185223,6 +185480,295 @@
         "type": "object"
       },
       "title": "List the shares given to other Ket instances"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "ket_shares.preview",
+        "io.ket/permission": "shares:admin",
+        "io.ket/risk": "read",
+        "io.ket/toolset": "peering"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Check a Ket share before it is saved"
+      },
+      "description": "Check a Ket share before it is saved.\n\nWhat a share with these data_kinds, row_filters, mode, ops, allow_destructive and sql would allow, without saving\nit: every Op that can be shared, whether the draft allows it and if not what to change (paged; q searches), the\nvariables each data kind's row filter may use and the errors of the filters given. With sample and env_id it also\ntests the filter of that data kind on the newest rows there and marks the ones the other instance would get;\npersonal data is masked without pii:read. Other fields are checked by ket_shares.create and ket_shares.update.\n\nRisk: read. Permission: shares:admin.\nExample input: {\"data_kinds\":[\"flags\"],\"org_id\":\"org_01h455vb4pex5vsknk084sn02q\",\"q\":\"flags.list\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "after": {
+            "description": "`next` of the previous page",
+            "type": "string"
+          },
+          "allow_destructive": {
+            "description": "also Ops that need a confirmation; the peer calls them without one",
+            "type": "boolean"
+          },
+          "data_kinds": {
+            "description": "the data the peer reads",
+            "items": {
+              "enum": [
+                "events",
+                "users",
+                "sessions",
+                "traces",
+                "logs",
+                "metrics",
+                "request_traces",
+                "ai_requests",
+                "crashes",
+                "feedback",
+                "insights",
+                "flags",
+                "cohorts",
+                "computed"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "env_id": {
+            "description": "with sample: the environment to read",
+            "type": "string"
+          },
+          "limit": {
+            "description": "page size (default 50)",
+            "maximum": 200,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "mode": {
+            "enum": [
+              "read",
+              "read_write"
+            ],
+            "type": "string"
+          },
+          "ops": {
+            "description": "Op names or patterns (`flags.*`) the peer may call; null: the read Ops of the data kinds",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "org_id": {
+            "description": "Org id (`org_...`); defaults to the token's org",
+            "type": "string"
+          },
+          "q": {
+            "description": "search: case-insensitive substring of the Op name or summary",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "row_filters": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "per data kind a KEX expression over its row, e.g. {\"events\": \"event.name == 'purchase'\"}; replaces all filters",
+            "type": "object"
+          },
+          "sample": {
+            "description": "test the row filter of this data kind on the newest rows of env_id",
+            "enum": [
+              "events",
+              "traces",
+              "logs",
+              "metrics"
+            ],
+            "type": "string"
+          },
+          "sample_rows": {
+            "description": "rows to test (default 20)",
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "sql": {
+            "description": "read-only SQL allowed; it needs every data kind that has rows (default: on with events or traces)",
+            "type": "boolean"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "ket_shares_preview",
+      "outputSchema": {
+        "properties": {
+          "allowed_count": {
+            "description": "Ops the draft allows, on all pages",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "filter_errors": {
+            "additionalProperties": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "per data kind why its row filter does not compile",
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ops": {
+            "description": "the Ops that can be shared at all, by name",
+            "items": {
+              "properties": {
+                "allowed": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "data_kinds": {
+                  "description": "what it reads or writes",
+                  "items": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
+                "fix": {
+                  "description": "what to change to allow it",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "reason": {
+                  "description": "what refuses it: mode, data_kinds, ops, row_filter, ...",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "risk": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "summary": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "sample": {
+            "properties": {
+              "checked": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "data_kind": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "passed": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "rows": {
+                "items": {
+                  "properties": {
+                    "passes": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "row": {
+                      "type": [
+                        "object",
+                        "null"
+                      ]
+                    }
+                  },
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "variables": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "description": "per data kind that takes a row filter: its variables and their types",
+            "type": [
+              "object",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Check a Ket share before it is saved"
     },
     {
       "_meta": {

@@ -275,7 +275,7 @@ Each Op page names its permission. The Roles column names the built-in roles gra
 | <a id="dsr-delete"></a>`dsr:delete` |  | `owner`, `admin`, `project_admin` | 0 |
 | <a id="dsr-deploy"></a>`dsr:deploy` |  | `owner`, `admin`, `project_admin` | 0 |
 | <a id="dsr-admin"></a>`dsr:admin` |  | `owner`, `admin`, `project_admin` | 0 |
-| <a id="integrations-read"></a>`integrations:read` |  | `owner`, `admin`, `viewer`, `project_admin`, `developer`, `analyst` | 31 |
+| <a id="integrations-read"></a>`integrations:read` |  | `owner`, `admin`, `viewer`, `project_admin`, `developer`, `analyst` | 32 |
 | <a id="integrations-write"></a>`integrations:write` |  | `owner`, `admin`, `project_admin`, `developer` | 33 |
 | <a id="integrations-delete"></a>`integrations:delete` |  | `owner`, `admin`, `project_admin` | 3 |
 | <a id="integrations-deploy"></a>`integrations:deploy` |  | `owner`, `admin`, `project_admin`, `developer` | 0 |
@@ -309,7 +309,7 @@ Each Op page names its permission. The Roles column names the built-in roles gra
 | <a id="shares-write"></a>`shares:write` | yes | `owner`, `admin` | 0 |
 | <a id="shares-delete"></a>`shares:delete` | yes | `owner`, `admin` | 0 |
 | <a id="shares-deploy"></a>`shares:deploy` | yes | `owner`, `admin` | 0 |
-| <a id="shares-admin"></a>`shares:admin` | yes | `owner`, `admin` | 8 |
+| <a id="shares-admin"></a>`shares:admin` | yes | `owner`, `admin` | 9 |
 | <a id="legal-read"></a>`legal:read` |  | `owner`, `admin`, `project_admin` | 14 |
 | <a id="legal-write"></a>`legal:write` |  | `owner`, `admin`, `project_admin` | 12 |
 | <a id="legal-delete"></a>`legal:delete` | yes | `owner`, `admin` | 2 |

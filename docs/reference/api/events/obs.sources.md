@@ -19,7 +19,7 @@ GET /api/v1/environments/{env_id}/obs/sources
 | MCP tool | [`obs_sources`](../../mcp/events.md#obs_sources) |
 
 Lists the sources obs.query asks in this environment, in merge order: local (Ket's own traces, logs and
-metrics), Ket peers (one source per environment they share), then every enabled observability integration whose provides include otel_federated
+metrics), Ket peers (one source per environment they share), then every enabled observability integration whose provides include otel_federated (its federated_signals setting narrows the signals)
 (Tempo, Jaeger, Zipkin, Loki, Prometheus, ...), each with the signals it answers, its health and whether a
 trace can be imported from it (obs.import_trace).
 
