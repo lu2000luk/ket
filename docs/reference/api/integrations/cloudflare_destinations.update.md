@@ -19,8 +19,8 @@ PATCH /api/v1/environments/{env_id}/cloudflare/destinations/{id}
 | MCP tool | [`cloudflare_destinations_update`](../../mcp/integrations.md#cloudflare_destinations_update) |
 
 Changes how Ket treats a destination's data: sample_ratio (the share of traces kept; errors always stay),
-items_per_min (null = the instance default) and service_map (worker name to service name; replaces the whole
-map). Applies on every node within seconds and only to data that arrives after it. The name and signal are fixed
+items_per_min (null = the instance default), service_map (worker name to service name; replaces the whole
+map) and silence_after_s, after which a destination without deliveries counts as silent. Applies on every node within seconds and only to data that arrives after it. The name and signal are fixed
 because Cloudflare refers to them: create a new destination instead.
 
 ## Parameters
@@ -32,6 +32,7 @@ because Cloudflare refers to them: create a new destination instead.
 | `items_per_min` | body | integer \| null |  | spans or logs per minute before Ket answers 429 to Cloudflare; null = the instance default (`KET_CLOUDFLARE_ITEMS_PER_MIN`, 200000) |
 | `sample_ratio` | body | number |  | the share of traces (and of logs outside a trace) Ket keeps, after Cloudflare's own sampling; errors are always kept. 1 keeps everything |
 | `service_map` | body | object |  | worker (script) name to the service name Ket shows; a worker left out keeps its own `service.name`, else its script name |
+| `silence_after_s` | body | integer \| null |  | seconds without a delivery after which the destination counts as silent (0 = never, for Workers with little traffic); null = the instance default (`KET_CLOUDFLARE_SILENCE_AFTER_S`, 1800) |
 
 ## Example
 
@@ -52,6 +53,8 @@ Response `200`:
 
 ```json
 {
+  "account_id": null,
+  "cloudflare": null,
   "cloudflare_ref": null,
   "counters": {
     "bytes": 912004,
@@ -64,6 +67,11 @@ Response `200`:
   },
   "created_at": "2027-02-01T10:00:00Z",
   "created_by": "mem_01h455vb4pex5vsknk084sn02q",
+  "delivery": {
+    "checklist": [],
+    "reason": null,
+    "state": "ok"
+  },
   "endpoint": "https://ket.example.com/otlp/v1/traces",
   "env_id": "env_01h455vb4pex5vsknk084sn02q",
   "id": "cfd_01h455vb4pex5vsknk084sn02q",
@@ -83,6 +91,8 @@ Response `200`:
     "shop-api": "api"
   },
   "signal": "traces",
+  "silence_after_s": 1800,
+  "silence_after_s_default": true,
   "updated_at": "2027-02-01T10:00:00Z",
   "verified_at": "2027-02-01T10:01:00Z"
 }

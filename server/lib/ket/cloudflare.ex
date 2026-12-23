@@ -11,9 +11,11 @@ defmodule Ket.Cloudflare do
 
   - **Logpush** (#582, 28 Part C): `Ket.Cloudflare.LogpushJobs` keeps one row and one bound key per job and writes jobs
     through the API; `Ket.Cloudflare.Logpush` stores what arrives on `/logpush/v1/<dataset>` (`KetWeb.Logpush`).
+  - **API mode** (#581, 28 §8.4, §9): `Ket.Cloudflare.Remote` makes, adopts, rotates and deletes destinations at
+    Cloudflare, `WorkerExports` turns the export of workers on and off and sees a deploy that removed it, both on
+    `Api`; `Delivery` tells a destination's health from both sides.
 
-  Later rows plug in here: destinations written through the API and worker settings (#581) on `Client` and
-  `cloudflare_destinations.cloudflare_ref`; metrics (#584) on `Client.graphql/4`.
+  Later rows plug in here: metrics (#585) on `Client.graphql/4`.
   """
   use Boundary,
     deps: [
@@ -35,6 +37,7 @@ defmodule Ket.Cloudflare do
     ],
     exports: [
       Client,
+      Delivery,
       Destination,
       Destinations,
       Kind,
@@ -44,7 +47,9 @@ defmodule Ket.Cloudflare do
       LogpushJob,
       LogpushJobs,
       Otel,
-      TokenCheck
+      Remote,
+      TokenCheck,
+      WorkerExports
     ]
 
   import Ecto.Query, only: [from: 2]

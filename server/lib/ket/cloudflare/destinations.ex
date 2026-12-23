@@ -10,7 +10,7 @@ defmodule Ket.Cloudflare.Destinations do
   import Ecto.Query, only: [from: 2]
 
   alias Ket.Cloudflare
-  alias Ket.Cloudflare.{BoundKey, Destination, State}
+  alias Ket.Cloudflare.{BoundKey, Delivery, Destination, Observability, State}
   alias Ket.{Error, Keys, Repo, Tenancy}
   alias Ket.Ingest.EnvConfig
   alias Ket.Integrations.Integration
@@ -25,12 +25,13 @@ defmodule Ket.Cloudflare.Destinations do
 
   # --- reading ------------------------------------------------------------------------------------------------------
 
-  @doc "The destinations of `env_id`, oldest first, paged by `limit` / `after`; `signal` filters."
+  @doc "The destinations of `env_id`, oldest first, paged by `limit` / `after`; `signal` and `integration_id` filter."
   @spec list(String.t(), keyword()) ::
           {:ok, {[Destination.t()], String.t() | nil}} | {:error, Error.t()}
   def list(env_id, opts \\ []) do
     q = from(d in Destination, where: d.env_id == ^env_id)
     q = if s = opts[:signal], do: from(d in q, where: d.signal == ^s), else: q
+    q = if i = opts[:integration_id], do: from(d in q, where: d.integration_id == ^i), else: q
     Page.query(q, [asc: :inserted_at, asc: :id], opts[:limit], opts[:after])
   end
 
@@ -91,7 +92,7 @@ defmodule Ket.Cloudflare.Destinations do
           )
         )
 
-      with {d, config} <- row, do: %{d | account_id: account(config)}
+      with {d, config} <- row, do: %{d | account_id: d.account_id || account(config)}
     end)
   end
 
@@ -107,8 +108,9 @@ defmodule Ket.Cloudflare.Destinations do
   @doc """
   Creates a destination and its bound key per signal in `target`'s env. `attrs`: `signals` (default both), `name`
   (the base: `<name>-traces`, `<name>-logs`; default `ket-<env slug>`, made unique in the org), `integration_id`,
-  `sample_ratio`, `items_per_min`, `service_map`, `created_by` (a member id). `{:ok, [{destination, token}]}`: each
-  token is shown once.
+  `sample_ratio`, `items_per_min`, `service_map`, `silence_after_s`, `created_by` (a member id); for one Ket then
+  makes at Cloudflare (`Ket.Cloudflare.Remote`) also `mode`, `account_id` and `taken`, the names in use there.
+  `{:ok, [{destination, token}]}`: each token is shown once.
   """
   @spec create(map(), map()) ::
           {:ok, [{Destination.t(), String.t()}]} | {:error, Error.t() | Ecto.Changeset.t()}
@@ -117,7 +119,7 @@ defmodule Ket.Cloudflare.Destinations do
 
     Repo.transact_write(fn ->
       with :ok <- room(target.env_id, length(signals)) do
-        base = attrs[:name] || default_base(target, signals)
+        base = attrs[:name] || default_base(target, signals, attrs[:taken] || [])
         insert_all(signals, base, target, attrs, [])
       end
     end)
@@ -130,18 +132,29 @@ defmodule Ket.Cloudflare.Destinations do
          do: insert_all(rest, base, target, attrs, [made | acc])
   end
 
+  @doc "One destination with the exact `name` (a destination that exists at Cloudflare already) and its key."
+  @spec create_named(map(), atom(), String.t(), map()) ::
+          {:ok, {Destination.t(), String.t()}} | {:error, Error.t() | Ecto.Changeset.t()}
+  def create_named(target, signal, name, attrs) do
+    Repo.transact_write(fn ->
+      with :ok <- room(target.env_id, 1), do: insert(signal, name, target, attrs)
+    end)
+  end
+
   defp insert(signal, name, target, attrs) do
     d = %Destination{
       id: Ket.ID.generate("cfd"),
       env_id: target.env_id,
       integration_id: attrs[:integration_id],
       signal: signal,
+      mode: attrs[:mode] || :paste,
+      account_id: attrs[:account_id],
       created_by: attrs[:created_by]
     }
 
     fields =
       attrs
-      |> Map.take([:sample_ratio, :items_per_min, :service_map])
+      |> Map.take([:sample_ratio, :items_per_min, :service_map, :silence_after_s])
       |> Map.reject(fn {_, v} -> is_nil(v) end)
       |> Map.put(:name, name)
 
@@ -155,6 +168,28 @@ defmodule Ket.Cloudflare.Destinations do
       %Ecto.Changeset{} = cs -> {:error, %{cs | action: :insert}}
       {:error, _} = e -> e
     end
+  end
+
+  @doc "One more key for `d`, in the family of its current one, which stays as it is: `{:ok, token, key}`."
+  @spec next_key(Destination.t(), map(), String.t() | nil) ::
+          {:ok, String.t(), Keys.Key.t()} | {:error, term()}
+  def next_key(%Destination{} = d, target, created_by) do
+    family = target.org_id |> Keys.get(d.key_id) |> BoundKey.family()
+    BoundKey.issue(@binding, d.id, d.name, target, created_by, family)
+  end
+
+  @doc "Ends the key a rotation at Cloudflare replaced, once data arrived with the new one (28 §6.3)."
+  @spec settled(Destination.t()) :: :ok
+  def settled(%Destination{previous_key_id: old} = d) do
+    Repo.update_all(from(x in Destination, where: x.id == ^d.id and x.previous_key_id == ^old),
+      set: [previous_key_id: nil]
+    )
+
+    Keys.revoke(old)
+    State.changed(d.id)
+  rescue
+    # the delivery is stored; the key ends with its grace, or on the next one
+    _ -> :ok
   end
 
   defp room(env_id, more) do
@@ -177,30 +212,32 @@ defmodule Ket.Cloudflare.Destinations do
   The default base name: `ket-<env slug>`. Destination names are unique per Cloudflare account, so when another env
   of the org has it, the project's slug comes in, then a number.
   """
-  @spec default_base(map(), [atom()]) :: String.t()
-  def default_base(target, signals) do
+  @spec default_base(map(), [atom()], [String.t()]) :: String.t()
+  def default_base(target, signals, taken \\ []) do
     env = Tenancy.get_environment(target.env_id)
     project = Tenancy.get_project(target.project_id)
     long = slug("ket-#{project.slug}-#{env.slug}")
 
-    taken =
-      from(d in Destination,
-        join: e in "environments",
-        on: e.id == d.env_id,
-        join: p in "projects",
-        on: p.id == e.project_id,
-        where: p.org_id == type(^target.org_id, ^org_type()),
-        select: d.name
-      )
-      |> Repo.all()
-      |> MapSet.new()
+    taken = target.org_id |> of_org() |> MapSet.new(& &1.name) |> MapSet.union(MapSet.new(taken))
 
     [slug("ket-#{env.slug}"), long]
     |> Stream.concat(Stream.map(Stream.iterate(2, &(&1 + 1)), &"#{long}-#{&1}"))
     |> Enum.find(fn base -> not Enum.any?(signals, &("#{base}-#{&1}" in taken)) end)
   end
 
-  defp org_type, do: Integration.__schema__(:type, :org_id)
+  @doc "Every destination of the org, in all its environments."
+  @spec of_org(String.t()) :: [Destination.t()]
+  def of_org(org_id) do
+    Repo.all(
+      from(d in Destination,
+        join: e in "environments",
+        on: e.id == d.env_id,
+        join: p in "projects",
+        on: p.id == e.project_id,
+        where: p.org_id == type(^org_id, ^Integration.__schema__(:type, :org_id))
+      )
+    )
+  end
 
   # room for "-NNN-traces" within Cloudflare's 64 characters
   @doc false
@@ -212,11 +249,15 @@ defmodule Ket.Cloudflare.Destinations do
     |> String.trim("-")
   end
 
-  @doc "Changes `sample_ratio`, `items_per_min` (nil = the instance default) or `service_map`: `{:ok, destination, changes}`."
+  @doc """
+  Changes `sample_ratio`, `items_per_min`, `silence_after_s` (nil = the instance default) or `service_map`:
+  `{:ok, destination, changes}`.
+  """
   @spec update(Destination.t(), map()) ::
           {:ok, Destination.t(), map()} | {:error, Ecto.Changeset.t()}
   def update(%Destination{} = d, attrs) do
-    cs = Destination.changeset(d, Map.take(attrs, [:sample_ratio, :items_per_min, :service_map]))
+    fields = [:sample_ratio, :items_per_min, :service_map, :silence_after_s]
+    cs = Destination.changeset(d, Map.take(attrs, fields))
 
     with {:ok, new} <- Repo.update(cs) do
       State.changed(d.id)
@@ -266,9 +307,19 @@ defmodule Ket.Cloudflare.Destinations do
   @spec keys([Destination.t()]) :: %{String.t() => Keys.Key.t()}
   defdelegate keys(destinations), to: BoundKey, as: :by_id
 
-  @doc "What the Ops show of a destination; `key` is its key row."
-  @spec view(Destination.t(), Keys.Key.t() | nil) :: map()
-  def view(%Destination{} = d, key) do
+  @doc "What the Ops show of `destinations`."
+  @spec views([Destination.t()]) :: [map()]
+  def views(destinations) do
+    keys = keys(destinations)
+    health = Delivery.of(destinations)
+    Enum.map(destinations, &view(&1, keys[&1.key_id], health[&1.id]))
+  end
+
+  @doc "`views/1` of one destination."
+  @spec view(Destination.t()) :: map()
+  def view(%Destination{} = d), do: hd(views([d]))
+
+  defp view(d, key, health) do
     %{
       id: d.id,
       env_id: d.env_id,
@@ -277,6 +328,7 @@ defmodule Ket.Cloudflare.Destinations do
       mode: to_string(d.mode),
       integration_id: d.integration_id,
       cloudflare_ref: d.cloudflare_ref,
+      account_id: d.account_id,
       endpoint: endpoint(d.signal),
       key_id: d.key_id,
       key_prefix: key && key.display_prefix,
@@ -289,12 +341,20 @@ defmodule Ket.Cloudflare.Destinations do
       last_delivery_at: d.last_delivery_at,
       last_error: d.last_error,
       last_error_at: d.last_error_at,
+      silence_after_s: Delivery.silence_after(d),
+      silence_after_s_default: is_nil(d.silence_after_s),
+      delivery: health,
+      cloudflare: Delivery.cloudflare(d),
       counters: Map.take(d, [:requests, :items, :bytes, :rejected, :deduped, :sampled, :limited]),
       created_by: d.created_by,
       created_at: d.inserted_at,
       updated_at: d.updated_at
     }
   end
+
+  @doc "Whether a key row still authenticates."
+  @spec live?(Keys.Key.t() | nil) :: boolean()
+  defdelegate live?(key), to: BoundKey
 
   @doc "The URL to enter at Cloudflare for `signal` (`KET_PUBLIC_URL`; a placeholder host without one)."
   @spec endpoint(atom()) :: String.t()
@@ -328,10 +388,12 @@ defmodule Ket.Cloudflare.Destinations do
         do: Enum.map(@signals, &card("#{base}-#{&1}", &1, nil, nil)),
         else: Enum.map(rows, &card(&1.name, &1.signal, &1, keys[&1.key_id]))
 
+    block = block(cards, opts)
+
     %{
       destinations: cards,
-      wrangler_toml: toml(cards, opts),
-      wrangler_jsonc: jsonc(cards, opts),
+      wrangler_toml: Observability.toml(block),
+      wrangler_jsonc: Observability.jsonc(block),
       dashboard_url: @dashboard,
       token_url: token_url(),
       docs_url: @doc_url,
@@ -353,51 +415,24 @@ defmodule Ket.Cloudflare.Destinations do
     }
   end
 
-  defp toml(cards, opts) do
-    blocks =
-      for c <- cards do
-        """
+  # only the signals of the cards: a snippet, not the whole block
+  defp block(cards, opts) do
+    for c <- cards, into: %{"enabled" => true} do
+      section = %{
+        "enabled" => true,
+        "destinations" => [c.name],
+        "head_sampling_rate" => opts[:head_sampling_rate] || 1,
+        "persist" => persist?(opts)
+      }
 
-        [observability.#{c.signal}]
-        enabled = true
-        destinations = [#{Jason.encode!(c.name)}]
-        head_sampling_rate = #{rate(opts)}
-        persist = #{persist?(opts)}
-        """ <> if(c.signal == "logs", do: "invocation_logs = #{invocation?(opts)}\n", else: "")
-      end
+      invocation? = opts[:invocation_logs] != false
 
-    IO.iodata_to_binary(["[observability]\nenabled = true\n" | blocks])
-  end
-
-  # written by hand: Jason sorts the keys of a map, and the order is what makes the snippet readable
-  defp jsonc(cards, opts) do
-    blocks =
-      Enum.map_join(cards, ",\n", fn c ->
-        extra =
-          if c.signal == "logs",
-            do: ",\n      \"invocation_logs\": #{invocation?(opts)}",
-            else: ""
-
-        """
-            "#{c.signal}": {
-              "enabled": true,
-              "destinations": [#{Jason.encode!(c.name)}],
-              "head_sampling_rate": #{rate(opts)},
-              "persist": #{persist?(opts)}#{extra}
-            }\
-        """
-      end)
-
-    "{\n  \"observability\": {\n    \"enabled\": true,\n#{blocks}\n  }\n}\n"
-  end
-
-  defp rate(opts) do
-    r = opts[:head_sampling_rate] || 1
-    if r == trunc(r), do: trunc(r), else: r
+      {c.signal,
+       if(c.signal == "logs", do: Map.put(section, "invocation_logs", invocation?), else: section)}
+    end
   end
 
   defp persist?(opts), do: opts[:persist] == true
-  defp invocation?(opts), do: opts[:invocation_logs] != false
 
   defp notes(target, rows, keys, opts) do
     [
@@ -435,7 +470,9 @@ defmodule Ket.Cloudflare.Destinations do
     end
   end
 
-  defp otel_off?(env_id) do
+  @doc "Whether the OTLP receiver is off for `env_id`."
+  @spec otel_off?(String.t()) :: boolean()
+  def otel_off?(env_id) do
     case EnvConfig.fetch(env_id) do
       {:ok, cfg} -> Settings.effective(cfg.otel)["enabled"] == false
       _ -> false

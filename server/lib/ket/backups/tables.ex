@@ -78,6 +78,8 @@ defmodule Ket.Backups.Tables do
       {:excluded, "a cache of the peer's Op schemas; the next handshake reads them"},
     "ket_pairings" => {:excluded, "pairings in progress, 24 h"},
     "peering_requests" => {:excluded, "pairing requests of other instances, 24 h"},
+    # the workers whose export Ket turned on (28 §8.4) travel with their cloudflare install
+    "cloudflare_worker_exports" => {:via, "integration_id", "integrations", "id"},
     "issue_activities" => {:via, "issue_id", "issues", "id"},
     "release_commits" => {:via, "release_id", "releases", "id"},
     "journey_node_counts" => {:via, "journey_id", "journeys", "id"},

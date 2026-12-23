@@ -204,7 +204,9 @@ defmodule Ket.Config do
     logpush_max_ratio: [type: {:in, 10..1_032}, default: 200],
     logpush_max_annotations: [type: {:in, 1..2_000}, default: 50],
     # what Cloudflare accepts as max_upload_interval_seconds
-    logpush_upload_interval_s: [type: {:in, 30..300}, default: 30]
+    logpush_upload_interval_s: [type: {:in, 30..300}, default: 30],
+    cloudflare_silence_after_s: [type: {:in, 0..604_800}, default: 1_800],
+    cloudflare_first_delivery_h: [type: {:in, 1..720}, default: 24]
   ]
 
   # {key, env var, parser, required in prod?}
@@ -462,7 +464,11 @@ defmodule Ket.Config do
     {:logpush_max_jobs, "KET_LOGPUSH_MAX_JOBS", :pos_int, false},
     {:logpush_max_ratio, "KET_LOGPUSH_MAX_RATIO", :pos_int, false},
     {:logpush_max_annotations, "KET_LOGPUSH_MAX_ANNOTATIONS", :pos_int, false},
-    {:logpush_upload_interval_s, "KET_LOGPUSH_UPLOAD_INTERVAL_S", :pos_int, false}
+    {:logpush_upload_interval_s, "KET_LOGPUSH_UPLOAD_INTERVAL_S", :pos_int, false},
+    # delivery health (28 §9): when a destination without deliveries is silent (0 = never), and when one that never
+    # got any shows what to check
+    {:cloudflare_silence_after_s, "KET_CLOUDFLARE_SILENCE_AFTER_S", :non_neg_int, false},
+    {:cloudflare_first_delivery_h, "KET_CLOUDFLARE_FIRST_DELIVERY_H", :pos_int, false}
   ]
 
   # boot settings an instance admin may also store in the app DB (`Ket.Config.Instance`): a set env var wins, then the
@@ -537,7 +543,9 @@ defmodule Ket.Config do
     logpush_max_jobs: :live,
     logpush_max_ratio: :live,
     logpush_max_annotations: :live,
-    logpush_upload_interval_s: :live
+    logpush_upload_interval_s: :live,
+    cloudflare_silence_after_s: :live,
+    cloudflare_first_delivery_h: :live
   ]
 
   # KET_TRUSTED_PROXIES presets (Ket.Proxy.Presets.names/0, kept equal by Ket.ProxyTest)

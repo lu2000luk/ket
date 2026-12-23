@@ -36,6 +36,7 @@ defmodule Ket.AlertRules do
       Ket.Alerts,
       Ket.Analytics,
       Ket.Backups,
+      Ket.Cloudflare,
       Ket.Connectors,
       Ket.Error,
       Ket.Health,
@@ -54,6 +55,7 @@ defmodule Ket.AlertRules do
       Ket.Webhooks
     ],
     exports: [
+      CloudflareDelivery,
       Delivery,
       Imported,
       Incident,
@@ -1554,18 +1556,36 @@ defmodule Ket.AlertRules do
     }
   ]
 
+  # 28 §15.4 (#581): the Cloudflare delivery rule, seeded disabled the same way (its own marker)
+  @cloudflare_delivery_defaults [
+    %{
+      "name" => "Cloudflare delivery silent or failing",
+      "metric" => "cloudflare.delivery",
+      "op" => ">",
+      "threshold" => 0,
+      "group_by" => ["name"],
+      "severity" => "warning"
+    }
+  ]
+
   @krm_marker "alerts_krm_seeded"
   @watch_marker "alerts_krm_watch_seeded"
   @railway_marker "alerts_railway_seeded"
+  @cloudflare_delivery_marker "alerts_cloudflare_delivery_seeded"
 
-  @doc "The default rules seeded per org (12 §4.2; the KRM ones of 26 §14 and the Railway ones of 27 §8.3 disabled)."
+  # rule sets added after an org may have been seeded: {settings marker, rules}, all disabled
+  @extra_defaults [
+    {@krm_marker, @krm_defaults},
+    {@watch_marker, @watch_defaults},
+    {@railway_marker, @railway_defaults},
+    {@cloudflare_delivery_marker, @cloudflare_delivery_defaults}
+  ]
+
+  @doc "The default rules seeded per org (12 §4.2; the KRM, Railway and Cloudflare ones of 26 §14, 27 §8.3, 28 §15.4 disabled)."
   def defaults,
     do:
       @defaults ++
-        Enum.map(
-          @krm_defaults ++ @watch_defaults ++ @railway_defaults,
-          &Map.put(&1, "enabled", false)
-        )
+        for({_marker, rules} <- @extra_defaults, r <- rules, do: Map.put(r, "enabled", false))
 
   @doc "Seeds the default rules of org `org_id` once (an org-level settings row marks it seeded)."
   @spec seed(String.t()) :: :ok
@@ -1577,7 +1597,7 @@ defmodule Ket.AlertRules do
         nil ->
           Repo.insert!(%Settings{org_id: org_id, default_routes: [], quiet_hours: nil})
           Enum.each(defaults(), &seed_rule(org_id, &1))
-          mark_seeded(org_id, [@krm_marker, @watch_marker, @railway_marker])
+          mark_seeded(org_id, Enum.map(@extra_defaults, &elem(&1, 0)))
           {:ok, :seeded}
 
         _ ->
@@ -1605,25 +1625,21 @@ defmodule Ket.AlertRules do
   # rule sets added after an org was seeded, once each
   defp seed_extras(org) do
     settings = org.settings || %{}
-    if settings[@krm_marker] != true, do: seed_krm(org.id)
-    if settings[@watch_marker] != true, do: seed_watch(org.id)
-    if settings[@railway_marker] != true, do: seed_railway(org.id)
+    for {marker, _} <- @extra_defaults, settings[marker] != true, do: seed_extra(org.id, marker)
     :ok
   end
 
   @doc "Seeds the disabled KRM rules (26 §14) of an org seeded before they existed, once."
   @spec seed_krm(String.t()) :: :ok
-  def seed_krm(org_id), do: seed_once(org_id, @krm_defaults, @krm_marker)
-
-  @doc "Seeds the disabled process watch rule (26 §4.4) of an org seeded before it existed, once."
-  @spec seed_watch(String.t()) :: :ok
-  def seed_watch(org_id), do: seed_once(org_id, @watch_defaults, @watch_marker)
+  def seed_krm(org_id), do: seed_extra(org_id, @krm_marker)
 
   @doc "Seeds the disabled Railway rules (27 §8.3) of an org seeded before they existed, once."
   @spec seed_railway(String.t()) :: :ok
-  def seed_railway(org_id), do: seed_once(org_id, @railway_defaults, @railway_marker)
+  def seed_railway(org_id), do: seed_extra(org_id, @railway_marker)
 
-  defp seed_once(org_id, rules, marker) do
+  defp seed_extra(org_id, marker) do
+    {_, rules} = List.keyfind(@extra_defaults, marker, 0)
+
     Repo.transact_write(fn ->
       Enum.each(rules, &seed_rule(org_id, Map.put(&1, "enabled", false)))
       mark_seeded(org_id, [marker])
