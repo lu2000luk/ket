@@ -638,7 +638,7 @@ defmodule KetWeb.ApiSpec do
      ["application/x-www-form-urlencoded"], "text/html",
      "`{step: code, code}`, `{step: resend}`, or the confirmation of the mailed link: redirects to the status page."},
     {:get, "/p/v1/legal/status/{token}", "Status of a request for an agreement", nil, "text/html",
-     "The filled document to check, then how the request stands, with the reason of a rejection and the links to sign and to download. `/edit` changes the answers, `/preview.pdf` is the draft."},
+     "The filled document to check, then how the request stands, with the reason of a rejection and the links to sign and to download. `/edit` changes the answers, `/preview.pdf` is the draft, `/signed.pdf` the file signed at an e-signature service."},
     {:post, "/p/v1/legal/status/{token}", "Send a checked request for an agreement",
      ["application/x-www-form-urlencoded"], "text/html",
      "Issues the document at once and redirects to its signature page, or leaves it to a member."}

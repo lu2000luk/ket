@@ -57,7 +57,8 @@ A request waits for you for one of these reasons:
 - `domain`: the email domain could not be tied to the company, see below.
 - `party`: the registration number is one of a counterparty you have, but the email domain is another one. The customer
   is not told that you know the company.
-- `failed`: the document could not be issued or sent; `error` says what to fix. Then approve again.
+- `failed`: the document could not be issued or sent, or the e-signature service refused it; `error` says what to fix.
+  Then approve again.
 - `voided`: you withdrew the envelope. Approving sends the same document again.
 
 Approving issues the document and emails it for signature; `answer` becomes the message in that email. Rejecting needs
@@ -81,7 +82,8 @@ one with the same registration number (or name) and email domain. The counterpar
 - `countersign: auto` signs for you with the stored signature of a signing authority, after the customer. That member
   must have allowed it: `legal_settings.set_signature` with `auto_countersign`. The signing trail names the member and
   this setting. With `manual` the member is asked by email.
-- `provider: default` uses the project's default e-signature service instead of the built-in one.
+- `provider: default` uses the project's default e-signature service instead of the built-in one. The service then mails
+  the link to sign; the status page says so, and has the signed PDF at the end.
 
 ## Settings
 
@@ -148,7 +150,7 @@ They carry ids, the template and the reason, never names or addresses.
 
 Answers are encrypted at rest when a keyring or KMS is configured. The client address is stored as a keyed hash, for the
 limits. Requests that never led to a signature are erased `retention_days` (90) after they ended, with the counterparty
-they created. Nothing the customer typed is in the first email, so the page cannot be used to send texts to strangers,
+they created and the document, its PDF and its unfinished envelopes. Nothing the customer typed is in the first email, so the page cannot be used to send texts to strangers,
 and tokens in addresses name no person.
 
 ## Sub-processor changes

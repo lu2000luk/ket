@@ -686,7 +686,8 @@ As built (Milestone H, #428): `Ket.Legal.RequestPages` (drafts, publishing), `Re
 - `reason` says why a request waits (`approval`, `domain`, `party`, `failed` with `error`, `voided`) or ended (`member`, `declined`, `honeypot`, `too_fast`, `address_limit`). Spam is stored and answered like any other request.
 - `legal_requests.approve` runs the same checks as publishing and issues in a job; an interrupted issue is continued by the hourly sweep. A voided envelope brings the request back, and approving sends the same document again.
 - `signing.provider` is `ket` or `default` (the project's e-signature, #427). The built-in signature page asks for its own code, also after a request verified by code: its evidence is its own.
-- The signed PDF is behind the signature page, which has its own check; the status page links there.
+- The signed PDF is behind the signature page, which has its own check; the status page links there. Signed at a service (#427) there is no such page: the status page names the service that mails the link and serves the file itself (`/signed.pdf`).
+- An envelope that ends as `failed` brings the request back as `needs_review` (`failed`, with its `error`) and tells the members of the page's `notify`.
 
 ## 17. Agent legal helper
 
@@ -910,7 +911,7 @@ As built (Milestone H, #425): the same holds for `app:subprocessor_subscribers` 
 
 As built (Milestone H, #426): `app:legal_signers` is not registered for the same reason. Signers' names, emails, signatures, IPs and user agents are sealed values of their rows; voided, declined and expired envelopes are deleted after `signing.retention_days` (365), completed ones stay with their document.
 
-As built (Milestone H, #428): the answers of a request are one sealed value; the address has a keyed hash (limits), the client address too, never the address itself. Rejected, expired and spam requests are erased by the hourly sweep `protection.retention_days` (90) after they ended, with the party they made unless it has other documents, and an unsigned document is archived.
+As built (Milestone H, #428): the answers of a request are one sealed value; the address has a keyed hash (limits), the client address too, never the address itself. Rejected, expired and spam requests are erased by the hourly sweep `protection.retention_days` (90) after they ended, with the party they made unless it has other documents, and with their document, its versions, PDFs and envelopes unless an envelope of it was completed.
 
 ## 26. Limits (defaults; env or project settings)
 

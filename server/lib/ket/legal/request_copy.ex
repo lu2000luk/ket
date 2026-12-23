@@ -93,6 +93,8 @@ defmodule Ket.Legal.RequestCopy do
     refresh: "Check again",
     signing: "Ready to sign",
     signing_text: "The document is ready for your signature.",
+    signing_service_text:
+      "The link to sign comes from %{service}, by email to %{email}. Check the spam folder too.",
     signing_button: "Open the document",
     waiting: "Waiting for %{company}",
     waiting_text:
