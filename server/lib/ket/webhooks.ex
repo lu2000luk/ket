@@ -123,8 +123,9 @@ defmodule Ket.Webhooks do
                       integration.recovered backup.succeeded backup.failed backup.verify_failed
                       restore.started restore.finished restore.failed ad_spend.token_refresh_failed
                       release.created annotation.created annotation.updated annotation.deleted
-                      release.imported legal_document.expiring forge_pr.opened git_source.failing
-                      git_source.recovered git_source.write_failed)
+                      release.imported legal_document.expiring legal_document.published
+                      legal_document.facts_changed legal_request.received subprocessors.changed
+                      forge_pr.opened git_source.failing git_source.recovered git_source.write_failed)
 
   @git_source_example %{
     project_id: "prj_01h455vb4pex5vsknk084sn02q",
@@ -197,6 +198,22 @@ defmodule Ket.Webhooks do
     status: "running",
     pre_restore_backup_id: "bkp_01jf3s9q0rr4c7t3w1b5n8x6yd",
     error: nil
+  }
+
+  @legal_example %{
+    id: "lgd_01h455vb4pex5vsknk084sn02q",
+    project_id: "prj_01h455vb4pex5vsknk084sn02q",
+    number: "SUB-2026-0001",
+    type: "subprocessors",
+    title: "Sub-processors",
+    status: "published",
+    party_id: nil,
+    effective_at: nil,
+    expires_at: nil,
+    renewal_days: nil,
+    slug: "subprocessors",
+    version: 2,
+    url: "https://ket.example.com/p/v1/legal/acme/app/subprocessors"
   }
 
   @annotation_example %{
@@ -295,7 +312,62 @@ defmodule Ket.Webhooks do
         party_id: "lgp_01h455vb4pex5vsknk084sn02q",
         effective_at: "2026-01-01",
         expires_at: "2027-01-01",
-        renewal_days: 60
+        renewal_days: 60,
+        slug: nil
+      }
+    },
+    "legal_document.published" => %{
+      description:
+        "A version of a policy or record went public at `url` (22 §13.4). An earlier version stays readable there " <>
+          "under `/v/<n>`.",
+      example: @legal_example
+    },
+    "legal_document.facts_changed" => %{
+      description:
+        "The install does something else than the published document says (22 §13.4), found by the daily check: " <>
+          "`changes` lists the entries, `draft_version` the version rendered for a sub-processor document (null: none). " <>
+          "Sent once per change.",
+      example:
+        @legal_example
+        |> Map.drop([:version, :url])
+        |> Map.merge(%{
+          published_version: 2,
+          draft_version: 3,
+          changes: [
+            %{
+              section: "subprocessors",
+              item: "ai_provider: OpenAI (api.openai.com)",
+              change: "added"
+            }
+          ]
+        })
+    },
+    "legal_request.received" => %{
+      description:
+        "Somebody objected to an announced sub-processor change (22 §13.2). The text and the sender are read with " <>
+          "`legal_requests.get`.",
+      example: %{
+        id: "lrq_01h455vb4pex5vsknk084sn02q",
+        project_id: "prj_01h455vb4pex5vsknk084sn02q",
+        type: "objection",
+        status: "needs_review",
+        document_id: "lgd_01h455vb4pex5vsknk084sn02q",
+        document_version: 3,
+        party_id: "lgp_01h455vb4pex5vsknk084sn02q"
+      }
+    },
+    "subprocessors.changed" => %{
+      description:
+        "A change of the sub-processors was published and announced (22 §13.2, Op `subprocessors.publish_notice`); it " <>
+          "takes effect on `effective_at`.",
+      example: %{
+        project_id: "prj_01h455vb4pex5vsknk084sn02q",
+        document_id: "lgd_01h455vb4pex5vsknk084sn02q",
+        number: "SUB-2026-0001",
+        version: 3,
+        url: "https://ket.example.com/p/v1/legal/acme/app/subprocessors",
+        effective_at: "2027-01-22",
+        changes: [%{change: "added", name: "OpenAI"}]
       }
     },
     "restore.started" => %{

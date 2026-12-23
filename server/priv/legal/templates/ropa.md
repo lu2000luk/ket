@@ -25,25 +25,21 @@ Kept under Article 30 GDPR. Status: {{ doc.date }}. Environment: {{ generated.en
 {% assign recipients = generated.subprocessors | concat: generated.infrastructure %}
 ## 2. Processing as controller (Art 30(1))
 
+{% for a in generated.activities %}
+### {{ a.name }}
+
 | Item | Description |
 |---|---|
-| Processing | operation and improvement of our apps and websites |
-| Purposes | {% for p in generated.purposes %}{{ p.name }}: {{ p.description }}<br>{% endfor %}security and support of the services |
-| Data subjects | {{ generated.processing.data_subjects | join: ", " }} |
-| Categories of data | {{ generated.processing.data_categories | join: ", " }} |
-| Consent | {{ generated.consent.description }} |
-| Recipients | {% for s in recipients %}{{ s.name }}{% if s.host %} ({{ s.host }}){% endif %}{% unless forloop.last %}, {% endunless %}{% else %}none{% endfor %} |
-| Transfers to third countries | {{ vars.transfers }} |
-{% if vars.activities.size > 0 %}
+| Purpose | {{ a.purpose }} |
+| Legal basis | {{ a.legal_basis }} |
+| Data subjects | {{ a.data_subjects }} |
+| Categories of data | {{ a.data }} |
+| Recipients | {{ a.recipients }} |
+| Transfers to third countries | {{ a.transfers }} |
+| Kept for | {{ a.retention }} |
 
-Other activities:
-
-| Activity | Purpose | Data subjects | Data | Recipients | Kept for |
-|---|---|---|---|---|---|
-{%- for a in vars.activities %}
-| {{ a.name }} | {{ a.purpose }} | {{ a.data_subjects }} | {{ a.data }} | {{ a.recipients | default: "none" }} | {{ a.retention | default: "not recorded" }} |
-{%- endfor %}
-{% endif %}
+{% endfor %}
+Consent: {{ generated.consent.description }}.
 {% if vars.processor %}
 
 ## 3. Processing as processor (Art 30(2))
@@ -52,8 +48,20 @@ Other activities:
 |---|---|
 | Controllers | {{ vars.controllers }} |
 | Categories of processing | {{ generated.processing.nature }} |
-| Transfers to third countries | {{ vars.transfers }} |
+| Transfers to third countries | {% for t in generated.transfers %}{{ t.name }} ({{ t.country }}): {{ t.safeguard }}{% unless forloop.last %}<br>{% endunless %}{% else %}none{% endfor %} |
 | Sub-processors | {% for s in recipients %}{{ s.name }}{% if s.host %} ({{ s.host }}){% endif %}{% unless forloop.last %}, {% endunless %}{% else %}none{% endfor %} |
+{% endif %}
+
+## Recipients
+
+{% if recipients.size > 0 %}
+| Recipient | Purpose | Personal data | Location | Transfer safeguard |
+|---|---|---|---|---|
+{%- for s in recipients %}
+| {{ s.name }}{% if s.host %} ({{ s.host }}){% endif %} | {{ s.purpose }} | {{ s.data }} | {{ s.location | default: "not recorded" }} | {{ s.safeguard | default: "not needed" }} |
+{%- endfor %}
+{% else %}
+None.
 {% endif %}
 
 ## Time limits for erasure

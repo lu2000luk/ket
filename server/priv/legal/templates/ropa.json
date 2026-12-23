@@ -12,30 +12,6 @@
         "description": "The customers you process data for, or where that list is kept",
         "default": "the customers with a data processing agreement, listed in the register of agreements",
         "maxLength": 5000
-      },
-      "transfers": {
-        "type": "string",
-        "description": "Transfers to third countries, the countries and the safeguards",
-        "default": "none other than those of the recipients listed here, under an adequacy decision or the EU Standard Contractual Clauses",
-        "maxLength": 5000
-      },
-      "activities": {
-        "type": "array",
-        "description": "Processing outside this installation, such as payroll or accounting",
-        "items": {
-          "type": "object",
-          "properties": {
-            "name": { "type": "string", "maxLength": 300 },
-            "purpose": { "type": "string", "maxLength": 1000 },
-            "data_subjects": { "type": "string", "maxLength": 1000 },
-            "data": { "type": "string", "maxLength": 1000 },
-            "recipients": { "type": "string", "maxLength": 1000 },
-            "retention": { "type": "string", "maxLength": 300 }
-          },
-          "required": ["name", "purpose", "data_subjects", "data"]
-        },
-        "default": [],
-        "maxItems": 200
       }
     }
   },
