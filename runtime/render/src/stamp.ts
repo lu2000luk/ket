@@ -95,7 +95,7 @@ export async function pdfInfo(
 }
 
 /** User space from the page as it is seen, whatever its rotation and crop box. */
-function upright({ box: [x, y, w, h], rotate }: PageInfo): string {
+export function upright({ box: [x, y, w, h], rotate }: PageInfo): string {
   const m = {
     0: [1, 0, 0, 1, x, y],
     90: [0, 1, -1, 0, x + w, y],
@@ -308,7 +308,7 @@ export async function stampPdf(
 }
 
 /** The cross-reference section of the update, of the kind the file already has: readers refuse a mix. */
-function xref(
+export function xref(
   src: Pdf,
   entries: { n: number; g: number; off: number }[],
   at: number,

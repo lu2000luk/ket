@@ -55,6 +55,11 @@ const SHOWN_IN: Record<string, string[]> = {
   cloudflare_metrics: ["cloudflare_workers"],
   // a Tail Worker is a destination, and its Workers show it
   cloudflare_tail: ["cloudflare", "cloudflare_destinations", "cloudflare_workers"],
+  // legal (22 §18): sending, signing and publishing move the document, its list and the lists about it
+  legal_envelopes: ["legal_documents"],
+  legal_documents: ["legal_envelopes", "subprocessors"],
+  legal_requests: ["legal_documents", "legal_envelopes", "legal_request_pages"],
+  subprocessors: ["legal_documents", "legal_facts"],
 };
 // results of analytics runs, not definitions: a save must not re-run a (possibly minutes-long) query
 const COMPUTE = new Set([

@@ -2,7 +2,7 @@
 // actions, overflow menu, tabs, breadcrumb) and then <Section>s. Every page uses the full width (never a capped
 // container); readable widths live inside: prose `max-w-prose`, forms a field grid. Padding 24 (16 below `lg`). Also the detail-page layout
 // (`DetailLayout` + `FactsList`) and the builder layout (`BuilderLayout`).
-import { Link } from "@tanstack/react-router";
+import { Link, useLocation } from "@tanstack/react-router";
 import { ChevronRight, Link2 } from "lucide-react";
 import {
   type ComponentProps,
@@ -12,6 +12,7 @@ import {
   useContext,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -223,14 +224,26 @@ export function PageHeader({
  * (36 row, 13/500, gap 20, neutral 2px indicator), one row that scrolls sideways, never wraps.
  */
 export function PageTabs({ tabs, className }: { tabs: PageTab[]; className?: string }) {
+  const row = useRef<HTMLElement>(null);
+  const path = useLocation({ select: (l) => l.pathname });
+  // the open tab is in view, also where the row does not fit
+  // biome-ignore lint/correctness/useExhaustiveDependencies: another path is another open tab
+  useLayoutEffect(() => {
+    const at = row.current?.querySelector<HTMLElement>("[data-status=active]");
+    if (!row.current || !at) return;
+    const { offsetLeft: x, offsetWidth: w } = at;
+    const { scrollLeft, clientWidth } = row.current;
+    if (x < scrollLeft || x + w > scrollLeft + clientWidth)
+      row.current.scrollLeft = x - (clientWidth - w) / 2;
+  }, [path]);
   return (
     <ContextMenu
       actions={linkUnder}
       className={cn(
-        "relative z-0 flex min-w-0 shrink-0 gap-5 overflow-x-auto border-b [scrollbar-width:none]",
+        "fade-edges relative z-0 flex min-w-0 shrink-0 gap-5 overflow-x-auto border-b [scrollbar-width:none]",
         className,
       )}
-      render={<nav />}
+      render={<nav ref={row} />}
     >
       {tabs.map((tab) => (
         <Link

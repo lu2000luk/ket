@@ -61,6 +61,8 @@ settings, see the [reference](../reference/README.md).
   templates filled with your install's facts, public policy pages and sub-processor notices
 - [E-signature](e-signature.md): send a document for signature, how signers are verified, the signing trail, the seal
   and the verification page
+- [Legal request page](legal-request-page.md): customers ask for a DPA or another agreement on a public page, prove their
+  email address and sign; approved by you or at once
 
 ## UI Kit
 

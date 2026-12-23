@@ -738,27 +738,36 @@ defmodule Ket.Ops.Legal.Common do
     }
   end
 
+  @doc false
+  def theme,
+    do: %Schema{
+      type: :object,
+      nullable: true,
+      description: "every color of the pages comes from accent, background and contrast",
+      properties: %{
+        accent: string("e.g. #1d4ed8"),
+        background: string("e.g. #ffffff"),
+        contrast: number("0..100, default 30", %{minimum: 0, maximum: 100}),
+        radius: number("corner radius in px", %{minimum: 0, maximum: 24}),
+        font: string("font names", %{maxLength: 200}),
+        scheme: string("default auto: as the visitor's device", %{enum: ~w(auto light dark)}),
+        logo: string("an uploaded icon (/api/v1/icons/…)", %{maxLength: 200}),
+        logo_data:
+          string("a new logo: base64 PNG, WebP or SVG, at most 256 KB; stored as `logo`", %{
+            writeOnly: true,
+            maxLength: div(Ket.Icons.max_bytes() * 4, 3) + 100
+          })
+      },
+      additionalProperties: false
+    }
+
   defp page,
     do: %Schema{
       type: :object,
       description:
         "the public pages and notice mails; the given keys replace the stored ones, null removes one",
       properties: %{
-        theme: %Schema{
-          type: :object,
-          nullable: true,
-          description: "every color of the pages comes from accent, background and contrast",
-          properties: %{
-            accent: string("e.g. #1d4ed8"),
-            background: string("e.g. #ffffff"),
-            contrast: number("0..100, default 30", %{minimum: 0, maximum: 100}),
-            radius: number("corner radius in px", %{minimum: 0, maximum: 24}),
-            font: string("font names", %{maxLength: 200}),
-            scheme: string("default auto: as the visitor's device", %{enum: ~w(auto light dark)}),
-            logo: string("an uploaded icon (/api/v1/icons/…)", %{maxLength: 200})
-          },
-          additionalProperties: false
-        },
+        theme: theme(),
         texts: %Schema{
           type: :object,
           nullable: true,
@@ -850,6 +859,12 @@ defmodule Ket.Ops.Legal.Common do
             }
           }
         }
+      },
+      page_texts: %Schema{
+        type: :object,
+        additionalProperties: string(""),
+        description:
+          "the English texts of the public pages and notice mails, by the keys page.texts replaces"
       }
     }
   end
@@ -917,7 +932,8 @@ defmodule Ket.Ops.Legal.Common do
          signing: Settings.signing(s),
          signing_authorities: s.signing_authorities,
          seal: s.seal,
-         stored_signatures: stored
+         stored_signatures: stored,
+         page_texts: Copy.default()
        })}
     end
   end
@@ -978,7 +994,8 @@ defmodule Ket.Ops.Legal.Common do
         sha256: "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
         self_signed: true
       },
-      stored_signatures: [%{member_id: @ids.member, kind: "drawn", auto_countersign: true}]
+      stored_signatures: [%{member_id: @ids.member, kind: "drawn", auto_countersign: true}],
+      page_texts: Map.take(Copy.default(), ~w(subscribe subscribe_button))
     }
   end
 

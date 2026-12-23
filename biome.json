@@ -40,6 +40,7 @@
       "!apps/web/e2e/dsr/pages.json",
       "!apps/web/e2e/legal/pages.json",
       "!apps/web/e2e/sign/pages.json",
+      "!apps/web/e2e/sign/requests.json",
       "!packages/ui/registry/*.json",
       "!apps/web/src/components/ui",
       "!apps/web/src/lib/utils.ts",

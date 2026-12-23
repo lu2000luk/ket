@@ -31,6 +31,7 @@ import { importShots } from "./shots.imports";
 import { insightShots } from "./shots.insights";
 import { INTEGRATION_SHOTS } from "./shots.integrations";
 import { JOURNEY_SHOTS } from "./shots.journeys";
+import { LEGAL_SHOTS } from "./shots.legal";
 import { LIVE_BOARD_SHOTS } from "./shots.live-boards";
 import { MARKETING_SHOTS } from "./shots.marketing";
 import { menuShots } from "./shots.menus";
@@ -802,6 +803,7 @@ const PAGE_SHOTS: Shot[] = [
   ...OBSERVABILITY_SHOTS,
   ...OBS_TILE_SHOTS,
   ...LIVE_BOARD_SHOTS,
+  ...LEGAL_SHOTS,
   ...GRAFANA_JSON_SHOTS,
   ...NODE_SHOTS,
   ...DOCS_SHOTS,

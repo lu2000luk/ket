@@ -134,8 +134,6 @@ Received by org-level endpoints only (`webhooks.create {org_id, ...}` without `e
 | `forge_pr.merged` | yes | A pull or merge request Ket knew as open was merged, on the forge or from Ket: `merged_by`, else as `forge_pr.opened`. Into an environment's branch it deploys, or its deploy waits for an approval. |
 | `forge_pr.opened` | yes | A pull or merge request into a branch Ket follows on the project's forge repository: somebody opened it there, or a change made in Ket became one because `target_branch` is protected or moved. `url`, `number`, `title`, both branches, `author` (null when Ket opened it) and, once it was read, the `deploy_request_id` it has when `target_branch` is an environment's. |
 | `git_source.failing` | yes | Following a project's primary forge repository failed `alert_after` times in a row; `error` is the last failure. What is deployed stays as it is. |
-| `git_source.migrated` | yes | A project's repository moved with its history: `direction` `to_forge` (it is `repository` now) or `to_ket` (it is Ket's own again). |
-| `git_source.migration_failed` | yes | A move of a project's repository ended with `error`. The project works as before; starting it again goes on where it stopped. |
 | `git_source.recovered` | yes | A failing forge git source synced cleanly again. |
 | `git_source.write_failed` | yes | A change that is live in Ket already (a rollback, a canary's end, a deleted script) could not be committed to the primary forge repository and is given up: commit it there by hand, or the next push to `branch` undoes it. |
 | `integration.failing` | yes | An integration failed 3 health checks in a row; `error` is the last failure, `project_id`/`env_id` its scope (null for an org integration). |
@@ -146,7 +144,8 @@ Received by org-level endpoints only (`webhooks.create {org_id, ...}` without `e
 | `legal_document.published` | yes | A version of a policy or record went public at `url`. An earlier version stays readable there under `/v/<n>`. |
 | `legal_document.signature_expired` | yes | Not everybody signed in time: the envelope is closed and the document `ready` again. |
 | `legal_document.signed` | yes | Everybody has signed a legal document: the signed PDF is stored (legal_envelopes.download) and `sha256` is its hash. Names of signers are not in the event. |
-| `legal_request.received` | yes | Somebody objected to an announced sub-processor change. The text and the sender are read with `legal_requests.get`. |
+| `legal_request.needs_review` | yes | A document asked for on a request page waits for `legal_requests.approve` or `.reject`. `reason`: `approval` (the page wants it), `domain`, `party`, `failed` (`legal_requests.get` has the error) or `voided`. |
+| `legal_request.received` | yes | Somebody objected to an announced sub-processor change, or asked for a document on a request page and confirmed the email address. Who it is and what they wrote is read with `legal_requests.get`. |
 | `member.added` | yes | Not sent yet (no Op emits it in this version). A member joined the org or one of its projects (invite accepted, SCIM or SSO provisioning); `role` is the granted role, `project_id` null for an org-level membership. |
 | `member.removed` | yes | Not sent yet (no Op emits it in this version). A member left the org or a project (removed, deprovisioned by SCIM); `role` is the role it held. |
 | `member.role_changed` | yes | Not sent yet (no Op emits it in this version). A member's role changed; `data.changes.role` is `[old, new]`, `role` in the object is the new one. |
@@ -1295,30 +1294,6 @@ Received by org-level endpoints only (`webhooks.create {org_id, ...}` without `e
 }
 ```
 
-### `git_source.migrated`
-
-```json
-{
-  "direction": "to_forge",
-  "error": null,
-  "migration_id": "gmg_01h455vb4pex5vsknk084sn02q",
-  "project_id": "prj_01h455vb4pex5vsknk084sn02q",
-  "repository": "acme/app"
-}
-```
-
-### `git_source.migration_failed`
-
-```json
-{
-  "direction": "to_forge",
-  "error": "acme/app refused the push: GH013",
-  "migration_id": "gmg_01h455vb4pex5vsknk084sn02q",
-  "project_id": "prj_01h455vb4pex5vsknk084sn02q",
-  "repository": "acme/app"
-}
-```
-
 ### `git_source.recovered`
 
 ```json
@@ -1419,7 +1394,6 @@ Received by org-level endpoints only (`webhooks.create {org_id, ...}` without `e
   "project_id": "prj_01h455vb4pex5vsknk084sn02q",
   "renewal_days": null,
   "sha256": null,
-  "slug": null,
   "status": "declined",
   "title": "Data Processing Agreement",
   "type": "dpa"
@@ -1505,7 +1479,6 @@ Received by org-level endpoints only (`webhooks.create {org_id, ...}` without `e
   "project_id": "prj_01h455vb4pex5vsknk084sn02q",
   "renewal_days": null,
   "sha256": null,
-  "slug": null,
   "status": "ready",
   "title": "Data Processing Agreement",
   "type": "dpa"
@@ -1526,10 +1499,26 @@ Received by org-level endpoints only (`webhooks.create {org_id, ...}` without `e
   "project_id": "prj_01h455vb4pex5vsknk084sn02q",
   "renewal_days": null,
   "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
-  "slug": null,
   "status": "signed",
   "title": "Data Processing Agreement",
   "type": "dpa"
+}
+```
+
+### `legal_request.needs_review`
+
+```json
+{
+  "document_id": null,
+  "document_version": null,
+  "id": "lrq_01h455vb4pex5vsknk084sn02q",
+  "page_id": "lrp_01h455vb4pex5vsknk084sn02q",
+  "party_id": null,
+  "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+  "reason": "approval",
+  "status": "needs_review",
+  "template": "ket-dpa",
+  "type": "document"
 }
 ```
 
@@ -1540,9 +1529,12 @@ Received by org-level endpoints only (`webhooks.create {org_id, ...}` without `e
   "document_id": "lgd_01h455vb4pex5vsknk084sn02q",
   "document_version": 3,
   "id": "lrq_01h455vb4pex5vsknk084sn02q",
+  "page_id": null,
   "party_id": "lgp_01h455vb4pex5vsknk084sn02q",
   "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+  "reason": null,
   "status": "needs_review",
+  "template": null,
   "type": "objection"
 }
 ```

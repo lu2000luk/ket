@@ -26,6 +26,7 @@ defmodule Ket.Legal.Envelopes do
     Jobs,
     Provider,
     Render,
+    RequestFlow,
     Sealed,
     Settings,
     Signature,
@@ -1008,6 +1009,8 @@ defmodule Ket.Legal.Envelopes do
         Repo.update_all(from(s in Signer, where: s.envelope_id == ^e.id),
           set: [next_reminder_at: nil]
         )
+
+        RequestFlow.follow(e.id, status)
 
         {:ok, struct!(e, set)}
 

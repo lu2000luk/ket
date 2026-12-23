@@ -23,7 +23,7 @@ const PAGES = [
 ] as const;
 
 /** `value` once it has not changed for `ms`. */
-function useSettled<T>(value: T, ms: number): T {
+export function useSettled<T>(value: T, ms: number): T {
   const [settled, setSettled] = useState(value);
   useEffect(() => {
     const timer = setTimeout(() => setSettled(value), ms);
@@ -32,9 +32,9 @@ function useSettled<T>(value: T, ms: number): T {
   return settled;
 }
 
-export interface PreviewState {
+export interface PreviewState<T = Preview> {
   /** the last answer that worked */
-  data: Preview | undefined;
+  data: T | undefined;
   error: unknown;
   page: string;
   setPage: (p: string) => void;
@@ -78,7 +78,13 @@ export function usePreview(
   };
 }
 
-export function FormPreview({ p }: { p: PreviewState }) {
+export function FormPreview({
+  p,
+  pages = PAGES.map((v) => ({ value: v, label: t(`dsrf.p_${v}` as MessageKey) })),
+}: {
+  p: PreviewState<{ html?: string }>;
+  pages?: { value: string; label: string }[];
+}) {
   const [width, setWidth] = useState("desktop");
   return (
     <section aria-label={t("dsrf.preview")} className="flex min-w-0 flex-col gap-3">
@@ -87,7 +93,7 @@ export function FormPreview({ p }: { p: PreviewState }) {
           size="sm"
           label={t("dsrf.preview_page")}
           value={p.page}
-          options={PAGES.map((v) => ({ value: v, label: t(`dsrf.p_${v}` as MessageKey) }))}
+          options={pages}
           onChange={p.setPage}
         />
         <div className="ms-auto flex flex-wrap items-center gap-2">

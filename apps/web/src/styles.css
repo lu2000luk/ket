@@ -255,6 +255,47 @@
   transition-duration: var(--duration-gentle);
   transition-timing-function: var(--spring-gentle);
 }
+/* a row that scrolls sideways fades where there is more; nothing to scroll or no scroll timelines: no fade */
+@property --fade-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --fade-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@keyframes fade-edges {
+  0% {
+    --fade-start: 0px;
+    --fade-end: 2.5rem;
+  }
+  10% {
+    --fade-start: 2.5rem;
+  }
+  90% {
+    --fade-end: 2.5rem;
+  }
+  100% {
+    --fade-start: 2.5rem;
+    --fade-end: 0px;
+  }
+}
+@utility fade-edges {
+  @supports (animation-timeline: scroll()) {
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      #000 var(--fade-start),
+      #000 calc(100% - var(--fade-end)),
+      transparent
+    );
+    animation: fade-edges linear both;
+    animation-timeline: scroll(self inline);
+  }
+}
+
 /* a control that gives under the finger: down at once, back on a spring (icon-only controls set `--press`) */
 @utility press {
   transition-property: background-color, border-color, color, opacity, scale;

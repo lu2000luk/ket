@@ -64,6 +64,7 @@ import {
   Plug,
   RadioTower,
   Route,
+  Scale,
   ScrollText,
   SearchCode,
   Send,
@@ -384,6 +385,7 @@ const ALL_NAV: NavSection[] = [
         perm: "compliance:read",
       },
       { to: "/compliance/requests", label: "nav.requests", icon: FileLock2, perm: "dsr:read" },
+      { to: "/compliance/legal", label: "nav.legal", icon: Scale, perm: "legal:read" },
       {
         to: "/compliance/encryption",
         label: "nav.encryption",

@@ -18,7 +18,7 @@ POST /api/v1/projects/{project_id}/legal/requests/{id}/approve
 | Confirmation | always |
 | MCP tool | [`legal_requests_approve`](../../mcp/legal.md#legal_requests_approve) |
 
-Accepts a request that needs review. For an objection this records that you follow it: change the integration or agree on something yourself, Ket changes nothing. answer is mailed to the sender. Final.
+Accepts a request that needs review. A document is issued and sent for signature in the background: the request becomes signing, or needs_review again with error; refused here when the text would print empty values. For an objection this records that you follow it: change the integration or agree on something yourself, Ket changes nothing. answer is mailed to the sender. Final.
 
 ## Parameters
 
@@ -26,7 +26,7 @@ Accepts a request that needs review. For an objection this records that you foll
 |---|---|---|---|---|
 | `project_id` | path | string | yes | Project id (`prj_...`) |
 | `id` | path | string | yes | `lrq_` id |
-| `answer` | body | string |  | mailed to who sent it; left out: nothing is sent |
+| `answer` | body | string |  | an objection: mailed to who sent it; a document: the message in the signing email |
 
 ## Example
 
@@ -45,22 +45,34 @@ Response `200`:
 ```json
 {
   "answer": "Your data stays in the EU region: we turned the provider off for your account.",
+  "company": null,
+  "country": null,
   "created_at": "2026-12-10T09:00:00.000000Z",
+  "custom": null,
   "decided_at": "2026-12-10T09:00:00.000000Z",
   "decided_by": "mem_01h455vb4pex5vsknk084sn02q",
   "document_id": "lgd_01h455vb4pex5vsknk084sn02q",
   "document_version": 2,
   "email": "privacy@example.com",
+  "envelope_id": null,
+  "error": null,
   "id": "lrq_01h455vb4pex5vsknk084sn02q",
+  "locale": null,
   "masked": false,
   "name": "Erika Muster, Example GmbH",
+  "page_id": null,
   "party_id": "lgp_01h455vb4pex5vsknk084sn02q",
   "party_name": "Example GmbH",
   "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+  "reason": null,
   "status": "approved",
   "subscriber_id": null,
+  "template": null,
   "text": "We do not agree to processing in the US without data residency.",
-  "type": "objection"
+  "title": null,
+  "type": "objection",
+  "vars": null,
+  "verified_at": null
 }
 ```
 

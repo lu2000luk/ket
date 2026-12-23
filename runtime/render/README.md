@@ -4,6 +4,6 @@ Input (`call.input`): `{source: "insight" | "sql", result, viz?, want?: ["table"
 
 PNG (`@resvg/resvg-wasm`) and PDF (`pdf-lib` + `@pdf-lib/fontkit`, Inter, `KET_RENDER_FONTS_DIR`) plug in after the SVG step once those dependencies are in the lockfile.
 
-`src/legal-worker.ts` is a second bundle, `legal.js` (`Ket.Scripts.Render.legal/2`, plan 22 §14.5): the blocks of a legal document to a deterministic PDF and its field boxes. `src/legal.ts` lays the document out, `src/pdf.ts` writes the file (uncompressed, no dates) and `src/ttf.ts` embeds subsets of the Inter fonts in `fonts/` (OFL, v4.1 static TTF, `OFL.txt`); fallback fonts arrive in the input. No dependencies.
+`src/legal-worker.ts` is a second bundle, `legal.js` (`Ket.Scripts.Render.legal/2`, plan 22 §14.5): the blocks of a legal document to a deterministic PDF and its field boxes. `src/legal.ts` lays the document out, `src/pdf.ts` writes the file (uncompressed, no dates) and `src/ttf.ts` embeds subsets of the Inter fonts in `fonts/` (OFL, v4.1 static TTF, `OFL.txt`); fallback fonts arrive in the input. No dependencies. `src/page.ts` runs in the dashboard, not in the worker: the page sizes of an uploaded PDF and one page of it alone, for the field placer.
 
 Tests: `pnpm --filter @ket/render test` (Node, no workerd); the workerd round trip is `server/test/ket/exports/render_e2e_test.exs`.

@@ -605,7 +605,25 @@ defmodule Ket.Legal.OpsTest do
              run(c, "legal_settings.update", %{"company" => %{"vat_number" => nil}})
 
     assert {:error, _} = run(c, "legal_settings.update", %{"company" => %{"nope" => "x"}})
-    assert {:ok, %{default_locale: "en"}} = run(c, "legal_settings.get")
+    assert {:ok, %{default_locale: "en", page_texts: texts}} = run(c, "legal_settings.get")
+    assert texts["subscribe_button"] == "Subscribe"
+
+    svg =
+      ~s(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><path d="M0 0h8v8z"/></svg>)
+
+    theme = %{"accent" => "#1d4ed8", "logo_data" => Base.encode64(svg)}
+
+    assert {:ok, %{page: %{"theme" => stored}}} =
+             run(c, "legal_settings.update", %{"page" => %{"theme" => theme}})
+
+    assert %{"accent" => "#1d4ed8", "logo" => "/api/v1/icons/" <> file} = stored
+    refute is_map_key(stored, "logo_data")
+    assert {:ok, _, "image/svg+xml"} = Ket.Icons.fetch(file)
+
+    assert {:error, %{code: :invalid_input}} =
+             run(c, "legal_settings.update", %{
+               "page" => %{"theme" => %{"logo_data" => "bm90IGFuIGltYWdl"}}
+             })
   end
 
   test "facts: snapshot and what changed since a document", c do

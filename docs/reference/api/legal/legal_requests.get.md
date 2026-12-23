@@ -43,22 +43,34 @@ Response `200`:
 ```json
 {
   "answer": null,
+  "company": null,
+  "country": null,
   "created_at": "2026-12-10T09:00:00.000000Z",
+  "custom": null,
   "decided_at": null,
   "decided_by": null,
   "document_id": "lgd_01h455vb4pex5vsknk084sn02q",
   "document_version": 2,
   "email": "privacy@example.com",
+  "envelope_id": null,
+  "error": null,
   "id": "lrq_01h455vb4pex5vsknk084sn02q",
+  "locale": null,
   "masked": false,
   "name": "Erika Muster, Example GmbH",
+  "page_id": null,
   "party_id": "lgp_01h455vb4pex5vsknk084sn02q",
   "party_name": "Example GmbH",
   "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+  "reason": null,
   "status": "needs_review",
   "subscriber_id": null,
+  "template": null,
   "text": "We do not agree to processing in the US without data residency.",
-  "type": "objection"
+  "title": null,
+  "type": "objection",
+  "vars": null,
+  "verified_at": null
 }
 ```
 

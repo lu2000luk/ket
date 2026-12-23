@@ -38,6 +38,7 @@ export function NameDialog({
   onOpenChange,
   form,
   base,
+  examples,
   pending,
   onSubmit,
 }: {
@@ -49,6 +50,8 @@ export function NameDialog({
   form?: Pick<DataRequestForm, "name" | "slug" | "status">;
   /** the suggested name of a copy */
   base?: string;
+  /** placeholders of the name and the address */
+  examples?: [name: string, slug: string];
   pending: boolean;
   onSubmit: (v: { name: string; slug: string }) => void;
 }) {
@@ -63,6 +66,7 @@ export function NameDialog({
           action={action}
           form={form}
           base={base}
+          examples={examples}
           pending={pending}
           onSubmit={onSubmit}
         />
@@ -75,12 +79,15 @@ function NameForm({
   action,
   form,
   base,
+  examples = [t("dsrf.name_placeholder"), "privacy"],
   pending,
   onSubmit,
 }: {
   action: string;
   form?: Pick<DataRequestForm, "name" | "slug" | "status">;
   base?: string;
+  /** placeholders of the name and the address */
+  examples?: [name: string, slug: string];
   pending: boolean;
   onSubmit: (v: { name: string; slug: string }) => void;
 }) {
@@ -104,7 +111,7 @@ function NameForm({
             required
             maxLength={120}
             value={name}
-            placeholder={t("dsrf.name_placeholder")}
+            placeholder={examples[0]}
             onChange={(e) => setName(e.target.value)}
           />
         </Field>
@@ -114,7 +121,7 @@ function NameForm({
             className="font-mono"
             maxLength={64}
             value={address}
-            placeholder="privacy"
+            placeholder={examples[1]}
             aria-invalid={(address !== "" && !ok) || undefined}
             onChange={(e) => setSlug(e.target.value.toLowerCase())}
           />
@@ -169,7 +176,7 @@ export function GetCodeDialog({
   );
 }
 
-function Snippets({ code, onOrigins }: { code: EmbedCode; onOrigins: () => void }) {
+export function Snippets({ code, onOrigins }: { code: EmbedCode; onOrigins: () => void }) {
   const list = code.snippets ?? [];
   const [kind, setKind] = useState(list[0]?.kind ?? "script");
   const closedSites = !code.allowed_origins?.length;

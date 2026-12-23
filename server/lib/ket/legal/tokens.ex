@@ -2,12 +2,23 @@ defmodule Ket.Legal.Tokens do
   @moduledoc """
   The links of notice mails (22 §13.2): `base64url(kind ‖ ids ‖ HMAC-SHA256/160)`, so nothing is stored for them and a
   guess is refused before a database read. Kinds: `confirm` and `unsubscribe` (a subscriber), `objection` (a document
-  version and who was told: a subscriber, or a party and the hash of one contact's address). The key derives from `secret_key_base` on every node; a new one
+  version and who was told: a subscriber, or a party and the hash of one contact's address); of a request page (22 §16)
+  `request` (the page after sending, which proves nothing), `verify` and `status` (mailed). The key derives from
+  `secret_key_base` on every node; a new one
   ends the links mailed before.
   """
 
-  @kinds %{"confirm" => 1, "unsubscribe" => 2, "objection" => 3}
-  @prefixes %{"lgp" => 1, "sps" => 2, "ldv" => 3}
+  alias Ket.Legal.SignTokens
+
+  @kinds %{
+    "confirm" => 1,
+    "unsubscribe" => 2,
+    "objection" => 3,
+    "request" => 4,
+    "verify" => 5,
+    "status" => 6
+  }
+  @prefixes %{"lgp" => 1, "sps" => 2, "ldv" => 3, "lrq" => 4}
   @names Map.new(@prefixes, fn {k, v} -> {v, k} end)
   # the first 16 bytes of an `email_hash/2`
   @email 4
@@ -65,6 +76,50 @@ defmodule Ket.Legal.Tokens do
   @doc "The stored form of a token."
   @spec hash(String.t()) :: binary()
   def hash(token), do: :crypto.hash(:sha256, token)
+
+  @doc """
+  A form token of version `version` of page `id`, loaded `age` seconds ago: `<unix seconds>.<version>.<nonce>.<mac>`.
+  The nonce tells a double click from a second request.
+  """
+  @spec form(String.t(), integer(), non_neg_integer()) :: String.t()
+  def form(id, version, age \\ 0) do
+    nonce = Base.url_encode64(:crypto.strong_rand_bytes(9), padding: false)
+    at = "#{System.os_time(:second) - age}.#{version}.#{nonce}"
+    at <> "." <> form_mac(id, at)
+  end
+
+  @doc "`{:ok, seconds since the form was loaded}`, or `:error` for a token that is not ours, older than `ttl_s` or of another version."
+  @spec form_age(String.t(), integer(), pos_integer(), term()) ::
+          {:ok, non_neg_integer()} | :error
+  def form_age(id, version, ttl_s, token) when is_binary(token) do
+    want = to_string(version)
+
+    with [at, ^want, nonce, mac] <- String.split(token, "."),
+         true <- Plug.Crypto.secure_compare(mac, form_mac(id, "#{at}.#{want}.#{nonce}")),
+         age when age in 0..ttl_s//1 <- System.os_time(:second) - String.to_integer(at) do
+      {:ok, age}
+    else
+      _ -> :error
+    end
+  end
+
+  def form_age(_id, _version, _ttl_s, _token), do: :error
+
+  defp form_mac(id, at), do: Base.url_encode64(mac("form:#{id}:#{at}"), padding: false)
+
+  @doc "Six random digits (`Ket.Legal.SignTokens`) and what is stored of them for request `id`."
+  @spec code(String.t()) :: {String.t(), binary()}
+  def code(id) do
+    code = SignTokens.code()
+    {code, code_hash(id, code)}
+  end
+
+  @spec code_hash(String.t(), String.t()) :: binary()
+  def code_hash(id, code), do: mac("code:#{id}:" <> code)
+
+  @doc "The stored form of a client address, one per IPv6 /64."
+  @spec ip_hash(String.t(), term()) :: binary()
+  def ip_hash(project_id, bucket), do: mac("ip:#{project_id}:" <> inspect(bucket))
 
   defp mac(body), do: :crypto.mac(:hmac, :sha256, key(), body) |> binary_part(0, @mac)
 

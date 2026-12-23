@@ -96,7 +96,7 @@ export function TextsPanel({
   );
 }
 
-function Languages({
+export function Languages({
   form,
   set,
   locale,

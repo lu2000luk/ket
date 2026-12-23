@@ -36,7 +36,9 @@ These come from the running install, so they describe your configuration rather 
 
 - **Legal documents**: DPA, BAA, sub-processor list, record of processing and policies as numbered PDFs filled with
   this install's facts, public policy pages and notices about sub-processor changes, see
-  [Legal documents](../../guides/legal-documents.md), signed with the [built-in e-signature](../../guides/e-signature.md).
+  [Legal documents](../../guides/legal-documents.md), signed with the
+  [built-in e-signature](../../guides/e-signature.md). Customers ask for them on a
+  [legal request page](../../guides/legal-request-page.md).
 - **Evidence pack**: `POST /api/v1/orgs/<org>/compliance/evidence` (Op `compliance.evidence_export`,
   `compliance:admin`) returns a 15-minute link to a zip with the files `control-mapping.md` cites.
 - **Subprocessor list**: `GET /api/v1/orgs/<org>/compliance/subprocessors` (Op `compliance.subprocessors`) as JSON

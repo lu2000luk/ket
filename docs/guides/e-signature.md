@@ -9,6 +9,8 @@ ESIGN Act and UETA, and a *simple* electronic signature under the EU eIDAS regul
 qualified one. Some documents need more (in many countries wills, land transfers, some employment and consumer credit
 contracts) or cannot be signed electronically at all. Ask your counsel which of yours do.
 
+Customers can ask for a document themselves on a [legal request page](legal-request-page.md) and sign it there.
+
 ## Before the first document
 
 1. Set `KET_PUBLIC_URL`: signing links start with it.
@@ -24,7 +26,16 @@ contracts) or cannot be signed electronically at all. Ask your counsel which of 
 
 Preparing, sending and signing need `legal:admin` (org owners and admins).
 
+In the dashboard, **Privacy & compliance > Legal > Settings** has who may sign, each member's stored signature, the seal
+and the limits.
+
 ## Send a document
+
+In the dashboard, open a document that is ready and choose **Send for signature**: say who signs, drag them into order,
+then send. The envelope's page shows who has opened and signed, the trail with **Verify chain**, and your own signature
+when it is your turn (it asks for your password again).
+
+With the API:
 
 The document must be `ready`: rendered, with a signature tag for each role that signs, or an uploaded PDF.
 
@@ -55,6 +66,11 @@ ends the envelope (`legal_document.declined`); change the document and send it a
 `ready` again (`legal_document.signature_expired`).
 
 ### Uploaded PDFs
+
+In the dashboard you put the boxes on the page: choose the signer, add a box, then drag it, move it with the arrow keys
+(Shift moves ten points, Alt changes the size) or type its position. **Place signature blocks** adds a signature and a
+date for everybody who has none. Chrome, Edge and other Chromium browsers show the page behind the boxes. Firefox and
+Safari show an empty page of the same size and a link that opens the page with its boxes drawn in.
 
 A PDF from `legal_documents.create_from_pdf` has no tags, so the envelope places the boxes. Coordinates are points
 (1/72 inch) from the bottom left corner of the page; `signer` is the position of the signer:
@@ -194,7 +210,7 @@ curl -X POST "$KET_URL/api/v1/projects/$PROJECT/legal/envelopes/$ENVELOPE/signin
 
 Whoever has the link can sign, so make it on your server when that signer asks. DocuSign's works once within five minutes,
 and its envelopes need a `return_url`, the page where the signer goes afterwards. Dropbox Sign's only opens in its
-[`hellosign-embedded`](https://github.com/hellosign/hellosign-embedded) library with the returned `client_id`.
+[`hellosign-embedded`](https://github.com/hellosign/hellosign-embedded) library with the returned `client_id`. In the dashboard, *Copy signing link* on a signer's row of such an envelope copies the same link.
 
 ## Send from a script
 

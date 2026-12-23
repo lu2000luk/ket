@@ -28,6 +28,7 @@ import { insightsEn } from "./insights";
 import { integrationsEn } from "./integrations";
 import { issuesEn } from "./issues";
 import { journeysEn } from "./journeys";
+import { legalEn } from "./legal";
 import { marketingEn } from "./marketing";
 import { mcpEn } from "./mcp";
 import { nodesEn } from "./nodes";
@@ -89,6 +90,7 @@ export const en = {
   ...queryBuilderEn,
   ...issuesEn,
   ...journeysEn,
+  ...legalEn,
   ...mcpEn,
   ...docsAdminEn,
   ...nodesEn,
