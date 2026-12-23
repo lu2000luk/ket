@@ -1323,6 +1323,7 @@ All env vars, validated at boot by `Ket.Config` (NimbleOptions); invalid config 
 | `KET_RENDER_FONTS_DIR` / `KET_RENDER_MAX_CONCURRENCY` | — / 2 | extra fonts for server-rendered exports; as built (#424) `.ttf` files used for characters the bundled Inter fonts lack in legal PDFs (≤ 8 MiB per render); concurrent export renders per node on the sandbox pool (15 §6.3, R-33) |
 | `KET_LEGAL_TEMPLATE_MAX_KB` / `KET_LEGAL_PDF_MAX_MB` | 256 / 25 | largest body of one legal template (1..4096 KiB) and largest PDF `legal_documents.create_from_pdf` takes (1..100 MiB) (22 §26, #424) |
 | `KET_EXTERNAL_HOOK_MAX_BYTES` / `KET_EXTERNAL_HOOK_CTX_TTL_S` / `KET_EXTERNAL_HOOK_MAX_TIMEOUT_MS` | 262144 / 900 / 30000 | external script deliveries (12 §5.3): largest request body, life of the single-use `ctx_url` of a cut ctx (seconds), longest `external.timeout_ms` |
+| `KET_GIT_TEST_MAX_CASES` | 200 | most cases in the `ket.tests.json` of one script (14 §7.5, #269) |
 | `KET_MAINTENANCE` | `0` | `1` boots the node in instance maintenance mode (13 §8.6) |
 | `KET_TRACES` / `KET_TRACES_MAX_PER_S` | `on` / 200 | request recording kill switch; kept request traces per second per node (13 §13, §20.3) |
 | `KET_MEMORY_PROFILE` | `default` | Later (#279): `small` selects lazy role start, smaller pools and buffers for single-node installs |

@@ -124,8 +124,9 @@ defmodule Ket.GitSource.PullRequest do
 
   `Ket.GitSource.PullRequests` keeps it current: `author` and `merged_by` (`%{"id", "login"}`, `merged_by` with
   `"member"` when merged from Ket), `commit` and `base_commit` (Ket's commits of the head and of where it left the
-  target branch), `authors` (the members whose change it is: they cannot approve it), `deploy_request_id` (the target
-  environment's), `approvals` (`%{"user", "member_id", "state", "sha", "at", "counts", "why"}`), `checks` (what Ket
+  target branch), `authors` (the members whose change it is: they cannot approve it), `author_accounts` (ids of the
+  forge accounts that committed or pushed it), `authors_partial` (it has more commits than Ket reads, so no approval
+  counts), `deploy_request_id` (the target environment's), `approvals` (`%{"user", "member_id", "state", "sha", "at", "counts", "why"}`), `checks` (what Ket
   last reported to the forge, `Ket.GitSource.Checks`) and `error` (why Ket does not build or deploy it).
   """
   use Ket.ID.Schema, prefix: "fpr"
@@ -152,6 +153,8 @@ defmodule Ket.GitSource.PullRequest do
     field :commit, :string
     field :base_commit, :string
     field :authors, Ket.Types.JSON, default: []
+    field :author_accounts, Ket.Types.JSON, default: []
+    field :authors_partial, :boolean, default: false
     field :approvals, Ket.Types.JSON, default: []
     field :checks, Ket.Types.JSON, default: %{}
     field :merge_sha, :string

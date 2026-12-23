@@ -590,6 +590,11 @@ export const ENV_GROUPS: { group: string; vars: EnvVar[] }[] = [
         "help": "the longest timeout_ms an external script may ask for"
       },
       {
+        "name": "KET_GIT_TEST_MAX_CASES",
+        "def": "200",
+        "help": "the most test cases the ket.tests.json of one script may hold (projects whose primary repository is on a forge)"
+      },
+      {
         "name": "KET_SCRIPTS_WAL_HOOK_MAX_BYTES",
         "def": "2147483648",
         "help": "edge hook WAL consumer budget for durable event hooks: past 2 GiB or 1 h of lag they spill to Oban"

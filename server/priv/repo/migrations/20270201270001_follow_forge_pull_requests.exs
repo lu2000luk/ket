@@ -28,6 +28,8 @@ defmodule Ket.Repo.Migrations.FollowForgePullRequests do
       add :commit, :text
       add :base_commit, :text
       add :authors, :map, null: false, default: fragment("'[]'")
+      add :author_accounts, :map, null: false, default: fragment("'[]'")
+      add :authors_partial, :boolean, null: false, default: false
       add :approvals, :map, null: false, default: fragment("'[]'")
       add :checks, :map, null: false, default: fragment("'{}'")
       add :merge_sha, :text
@@ -86,7 +88,7 @@ defmodule Ket.Repo.Migrations.FollowForgePullRequests do
 
     alter table(:forge_pull_requests) do
       for c <-
-            ~w(author draft fork commit base_commit authors approvals checks merge_sha merged_by
+            ~w(author draft fork commit base_commit authors author_accounts authors_partial approvals checks merge_sha merged_by
                   deploy_request_id error synced_at)a,
           do: remove(c)
     end

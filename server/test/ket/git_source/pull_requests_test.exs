@@ -168,7 +168,7 @@ defmodule Ket.GitSource.PullRequestsTest do
         env_op(c, "environments.protection_update", %{require_approval: ["scripts:deploy"]})
 
   # pull request 7 of branch `topic` into env/production, by `author`, as the forge answers it now
-  defp pull!(c, sha, over \\ %{}) do
+  defp pull!(c, sha, over \\ %{}, commits \\ []) do
     p =
       FakeForge.fixture("github/pull_open")
       |> put_in(["head", "ref"], "topic")
@@ -185,7 +185,7 @@ defmodule Ket.GitSource.PullRequestsTest do
     FakeForge.route(
       c.fake,
       "GET",
-      "/repos/acme/app/compare/env/production...#{sha}",
+      "/repos/acme/app/compare/env%2Fproduction...#{sha}",
       {200, %{"merge_base_commit" => %{"sha" => base}}}
     )
 
@@ -201,7 +201,7 @@ defmodule Ket.GitSource.PullRequestsTest do
       c.fake,
       "GET",
       "/repos/acme/app/compare/#{base}...#{sha}",
-      {200, %{"commits" => [commit]}}
+      {200, %{"commits" => commits ++ [commit]}}
     )
 
     statuses_of!(c, sha)
@@ -336,7 +336,7 @@ defmodule Ket.GitSource.PullRequestsTest do
     old = Fake.git!(c.work, ["rev-parse", "main"])
 
     for {who, at, why} <- [
-          {"ada", sha, "they wrote the change"},
+          {"ada", sha, "they wrote or pushed part of the change"},
           {"mallory", sha, "no Ket member"},
           {"linus", sha, "no Ket member"},
           {"bob", sha, "they lack scripts:deploy"},
@@ -464,6 +464,78 @@ defmodule Ket.GitSource.PullRequestsTest do
 
     assert statuses() == %{}
     assert pending() == []
+  end
+
+  test "whoever committed or pushed to it cannot approve it, whatever email the commits have",
+       c do
+    protect!(c)
+    sha = Fake.commit!(c.work, "topic", file("// v2\n"))
+    # grace's own account, by its public email, and linus, who is linked to her only later
+    commit = fn login ->
+      %{
+        "sha" => String.duplicate("a", 40),
+        "commit" => %{"author" => %{"email" => "1+x@users.noreply.github.com"}},
+        "author" => user(login)
+      }
+    end
+
+    refused = fn who ->
+      reviews!(c, [review(who, sha)])
+      look(c)
+      assert [%{"counts" => false, "why" => why}] = row().approvals
+      assert request().approved_by == nil
+      why
+    end
+
+    pull!(c, sha, %{}, [commit.("grace")])
+    assert refused.("grace") =~ "wrote or pushed"
+    assert row().authors == [c.grace.id]
+
+    assert {:error, %Error{code: :forbidden}} =
+             env_op(c, "deploy_requests.approve", %{id: request().id}, c.grace)
+
+    Repo.delete_all(PullRequest)
+    pull!(c, sha, %{}, [commit.("linus")])
+    assert refused.("linus") =~ "no Ket member"
+    link!(c, c.grace, "linus")
+    assert refused.("linus") =~ "wrote or pushed"
+    assert refused.("grace") =~ "wrote or pushed"
+
+    # the push is reported after Ket saw the head
+    Repo.delete_all(PullRequest)
+    pull!(c, sha)
+    look(c)
+    assert row().authors == []
+    push(c, sha, "grace", "topic")
+    assert refused.("grace") =~ "wrote or pushed"
+  end
+
+  test "with more commits than Ket reads no approval counts", c do
+    protect!(c)
+    sha = Fake.commit!(c.work, "topic", file("// v2\n"))
+
+    pull!(c, sha, %{}, List.duplicate(%{"sha" => String.duplicate("a", 40)}, 1000))
+    reviews!(c, [review("grace", sha)])
+
+    # also not at the second look, which reads no commits
+    for _ <- 1..2 do
+      look(c)
+      assert [%{"counts" => false, "why" => "it has more commits" <> _}] = row().approvals
+      assert request().approved_by == nil
+    end
+
+    assert {:error, %Error{details: %{reason: "authors_unknown"}}} =
+             env_op(c, "deploy_requests.approve", %{id: request().id}, c.grace)
+  end
+
+  defp link!(c, member, login) do
+    assert {:ok, _} =
+             Ops.run("members.forge_identities_update", c.ada, %{
+               org_id: c.org.id,
+               member_id: member.id,
+               project_id: c.prj.id,
+               link: [%{integration: "github", login: login}]
+             })
   end
 
   # --- from Ket ------------------------------------------------------------------------------------------------
@@ -747,6 +819,13 @@ defmodule Ket.GitSource.PullRequestsTest do
     assert {:error, "it must be" <> _} = Suite.parse("[]")
     assert {:error, "a case needs" <> _} = Suite.parse(~s({"cases": [{"hook": "x"}]}))
 
+    many = Jason.encode!(%{"cases" => List.duplicate(%{"hook" => "x", "ctx" => %{}}, 3)})
+    boot = Application.get_env(:ket, :boot, [])
+    on_exit(fn -> Application.put_env(:ket, :boot, boot) end)
+    Application.put_env(:ket, :boot, Keyword.put(boot, :git_test_max_cases, 2))
+    assert {:error, "3 cases, at most 2 " <> why} = Suite.parse(many)
+    assert why =~ "KET_GIT_TEST_MAX_CASES"
+
     out =
       {:ok,
        %{
@@ -783,8 +862,8 @@ defmodule Ket.GitSource.PullRequestsTest do
     assert reason =~ "scripts:write"
   end
 
-  defp push(c, sha, who) do
-    body = %{"ref" => "refs/heads/env/production", "after" => sha, "sender" => user(who)}
+  defp push(c, sha, who, branch \\ "env/production") do
+    body = %{"ref" => "refs/heads/" <> branch, "after" => sha, "sender" => user(who)}
     :ok = deliver(c, "push", body)
     drain()
   end

@@ -141,7 +141,7 @@ Put `ket.tests.json` into a script's folder and Ket runs its cases whenever a co
 | `expect.result` | what the result must hold; it may have more keys |
 | `expect.effects`, `expect.would_do` | each entry must match one of the case's |
 
-Up to 200 cases per script, and `test_timeout_s` of the git source (120 s) for all of a commit. External and Elixir scripts are skipped.
+Up to 200 cases per script ([`KET_GIT_TEST_MAX_CASES`](../reference/env-vars.md#ket_git_test_max_cases)), and `test_timeout_s` of the git source (120 s) for all of a commit. External and Elixir scripts are skipped.
 
 ## Test locally with `@ket/script-test`
 

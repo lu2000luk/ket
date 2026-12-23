@@ -248,10 +248,21 @@ defmodule Ket.Forges.GitLab do
       parent_sha: List.first(c["parent_ids"] || []),
       author_name: c["author_name"],
       author_email: c["author_email"],
+      committer_email: c["committer_email"],
+      author: noreply(c["author_email"]),
+      committer: noreply(c["committer_email"]),
       authored_at: GitHub.parse_time(c["authored_date"] || c["created_at"]),
       message: GitHub.first_line(c["title"] || c["message"]),
       url: c["web_url"]
     }
+
+  # a commit names no account here, but the private address GitLab gives one starts with its id
+  defp noreply(email) do
+    case Regex.run(~r/^(\d+)-(.+)@users\.noreply\./, email || "") do
+      [_, id, login] -> %{id: id, login: login, email: nil}
+      nil -> nil
+    end
+  end
 
   @impl Ket.Forges.Forge
   def commit_paths(inst, repo, sha) do
@@ -483,7 +494,8 @@ defmodule Ket.Forges.GitLab do
             time = GitHub.parse_time(at),
             do: time
 
-      since = Enum.min(since, DateTime, fn -> nil end)
+      # the newest: after a force-push back to the head an approval of what was there in between is not the head's
+      since = Enum.max(since, DateTime, fn -> nil end)
 
       approved =
         for a <- approvals["approved_by"] || [], user = account(a["user"]) do

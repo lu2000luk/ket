@@ -16,7 +16,6 @@ defmodule Ket.GitSource.Suite do
   alias Ket.Scripts.{Capabilities, External, GitDeploy, Replay, Version}
 
   @file_name "ket.tests.json"
-  @max_cases 200
 
   @doc "The name of the file."
   def file_name, do: @file_name
@@ -34,9 +33,10 @@ defmodule Ket.GitSource.Suite do
 
   @doc false
   def parse(text) do
+    max = Application.get_env(:ket, :boot, [])[:git_test_max_cases] || 200
+
     with {:ok, %{"cases" => list}} when is_list(list) <- Jason.decode(text),
-         :ok <-
-           if(length(list) > @max_cases, do: {:error, "at most #{@max_cases} cases"}, else: :ok),
+         :ok <- count(length(list), max),
          nil <- Enum.find(list, &(not valid?(&1))) do
       {:ok, list}
     else
@@ -46,6 +46,13 @@ defmodule Ket.GitSource.Suite do
       bad -> {:error, "a case needs a hook (string) and a ctx (object): #{short(bad)}"}
     end
   end
+
+  defp count(n, max) when n <= max, do: :ok
+
+  defp count(n, max),
+    do:
+      {:error,
+       "#{n} cases, at most #{max} are allowed: remove some, or raise KET_GIT_TEST_MAX_CASES"}
 
   defp valid?(%{"hook" => h, "ctx" => %{}} = c) when is_binary(h),
     do: maps?([c["expect"], c["mocks"]]) and time?(c["deadline_ms"]) and expect?(c["expect"])

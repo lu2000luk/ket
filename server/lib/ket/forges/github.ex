@@ -356,6 +356,9 @@ defmodule Ket.Forges.GitHub do
       parent_sha: get_in(c, ["parents", Access.at(0), "sha"]),
       author_name: get_in(c, ["commit", "author", "name"]),
       author_email: get_in(c, ["commit", "author", "email"]),
+      committer_email: get_in(c, ["commit", "committer", "email"]),
+      author: account(c["author"]),
+      committer: account(c["committer"]),
       authored_at: parse_time(get_in(c, ["commit", "author", "date"])),
       message: first_line(get_in(c, ["commit", "message"])),
       url: c["html_url"]
@@ -554,7 +557,9 @@ defmodule Ket.Forges.GitHub do
 
   @impl Ket.Forges.Forge
   def merge_base(inst, repo, pull) do
-    case get(inst, "/repos/#{repo}/compare/#{URI.encode(pull.target)}...#{pull.sha}") do
+    target = URI.encode(pull.target, &URI.char_unreserved?/1)
+
+    case get(inst, "/repos/#{repo}/compare/#{target}...#{pull.sha}") do
       {:ok, %{body: %{"merge_base_commit" => %{"sha" => sha}}}} -> {:ok, sha}
       {:ok, _} -> {:error, "unexpected answer comparing two commits"}
       error -> error
@@ -564,7 +569,8 @@ defmodule Ket.Forges.GitHub do
   # the public profile email, which GitHub only takes from the verified ones
   @impl Ket.Forges.Forge
   def user(inst, %{login: login}) do
-    with {:ok, %{body: b}} <- get(inst, "/users/#{URI.encode(login || "")}") do
+    with {:ok, %{body: b}} <-
+           get(inst, "/users/#{URI.encode(login || "", &URI.char_unreserved?/1)}") do
       case account(b) do
         nil -> {:error, "GitHub has no user #{login}"}
         u -> {:ok, u}

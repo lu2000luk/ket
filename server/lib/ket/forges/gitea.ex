@@ -238,6 +238,9 @@ defmodule Ket.Forges.Gitea do
       parent_sha: get_in(c, ["parents", Access.at(0), "sha"]),
       author_name: get_in(c, ["commit", "author", "name"]),
       author_email: get_in(c, ["commit", "author", "email"]),
+      committer_email: get_in(c, ["commit", "committer", "email"]),
+      author: GitHub.account(c["author"]),
+      committer: GitHub.account(c["committer"]),
       authored_at: GitHub.parse_time(get_in(c, ["commit", "author", "date"])),
       message: GitHub.first_line(get_in(c, ["commit", "message"])),
       url: c["html_url"]
@@ -411,7 +414,8 @@ defmodule Ket.Forges.Gitea do
   # `email` is the account's when its owner shows it, else a noreply address
   @impl Ket.Forges.Forge
   def user(inst, %{login: login}) do
-    with {:ok, %{body: b}} <- get(inst, "/users/#{URI.encode(login || "")}") do
+    with {:ok, %{body: b}} <-
+           get(inst, "/users/#{URI.encode(login || "", &URI.char_unreserved?/1)}") do
       case GitHub.account(b) do
         nil -> {:error, "the server has no user #{login}"}
         u -> {:ok, u}

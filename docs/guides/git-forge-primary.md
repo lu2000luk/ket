@@ -106,7 +106,7 @@ One into an environment's branch also gets a [deploy request](../scripts/git.md)
 
 - it is for the latest commit
 - the account belongs to a member of the organization
-- that member wrote none of the change: not its author, and not the email of a commit in it
+- that member had no part in the change: they did not open it, and neither committed nor pushed to it, also not with a private email
 - they have `scripts:deploy` on the environment, and `scripts:grant` when scripts ask for new capabilities
 
 `forge_pull_requests.get` lists each review with `counts` and, when it does not, `why`.
@@ -203,5 +203,6 @@ After `alert_after` failed syncs in a row Ket sends the webhook event `git_sourc
 
 - A repository belongs to one project per `path_prefix`.
 - Whoever can push to the repository can have their scripts built, and a branch map sends every branch by default. Elixir scripts are compiled inside Ket: give push access only to people you trust with the server when you use them.
+- Ket reads 1,000 commits of a pull request. In a longer one it cannot tell who wrote it, so no approval counts: split it, or merge it on the forge and approve the deploy request of the environment's branch.
 - GitLab and Bitbucket Cloud do not say which commit an approval was for. Ket goes by time: it counts when it came after the last commit.
 - Bitbucket Cloud merges whatever the head is at that moment. A commit that slips in then waits for an approval of its own.

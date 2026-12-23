@@ -225,6 +225,9 @@ defmodule Ket.Forges.Bitbucket do
       parent_sha: get_in(c, ["parents", Access.at(0), "hash"]),
       author_name: get_in(c, ["author", "user", "display_name"]) || name,
       author_email: email,
+      committer_email: c["committer"]["raw"] |> author() |> elem(1),
+      author: account(c["author"]["user"]),
+      committer: account(c["committer"]["user"]),
       authored_at: GitHub.parse_time(c["date"]),
       message: GitHub.first_line(c["message"]),
       url: get_in(c, ["links", "html", "href"])
@@ -755,6 +758,9 @@ defmodule Ket.Forges.BitbucketDC do
            parent_sha: get_in(c, ["parents", Access.at(0), "id"]),
            author_name: get_in(c, ["author", "name"]),
            author_email: get_in(c, ["author", "emailAddress"]),
+           committer_email: get_in(c, ["committer", "emailAddress"]),
+           author: account(c["author"]),
+           committer: account(c["committer"]),
            authored_at:
              c["authorTimestamp"] && DateTime.from_unix!(c["authorTimestamp"], :millisecond),
            message: GitHub.first_line(c["message"]),
@@ -940,7 +946,8 @@ defmodule Ket.Forges.BitbucketDC do
 
   @impl Ket.Forges.Forge
   def user(inst, %{login: login}) do
-    with {:ok, %{body: b}} <- get(inst, "/users/#{URI.encode(login || "")}") do
+    with {:ok, %{body: b}} <-
+           get(inst, "/users/#{URI.encode(login || "", &URI.char_unreserved?/1)}") do
       case account(b) do
         nil -> {:error, "Bitbucket has no user #{login}"}
         u -> {:ok, u}

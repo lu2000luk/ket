@@ -8,7 +8,8 @@ defmodule Ket.Forges.Forge do
   protected}`; release `%{id, tag, name, notes, sha, commitish, url, released_at, prerelease, draft, assets}` with
   asset `%{id, name, size, url, digest}`; tag `%{name, sha, message, date}`; CI artifact `%{id, name, size, url,
   run_id, workflow, job, branch, sha, expired, digest}`; commit `%{sha, parent_sha, author_name, author_email,
-  authored_at, message, url}`. Webhook events (`events/2`): `{:release, release}`, `{:release_deleted, tag}`,
+  committer_email, author, committer, authored_at, message, url}` (`author` and `committer` the accounts the forge knows
+  behind them, `t:user/0` or nil). Webhook events (`events/2`): `{:release, release}`, `{:release_deleted, tag}`,
   `{:tags, [tag]}`, `{:deployment, %{environment, sha, url, at}}`, `{:ci_success, %{branch, sha, run_id, at}}`,
   `{:installation, id}`, `{:push, %{branch, sha, user}}` (a branch moved, was created or deleted; user `%{id, login}` or
   nil), `{:pull_request, number}` (it or its reviews changed), `{:recheck, sha}` (someone asked GitHub to run Ket's

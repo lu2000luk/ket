@@ -105,11 +105,32 @@ defmodule Ket.Forges.PullRequestsTest do
     assert {:ok, reviews} = GitHub.reviews(i, "acme/app", p)
     assert verdicts(reviews) == [{"grace", :approved, true}, {"linus", :approved, false}]
 
-    get(c, "/repos/acme/app/compare/env/production...#{@head}", %{
-      "merge_base_commit" => %{"sha" => @base}
+    for {target, path} <- [{"env/production", "env%2Fproduction"}, {"release#1", "release%231"}] do
+      get(c, "/repos/acme/app/compare/#{path}...#{@head}", %{
+        "merge_base_commit" => %{"sha" => @base}
+      })
+
+      assert GitHub.merge_base(i, "acme/app", %{p | target: target}) == {:ok, @base}
+    end
+
+    # a commit names the accounts behind it, whatever its emails say
+    get(c, "/repos/acme/app/compare/#{@base}...#{@head}", %{
+      "commits" => [
+        %{
+          "sha" => @head,
+          "commit" => %{"author" => %{"email" => "2+grace@users.noreply.github.com"}},
+          "author" => %{"id" => 2, "login" => "grace"},
+          "committer" => nil
+        }
+      ]
     })
 
-    assert GitHub.merge_base(i, "acme/app", p) == {:ok, @base}
+    assert {:ok, [%{author: %{id: "2", login: "grace"}, committer: nil}], false} =
+             GitHub.compare(i, "acme/app", @base, @head)
+
+    # a login is a name, never a path
+    assert {:error, _} = GitHub.user(i, %{login: "../repos/acme/app"})
+    assert List.last(FakeForge.log(c.fake)).path == "/users/..%2Frepos%2Facme%2Fapp"
 
     get(c, "/users/grace", "github/user")
     assert {:ok, %{id: "2", email: "grace@example.com"}} = GitHub.user(i, %{login: "grace"})
@@ -195,6 +216,28 @@ defmodule Ket.Forges.PullRequestsTest do
              {"grace", :approved, true},
              {"linus", :approved, false}
            ]
+
+    # another head, approved there, then a force-push back: that approval is not this head's
+    [head, older] = FakeForge.fixture("gitlab/versions")
+    back = %{head | "id" => 112, "created_at" => "2026-11-20T11:00:00.000Z"}
+    between = %{older | "id" => 111, "created_at" => "2026-11-20T09:45:00.000Z"}
+    get(c, mr <> "/versions", [back, between, head])
+    assert {:ok, reviews} = GitLab.reviews(i, repo, p)
+    assert {"grace", :approved, false} in verdicts(reviews)
+
+    # the private address holds the account's id
+    get(c, base <> "/repository/compare", %{
+      "commits" => [
+        %{
+          "id" => @head,
+          "author_email" => "2-grace@users.noreply.gitlab.com",
+          "committer_email" => "linus@example.com"
+        }
+      ]
+    })
+
+    assert {:ok, [%{author: %{id: "2"}, committer: nil, committer_email: "linus@example.com"}], _} =
+             GitLab.compare(i, repo, @base, @head)
 
     users = String.replace_suffix(base, "/projects/acme%2Ftools%2Fapp", "/users")
     get(c, users, [%{"id" => 2, "username" => "grace"}])

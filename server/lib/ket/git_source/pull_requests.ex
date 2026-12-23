@@ -11,7 +11,7 @@ defmodule Ket.GitSource.PullRequests do
      directories it changes, against what is live. Another head or another change is another request, so an approval
      never covers what the approver did not see.
   4. An approval on the forge counts when it is of the current head, its account is a Ket member
-     (`Ket.Forges.Identities`), that member wrote none of the change, holds `scripts:deploy` there (`scripts:grant` too
+     (`Ket.Forges.Identities`), that member neither wrote nor pushed any of the change, holds `scripts:deploy` there (`scripts:grant` too
      for new capabilities), and `deploy_approval` lets the forge approve. Why one does not count is kept beside it. A
      counting reviewer who asks for changes takes the forge's approval back.
   5. Merged: the merge reaches the env branch like any push (`Ket.GitSource.Follow`), which waits as its own request in
@@ -26,11 +26,13 @@ defmodule Ket.GitSource.PullRequests do
   alias Ket.Forges.Identities
   alias Ket.Git.{Client, Mirror, Object}
   alias Ket.Git.Store, as: GitStore
-  alias Ket.GitSource.{BranchMap, Checks, Follow, Forward, PullRequest, Source, SourceRef}
+  alias Ket.GitSource.{BranchMap, Checks, Follow, Forward, PullRequest, Push, Source, SourceRef}
   alias Ket.Scripts.{DeployRequest, DeployRequests, GitDeploy}
 
   @system %Actor{kind: :system, id: "system"}
   @lock_retries 5
+  @partial "it has more commits than Ket reads, so Ket cannot tell who wrote it: split it into smaller pull requests, " <>
+             "or merge it on the forge and approve the deploy request of the environment's branch"
 
   # -- sync ----------------------------------------------------------------------------------------------------------
 
@@ -181,7 +183,9 @@ defmodule Ket.GitSource.PullRequests do
         env: env,
         reviews: reviews,
         members: members,
-        authors: authors,
+        authors: authors.members,
+        accounts: authors.accounts,
+        partial: authors.partial,
         head: head,
         proposal: proposal(c, env, p, head, options)
       }
@@ -261,32 +265,83 @@ defmodule Ket.GitSource.PullRequests do
     Identities.resolve(c.project.org_id, c.inst, c.mod, users, c.source.match_email)
   end
 
-  # whose change it is: whoever made it in Ket or opened it, and the members whose email is on its commits (somebody who
-  # pushed to another's pull request must not approve it either)
+  # whose change it is: whoever made it in Ket or opened it, and whoever committed or pushed to it (somebody who pushed
+  # to another's pull request must not approve it either), by account where the forge names one and by commit email
   defp authors(c, row, p, head, members) do
-    # Ket opens them with the integration's account, whoever that is
+    # Ket opens, pushes and commits with the integration's account, whoever that is
     opener = if row.opened_by_ket, do: row.created_by, else: p.author && members[p.author.id]
+    bot = row.opened_by_ket && p.author && p.author.id
 
-    # without a new head: as when Ket first saw this one
-    with {:ok, committers} <- committers(c, row, p, head),
-         do: {:ok, Enum.uniq(List.wrap(opener) ++ committers)}
+    with {:ok, w} <- written(c, row, p, head) do
+      users =
+        for u <- w.authors ++ Enum.reject(w.committers ++ pushers(c, p, w.shas), &(&1.id == bot)),
+            u.id not in w.known,
+            uniq: true,
+            do: u
+
+      # the known ones were looked up with their head: only a link made since can say more
+      known = resolve(c, Enum.map(w.known, &%{id: &1}), :off)
+      found = Map.merge(known, resolve(c, users, c.source.match_email))
+
+      {:ok,
+       %{
+         members: Enum.uniq(List.wrap(opener) ++ w.members ++ Map.values(found)),
+         accounts: Enum.uniq(w.known ++ Enum.map(users, & &1.id)),
+         partial: w.partial
+       }}
+    end
   end
 
-  defp committers(_c, row, _p, head) when head == nil or head.forge_base == nil,
-    do: {:ok, row.authors}
+  defp resolve(c, users, mode),
+    do: Identities.resolve(c.project.org_id, c.inst, c.mod, users, mode)
 
-  defp committers(c, _row, p, head) do
-    with {:ok, commits} <- commits(c, head.forge_base, p.sha) do
-      emails = for %{author_email: e} when is_binary(e) <- commits, uniq: true, do: e
-      {:ok, for(e <- emails, m = Tenancy.member_by_email(e), do: m.id)}
+  # without a new head: as when Ket first saw this one, but its push may be reported only now
+  defp written(_c, row, p, head) when head == nil or head.forge_base == nil,
+    do:
+      {:ok,
+       %{
+         members: row.authors,
+         known: row.author_accounts,
+         authors: [],
+         committers: [],
+         shas: [p.sha],
+         partial: row.authors_partial
+       }}
+
+  defp written(c, row, p, head) do
+    with {:ok, {commits, partial?}} <- commits(c, head.forge_base, p.sha) do
+      # the committer of what Ket committed through the forge's API is the integration's account
+      keys = if row.opened_by_ket, do: [:author_email], else: [:author_email, :committer_email]
+      emails = for m <- commits, k <- keys, e = m[k], uniq: true, do: e
+
+      {:ok,
+       %{
+         members: for(e <- emails, m = Tenancy.member_by_email(e), uniq: true, do: m.id),
+         known: [],
+         authors: for(%{author: %{} = u} <- commits, do: u),
+         committers: for(%{committer: %{} = u} <- commits, do: u),
+         shas: [p.sha | Enum.map(commits, & &1.sha)],
+         partial: partial?
+       }}
     end
   end
 
   defp commits(c, base, head) do
     call(c, fn ->
-      with {:ok, list, _truncated} <- c.mod.compare(c.inst, c.source.repository, base, head),
-           do: {:ok, list}
+      with {:ok, list, truncated?} <- c.mod.compare(c.inst, c.source.repository, base, head),
+           do: {:ok, {list, truncated?}}
     end)
+  end
+
+  defp pushers(c, p, shas) do
+    pushes =
+      Repo.all(
+        from x in Push,
+          where: x.source_id == ^c.source.id and x.branch == ^p.source and x.sha in ^shas,
+          select: x.pusher
+      )
+
+    for %{"id" => id, "login" => login} <- pushes, do: %{id: id, login: login}
   end
 
   defp proposal(_c, nil, _p, _head, _options), do: :nothing
@@ -316,6 +371,8 @@ defmodule Ket.GitSource.PullRequests do
       fork: p.fork,
       author: account(p.author) || row.author,
       authors: x.authors,
+      author_accounts: x.accounts,
+      authors_partial: x.partial,
       approvals: if(p.state == :closed, do: row.approvals, else: approvals),
       merge_sha: p.merge_sha || row.merge_sha,
       merged_by: merged_by(row, p),
@@ -455,10 +512,20 @@ defmodule Ket.GitSource.PullRequests do
 
   defp barred(c, x, d, r, member) do
     cond do
-      r.state == :approved and member in x.authors -> "they wrote the change"
-      why = lacks(c.project, x.env, d, member) -> why
-      c.source.deploy_approval == :ket -> "only approvals in Ket count (deploy_approval)"
-      true -> nil
+      r.state == :approved and (member in x.authors or r.user.id in x.accounts) ->
+        "they wrote or pushed part of the change"
+
+      r.state == :approved and x.partial ->
+        @partial
+
+      why = lacks(c.project, x.env, d, member) ->
+        why
+
+      c.source.deploy_approval == :ket ->
+        "only approvals in Ket count (deploy_approval)"
+
+      true ->
+        nil
     end
   end
 
@@ -870,8 +937,8 @@ defmodule Ket.GitSource.PullRequests do
            %{reason: "approve_on_forge"}
          )}
 
-      row != nil and actor.id in row.authors ->
-        {:error, Error.new(:forbidden, "a second member must approve: the change is yours")}
+      row != nil ->
+        uninvolved(actor, row)
 
       true ->
         :ok
@@ -879,6 +946,22 @@ defmodule Ket.GitSource.PullRequests do
   end
 
   def approvable(_actor, _project_id, _d), do: :ok
+
+  defp uninvolved(actor, row) do
+    cond do
+      actor.id in row.authors ->
+        {:error, Error.new(:forbidden, "a second member must approve: the change is yours")}
+
+      row.authors_partial ->
+        {:error,
+         Error.new(:conflict, "pull request #{row.number}: #{@partial}", %{
+           reason: "authors_unknown"
+         })}
+
+      true ->
+        :ok
+    end
+  end
 
   @doc "Who merged forge commit `hex` of source `s` through a pull request: `{:member, id}`, `{:user, user}` or nil."
   @spec merger(Source.t(), String.t()) :: {:member, String.t()} | {:user, map()} | nil
