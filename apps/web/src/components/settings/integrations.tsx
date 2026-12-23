@@ -81,6 +81,7 @@ const CATEGORIES = [
   "backups",
   "forges",
   "forms",
+  "esign",
   "ai",
   "testing",
 ];
