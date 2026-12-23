@@ -37,7 +37,7 @@ defmodule KetWeb.OpsRouter do
 
   Dashboard calls authenticate with the `ket_session` cookie instead (`KetWeb.Session.rest_actor/1`; `x-ket-csrf` on
   every non-GET): the member acts in the org of the resource each call names. Ops declared `sensitive: true`
-  (`keys.create`, `keys.rotate`, `secrets.reveal`, `ai_virtual_keys.create`) need sudo mode for a session
+  (`keys.create`, `keys.rotate`, `secrets.reveal`, `ai_virtual_keys.create`, `legal_envelopes.countersign`…) need sudo mode for a session
   (`403 reauth_required`, 08 §2.8); API credentials are not asked.
   """
   @behaviour Plug
@@ -185,6 +185,27 @@ defmodule KetWeb.OpsRouter do
   defp route_op(conn, rid, name, params)
        when name in ["peering.request_create", "peering.request_status"],
        do: pairing_route(conn, rid, name, params)
+
+  # 22 §14.5: whoever holds a PDF may ask whether it was issued here
+  defp route_op(conn, rid, "legal.verify_hash" = name, params) do
+    {:ok, op} = Ops.fetch(name)
+
+    case Ingest.RateLimit.check_legal(client_ip(conn)) do
+      :ok ->
+        actor = %Ket.Actor{kind: :system, id: "legal", request_id: rid}
+
+        conn
+        |> put_resp_header("cache-control", "no-store")
+        |> answer(run_op(conn, actor, %{}, op, params))
+
+      {:error, secs} ->
+        why = "too many checks from this address: try again in a moment"
+
+        conn
+        |> put_resp_header("retry-after", to_string(secs))
+        |> Problem.send(Error.new(:rate_limited, why, %{retry_after: secs}))
+    end
+  end
 
   # 08 §2.14: a share link carries its own credential (the token)
   defp route_op(conn, rid, "report_runs.view" = name, params),
@@ -455,6 +476,13 @@ defmodule KetWeb.OpsRouter do
 
   defp sudo(conn, %{sensitive: true, name: "secrets.reveal"}, _params),
     do: reauth(conn, "re-enter your password to reveal a secret")
+
+  defp sudo(conn, %{sensitive: true, name: name}, _params)
+       when name in ["legal_envelopes.countersign", "legal_settings.set_signature"],
+       do: reauth(conn, "re-enter your password to sign")
+
+  defp sudo(conn, %{sensitive: true, name: "legal_settings.set_seal"}, _params),
+    do: reauth(conn, "re-enter your password to change the seal")
 
   defp sudo(conn, %{sensitive: true}, _params),
     do: reauth(conn, "re-enter your password to issue a credential")
@@ -852,7 +880,8 @@ defmodule KetWeb.OpsRouter do
               "shares.view",
               "shares.export",
               "peering.request_create",
-              "peering.request_status"
+              "peering.request_status",
+              "legal.verify_hash"
             ],
        do: failed(Error.new(:invalid_input, "#{name}: call it on its own route"), rid)
 

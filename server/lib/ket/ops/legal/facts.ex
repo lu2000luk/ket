@@ -160,7 +160,7 @@ defmodule Ket.Ops.Legal.SettingsItem do
   OpenApiSpex.schema(%{
     title: "LegalSettings",
     type: :object,
-    properties: Common.settings_properties()
+    properties: Map.merge(Common.settings_properties(), Common.settings_facts())
   })
 end
 
@@ -189,7 +189,8 @@ defmodule Ket.Ops.Legal.SettingsGet do
     summary: "Get the project's legal settings",
     description:
       "Returns the owner's company facts that legal templates print as owner.* (legal name, address, privacy contact, " <>
-        "signatory, governing law…; null when not set), the default locale of new documents and the paper size of PDFs.",
+        "signatory, governing law…; null when not set), the default locale of new documents, the paper size of PDFs, the " <>
+        "options of the built-in e-signature (defaults filled in), who may sign for the owner and the seal's certificate.",
     permission: "legal:read",
     scope: :project,
     input: Input,
@@ -207,7 +208,7 @@ defmodule Ket.Ops.Legal.SettingsGet do
 
   @impl true
   def run(_actor, _input, opts),
-    do: {:ok, opts[:target].project_id |> Legal.settings() |> Common.settings()}
+    do: opts[:target].project_id |> Legal.settings() |> Common.settings_detail()
 end
 
 defmodule Ket.Ops.Legal.SettingsUpdate do
@@ -234,8 +235,9 @@ defmodule Ket.Ops.Legal.SettingsUpdate do
     name: "legal_settings.update",
     summary: "Change the project's legal settings",
     description:
-      "Changes the owner's company facts (merged; null or an empty text removes one), the default locale or the paper " <>
-        "size. Documents already rendered keep their text; the next render uses the new facts.",
+      "Changes the owner's company facts (merged; null or an empty text removes one), the default locale, the paper " <>
+        "size, e-signature options (signing, merged; null: the default) or signing_authorities (all of them). Documents " <>
+        "already rendered keep their text and sent envelopes their dates. The seal has legal_settings.set_seal.",
     permission: "legal:admin",
     scope: :project,
     input: Input,
@@ -257,16 +259,422 @@ defmodule Ket.Ops.Legal.SettingsUpdate do
 
   @impl true
   def run(_actor, input, opts) do
-    attrs = input |> Op.params() |> Map.take([:company, :default_locale, :paper])
+    keys = [:company, :default_locale, :paper, :signing, :signing_authorities]
+    attrs = input |> Op.params() |> Map.take(keys)
 
-    with {:ok, {old, new}} <- Legal.update_settings(opts[:target].project_id, attrs) do
+    with {:ok, {old, new}} <- Legal.update_settings(opts[:target].project_id, attrs),
+         {:ok, view} <- Common.settings_detail(new) do
       changes =
-        for k <- [:company, :default_locale, :paper],
+        for k <- keys,
             Map.get(old, k) != Map.get(new, k),
             into: %{},
             do: {k, [Map.get(old, k), Map.get(new, k)]}
 
-      {:ok, Common.settings(new), changes}
+      {:ok, view, changes}
+    end
+  end
+end
+
+defmodule Ket.Ops.Legal.SettingsSetSignature do
+  @moduledoc "Op `legal_settings.set_signature` (22 §14.1, §18): member sessions with step-up only."
+
+  alias Ket.{Error, Legal}
+  alias Ket.Legal.{Authorities, Signature}
+  alias Ket.Ops.Legal.{Common, EnvelopeView, SettingsItem}
+
+  defmodule Input do
+    @moduledoc false
+    require OpenApiSpex
+    alias Ket.Ops.Legal.{Common, EnvelopeView}
+    alias OpenApiSpex.Schema
+
+    OpenApiSpex.schema(%{
+      title: "LegalSettingsSetSignatureInput",
+      type: :object,
+      properties:
+        Map.merge(EnvelopeView.signature(), %{
+          project_id: Common.project(),
+          auto_countersign: %Schema{
+            type: :boolean,
+            description:
+              "let envelopes with auto: true sign in your name without asking you (default false)"
+          }
+        }),
+      required: [:project_id, :kind, :name],
+      additionalProperties: false
+    })
+  end
+
+  use Ket.Op,
+    name: "legal_settings.set_signature",
+    summary: "Store your own signature",
+    description:
+      "Stores the signature you, a signing authority of the project, use to countersign, encrypted. With " <>
+        "auto_countersign, envelopes a member prepared with auto: true are signed with it after everybody else. Only for " <>
+        "a signed-in member who confirmed their password, for themselves; API keys, agents and MCP clients are refused.",
+    permission: "legal:admin",
+    scope: :project,
+    input: Input,
+    output: SettingsItem,
+    http: {:put, "/api/v1/projects/:project_id/legal/settings/signature"},
+    risk: :write,
+    toolset: :legal,
+    exposure: [:rest],
+    sensitive: true,
+    idempotent: true,
+    examples: [
+      %{
+        input: %{
+          project_id: Common.ids().project,
+          kind: "typed",
+          name: "Jo Doe",
+          hand: "ink",
+          auto_countersign: true
+        },
+        output: Common.settings_example(),
+        note: "typed, and used by itself"
+      }
+    ]
+
+  @impl true
+  def run(actor, input, opts) do
+    pid = opts[:target].project_id
+
+    params =
+      input
+      |> Ket.Op.params()
+      |> Map.take(~w(kind name hand strokes initials)a)
+      |> Map.new(fn {k, v} -> {to_string(k), v} end)
+
+    with :ok <- EnvelopeView.member(actor),
+         :ok <- authority(Legal.settings(pid), actor.id),
+         {:ok, sig} <- Signature.build(params),
+         sig = Map.put(sig, "auto", input.auto_countersign == true),
+         :ok <- Authorities.put_signature(pid, actor.id, sig),
+         {:ok, view} <- Common.settings_detail(Legal.settings(pid)) do
+      {:ok, view, %{signature: [nil, input.kind], auto_countersign: [nil, sig["auto"]]}}
+    else
+      {:error, {field, key}} -> EnvelopeView.invalid(%{field => key})
+      error -> error
+    end
+  end
+
+  defp authority(settings, id) do
+    if Authorities.member?(settings, id),
+      do: :ok,
+      else:
+        {:error,
+         Error.new(
+           :forbidden,
+           "you are not a signing authority of this project: add yourself with legal_settings.update signing_authorities"
+         )}
+  end
+end
+
+defmodule Ket.Ops.Legal.SettingsDeleteSignature do
+  @moduledoc "Op `legal_settings.delete_signature` (22 §18)."
+
+  alias Ket.Legal
+  alias Ket.Legal.Authorities
+  alias Ket.Ops.Legal.{Common, SettingsItem}
+
+  defmodule Input do
+    @moduledoc false
+    require OpenApiSpex
+    alias Ket.Ops.Legal.Common
+
+    OpenApiSpex.schema(%{
+      title: "LegalSettingsDeleteSignatureInput",
+      type: :object,
+      properties: %{
+        project_id: Common.project(),
+        member_id: Common.string("whose (`mem_...`)")
+      },
+      required: [:project_id, :member_id],
+      additionalProperties: false
+    })
+  end
+
+  use Ket.Op,
+    name: "legal_settings.delete_signature",
+    summary: "Remove a stored signature",
+    description:
+      "Removes a member's stored signature. Envelopes that would have used it by itself ask the member instead. " <>
+        "Documents it is on already keep it.",
+    permission: "legal:admin",
+    scope: :project,
+    input: Input,
+    output: SettingsItem,
+    http: {:delete, "/api/v1/projects/:project_id/legal/settings/signature/:member_id"},
+    risk: :destructive,
+    toolset: :legal,
+    confirm: :destructive,
+    idempotent: true,
+    examples: [
+      %{
+        input: %{project_id: Common.ids().project, member_id: Common.ids().member},
+        output: Map.put(Common.settings_example(), :stored_signatures, []),
+        note: "they left the company"
+      }
+    ]
+
+  @impl true
+  def run(_actor, input, opts) do
+    pid = opts[:target].project_id
+
+    with :ok <- Authorities.put_signature(pid, input.member_id, nil),
+         {:ok, view} <- Common.settings_detail(Legal.settings(pid)),
+         do: {:ok, view, %{signature: [input.member_id, nil]}}
+  end
+end
+
+defmodule Ket.Ops.Legal.SettingsSetSeal do
+  @moduledoc "Op `legal_settings.set_seal` (22 §14.5, §18)."
+
+  alias Ket.{Error, Legal}
+  alias Ket.Legal.{Authorities, Envelopes, Seal}
+  alias Ket.Ops.Legal.{Common, SettingsItem}
+
+  defmodule Input do
+    @moduledoc false
+    require OpenApiSpex
+    alias Ket.Ops.Legal.Common
+
+    OpenApiSpex.schema(%{
+      title: "LegalSettingsSetSealInput",
+      type: :object,
+      properties: %{
+        project_id: Common.project(),
+        p12:
+          Common.string("a P12 (PFX) file, base64: your own certificate with its key", %{
+            maxLength: 1_000_000
+          }),
+        password: Common.string("of the P12 file", %{maxLength: 1000}),
+        name:
+          Common.string("without p12: who the new certificate names (default: the legal name)", %{
+            minLength: 1,
+            maxLength: 64
+          }),
+        years:
+          Common.number("without p12: how long it is valid (default 5)", %{
+            minimum: 1,
+            maximum: 20
+          })
+      },
+      required: [:project_id],
+      additionalProperties: false
+    })
+  end
+
+  use Ket.Op,
+    name: "legal_settings.set_seal",
+    summary: "Set the seal of signed PDFs",
+    description: """
+    Gives the project a seal: from then on every signed PDF gets a PAdES signature with its key, so PDF readers show
+    later changes. Without p12 Ket makes a key with a self-signed certificate (readers name an unknown issuer); with p12
+    and password it uses your own. The key is stored encrypted, which needs KET_ENCRYPTION_KEYS or a KMS, and is
+    never shown again. Replaces the seal before it; PDFs already sealed stay as they are.
+    """,
+    permission: "legal:admin",
+    scope: :project,
+    input: Input,
+    output: SettingsItem,
+    http: {:put, "/api/v1/projects/:project_id/legal/settings/seal"},
+    risk: :write,
+    toolset: :legal,
+    exposure: [:rest],
+    sensitive: true,
+    sensitive_inputs: [:p12, :password],
+    examples: [
+      %{
+        input: %{project_id: Common.ids().project, name: "Acme Ltd", years: 5},
+        output: Common.settings_example(),
+        note: "a new self-signed certificate"
+      }
+    ]
+
+  @impl true
+  # making or opening a key takes seconds: not in the write transaction
+  def prepare(_actor, input, opts) do
+    with {:ok, secret, public} <- key(input, opts[:target].project_id),
+         do: {:ok, Keyword.put(opts, :seal, {secret, public})}
+  end
+
+  @impl true
+  def run(_actor, input, opts) do
+    pid = opts[:target].project_id
+    old = Legal.settings(pid).seal
+
+    with {:ok, {secret, public}} <- made(input, opts),
+         :ok <- Authorities.put_seal(pid, secret, public),
+         {:ok, view} <- Common.settings_detail(Legal.settings(pid)),
+         do: {:ok, view, %{seal: [old && old["sha256"], public["sha256"]]}}
+  end
+
+  defp made(input, opts) do
+    if opts[:seal] do
+      {:ok, opts[:seal]}
+    else
+      with {:ok, secret, public} <- key(input, opts[:target].project_id),
+           do: {:ok, {secret, public}}
+    end
+  end
+
+  defp key(%{p12: nil, password: nil} = input, pid),
+    do:
+      Seal.generate(
+        input.name || pid |> Legal.settings() |> Envelopes.company() |> String.slice(0, 64),
+        input.years || 5
+      )
+
+  defp key(%{p12: nil}, _pid),
+    do: {:error, Error.new(:invalid_input, "password is for a P12 file: send it with p12")}
+
+  defp key(input, _pid) do
+    case Base.decode64(input.p12, ignore: :whitespace) do
+      {:ok, bin} -> Seal.import(bin, input.password || "")
+      :error -> {:error, Error.new(:invalid_input, "p12 is not base64")}
+    end
+  end
+end
+
+defmodule Ket.Ops.Legal.SettingsDeleteSeal do
+  @moduledoc "Op `legal_settings.delete_seal` (22 §18)."
+
+  alias Ket.Legal
+  alias Ket.Legal.Authorities
+  alias Ket.Ops.Legal.{Common, SettingsItem}
+
+  defmodule Input do
+    @moduledoc false
+    require OpenApiSpex
+    alias Ket.Ops.Legal.Common
+
+    OpenApiSpex.schema(%{
+      title: "LegalSettingsDeleteSealInput",
+      type: :object,
+      properties: %{project_id: Common.project()},
+      required: [:project_id],
+      additionalProperties: false
+    })
+  end
+
+  use Ket.Op,
+    name: "legal_settings.delete_seal",
+    summary: "Remove the seal of signed PDFs",
+    description:
+      "Deletes the project's seal key: PDFs signed from now on are not sealed, their hash and the signing trail stay the " <>
+        "evidence. PDFs already sealed keep their seal. The key cannot be brought back.",
+    permission: "legal:admin",
+    scope: :project,
+    input: Input,
+    output: SettingsItem,
+    http: {:delete, "/api/v1/projects/:project_id/legal/settings/seal"},
+    risk: :destructive,
+    toolset: :legal,
+    confirm: :destructive,
+    idempotent: true,
+    examples: [
+      %{
+        input: %{project_id: Common.ids().project},
+        output: Map.put(Common.settings_example(), :seal, nil),
+        note: "no seal any more"
+      }
+    ]
+
+  @impl true
+  def run(_actor, _input, opts) do
+    pid = opts[:target].project_id
+    old = Legal.settings(pid).seal
+
+    with :ok <- if(old, do: Authorities.put_seal(pid, nil, nil), else: :ok),
+         {:ok, view} <- Common.settings_detail(Legal.settings(pid)),
+         do: {:ok, view, %{seal: [old && old["sha256"], nil]}}
+  end
+end
+
+defmodule Ket.Ops.Legal.VerifyHash do
+  @moduledoc "Op `legal.verify_hash` (22 §14.5, §18): public, `KetWeb.OpsRouter` counts its calls by address."
+
+  alias Ket.Legal.Envelopes
+  alias Ket.Ops.Legal.{Common, EnvelopeView}
+
+  defmodule Input do
+    @moduledoc false
+    require OpenApiSpex
+    alias Ket.Ops.Legal.Common
+
+    OpenApiSpex.schema(%{
+      title: "LegalVerifyHashInput",
+      type: :object,
+      properties: %{
+        sha256: Common.string("SHA-256 of the PDF file, hex", %{pattern: "^[0-9a-fA-F]{64}$"})
+      },
+      required: [:sha256],
+      additionalProperties: false
+    })
+  end
+
+  defmodule Output do
+    @moduledoc false
+    require OpenApiSpex
+    alias Ket.Ops.Legal.Common
+    alias OpenApiSpex.Schema
+
+    OpenApiSpex.schema(%{
+      title: "LegalHashVerification",
+      type: :object,
+      properties: %{
+        found: %Schema{type: :boolean, description: "this instance issued exactly this file"},
+        kind:
+          Common.nullable("signed: completed by everybody; original: as sent for signature", %{
+            enum: ~w(signed original)
+          }),
+        number: Common.nullable("the document's number"),
+        title: Common.nullable("title of the document"),
+        version: %Schema{type: :integer, nullable: true, description: "its version"},
+        date: Common.at_or_null("when it was completed or sent")
+      }
+    })
+  end
+
+  use Ket.Op,
+    name: "legal.verify_hash",
+    summary: "Check whether a PDF was issued here",
+    description:
+      "Public, no credentials: says whether this instance issued the exact file with this SHA-256, as a signed PDF or as " <>
+        "the original that was sent for signature, and which document it is. Nothing about its signers. The page " <>
+        "/p/v1/legal/verify does the same for people.",
+    permission: "legal:read",
+    scope: :instance,
+    input: Input,
+    output: Output,
+    http: {:get, "/api/v1/legal/verify/:sha256"},
+    risk: :read,
+    toolset: :legal,
+    exposure: [:rest],
+    examples: [
+      %{
+        input: %{sha256: EnvelopeView.sha()},
+        output: %{
+          found: true,
+          kind: "signed",
+          number: "DPA-2026-0001",
+          title: "Data Processing Agreement",
+          version: 1,
+          date: Common.now()
+        },
+        note: "a signed copy"
+      }
+    ]
+
+  @none %{found: false, kind: nil, number: nil, title: nil, version: nil, date: nil}
+
+  @impl true
+  def run(_actor, input, _opts) do
+    case Envelopes.verify_hash(String.downcase(input.sha256)) do
+      {:ok, found} -> {:ok, Map.put(found, :found, true)}
+      :error -> {:ok, @none}
     end
   end
 end

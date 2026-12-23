@@ -5,8 +5,9 @@ defmodule Ket.Legal.RenderE2ETest do
 
   @moduletag :workerd
 
-  alias Ket.Legal.{Builtin, Render, Settings}
+  alias Ket.Legal.{Builtin, Render, Seal, Settings, Signature}
   alias Ket.Scripts.Runtime
+  alias Ket.Test.LegalSigningFixture
 
   @facts [__DIR__, "fixtures/facts.json"] |> Path.join() |> File.read!() |> Jason.decode!()
 
@@ -86,5 +87,66 @@ defmodule Ket.Legal.RenderE2ETest do
   test "a character no font has is an error that names it" do
     assert {:error, %{code: :invalid_input, message: m}} = Render.pdf("漢字", meta())
     assert m =~ "KET_RENDER_FONTS_DIR"
+  end
+
+  @tag :tmp_dir
+  test "a rendered PDF is stamped and sealed as an update; OpenSSL verifies the seal", %{
+    tmp_dir: dir
+  } do
+    md =
+      "# Mutual NDA\n\nBoth keep secrets.\n\n{% signature \"party\" %}\n\n{% date_signed \"party\" %}\n"
+
+    assert {:ok, md, []} = Render.fill(md, %{}, "en")
+    assert {:ok, %{pdf: pdf, pages: 1, fields: [box, date]}} = Render.pdf(md, meta())
+    assert {:ok, %{pages: [%{w: w, h: h}], missing: ["漢"]}} = Render.info(pdf, "Erika 漢")
+    assert_in_delta w, 595, 1
+    assert_in_delta h, 842, 1
+    assert {:error, %{code: :invalid_input, message: m}} = Render.info("%PDF-1.7 nothing", "")
+    assert m =~ "cannot be prepared for signing"
+
+    {:ok, secret, _} = Seal.generate("Acme Ltd", 1)
+    at = &%{page: &1["page"], x: &1["x"], y: &1["y"], w: &1["w"], h: &1["h"], kind: &1["kind"]}
+    sig = %{"name" => "Erika Muster", "hand" => "note"}
+    mark = Signature.mark(sig, "signature")
+
+    input = %{
+      id: String.duplicate("ab", 16),
+      stamps: [
+        Map.merge(at.(box), Map.put(mark, :note, "Erika Muster")),
+        Map.put(at.(date), :text, "2027-01-15")
+      ],
+      marks: %{"lgs_1" => mark},
+      certificate:
+        Map.merge(meta(), %{
+          id: String.duplicate("ab", 16),
+          blocks: [%{t: "p", r: [%{f: "signature", w: "lgs_1", l: "lgs_1"}]}]
+        }),
+      seal: %{
+        name: "Acme Ltd",
+        reason: "Certificate",
+        at: "D:20270115093000Z",
+        size: Seal.size(secret)
+      }
+    }
+
+    assert {:ok, %{update: update, missing: [], contents: %{at: at, length: n}}} =
+             Render.stamp(pdf, input)
+
+    signed = pdf <> update
+    assert binary_part(signed, at - 1, n + 2) == "<" <> String.duplicate("0", n) <> ">"
+    # the range the file declares is what gets signed
+    rest = byte_size(signed) - at - n - 1
+    [_, range] = Regex.run(~r/\/ByteRange ?\[([\d ]+)\]/, signed)
+
+    assert range |> String.split() |> Enum.map(&String.to_integer/1) == [
+             0,
+             at - 1,
+             at + n + 1,
+             rest
+           ]
+
+    data = binary_part(signed, 0, at - 1) <> binary_part(signed, at + n + 1, rest)
+    assert {out, 0} = LegalSigningFixture.openssl(Seal.sign(data, secret), data, dir)
+    assert out =~ "Verification successful"
   end
 end

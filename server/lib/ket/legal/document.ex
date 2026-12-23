@@ -6,14 +6,15 @@ defmodule Ket.Legal.Document do
 
   `status`: `draft` (never rendered, or changed since the last render) → `ready` (its current version matches its
   data) → later rows move it on (`out_for_signature`, `signed`, `declined`, `void`, `superseded`: #426;
-  `published`: #425); `archived` from any of them. Its data changes only while `draft` or `ready`.
+  `published`: #425); `archived` from any of them. Its data changes only while `draft`, `ready` or `declined` (agree on
+  another text and send it again).
   """
   use Ket.ID.Schema, prefix: "lgd"
 
   @type t :: %__MODULE__{}
 
   @statuses ~w(draft ready out_for_signature signed declined void superseded published archived)
-  @editable ~w(draft ready)
+  @editable ~w(draft ready declined)
 
   schema "legal_documents" do
     field :project_id, Ket.ID.Type, prefix: "prj"

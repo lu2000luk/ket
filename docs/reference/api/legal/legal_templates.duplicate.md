@@ -76,6 +76,7 @@ Response `200`:
   "key": "acme-dpa",
   "name": "Data processing agreement (copy)",
   "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+  "script_send": false,
   "shown_version": 0,
   "source": "stored",
   "type": "dpa",

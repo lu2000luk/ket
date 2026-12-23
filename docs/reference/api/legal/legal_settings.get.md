@@ -18,7 +18,7 @@ GET /api/v1/projects/{project_id}/legal/settings
 | Confirmation | never |
 | MCP tool | [`legal_settings_get`](../../mcp/legal.md#legal_settings_get) |
 
-Returns the owner's company facts that legal templates print as owner.* (legal name, address, privacy contact, signatory, governing law…; null when not set), the default locale of new documents and the paper size of PDFs.
+Returns the owner's company facts that legal templates print as owner.* (legal name, address, privacy contact, signatory, governing law…; null when not set), the default locale of new documents, the paper size of PDFs, the options of the built-in e-signature (defaults filled in), who may sign for the owner and the seal's certificate.
 
 ## Parameters
 
@@ -60,7 +60,44 @@ Response `200`:
     "website": null
   },
   "default_locale": "en",
-  "paper": "a4"
+  "paper": "a4",
+  "seal": {
+    "issuer": "Acme Ltd",
+    "not_after": "2031-12-10T09:00:00Z",
+    "self_signed": true,
+    "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+    "subject": "Acme Ltd"
+  },
+  "signing": {
+    "accent": "#1d4ed8",
+    "access_attempts": 10,
+    "attach_max_mb": 10,
+    "background": "#ffffff",
+    "code_attempts": 5,
+    "code_ttl_min": 15,
+    "codes_max": 10,
+    "contact": null,
+    "contrast": 30,
+    "disclosure": {},
+    "expiry_days": 14,
+    "max_signers": 10,
+    "reminder_days": 3,
+    "reminder_max": 3,
+    "retention_days": 365,
+    "scheme": "auto",
+    "session_hours": 12,
+    "verification": "link_and_code"
+  },
+  "signing_authorities": [
+    "mem_01h455vb4pex5vsknk084sn02q"
+  ],
+  "stored_signatures": [
+    {
+      "auto_countersign": true,
+      "kind": "drawn",
+      "member_id": "mem_01h455vb4pex5vsknk084sn02q"
+    }
+  ]
 }
 ```
 

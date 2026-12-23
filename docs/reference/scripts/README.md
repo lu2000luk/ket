@@ -69,5 +69,5 @@
 | [metrics](metrics.md) | `MetricPoint`, `MetricSeries`, `MetricsQuery`, `Monitor`, `MetricsApi` |
 | [ad spend](ad-spend.md) | `AdSpendRow`, `AdSpendGoal`, `AdSpendReportQuery`, `AdSpendReport`, `AdSpendFix`, `AdSpendDiagnosis`, `AdSpendUtils` |
 | [annotations](annotations.md) | `Annotation`, `AnnotationsUtils` |
-| [legal](legal.md) | `LegalDocument`, `LegalParty`, `LegalUtils` |
+| [legal](legal.md) | `LegalDocument`, `LegalParty`, `LegalSigner`, `LegalEnvelope`, `LegalUtils` |
 | [scratchpad](scratchpad.md) | `ScratchKind`, `ScratchContext`, `ScratchpadUtils`, `KetError` |
