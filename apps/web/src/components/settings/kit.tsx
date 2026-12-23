@@ -461,7 +461,10 @@ export function SettingsForm({
   layout = "panel",
   hint,
   dialog,
+  action,
+  onReset,
   children,
+  after,
 }: {
   fields: FieldSpec[];
   value: Record<string, unknown>;
@@ -477,8 +480,14 @@ export function SettingsForm({
   hint?: ReactNode;
   /** inside a `DialogPopup`: the fields in its panel, Cancel and the save button in its footer (DESIGN.md "Dialogs") */
   dialog?: boolean;
+  /** the button runs something instead of saving: it also works with nothing filled in */
+  action?: boolean;
+  /** Reset was pressed: put back what `extra` changed */
+  onReset?: () => void;
   /** content above the fields (dialog mode), e.g. a picker whose value goes in `extra` */
   children?: ReactNode;
+  /** the same below the fields */
+  after?: ReactNode;
 }) {
   const [initial] = useState<Draft>(() => toDraft(fields, value));
   const [draft, setDraft] = useState<Draft>(initial);
@@ -495,7 +504,7 @@ export function SettingsForm({
     setErrors(r.errors);
     if (Object.keys(r.errors).length) return;
     const changes = { ...r.changes, ...extra };
-    if (Object.keys(changes).length === 0) {
+    if (!action && Object.keys(changes).length === 0) {
       toast.success(t("settings.no_changes"));
       return;
     }
@@ -542,6 +551,7 @@ export function SettingsForm({
           </OptionalFields>
         </div>
       )}
+      {after}
     </>
   );
   const save = (
@@ -588,6 +598,7 @@ export function SettingsForm({
                     setDraft(initial);
                     setErrors({});
                     setResets((n) => n + 1);
+                    onReset?.();
                   }}
                 >
                   {t("settings.reset")}
