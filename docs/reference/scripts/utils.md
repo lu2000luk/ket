@@ -63,6 +63,8 @@ interface Utils {
   ket: { connect<N extends Open<Extract<keyof PeerMap, string>>>(name: N, opts?: { env?: string }): KetPeerClient<N extends keyof PeerMap ? PeerMap[N] : unknown> };
   /** Traces, logs and metrics of the env and its federated sources (21 §10); needs capabilities({ obs: "read" }). */
   obs: ObsUtils;
+  /** Cloudflare (28 §18.1); needs capabilities({ cloudflare: "read" }), setWorkerExport needs cloudflare: "admin". */
+  cloudflare: CloudflareApi;
   /** Surveys linked to form platforms (14 §10.4); no capability. */
   surveys: SurveysUtils;
   /** Cap, the proof-of-work CAPTCHA (12 §8); no capability. */

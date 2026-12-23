@@ -363,6 +363,14 @@
           "type": "\"read\"",
           "signature": "obs?: \"read\"",
           "doc": "utils.obs: obs.query, PromQL, LogQL, TraceQL (21 §10); includes metrics: \"read\""
+        },
+        {
+          "name": "cloudflare",
+          "kind": "property",
+          "optional": true,
+          "type": "\"read\" | \"admin\"",
+          "signature": "cloudflare?: \"read\" | \"admin\"",
+          "doc": "utils.cloudflare: read = destinations, workers, edge log, Logpush jobs; admin = setWorkerExport (28 §18.1; `all` gives read)"
         }
       ]
     },
@@ -3348,6 +3356,260 @@
           "optional": false,
           "type": null,
           "signature": "set scaleApplied(h: HookSlot<RailwayScaleContext>)",
+          "doc": ""
+        }
+      ]
+    },
+    "CloudflareExceptionContext": {
+      "doc": "ctx of cloudflare.workerException: one uncaught exception of a worker, once, whichever path delivered it first.",
+      "extends": [
+        "BaseContext"
+      ],
+      "members": [
+        {
+          "name": "worker",
+          "kind": "property",
+          "optional": false,
+          "type": "string | null",
+          "signature": "readonly worker: string | null",
+          "doc": ""
+        },
+        {
+          "name": "version",
+          "kind": "property",
+          "optional": false,
+          "type": "string | null",
+          "signature": "readonly version: string | null",
+          "doc": "the script name and version id"
+        },
+        {
+          "name": "rayId",
+          "kind": "property",
+          "optional": false,
+          "type": "string | null",
+          "signature": "readonly rayId: string | null",
+          "doc": "16 hex digits, without the data center"
+        },
+        {
+          "name": "exception",
+          "kind": "property",
+          "optional": false,
+          "type": "{ readonly name: string; readonly message: string; readonly stack: string | null }",
+          "signature": "readonly exception: { readonly name: string; readonly message: string; readonly stack: string | null }",
+          "doc": ""
+        },
+        {
+          "name": "requestId",
+          "kind": "property",
+          "optional": false,
+          "type": "string | null",
+          "signature": "readonly requestId: string | null",
+          "doc": "the linked Ket request (`req_…`), when its trace was kept"
+        },
+        {
+          "name": "traceId",
+          "kind": "property",
+          "optional": false,
+          "type": "string | null",
+          "signature": "readonly traceId: string | null",
+          "doc": ""
+        },
+        {
+          "name": "spanId",
+          "kind": "property",
+          "optional": false,
+          "type": "string | null",
+          "signature": "readonly spanId: string | null",
+          "doc": ""
+        },
+        {
+          "name": "source",
+          "kind": "property",
+          "optional": false,
+          "type": "\"otlp\" | \"logpush\" | \"tail\"",
+          "signature": "readonly source: \"otlp\" | \"logpush\" | \"tail\"",
+          "doc": "otlp: a Worker trace or log; logpush: a Workers Trace Events row; tail: the Tail Worker."
+        },
+        {
+          "name": "at",
+          "kind": "property",
+          "optional": false,
+          "type": "EpochMs",
+          "signature": "readonly at: EpochMs",
+          "doc": ""
+        }
+      ]
+    },
+    "CloudflareDeployContext": {
+      "doc": "ctx of cloudflare.deployChanged: a tracked worker has a new active deployment.",
+      "extends": [
+        "BaseContext"
+      ],
+      "members": [
+        {
+          "name": "worker",
+          "kind": "property",
+          "optional": false,
+          "type": "string",
+          "signature": "readonly worker: string",
+          "doc": ""
+        },
+        {
+          "name": "accountId",
+          "kind": "property",
+          "optional": false,
+          "type": "string",
+          "signature": "readonly accountId: string",
+          "doc": ""
+        },
+        {
+          "name": "integrationId",
+          "kind": "property",
+          "optional": false,
+          "type": "string",
+          "signature": "readonly integrationId: string",
+          "doc": "The Cloudflare install (`int_…`) that saw it."
+        },
+        {
+          "name": "deployment",
+          "kind": "property",
+          "optional": false,
+          "type": "{ readonly id: string; readonly versionId: string | null; readonly previousVersionId: string | null; readonly versions: ReadonlyArray<{ readonly id: string; readonly percentage: number }>; // more than one: a gradual rollout readonly message: string | null; readonly author: string | null; readonly trigger: string | null; readonly at: EpochMs; }",
+          "signature": "readonly deployment: { readonly id: string; readonly versionId: string | null; readonly previousVersionId: string | null; readonly versions: ReadonlyArray<{ readonly id: string; readonly percentage: number }>; // more than one: a gradual rollout readonly message: string | null; readonly author: string | null; readonly trigger: string | null; readonly at: EpochMs; }",
+          "doc": ""
+        }
+      ]
+    },
+    "CloudflareDeliveryContext": {
+      "doc": "ctx of cloudflare.deliveryChanged: data from Cloudflare stopped, came back, or Cloudflare reports an error.",
+      "extends": [
+        "BaseContext"
+      ],
+      "members": [
+        {
+          "name": "kind",
+          "kind": "property",
+          "optional": false,
+          "type": "\"destination\" | \"logpush_job\"",
+          "signature": "readonly kind: \"destination\" | \"logpush_job\"",
+          "doc": ""
+        },
+        {
+          "name": "id",
+          "kind": "property",
+          "optional": false,
+          "type": "string",
+          "signature": "readonly id: string",
+          "doc": ""
+        },
+        {
+          "name": "name",
+          "kind": "property",
+          "optional": false,
+          "type": "string",
+          "signature": "readonly name: string",
+          "doc": ""
+        },
+        {
+          "name": "signal",
+          "kind": "property",
+          "optional": false,
+          "type": "\"traces\" | \"logs\" | null",
+          "signature": "readonly signal: \"traces\" | \"logs\" | null",
+          "doc": "of a destination"
+        },
+        {
+          "name": "dataset",
+          "kind": "property",
+          "optional": false,
+          "type": "string | null",
+          "signature": "readonly dataset: string | null",
+          "doc": "of a Logpush job"
+        },
+        {
+          "name": "change",
+          "kind": "property",
+          "optional": false,
+          "type": "\"silent\" | \"failing\" | \"export_removed\" | \"recovered\"",
+          "signature": "readonly change: \"silent\" | \"failing\" | \"export_removed\" | \"recovered\"",
+          "doc": "export_removed: a deploy without the wrangler setting took the destination off its worker."
+        },
+        {
+          "name": "previous",
+          "kind": "property",
+          "optional": false,
+          "type": "string",
+          "signature": "readonly previous: string",
+          "doc": ""
+        },
+        {
+          "name": "reason",
+          "kind": "property",
+          "optional": false,
+          "type": "string | null",
+          "signature": "readonly reason: string | null",
+          "doc": ""
+        },
+        {
+          "name": "at",
+          "kind": "property",
+          "optional": false,
+          "type": "EpochMs",
+          "signature": "readonly at: EpochMs",
+          "doc": ""
+        }
+      ]
+    },
+    "CloudflareHooksApi": {
+      "doc": "",
+      "extends": [],
+      "members": [
+        {
+          "name": "workerException",
+          "kind": "hook",
+          "optional": false,
+          "type": "HookPoint<CloudflareExceptionContext>",
+          "signature": "get workerException(): HookPoint<CloudflareExceptionContext>",
+          "doc": ""
+        },
+        {
+          "name": "workerException",
+          "kind": "hook",
+          "optional": false,
+          "type": null,
+          "signature": "set workerException(h: HookSlot<CloudflareExceptionContext>)",
+          "doc": ""
+        },
+        {
+          "name": "deployChanged",
+          "kind": "hook",
+          "optional": false,
+          "type": "HookPoint<CloudflareDeployContext>",
+          "signature": "get deployChanged(): HookPoint<CloudflareDeployContext>",
+          "doc": ""
+        },
+        {
+          "name": "deployChanged",
+          "kind": "hook",
+          "optional": false,
+          "type": null,
+          "signature": "set deployChanged(h: HookSlot<CloudflareDeployContext>)",
+          "doc": ""
+        },
+        {
+          "name": "deliveryChanged",
+          "kind": "hook",
+          "optional": false,
+          "type": "HookPoint<CloudflareDeliveryContext>",
+          "signature": "get deliveryChanged(): HookPoint<CloudflareDeliveryContext>",
+          "doc": ""
+        },
+        {
+          "name": "deliveryChanged",
+          "kind": "hook",
+          "optional": false,
+          "type": null,
+          "signature": "set deliveryChanged(h: HookSlot<CloudflareDeliveryContext>)",
           "doc": ""
         }
       ]
@@ -10153,6 +10415,14 @@
           "doc": "Traces, logs and metrics of the env and its federated sources (21 §10); needs capabilities({ obs: \"read\" })."
         },
         {
+          "name": "cloudflare",
+          "kind": "property",
+          "optional": false,
+          "type": "CloudflareApi",
+          "signature": "cloudflare: CloudflareApi",
+          "doc": "Cloudflare (28 §18.1); needs capabilities({ cloudflare: \"read\" }), setWorkerExport needs cloudflare: \"admin\"."
+        },
+        {
           "name": "surveys",
           "kind": "property",
           "optional": false,
@@ -10502,6 +10772,340 @@
           "type": "{ get(q?: { service?: string }): Promise<{ layout: RailwayLayout; max: number | null }>; preview(layout: RailwayLayout, q?: { service?: string }): Promise<{ ok: boolean; refusals: ReadonlyArray<string>; warnings: ReadonlyArray<string> }>; apply(layout: RailwayLayout, q?: { service?: string; reason?: string }): Promise<RailwayScaleChange>; }",
           "signature": "scale: { get(q?: { service?: string }): Promise<{ layout: RailwayLayout; max: number | null }>; preview(layout: RailwayLayout, q?: { service?: string }): Promise<{ ok: boolean; refusals: ReadonlyArray<string>; warnings: ReadonlyArray<string> }>; apply(layout: RailwayLayout, q?: { service?: string; reason?: string }): Promise<RailwayScaleChange>; }",
           "doc": ""
+        }
+      ]
+    },
+    "CloudflareDestination": {
+      "doc": "",
+      "extends": [],
+      "members": [
+        {
+          "name": "id",
+          "kind": "property",
+          "optional": false,
+          "type": "string",
+          "signature": "id: string",
+          "doc": ""
+        },
+        {
+          "name": "name",
+          "kind": "property",
+          "optional": false,
+          "type": "string",
+          "signature": "name: string",
+          "doc": ""
+        },
+        {
+          "name": "signals",
+          "kind": "property",
+          "optional": false,
+          "type": "ReadonlyArray<\"traces\" | \"logs\">",
+          "signature": "signals: ReadonlyArray<\"traces\" | \"logs\">",
+          "doc": ""
+        },
+        {
+          "name": "envId",
+          "kind": "property",
+          "optional": false,
+          "type": "string",
+          "signature": "envId: string",
+          "doc": ""
+        },
+        {
+          "name": "cloudflareName",
+          "kind": "property",
+          "optional": false,
+          "type": "string | null",
+          "signature": "cloudflareName: string | null",
+          "doc": ""
+        },
+        {
+          "name": "mode",
+          "kind": "property",
+          "optional": false,
+          "type": "\"paste\" | \"api\" | \"tail\"",
+          "signature": "mode: \"paste\" | \"api\" | \"tail\"",
+          "doc": ""
+        },
+        {
+          "name": "lastDeliveryAt",
+          "kind": "property",
+          "optional": false,
+          "type": "EpochMs | null",
+          "signature": "lastDeliveryAt: EpochMs | null",
+          "doc": ""
+        },
+        {
+          "name": "itemsLastHour",
+          "kind": "property",
+          "optional": false,
+          "type": "number",
+          "signature": "itemsLastHour: number",
+          "doc": ""
+        }
+      ]
+    },
+    "CloudflareWorker": {
+      "doc": "",
+      "extends": [],
+      "members": [
+        {
+          "name": "name",
+          "kind": "property",
+          "optional": false,
+          "type": "string",
+          "signature": "name: string",
+          "doc": ""
+        },
+        {
+          "name": "accountId",
+          "kind": "property",
+          "optional": false,
+          "type": "string",
+          "signature": "accountId: string",
+          "doc": ""
+        },
+        {
+          "name": "traces",
+          "kind": "property",
+          "optional": false,
+          "type": "boolean",
+          "signature": "traces: boolean",
+          "doc": ""
+        },
+        {
+          "name": "logs",
+          "kind": "property",
+          "optional": false,
+          "type": "boolean",
+          "signature": "logs: boolean",
+          "doc": "exports of this worker to a destination of this env"
+        },
+        {
+          "name": "destinations",
+          "kind": "property",
+          "optional": false,
+          "type": "ReadonlyArray<string>",
+          "signature": "destinations: ReadonlyArray<string>",
+          "doc": ""
+        },
+        {
+          "name": "headSamplingRate",
+          "kind": "property",
+          "optional": false,
+          "type": "number | null",
+          "signature": "headSamplingRate: number | null",
+          "doc": ""
+        },
+        {
+          "name": "tracked",
+          "kind": "property",
+          "optional": false,
+          "type": "boolean",
+          "signature": "tracked: boolean",
+          "doc": ""
+        },
+        {
+          "name": "lastDeployAt",
+          "kind": "property",
+          "optional": false,
+          "type": "EpochMs | null",
+          "signature": "lastDeployAt: EpochMs | null",
+          "doc": ""
+        }
+      ]
+    },
+    "CloudflareEdgeLog": {
+      "doc": "",
+      "extends": [],
+      "members": [
+        {
+          "name": "rayId",
+          "kind": "property",
+          "optional": false,
+          "type": "string",
+          "signature": "rayId: string",
+          "doc": ""
+        },
+        {
+          "name": "ts",
+          "kind": "property",
+          "optional": false,
+          "type": "EpochMs",
+          "signature": "ts: EpochMs",
+          "doc": ""
+        },
+        {
+          "name": "method",
+          "kind": "property",
+          "optional": false,
+          "type": "string",
+          "signature": "method: string",
+          "doc": ""
+        },
+        {
+          "name": "host",
+          "kind": "property",
+          "optional": false,
+          "type": "string",
+          "signature": "host: string",
+          "doc": ""
+        },
+        {
+          "name": "path",
+          "kind": "property",
+          "optional": false,
+          "type": "string",
+          "signature": "path: string",
+          "doc": ""
+        },
+        {
+          "name": "status",
+          "kind": "property",
+          "optional": false,
+          "type": "number",
+          "signature": "status: number",
+          "doc": ""
+        },
+        {
+          "name": "originStatus",
+          "kind": "property",
+          "optional": false,
+          "type": "number | null",
+          "signature": "originStatus: number | null",
+          "doc": ""
+        },
+        {
+          "name": "colo",
+          "kind": "property",
+          "optional": false,
+          "type": "string",
+          "signature": "colo: string",
+          "doc": ""
+        },
+        {
+          "name": "cacheStatus",
+          "kind": "property",
+          "optional": false,
+          "type": "string | null",
+          "signature": "cacheStatus: string | null",
+          "doc": ""
+        },
+        {
+          "name": "securityAction",
+          "kind": "property",
+          "optional": false,
+          "type": "string | null",
+          "signature": "securityAction: string | null",
+          "doc": ""
+        },
+        {
+          "name": "workerScript",
+          "kind": "property",
+          "optional": false,
+          "type": "string | null",
+          "signature": "workerScript: string | null",
+          "doc": ""
+        },
+        {
+          "name": "totalMs",
+          "kind": "property",
+          "optional": false,
+          "type": "number | null",
+          "signature": "totalMs: number | null",
+          "doc": ""
+        }
+      ]
+    },
+    "CloudflareLogpushJob": {
+      "doc": "",
+      "extends": [],
+      "members": [
+        {
+          "name": "id",
+          "kind": "property",
+          "optional": false,
+          "type": "string",
+          "signature": "id: string",
+          "doc": ""
+        },
+        {
+          "name": "dataset",
+          "kind": "property",
+          "optional": false,
+          "type": "string",
+          "signature": "dataset: string",
+          "doc": ""
+        },
+        {
+          "name": "enabled",
+          "kind": "property",
+          "optional": false,
+          "type": "boolean",
+          "signature": "enabled: boolean",
+          "doc": ""
+        },
+        {
+          "name": "lastComplete",
+          "kind": "property",
+          "optional": false,
+          "type": "EpochMs | null",
+          "signature": "lastComplete: EpochMs | null",
+          "doc": ""
+        },
+        {
+          "name": "lastError",
+          "kind": "property",
+          "optional": false,
+          "type": "string | null",
+          "signature": "lastError: string | null",
+          "doc": ""
+        }
+      ]
+    },
+    "CloudflareApi": {
+      "doc": "",
+      "extends": [],
+      "members": [
+        {
+          "name": "destinations",
+          "kind": "method",
+          "optional": false,
+          "type": "Promise<ReadonlyArray<CloudflareDestination>>",
+          "signature": "destinations(): Promise<ReadonlyArray<CloudflareDestination>>",
+          "doc": ""
+        },
+        {
+          "name": "workers",
+          "kind": "method",
+          "optional": false,
+          "type": "Promise<ReadonlyArray<CloudflareWorker>>",
+          "signature": "workers(): Promise<ReadonlyArray<CloudflareWorker>>",
+          "doc": "The workers of the env's Cloudflare connections, read from Cloudflare now."
+        },
+        {
+          "name": "edgeLog",
+          "kind": "method",
+          "optional": false,
+          "type": "Promise<CloudflareEdgeLog | null>",
+          "signature": "edgeLog(rayOrRequestId: string): Promise<CloudflareEdgeLog | null>",
+          "doc": "The HTTP row of a ray id (with or without -SJC) or a `req_…` id; null when no Logpush row arrived."
+        },
+        {
+          "name": "logpushJobs",
+          "kind": "method",
+          "optional": false,
+          "type": "Promise<ReadonlyArray<CloudflareLogpushJob>>",
+          "signature": "logpushJobs(): Promise<ReadonlyArray<CloudflareLogpushJob>>",
+          "doc": ""
+        },
+        {
+          "name": "setWorkerExport",
+          "kind": "method",
+          "optional": false,
+          "type": "Promise<{ ok: boolean; wranglerDiff: string }>",
+          "signature": "setWorkerExport(worker: string, q: { traces?: boolean; logs?: boolean }): Promise<{ ok: boolean; wranglerDiff: string }>",
+          "doc": "Turns the export of a worker to this env's destinations on or off at Cloudflare. The next `wrangler deploy` undoes it\nunless `wranglerDiff` goes into the worker's wrangler.toml."
         }
       ]
     },
@@ -12520,6 +13124,18 @@
     "ui.props": {
       "source": "docs/guides/ui-kit/script-props.md",
       "code": "ui.item(\"ui/in_app/seats\").props = async (ctx) => {\n  if (!ctx.user) return undefined; // the static props stand\n  const plan = String(ctx.user.props.plan ?? \"free\");\n  return { plan, unused: plan === \"team\" ? 3 : 0 };\n};"
+    },
+    "cloudflare.workerException": {
+      "source": "docs/guides/cloudflare.md",
+      "code": "cloudflare.workerException.background = async (ctx) => {\n  const edge = ctx.rayId ? await utils.cloudflare.edgeLog(ctx.rayId) : null;\n  await utils.notify(\"ops\", {\n    title: `${ctx.worker}: ${ctx.exception.name}`,\n    text: `${ctx.exception.message}${edge ? ` (${edge.method} ${edge.path}, ${edge.status})` : \"\"}`,\n  });\n};\n\ncloudflare.deployChanged.background = async (ctx) => {\n  console.log(`${ctx.worker} runs ${ctx.deployment.versionId}: ${ctx.deployment.message ?? \"no message\"}`);\n};"
+    },
+    "cloudflare.deployChanged": {
+      "source": "docs/guides/cloudflare.md",
+      "code": "cloudflare.deployChanged.background = async (ctx) => {\n  console.log(`${ctx.worker} runs ${ctx.deployment.versionId}: ${ctx.deployment.message ?? \"no message\"}`);\n};\n\ncloudflare.deliveryChanged.background = async (ctx) => {\n  if (ctx.change !== \"export_removed\") return;\n  const jobs = await utils.cloudflare.logpushJobs();\n  const destinations = await utils.cloudflare.destinations();\n  const signals = destinations.find((d) => d.id === ctx.id)?.signals ?? [];\n  for (const w of await utils.cloudflare.workers()) {\n    if (!w.tracked || (w.traces && w.logs)) continue;\n    const r = await utils.cloudflare.setWorkerExport(w.name, {"
+    },
+    "cloudflare.deliveryChanged": {
+      "source": "docs/guides/cloudflare.md",
+      "code": "cloudflare.deliveryChanged.background = async (ctx) => {\n  if (ctx.change !== \"export_removed\") return;\n  const jobs = await utils.cloudflare.logpushJobs();\n  const destinations = await utils.cloudflare.destinations();\n  const signals = destinations.find((d) => d.id === ctx.id)?.signals ?? [];\n  for (const w of await utils.cloudflare.workers()) {\n    if (!w.tracked || (w.traces && w.logs)) continue;\n    const r = await utils.cloudflare.setWorkerExport(w.name, {\n      traces: signals.includes(\"traces\") || undefined,\n      logs: signals.includes(\"logs\") || undefined,\n    });\n    await utils.notify(\"ops\", {"
     }
   },
   "sections": [
@@ -12707,7 +13323,7 @@
         {
           "name": "Capabilities",
           "doc": "",
-          "code": "interface Capabilities {\n  kv?: \"read\" | \"write\";\n  users?: \"read\" | \"write\";\n  events?: ReadonlyArray<EventName> | \"*\";               // names this script may trigger\n  connectors?: { [name: string]: \"read\" | \"write\" };\n  computed?: \"read\" | \"write\";\n  jobs?: boolean;\n  ai?: ReadonlyArray<\"decide\" | \"complete\" | \"prompts\">;\n  flags?: \"read\" | \"override\" | \"write\";\n  offers?: boolean;                                       // ctx.user.offers.grant / revoke\n  journeys?: boolean;                                     // journeys.enroll (permission messaging:send, R-28)\n  messaging?: boolean;                                    // messaging.send: transactional sends (permission messaging:send, R-28)\n  pii?: boolean;                                          // receive raw PII-tagged props (else masked)\n  experiments?: \"read\" | \"write\";                     // read: get/list/results/compute/power; write: analyze/start/stop/conclude\n  policies?: \"read\" | \"write\";                        // policies.policy(k): read = assignment/explain, write = update (05 §8.6)\n  insights?: \"read\";                                  // insights.run / insights.export of saved insights and dashboards (R-33, 15 §10)\n  notify?: ReadonlyArray<string> | \"*\";               // integrations utils.notify may send through (12 §2.5)\n  adSpend?: \"read\" | \"write\";                         // utils.adSpend: read = query, write = upsert and the source's state (22 §9.4)\n  annotations?: \"read\" | \"write\";                     // utils.annotations: read = list, write = create/update/delete (22 §20)\n  legal?: \"read\" | \"write\";                           // utils.legal: read = documents, status; write = issue, send (22 §18)\n  metrics?: \"read\";                                   // utils.metrics: KRM series, PromQL and monitors (26 §15.2)\n  railway?: \"read\" | \"admin\";                         // utils.railway: read = status, replicas, edge logs, scale preview; admin = scale.apply (27 §18.1; `all` gives read)\n  ketPeers?: { [name: string]: \"read\" | \"write\" };    // utils.ket.connect(name): write also runs Ops that are not reads (21 §10)\n  obs?: \"read\";                                       // utils.obs: obs.query, PromQL, LogQL, TraceQL (21 §10); includes metrics: \"read\"\n  // No net or secrets entries: any host and any project secret are allowed (R-1, §5.5, §11).\n}"
+          "code": "interface Capabilities {\n  kv?: \"read\" | \"write\";\n  users?: \"read\" | \"write\";\n  events?: ReadonlyArray<EventName> | \"*\";               // names this script may trigger\n  connectors?: { [name: string]: \"read\" | \"write\" };\n  computed?: \"read\" | \"write\";\n  jobs?: boolean;\n  ai?: ReadonlyArray<\"decide\" | \"complete\" | \"prompts\">;\n  flags?: \"read\" | \"override\" | \"write\";\n  offers?: boolean;                                       // ctx.user.offers.grant / revoke\n  journeys?: boolean;                                     // journeys.enroll (permission messaging:send, R-28)\n  messaging?: boolean;                                    // messaging.send: transactional sends (permission messaging:send, R-28)\n  pii?: boolean;                                          // receive raw PII-tagged props (else masked)\n  experiments?: \"read\" | \"write\";                     // read: get/list/results/compute/power; write: analyze/start/stop/conclude\n  policies?: \"read\" | \"write\";                        // policies.policy(k): read = assignment/explain, write = update (05 §8.6)\n  insights?: \"read\";                                  // insights.run / insights.export of saved insights and dashboards (R-33, 15 §10)\n  notify?: ReadonlyArray<string> | \"*\";               // integrations utils.notify may send through (12 §2.5)\n  adSpend?: \"read\" | \"write\";                         // utils.adSpend: read = query, write = upsert and the source's state (22 §9.4)\n  annotations?: \"read\" | \"write\";                     // utils.annotations: read = list, write = create/update/delete (22 §20)\n  legal?: \"read\" | \"write\";                           // utils.legal: read = documents, status; write = issue, send (22 §18)\n  metrics?: \"read\";                                   // utils.metrics: KRM series, PromQL and monitors (26 §15.2)\n  railway?: \"read\" | \"admin\";                         // utils.railway: read = status, replicas, edge logs, scale preview; admin = scale.apply (27 §18.1; `all` gives read)\n  ketPeers?: { [name: string]: \"read\" | \"write\" };    // utils.ket.connect(name): write also runs Ops that are not reads (21 §10)\n  obs?: \"read\";                                       // utils.obs: obs.query, PromQL, LogQL, TraceQL (21 §10); includes metrics: \"read\"\n  cloudflare?: \"read\" | \"admin\";                      // utils.cloudflare: read = destinations, workers, edge log, Logpush jobs; admin = setWorkerExport (28 §18.1; `all` gives read)\n  // No net or secrets entries: any host and any project secret are allowed (R-1, §5.5, §11).\n}"
         }
       ]
     },
@@ -13123,6 +13739,32 @@
           "name": "RailwayDeployContext",
           "doc": "ctx of railway.deployChanged: a tracked Railway service's deployment changed status (webhook or poll).",
           "code": "interface RailwayDeployContext extends BaseContext {\n  readonly deployment: {\n    readonly id: string; readonly serviceId: string; readonly service: string | null;\n    /** BUILDING, DEPLOYING, SUCCESS, FAILED, CRASHED, REMOVED, SLEEPING … */\n    readonly status: string; readonly previousStatus: string | null;\n    readonly commitSha: string | null; readonly commitMessage: string | null; readonly author: string | null; readonly branch: string | null;\n    readonly url: string | null; readonly at: EpochMs;\n    /** webhook: Railway's notification rule; poll: the poller saw the change. */\n    readonly source: \"webhook\" | \"poll\";\n  };\n  /** The railway install (`int_…`) that saw it. */\n  readonly integrationId: string;\n  /** The same event flat (#565): `previous` is the service's status before (any deployment). */\n  readonly service: RailwayServiceView; readonly deploymentId: string; readonly status: string;\n  readonly previous: string | null; readonly previousDeploymentId: string | null;\n  readonly commit: string | null; readonly author: string | null; readonly message: string | null; readonly branch: string | null;\n}"
+        }
+      ]
+    },
+    {
+      "slug": "cloudflare",
+      "title": "Cloudflare: utils.cloudflare and the cloudflare.* hook families",
+      "decls": [
+        {
+          "name": "CloudflareExceptionContext",
+          "doc": "ctx of cloudflare.workerException: one uncaught exception of a worker, once, whichever path delivered it first.",
+          "code": "interface CloudflareExceptionContext extends BaseContext {\n  readonly worker: string | null; readonly version: string | null;     // the script name and version id\n  readonly rayId: string | null;       // 16 hex digits, without the data center\n  readonly exception: { readonly name: string; readonly message: string; readonly stack: string | null };\n  readonly requestId: string | null;   // the linked Ket request (`req_…`), when its trace was kept\n  readonly traceId: string | null; readonly spanId: string | null;\n  /** otlp: a Worker trace or log; logpush: a Workers Trace Events row; tail: the Tail Worker. */\n  readonly source: \"otlp\" | \"logpush\" | \"tail\"; readonly at: EpochMs;\n}"
+        },
+        {
+          "name": "CloudflareDeployContext",
+          "doc": "ctx of cloudflare.deployChanged: a tracked worker has a new active deployment.",
+          "code": "interface CloudflareDeployContext extends BaseContext {\n  readonly worker: string; readonly accountId: string;\n  /** The Cloudflare install (`int_…`) that saw it. */\n  readonly integrationId: string;\n  readonly deployment: {\n    readonly id: string; readonly versionId: string | null; readonly previousVersionId: string | null;\n    readonly versions: ReadonlyArray<{ readonly id: string; readonly percentage: number }>;   // more than one: a gradual rollout\n    readonly message: string | null; readonly author: string | null; readonly trigger: string | null; readonly at: EpochMs;\n  };\n}"
+        },
+        {
+          "name": "CloudflareDeliveryContext",
+          "doc": "ctx of cloudflare.deliveryChanged: data from Cloudflare stopped, came back, or Cloudflare reports an error.",
+          "code": "interface CloudflareDeliveryContext extends BaseContext {\n  readonly kind: \"destination\" | \"logpush_job\"; readonly id: string; readonly name: string;\n  readonly signal: \"traces\" | \"logs\" | null;   // of a destination\n  readonly dataset: string | null;             // of a Logpush job\n  /** export_removed: a deploy without the wrangler setting took the destination off its worker. */\n  readonly change: \"silent\" | \"failing\" | \"export_removed\" | \"recovered\";\n  readonly previous: string; readonly reason: string | null; readonly at: EpochMs;\n}"
+        },
+        {
+          "name": "CloudflareHooksApi",
+          "doc": "",
+          "code": "interface CloudflareHooksApi {\n  get workerException(): HookPoint<CloudflareExceptionContext>; set workerException(h: HookSlot<CloudflareExceptionContext>);\n  get deployChanged(): HookPoint<CloudflareDeployContext>; set deployChanged(h: HookSlot<CloudflareDeployContext>);\n  get deliveryChanged(): HookPoint<CloudflareDeliveryContext>; set deliveryChanged(h: HookSlot<CloudflareDeliveryContext>);\n}"
         }
       ]
     },
@@ -13986,7 +14628,7 @@
         {
           "name": "Utils",
           "doc": "",
-          "code": "interface Utils {\n  now(): EpochMs;                    // coarse: advances on I/O\n  /** Start of today in the project timezone. */\n  today(): EpochMs;\n  days(n: number): number; hours(n: number): number; minutes(n: number): number; seconds(n: number): number;\n  /** Parse epoch-s, epoch-ms or ISO-8601 into epoch ms; null when unparseable (for app-sent dates like props.creation_date). */\n  time(v: unknown): EpochMs | null;\n  int(v: unknown, fallback?: number): number;          // parseInt-like, NaN → fallback (default 0)\n  float(v: unknown, fallback?: number): number;\n  bool(v: unknown): boolean;\n  clamp(n: number, min: number, max: number): number;\n  hash(input: string, algo?: \"sha256\" | \"murmur3\"): string;\n  /** Same bucketing as flags: 0..9999 */\n  bucket(key: string, salt?: string): number;\n  uuid(): string;\n  app: { db<N extends Open<Extract<keyof ConnectorMap, string>>>(name: N): ConnectorClient<N extends keyof ConnectorMap ? ConnectorMap[N] : unknown> };\n  /** fetch with secret refs, timeout and JSON helpers. Sent as {url_ref, …} straight to bridge op net.fetch (no global fetch);\n   *  global fetch() also works for plain URLs via the Egress entrypoint. */\n  fetch(url: string | SecretRef, init?: Omit<RequestInit, \"headers\" | \"cache\"> & { headers?: Record<string, string | SecretRef>; timeoutMs?: number; /** Response cache (R-35, 16 §15; planned, #319): off unless set; \"http\" follows the response's cache headers (RFC 9111). The response carries ket-cache: hit | stale | revalidated | miss | bypass */ cache?: \"http\" | FetchCacheOptions; json?: JsonValue; /** response body cap in bytes (≤ 8 MiB); a larger body fails with quota_exceeded */ maxBytes?: number; /** Standard Webhooks signature headers from a named secret, computed server side */ sign?: { secret: string; id?: string } }): Promise<Response>;\n  /** Built on utils.fetch; multipart when files are present. */\n  discordWebhook(url: string | SecretRef, msg: DiscordMessage): Promise<WebhookResult>;\n  slackWebhook(url: string | SecretRef, msg: SlackMessage): Promise<WebhookResult>;\n  /** sign: Standard Webhooks (webhook-id / webhook-timestamp / webhook-signature \"v1,<base64 HMAC-SHA256>\"), same as every Ket-originated webhook (08 §3.3). */\n  webhook(url: string | SecretRef, body: JsonValue, opts?: { method?: \"POST\" | \"PUT\"; headers?: Record<string, string | SecretRef>;\n          sign?: { secret: SecretName } }): Promise<WebhookResult>;\n  /** Sends through a notification_channel integration of the env (Discord, Slack, ntfy, Telegram, …). Background and durable hooks only:\n   *  a sync request-path hook gets forbidden_capability (reason notify). Needs capabilities({ notify: [\"<name>\"] }). */\n  notify(integration: string, msg: NotifyMessage): Promise<{ ok: true } | { ok: false; error: string }>;\n  file(name: string, content: string | ArrayBuffer | Uint8Array, contentType?: string): KetFile;\n  /** scheme \"standard-webhooks\" checks webhook-id/timestamp/signature headers (5 min tolerance); \"raw\" checks one HMAC over payload. */\n  verifyHmac(opts: { secret: SecretName; payload: string; scheme?: \"standard-webhooks\" | \"raw\"; headers?: Record<string, string>;\n                     signature?: string; algo?: \"sha256\" | \"sha1\"; encoding?: \"hex\" | \"base64\" }): Promise<boolean>;\n  /** Resolves undefined on timeout or failure (= keep the requested model / no decision). Never throws for deadline. */\n  smartDecide(req: DecideBase & { mode: \"pickModel\"; models: DecidingSet | ReadonlyArray<ModelRef> }): Promise<ModelRef | undefined>;\n  smartDecide<T extends string>(req: DecideBase & { mode: \"classify\"; labels: ReadonlyArray<T> | Readonly<Record<T, string>> }): Promise<T | undefined>;\n  smartDecide(req: DecideBase & { mode: \"boolean\"; question: string }): Promise<boolean | undefined>;\n  /** Functions exposed by Elixir hook modules via ext_functions/0 (§13). */\n  ext: { readonly [name: string]: (args: JsonObject) => Promise<JsonValue> };\n  /** Scratch runs only (§22); elsewhere every call throws forbidden_capability. */\n  scratchpad: ScratchpadUtils;\n  /** The script's own spans in its invocation's request trace (13 §23); no capability; no-ops outside a recorded request. */\n  trace: TraceUtils;\n  /** Ad spend rows of spend sources (22 §9.4); needs capabilities({ adSpend: \"read\" | \"write\" }). */\n  adSpend: AdSpendUtils;\n  /** Chart annotations of the script's project (22 §20); needs capabilities({ annotations: \"read\" | \"write\" }). */\n  annotations: AnnotationsUtils;\n  /** Legal documents of the script's project (22 §18); needs capabilities({ legal: \"read\" | \"write\" }). */\n  legal: LegalUtils;\n  /** KRM series, PromQL and monitors of the env (26 §15.2); needs capabilities({ metrics: \"read\" }). */\n  metrics: MetricsApi;\n  /** Ket on Railway (27 §18.1); needs capabilities({ railway: \"read\" }), scale.apply needs railway: \"admin\". */\n  railway: RailwayApi;\n  /** Another Ket instance by the name of its integration (21 §10); needs capabilities({ ketPeers: { \"<name>\": \"read\" | \"write\" } }).\n   *  `env`: the environment its calls name when they give none. */\n  ket: { connect<N extends Open<Extract<keyof PeerMap, string>>>(name: N, opts?: { env?: string }): KetPeerClient<N extends keyof PeerMap ? PeerMap[N] : unknown> };\n  /** Traces, logs and metrics of the env and its federated sources (21 §10); needs capabilities({ obs: \"read\" }). */\n  obs: ObsUtils;\n  /** Surveys linked to form platforms (14 §10.4); no capability. */\n  surveys: SurveysUtils;\n  /** Cap, the proof-of-work CAPTCHA (12 §8); no capability. */\n  cap: CapUtils;\n}"
+          "code": "interface Utils {\n  now(): EpochMs;                    // coarse: advances on I/O\n  /** Start of today in the project timezone. */\n  today(): EpochMs;\n  days(n: number): number; hours(n: number): number; minutes(n: number): number; seconds(n: number): number;\n  /** Parse epoch-s, epoch-ms or ISO-8601 into epoch ms; null when unparseable (for app-sent dates like props.creation_date). */\n  time(v: unknown): EpochMs | null;\n  int(v: unknown, fallback?: number): number;          // parseInt-like, NaN → fallback (default 0)\n  float(v: unknown, fallback?: number): number;\n  bool(v: unknown): boolean;\n  clamp(n: number, min: number, max: number): number;\n  hash(input: string, algo?: \"sha256\" | \"murmur3\"): string;\n  /** Same bucketing as flags: 0..9999 */\n  bucket(key: string, salt?: string): number;\n  uuid(): string;\n  app: { db<N extends Open<Extract<keyof ConnectorMap, string>>>(name: N): ConnectorClient<N extends keyof ConnectorMap ? ConnectorMap[N] : unknown> };\n  /** fetch with secret refs, timeout and JSON helpers. Sent as {url_ref, …} straight to bridge op net.fetch (no global fetch);\n   *  global fetch() also works for plain URLs via the Egress entrypoint. */\n  fetch(url: string | SecretRef, init?: Omit<RequestInit, \"headers\" | \"cache\"> & { headers?: Record<string, string | SecretRef>; timeoutMs?: number; /** Response cache (R-35, 16 §15; planned, #319): off unless set; \"http\" follows the response's cache headers (RFC 9111). The response carries ket-cache: hit | stale | revalidated | miss | bypass */ cache?: \"http\" | FetchCacheOptions; json?: JsonValue; /** response body cap in bytes (≤ 8 MiB); a larger body fails with quota_exceeded */ maxBytes?: number; /** Standard Webhooks signature headers from a named secret, computed server side */ sign?: { secret: string; id?: string } }): Promise<Response>;\n  /** Built on utils.fetch; multipart when files are present. */\n  discordWebhook(url: string | SecretRef, msg: DiscordMessage): Promise<WebhookResult>;\n  slackWebhook(url: string | SecretRef, msg: SlackMessage): Promise<WebhookResult>;\n  /** sign: Standard Webhooks (webhook-id / webhook-timestamp / webhook-signature \"v1,<base64 HMAC-SHA256>\"), same as every Ket-originated webhook (08 §3.3). */\n  webhook(url: string | SecretRef, body: JsonValue, opts?: { method?: \"POST\" | \"PUT\"; headers?: Record<string, string | SecretRef>;\n          sign?: { secret: SecretName } }): Promise<WebhookResult>;\n  /** Sends through a notification_channel integration of the env (Discord, Slack, ntfy, Telegram, …). Background and durable hooks only:\n   *  a sync request-path hook gets forbidden_capability (reason notify). Needs capabilities({ notify: [\"<name>\"] }). */\n  notify(integration: string, msg: NotifyMessage): Promise<{ ok: true } | { ok: false; error: string }>;\n  file(name: string, content: string | ArrayBuffer | Uint8Array, contentType?: string): KetFile;\n  /** scheme \"standard-webhooks\" checks webhook-id/timestamp/signature headers (5 min tolerance); \"raw\" checks one HMAC over payload. */\n  verifyHmac(opts: { secret: SecretName; payload: string; scheme?: \"standard-webhooks\" | \"raw\"; headers?: Record<string, string>;\n                     signature?: string; algo?: \"sha256\" | \"sha1\"; encoding?: \"hex\" | \"base64\" }): Promise<boolean>;\n  /** Resolves undefined on timeout or failure (= keep the requested model / no decision). Never throws for deadline. */\n  smartDecide(req: DecideBase & { mode: \"pickModel\"; models: DecidingSet | ReadonlyArray<ModelRef> }): Promise<ModelRef | undefined>;\n  smartDecide<T extends string>(req: DecideBase & { mode: \"classify\"; labels: ReadonlyArray<T> | Readonly<Record<T, string>> }): Promise<T | undefined>;\n  smartDecide(req: DecideBase & { mode: \"boolean\"; question: string }): Promise<boolean | undefined>;\n  /** Functions exposed by Elixir hook modules via ext_functions/0 (§13). */\n  ext: { readonly [name: string]: (args: JsonObject) => Promise<JsonValue> };\n  /** Scratch runs only (§22); elsewhere every call throws forbidden_capability. */\n  scratchpad: ScratchpadUtils;\n  /** The script's own spans in its invocation's request trace (13 §23); no capability; no-ops outside a recorded request. */\n  trace: TraceUtils;\n  /** Ad spend rows of spend sources (22 §9.4); needs capabilities({ adSpend: \"read\" | \"write\" }). */\n  adSpend: AdSpendUtils;\n  /** Chart annotations of the script's project (22 §20); needs capabilities({ annotations: \"read\" | \"write\" }). */\n  annotations: AnnotationsUtils;\n  /** Legal documents of the script's project (22 §18); needs capabilities({ legal: \"read\" | \"write\" }). */\n  legal: LegalUtils;\n  /** KRM series, PromQL and monitors of the env (26 §15.2); needs capabilities({ metrics: \"read\" }). */\n  metrics: MetricsApi;\n  /** Ket on Railway (27 §18.1); needs capabilities({ railway: \"read\" }), scale.apply needs railway: \"admin\". */\n  railway: RailwayApi;\n  /** Another Ket instance by the name of its integration (21 §10); needs capabilities({ ketPeers: { \"<name>\": \"read\" | \"write\" } }).\n   *  `env`: the environment its calls name when they give none. */\n  ket: { connect<N extends Open<Extract<keyof PeerMap, string>>>(name: N, opts?: { env?: string }): KetPeerClient<N extends keyof PeerMap ? PeerMap[N] : unknown> };\n  /** Traces, logs and metrics of the env and its federated sources (21 §10); needs capabilities({ obs: \"read\" }). */\n  obs: ObsUtils;\n  /** Cloudflare (28 §18.1); needs capabilities({ cloudflare: \"read\" }), setWorkerExport needs cloudflare: \"admin\". */\n  cloudflare: CloudflareApi;\n  /** Surveys linked to form platforms (14 §10.4); no capability. */\n  surveys: SurveysUtils;\n  /** Cap, the proof-of-work CAPTCHA (12 §8); no capability. */\n  cap: CapUtils;\n}"
         },
         {
           "name": "CapUtils",
@@ -14038,6 +14680,37 @@
           "name": "RailwayApi",
           "doc": "",
           "code": "interface RailwayApi {\n  status(): Promise<{ detected: boolean; connected: boolean; project: string | null; environment: string | null; service: string | null; region: string | null; strategy: string }>;\n  replicas(q?: { service?: string }): Promise<ReadonlyArray<RailwayReplica>>;\n  edgeLog(requestId: string): Promise<RailwayEdgeLog | null>;\n  scale: {\n    get(q?: { service?: string }): Promise<{ layout: RailwayLayout; max: number | null }>;\n    preview(layout: RailwayLayout, q?: { service?: string }): Promise<{ ok: boolean; refusals: ReadonlyArray<string>; warnings: ReadonlyArray<string> }>;\n    apply(layout: RailwayLayout, q?: { service?: string; reason?: string }): Promise<RailwayScaleChange>;\n  };\n}"
+        }
+      ]
+    },
+    {
+      "slug": "cloudflare-metrics-are-read-through-utils-metrics-with-the-cloudflare-names",
+      "title": "Cloudflare; metrics are read through utils.metrics with the cloudflare.* names",
+      "decls": [
+        {
+          "name": "CloudflareDestination",
+          "doc": "",
+          "code": "interface CloudflareDestination {\n  id: string; name: string; signals: ReadonlyArray<\"traces\" | \"logs\">; envId: string;\n  cloudflareName: string | null; mode: \"paste\" | \"api\" | \"tail\"; lastDeliveryAt: EpochMs | null; itemsLastHour: number;\n}"
+        },
+        {
+          "name": "CloudflareWorker",
+          "doc": "",
+          "code": "interface CloudflareWorker {\n  name: string; accountId: string; traces: boolean; logs: boolean;     // exports of this worker to a destination of this env\n  destinations: ReadonlyArray<string>; headSamplingRate: number | null; tracked: boolean; lastDeployAt: EpochMs | null;\n}"
+        },
+        {
+          "name": "CloudflareEdgeLog",
+          "doc": "",
+          "code": "interface CloudflareEdgeLog {\n  rayId: string; ts: EpochMs; method: string; host: string; path: string; status: number; originStatus: number | null;\n  colo: string; cacheStatus: string | null; securityAction: string | null; workerScript: string | null; totalMs: number | null;\n}"
+        },
+        {
+          "name": "CloudflareLogpushJob",
+          "doc": "",
+          "code": "interface CloudflareLogpushJob { id: string; dataset: string; enabled: boolean; lastComplete: EpochMs | null; lastError: string | null }"
+        },
+        {
+          "name": "CloudflareApi",
+          "doc": "",
+          "code": "interface CloudflareApi {\n  destinations(): Promise<ReadonlyArray<CloudflareDestination>>;\n  /** The workers of the env's Cloudflare connections, read from Cloudflare now. */\n  workers(): Promise<ReadonlyArray<CloudflareWorker>>;\n  /** The HTTP row of a ray id (with or without -SJC) or a `req_…` id; null when no Logpush row arrived. */\n  edgeLog(rayOrRequestId: string): Promise<CloudflareEdgeLog | null>;\n  logpushJobs(): Promise<ReadonlyArray<CloudflareLogpushJob>>;\n  /** Turns the export of a worker to this env's destinations on or off at Cloudflare. The next `wrangler deploy` undoes it\n   *  unless `wranglerDiff` goes into the worker's wrangler.toml. */\n  setWorkerExport(worker: string, q: { traces?: boolean; logs?: boolean }): Promise<{ ok: boolean; wranglerDiff: string }>;\n}"
         }
       ]
     },
@@ -14595,6 +15268,61 @@
       ]
     },
     {
+      "name": "cloudflare",
+      "kind": "const",
+      "type": "Ket.CloudflareHooksApi",
+      "page": "cloudflare.md#cloudflarehooksapi",
+      "doc": "",
+      "signature": "cloudflare: Ket.CloudflareHooksApi",
+      "examples": [
+        {
+          "source": "docs/guides/cloudflare.md",
+          "code": "capabilities({ cloudflare: \"admin\", notify: [\"ops\"] });\n\ncloudflare.workerException.background = async (ctx) => {\n  const edge = ctx.rayId ? await utils.cloudflare.edgeLog(ctx.rayId) : null;\n  await utils.notify(\"ops\", {\n    title: `${ctx.worker}: ${ctx.exception.name}`,\n    text: `${ctx.exception.message}${edge ? ` (${edge.method} ${edge.path}, ${edge.status})` : \"\"}`,\n  });\n};\n\ncloudflare.deployChanged.background = async (ctx) => {\n  console.log(`${ctx.worker} runs ${ctx.deployment.versionId}: ${ctx.deployment.message ?? \"no message\"}`);"
+        }
+      ],
+      "members": [
+        {
+          "name": "workerException",
+          "kind": "hook",
+          "optional": false,
+          "signature": "get workerException(): HookPoint<CloudflareExceptionContext>",
+          "doc": "",
+          "examples": [
+            {
+              "source": "docs/guides/cloudflare.md",
+              "code": "cloudflare.workerException.background = async (ctx) => {\n  const edge = ctx.rayId ? await utils.cloudflare.edgeLog(ctx.rayId) : null;\n  await utils.notify(\"ops\", {\n    title: `${ctx.worker}: ${ctx.exception.name}`,\n    text: `${ctx.exception.message}${edge ? ` (${edge.method} ${edge.path}, ${edge.status})` : \"\"}`,\n  });\n};\n\ncloudflare.deployChanged.background = async (ctx) => {\n  console.log(`${ctx.worker} runs ${ctx.deployment.versionId}: ${ctx.deployment.message ?? \"no message\"}`);\n};"
+            }
+          ]
+        },
+        {
+          "name": "deployChanged",
+          "kind": "hook",
+          "optional": false,
+          "signature": "get deployChanged(): HookPoint<CloudflareDeployContext>",
+          "doc": "",
+          "examples": [
+            {
+              "source": "docs/guides/cloudflare.md",
+              "code": "cloudflare.deployChanged.background = async (ctx) => {\n  console.log(`${ctx.worker} runs ${ctx.deployment.versionId}: ${ctx.deployment.message ?? \"no message\"}`);\n};\n\ncloudflare.deliveryChanged.background = async (ctx) => {\n  if (ctx.change !== \"export_removed\") return;\n  const jobs = await utils.cloudflare.logpushJobs();\n  const destinations = await utils.cloudflare.destinations();\n  const signals = destinations.find((d) => d.id === ctx.id)?.signals ?? [];\n  for (const w of await utils.cloudflare.workers()) {\n    if (!w.tracked || (w.traces && w.logs)) continue;\n    const r = await utils.cloudflare.setWorkerExport(w.name, {"
+            }
+          ]
+        },
+        {
+          "name": "deliveryChanged",
+          "kind": "hook",
+          "optional": false,
+          "signature": "get deliveryChanged(): HookPoint<CloudflareDeliveryContext>",
+          "doc": "",
+          "examples": [
+            {
+              "source": "docs/guides/cloudflare.md",
+              "code": "cloudflare.deliveryChanged.background = async (ctx) => {\n  if (ctx.change !== \"export_removed\") return;\n  const jobs = await utils.cloudflare.logpushJobs();\n  const destinations = await utils.cloudflare.destinations();\n  const signals = destinations.find((d) => d.id === ctx.id)?.signals ?? [];\n  for (const w of await utils.cloudflare.workers()) {\n    if (!w.tracked || (w.traces && w.logs)) continue;\n    const r = await utils.cloudflare.setWorkerExport(w.name, {\n      traces: signals.includes(\"traces\") || undefined,\n      logs: signals.includes(\"logs\") || undefined,\n    });\n    await utils.notify(\"ops\", {"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "name": "ai",
       "kind": "const",
       "type": "Ket.AiApi",
@@ -14872,8 +15600,8 @@
       "signature": "jobs: Ket.JobsApi",
       "examples": [
         {
-          "source": "docs/scripts/jobs-and-schedules.md",
-          "code": "jobs.job<{ orderId: string }>(\"refund\").run = async (ctx) => {\n  ctx.log.info(\"refund\", { order: ctx.job.args.orderId, attempt: ctx.invocation.attempt });\n  const r = await utils.fetch(secrets.ref(\"billingApi\"), {\n    method: \"POST\",\n    json: { refund: ctx.job.args.orderId },\n  });\n  if (!r.ok) throw new Error(`billing answered ${r.status}`); // retried\n};"
+          "source": "docs/guides/cloudflare.md",
+          "code": "const jobs = await utils.cloudflare.logpushJobs();\nconst destinations = await utils.cloudflare.destinations();\nconst signals = destinations.find((d) => d.id === ctx.id)?.signals ?? [];\nfor (const w of await utils.cloudflare.workers()) {\n  if (!w.tracked || (w.traces && w.logs)) continue;\n  const r = await utils.cloudflare.setWorkerExport(w.name, {\n    traces: signals.includes(\"traces\") || undefined,\n    logs: signals.includes(\"logs\") || undefined,\n  });\n  await utils.notify(\"ops\", {\n    title: `${w.name} exports to Ket again`,\n    text: `Commit this to its Wrangler config:\\n${r.wranglerDiff}\\n${jobs.length} Logpush jobs are not affected.`,"
         }
       ],
       "members": [
@@ -15540,6 +16268,19 @@
             {
               "source": "docs/guides/opentelemetry.md",
               "code": "const slow = await utils.obs.traceql('{ resource.service.name = \"checkout\" && duration > 2s }', { start, limit: 5 });\nconst found = await utils.obs.query({ shape: \"log_search\", query: { services: [\"checkout\"], min_severity: \"error\", from_ms: start } });\nif (found.partial) console.warn(\"a source did not answer\", { sources: found.sources });\nawait utils.notify(\"ops\", { title: \"Checkout\", text: JSON.stringify({ slow, logs: found.result }).slice(0, 1500) });"
+            }
+          ]
+        },
+        {
+          "name": "cloudflare",
+          "kind": "property",
+          "optional": false,
+          "signature": "cloudflare: CloudflareApi",
+          "doc": "Cloudflare (28 §18.1); needs capabilities({ cloudflare: \"read\" }), setWorkerExport needs cloudflare: \"admin\".",
+          "examples": [
+            {
+              "source": "docs/guides/cloudflare.md",
+              "code": "cloudflare.workerException.background = async (ctx) => {\n  const edge = ctx.rayId ? await utils.cloudflare.edgeLog(ctx.rayId) : null;\n  await utils.notify(\"ops\", {\n    title: `${ctx.worker}: ${ctx.exception.name}`,\n    text: `${ctx.exception.message}${edge ? ` (${edge.method} ${edge.path}, ${edge.status})` : \"\"}`,\n  });\n};\n\ncloudflare.deployChanged.background = async (ctx) => {\n  console.log(`${ctx.worker} runs ${ctx.deployment.versionId}: ${ctx.deployment.message ?? \"no message\"}`);\n};"
             }
           ]
         },

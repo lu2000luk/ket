@@ -555,57 +555,6 @@ Get a Cloudflare zone's trace settings. Permission `integrations:read`, risk rea
 | `project_id` | string |  | Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope |
 | `zone` | string | yes | the zone's id or domain, in one of the connection's accounts |
 
-### `cloudflare_workers_disable`
-
-Turn off the export of Cloudflare Workers to Ket. Permission `integrations:admin`, risk destructive (destructive) · REST: [`cloudflare_workers.disable`](../api/integrations/cloudflare_workers.disable.md).
-
-| Argument | Type | Required | Description |
-|---|---|---|---|
-| `account_id` | string |  | the Cloudflare account; needed when the connection uses more than one |
-| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
-| `dry_run` | boolean |  | only show what would change (diff_toml, diff_jsonc), write nothing |
-| `env_id` | string |  | an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install |
-| `id` | string | yes | the Cloudflare connection (`int_...` or name) |
-| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
-| `project_id` | string |  | Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope |
-| `scripts` | string[] | yes | the Workers to turn off, by name |
-
-### `cloudflare_workers_enable`
-
-Turn on the export of Cloudflare Workers to Ket. Permission `integrations:admin`, risk write · REST: [`cloudflare_workers.enable`](../api/integrations/cloudflare_workers.enable.md).
-
-| Argument | Type | Required | Description |
-|---|---|---|---|
-| `account_id` | string |  | the Cloudflare account; needed when the connection uses more than one |
-| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
-| `destinations` | string[] |  | these destinations instead of all of the environment's |
-| `dry_run` | boolean |  | only show what would change (diff_toml, diff_jsonc), write nothing |
-| `env_id` | string |  | the environment whose destinations they get (default the connection's, or the only one that has some) |
-| `head_sampling_rate` | number |  | the share of requests Cloudflare records (default: as it is, 1 for a signal that was off) |
-| `id` | string | yes | the Cloudflare connection (`int_...` or name) |
-| `invocation_logs` | boolean |  | Cloudflare adds one log record per request (default: as it is) |
-| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
-| `persist` | boolean |  | Cloudflare stores the data too, which counts toward its observability allowance (default: as it is, false for a signal that was off) |
-| `project_id` | string |  | Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope |
-| `propagation_policy` | "authenticated" \| "accept" |  | whether the Worker continues the trace of an incoming `traceparent`: authenticated = only from callers Cloudflare trusts, accept = from anyone (default: as it is). Not every account has this setting |
-| `scripts` | string[] | yes | the Workers to turn on, by name |
-
-### `cloudflare_workers_list`
-
-List Cloudflare Workers and their export. Permission `integrations:read`, risk read (read-only, idempotent) · REST: [`cloudflare_workers.list`](../api/integrations/cloudflare_workers.list.md).
-
-| Argument | Type | Required | Description |
-|---|---|---|---|
-| `account_id` | string |  | the Cloudflare account; needed when the connection uses more than one |
-| `after` | string |  | `next` of the previous page |
-| `env_id` | string |  | an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install |
-| `id` | string | yes | the Cloudflare connection (`int_...` or name) |
-| `limit` | integer |  | page size (default 50) |
-| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
-| `project_id` | string |  | Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope |
-| `q` | string |  | search: case-insensitive substring of the Worker name |
-| `state` | "exporting" \| "removed" \| "off" \| "gone" |  | only Workers in this state |
-
 ### `forges_branches`
 
 List the branches of a forge repository. Permission `integrations:read`, risk read (read-only, idempotent) · REST: [`forges.branches`](../api/integrations/forges.branches.md).

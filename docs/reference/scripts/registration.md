@@ -114,6 +114,7 @@ interface Capabilities {
   railway?: "read" | "admin";                         // utils.railway: read = status, replicas, edge logs, scale preview; admin = scale.apply (27 §18.1; `all` gives read)
   ketPeers?: { [name: string]: "read" | "write" };    // utils.ket.connect(name): write also runs Ops that are not reads (21 §10)
   obs?: "read";                                       // utils.obs: obs.query, PromQL, LogQL, TraceQL (21 §10); includes metrics: "read"
+  cloudflare?: "read" | "admin";                      // utils.cloudflare: read = destinations, workers, edge log, Logpush jobs; admin = setWorkerExport (28 §18.1; `all` gives read)
   // No net or secrets entries: any host and any project secret are allowed (R-1, §5.5, §11).
 }
 ```
