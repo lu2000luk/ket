@@ -1,14 +1,15 @@
-// Railway's edge on the request pages (27 §11, #568): the Edge section of a request (edge status next to Ket's,
-// time at the edge vs upstream vs Ket vs the edge queue, region, replica, deployment, protocols, bytes, upstream
-// errors, "Open in Railway"), the page of an edge-only request (the HTTP log only), and the edge log grid `/requests`
-// shows when it filters by the edge's status or lists edge-only requests.
+// The edge on the request pages, Railway's (27 §11, #568) and Cloudflare's (28 §14, #584): the Edge section of a
+// request (edge status next to Ket's, time at the edge vs upstream vs Ket vs the edge queue, the edge's own facts,
+// upstream errors, "Open in Railway" or "Open in Cloudflare"), the page of an edge-only request (the HTTP log only),
+// and the edge log grid `/requests` shows when it filters by the edge's status or lists edge-only requests.
 import { useNavigate } from "@tanstack/react-router";
-import { ExternalLink, TriangleAlert } from "lucide-react";
+import { ExternalLink, ShieldAlert, TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";
 import { Ago } from "@/components/ai-obs/parts";
 import { type Column, DataGrid, type GridPaging } from "@/components/data-grid";
 import { Page, PageHeader, Panel, Section } from "@/components/page";
 import { StatusBadge } from "@/components/status-badge";
+import { copyAction } from "@/components/ui/action-menu";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { CopyValue } from "@/components/ui/copy-value";
@@ -17,18 +18,24 @@ import { t } from "@/lib/i18n";
 import { fmtDuration } from "@/lib/otel";
 import {
   type EdgeHttpLog,
+  type EdgeKind,
   edgeMismatch,
   fmtUs,
+  isRay,
   type RequestTrace,
   shortRailwayId,
   statusTone,
   type TraceEdge,
 } from "@/lib/requests";
 import { cn } from "@/lib/utils";
+import { CloudflareFacts, securityOf } from "./cloudflare";
 import { categoryColor } from "./flamegraph";
-import { Fact } from "./parts";
+import { Fact, rayColumn } from "./parts";
 
 const dash = <span className="text-muted-foreground">—</span>;
+
+/** An edge's name. */
+export const edgeLabel = (kind: EdgeKind) => t(`reqtrace.edge.kind.${kind}`);
 
 /** A Railway replica: its short id (full id on hover) and its region. */
 export function ReplicaChip({ id, region }: { id: string; region?: string | null }) {
@@ -59,12 +66,19 @@ function Timings({ log, trace }: { log: EdgeHttpLog; trace: RequestTrace | null 
       us: log.total_ms * 1000,
       fill: categoryColor("edge"),
     },
-    {
-      key: "upstream",
-      label: t("reqtrace.edge.upstream"),
-      us: log.upstream_ms * 1000,
-      fill: `color-mix(in oklch, ${categoryColor("edge")} 60%, var(--card))`,
-    },
+    // Cloudflare answered without the origin: no leg
+    ...(log.edge_kind === "cloudflare" && !log.upstream_ms
+      ? []
+      : [
+          {
+            key: "upstream",
+            label: t(
+              log.edge_kind === "cloudflare" ? "reqtrace.cf.origin" : "reqtrace.edge.upstream",
+            ),
+            us: log.upstream_ms * 1000,
+            fill: `color-mix(in oklch, ${categoryColor("edge")} 60%, var(--card))`,
+          },
+        ]),
     ...(trace
       ? [
           {
@@ -75,7 +89,8 @@ function Timings({ log, trace }: { log: EdgeHttpLog; trace: RequestTrace | null 
           },
         ]
       : []),
-    ...(trace?.edge_queue_us != null
+    // Cloudflare sends no start time unless the zone adds one: 0 says nothing there
+    ...(trace?.edge_queue_us != null && (log.edge_kind !== "cloudflare" || trace.edge_queue_us > 0)
       ? [
           {
             key: "queue",
@@ -106,7 +121,7 @@ function Timings({ log, trace }: { log: EdgeHttpLog; trace: RequestTrace | null 
 }
 
 /**
- * The Edge section of a request: shown when it came through Railway's edge (`trace.edge_kind`), or for an
+ * The Edge section of a request: shown when it came through an edge (`trace.edge_kind`), or for an
  * edge-only request (no trace). Without a stored or fetchable log, the trace's own edge facts and a short note.
  */
 export function EdgeSection({
@@ -118,11 +133,9 @@ export function EdgeSection({
 }) {
   const log = edge?.http_log ?? null;
   const mismatch = !!log && !!trace && edgeMismatch(trace.status, log.status);
-  const region = log?.edge_region ?? trace?.edge_region;
-  const replica = log?.replica_id ?? trace?.replica_id;
-  const deployment = log?.deployment_id ?? trace?.deployment_id;
-  const edgeId = log?.edge_request_id ?? trace?.edge_request_id;
-  const protos = [log?.downstream_proto, log?.upstream_proto].filter(Boolean);
+  const cf = (edge?.source ?? trace?.edge_kind) === "cloudflare";
+  // Cloudflare ended the request itself: said first, with the rule to look for
+  const blocked = cf && log?.edge_only ? securityOf(edge) : null;
   return (
     <Section
       title={t("reqtrace.edge.title")}
@@ -135,7 +148,7 @@ export function EdgeSection({
             render={<a href={edge.console_url} target="_blank" rel="noreferrer noopener" />}
           >
             <ExternalLink aria-hidden />
-            {t("reqtrace.edge.open_railway")}
+            {t(cf ? "reqtrace.cf.open" : "reqtrace.edge.open_railway")}
           </Button>
         )
       }
@@ -148,71 +161,30 @@ export function EdgeSection({
           </AlertDescription>
         </Alert>
       )}
+      {blocked && (
+        <Alert variant="warning">
+          <ShieldAlert aria-hidden />
+          <AlertDescription>
+            {t(blocked.rule ? "reqtrace.cf.stopped_by" : "reqtrace.cf.stopped", {
+              action: blocked.action,
+              rule: blocked.rule ?? "",
+            })}
+          </AlertDescription>
+        </Alert>
+      )}
       <Panel className="flex flex-col gap-4 px-4 py-3">
         {log ? (
           <Timings log={log} trace={trace} />
         ) : (
-          <p className="text-body text-muted-foreground">{t("reqtrace.edge.unavailable")}</p>
+          <p className="text-body text-muted-foreground">
+            {t(cf ? "reqtrace.cf.unavailable" : "reqtrace.edge.unavailable")}
+          </p>
         )}
         <dl className="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-x-6 gap-y-3">
-          {log && (
-            <Fact label={t("reqtrace.edge.status")}>
-              <span className="inline-flex items-center gap-2" data-edge-status={log.status}>
-                {/* a mismatch is stated once, in the alert above */}
-                <StatusBadge tone={statusTone(log.status)} label={String(log.status)} />
-              </span>
-            </Fact>
-          )}
-          <Fact label={t("reqtrace.edge.region")}>{region || dash}</Fact>
-          <Fact label={t("reqtrace.edge.replica")}>
-            {replica ? <ReplicaChip id={replica} region={trace?.replica_region} /> : dash}
-          </Fact>
-          <Fact label={t("reqtrace.edge.deployment")}>
-            {deployment ? (
-              <span className="font-mono text-mono" title={deployment}>
-                {shortRailwayId(deployment)}
-              </span>
-            ) : (
-              dash
-            )}
-          </Fact>
-          {trace?.edge_queue_us != null && !log && (
-            <Fact label={t("reqtrace.edge.queue")}>
-              <span className="tabular-nums">{fmtUs(trace.edge_queue_us)}</span>
-            </Fact>
-          )}
-          {log && (
-            <Fact label={t("reqtrace.edge.protocols")}>
-              {protos.length ? <span title={protos.join(" → ")}>{protos.join(" → ")}</span> : dash}
-            </Fact>
-          )}
-          {log && (
-            <Fact label={t("reqtrace.edge.bytes")}>
-              <span className="tabular-nums">
-                {t("reqtrace.edge.bytes_value", {
-                  rx: fmtBytes(log.rx_bytes),
-                  tx: fmtBytes(log.tx_bytes),
-                })}
-              </span>
-            </Fact>
-          )}
-          {log?.upstream_address && (
-            <Fact label={t("reqtrace.edge.upstream_address")}>
-              <span className="font-mono text-mono" title={log.upstream_address}>
-                {log.upstream_address}
-              </span>
-            </Fact>
-          )}
-          {log?.host && (
-            <Fact label={t("reqtrace.edge.host")}>
-              <span title={log.host}>{log.host}</span>
-            </Fact>
-          )}
-          {/* an edge-only page shows the id in its header */}
-          {edgeId && trace && (
-            <Fact label={t("reqtrace.edge.request_id")}>
-              <CopyValue value={edgeId} label={t("reqtrace.edge.request_id")} />
-            </Fact>
+          {cf ? (
+            <CloudflareFacts trace={trace} edge={edge} />
+          ) : (
+            <RailwayFacts trace={trace} edge={edge} />
           )}
         </dl>
         {(log?.upstream_errors || log?.response_details) && (
@@ -229,6 +201,85 @@ export function EdgeSection({
         )}
       </Panel>
     </Section>
+  );
+}
+
+/** The facts of the Edge section for a request through Railway's edge. */
+function RailwayFacts({
+  trace,
+  edge,
+}: {
+  trace: RequestTrace | null;
+  edge: TraceEdge | null | undefined;
+}) {
+  const log = edge?.http_log ?? null;
+  const region = log?.edge_region ?? trace?.edge_region;
+  const replica = log?.replica_id ?? trace?.replica_id;
+  const deployment = log?.deployment_id ?? trace?.deployment_id;
+  const edgeId = log?.edge_request_id ?? trace?.edge_request_id;
+  const protos = [log?.downstream_proto, log?.upstream_proto].filter(Boolean);
+  return (
+    <>
+      {log && (
+        <Fact label={t("reqtrace.edge.status")}>
+          <span className="inline-flex items-center gap-2" data-edge-status={log.status}>
+            {/* a mismatch is stated once, in the alert above */}
+            <StatusBadge tone={statusTone(log.status)} label={String(log.status)} />
+          </span>
+        </Fact>
+      )}
+      <Fact label={t("reqtrace.edge.region")}>{region || dash}</Fact>
+      <Fact label={t("reqtrace.edge.replica")}>
+        {replica ? <ReplicaChip id={replica} region={trace?.replica_region} /> : dash}
+      </Fact>
+      <Fact label={t("reqtrace.edge.deployment")}>
+        {deployment ? (
+          <span className="font-mono text-mono" title={deployment}>
+            {shortRailwayId(deployment)}
+          </span>
+        ) : (
+          dash
+        )}
+      </Fact>
+      {trace?.edge_queue_us != null && !log && (
+        <Fact label={t("reqtrace.edge.queue")}>
+          <span className="tabular-nums">{fmtUs(trace.edge_queue_us)}</span>
+        </Fact>
+      )}
+      {log && (
+        <Fact label={t("reqtrace.edge.protocols")}>
+          {protos.length ? <span title={protos.join(" → ")}>{protos.join(" → ")}</span> : dash}
+        </Fact>
+      )}
+      {log && (
+        <Fact label={t("reqtrace.edge.bytes")}>
+          <span className="tabular-nums">
+            {t("reqtrace.edge.bytes_value", {
+              rx: fmtBytes(log.rx_bytes),
+              tx: fmtBytes(log.tx_bytes),
+            })}
+          </span>
+        </Fact>
+      )}
+      {log?.upstream_address && (
+        <Fact label={t("reqtrace.edge.upstream_address")}>
+          <span className="font-mono text-mono" title={log.upstream_address}>
+            {log.upstream_address}
+          </span>
+        </Fact>
+      )}
+      {log?.host && (
+        <Fact label={t("reqtrace.edge.host")}>
+          <span title={log.host}>{log.host}</span>
+        </Fact>
+      )}
+      {/* an edge-only page shows the id in its header */}
+      {edgeId && trace && (
+        <Fact label={t("reqtrace.edge.request_id")}>
+          <CopyValue value={edgeId} label={t("reqtrace.edge.request_id")} />
+        </Fact>
+      )}
+    </>
   );
 }
 
@@ -258,14 +309,19 @@ export function EdgeOnlyPage({ edge, listHref }: { edge: TraceEdge; listHref: st
       <PageHeader
         breadcrumb={[
           { label: t("reqtrace.title"), href: listHref },
-          { label: id.length > 14 ? `${id.slice(0, 12)}…` : id },
+          { label: !isRay(id) && id.length > 14 ? `${id.slice(0, 12)}…` : id },
         ]}
         title={
           <span>
             <span className="text-muted-foreground">{log.method}</span> {log.path}
           </span>
         }
-        description={<CopyValue value={id} label={t("reqtrace.edge.request_id")} />}
+        description={
+          <CopyValue
+            value={id}
+            label={t(isRay(id) ? "reqtrace.cf.ray" : "reqtrace.edge.request_id")}
+          />
+        }
         meta={
           <>
             <StatusBadge tone={statusTone(log.status)} label={String(log.status)} />
@@ -280,7 +336,7 @@ export function EdgeOnlyPage({ edge, listHref }: { edge: TraceEdge; listHref: st
   );
 }
 
-/** The edge HTTP logs of a `railway_edge.list*` page set; a kept one opens its request, an edge-only one its log. */
+/** The edge HTTP logs of a `railway_edge.list*` page set (both edges); a kept one opens its request, an edge-only one its log. */
 export function EdgeLogsGrid({
   rows,
   loading,
@@ -289,7 +345,10 @@ export function EdgeLogsGrid({
   toolbar,
   detailBase,
   edgeOnly,
+  cloudflare,
 }: {
+  /** only Cloudflare's rows: the security action instead of the replica, with column choices of its own */
+  cloudflare: boolean;
   rows: EdgeHttpLog[] | undefined;
   loading: boolean;
   paging?: GridPaging;
@@ -307,7 +366,7 @@ export function EdgeLogsGrid({
     {
       id: "request",
       header: t("reqtrace.request"),
-      className: "min-w-70",
+      className: "min-w-56 lg:min-w-70",
       title: (r) => `${r.method} ${r.path} · ${r.edge_request_id}`,
       cell: (r) => (
         <span className="flex min-w-0 items-center gap-2">
@@ -349,7 +408,9 @@ export function EdgeLogsGrid({
       header: t("reqtrace.edge.upstream"),
       numeric: true,
       className: "hidden w-24 xl:table-cell",
-      cell: (r) => fmtDuration(r.upstream_ms),
+      // Cloudflare answered without asking the origin
+      cell: (r) =>
+        r.edge_kind === "cloudflare" && !r.upstream_ms ? dash : fmtDuration(r.upstream_ms),
     },
     {
       id: "region",
@@ -362,8 +423,23 @@ export function EdgeLogsGrid({
       id: "replica",
       header: t("reqtrace.edge.replica"),
       className: "hidden w-28 xl:table-cell",
+      defaultHidden: cloudflare,
       cell: (r) => (r.replica_id ? <ReplicaChip id={r.replica_id} /> : dash),
     },
+    {
+      id: "security",
+      header: t("reqtrace.cf.security"),
+      className: "w-32",
+      defaultHidden: !cloudflare,
+      title: (r) => r.cloudflare?.security_rule ?? undefined,
+      cell: (r) =>
+        r.cloudflare?.security_action ? (
+          <span className="truncate">{r.cloudflare.security_action}</span>
+        ) : (
+          dash
+        ),
+    },
+    rayColumn((r) => (r.edge_kind === "cloudflare" ? r.edge_request_id : null)),
     {
       id: "errors",
       header: t("reqtrace.edge.upstream_errors"),
@@ -387,13 +463,20 @@ export function EdgeLogsGrid({
   ];
   return (
     <DataGrid
-      id="edge-logs"
+      id={cloudflare ? "edge-logs-cloudflare" : "edge-logs"}
       label={t("reqtrace.edge.logs")}
       columns={columns}
       rows={rows}
       rowKey={(r) => r.edge_request_id}
       loading={loading}
       onOpen={(r) => void navigate({ to: href(r) as "/" })}
+      rowActions={(r) => [
+        copyAction(
+          "copy-edge-id",
+          t(r.edge_kind === "cloudflare" ? "reqtrace.cf.copy_ray" : "reqtrace.edge.copy_id"),
+          r.edge_request_id,
+        ),
+      ]}
       toolbar={toolbar}
       empty={empty}
       paging={paging}

@@ -6,6 +6,7 @@ import {
   Activity,
   Bot,
   Bug,
+  Cloud,
   FileCode2,
   Flag,
   Hourglass,
@@ -24,6 +25,7 @@ import { type Column, DataGrid, type GridPaging } from "@/components/data-grid";
 import { AttributeList, AttributesSection } from "@/components/otel/attributes";
 import { FactsList } from "@/components/page";
 import { StatusBadge } from "@/components/status-badge";
+import { copyAction } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { JsonInspector } from "@/components/ui/json-inspector";
@@ -68,6 +70,7 @@ const KIND_ICON: Record<string, LucideIcon> = {
   journey_enrollment: Route,
   message_delivery: Send,
   customer_trace: Waypoints,
+  cloudflare_ray: Cloud,
 };
 
 export const kindLabel = (kind: string) =>
@@ -165,6 +168,23 @@ const typeChip = (type: string) => (
   </span>
 );
 
+/** Cloudflare's ray id of a row, hidden by default (28 §14). */
+export const rayColumn = <R,>(ray: (r: R) => string | null | undefined): Column<R> => ({
+  id: "ray",
+  header: t("reqtrace.cf.ray"),
+  className: "w-48",
+  defaultHidden: true,
+  title: (r) => ray(r) ?? undefined,
+  cell: (r) =>
+    ray(r) ? (
+      <span className="truncate font-mono text-mono">{ray(r)}</span>
+    ) : (
+      <span className="text-muted-foreground">—</span>
+    ),
+});
+
+const rayOf = (r: RequestTrace) => (r.edge_kind === "cloudflare" ? r.edge_request_id : null);
+
 /** The kept requests of a list Op page set; a row opens `hrefOf(row)`. */
 export function RequestsGrid({
   id,
@@ -193,7 +213,7 @@ export function RequestsGrid({
       id: "request",
       header: t("reqtrace.request"),
       // the route is the main column; the req_ id lives in the tooltip and on the detail page
-      className: "min-w-70",
+      className: "min-w-56 lg:min-w-70",
       title: (r) => `${r.method} ${r.route} · ${r.request_id}`,
       cell: (r) => (
         <span className="flex min-w-0 items-center gap-2">
@@ -323,6 +343,7 @@ export function RequestsGrid({
           <span className="text-muted-foreground">—</span>
         ),
     },
+    rayColumn(rayOf),
     {
       id: "spans",
       header: t("reqtrace.spans"),
@@ -347,6 +368,10 @@ export function RequestsGrid({
       rowKey={(r) => r.request_id}
       loading={loading}
       onOpen={(r) => void navigate({ to: hrefOf(r) as "/" })}
+      rowActions={(r) => {
+        const ray = rayOf(r);
+        return ray ? [copyAction("copy-ray", t("reqtrace.cf.copy_ray"), ray)] : [];
+      }}
       toolbar={toolbar}
       empty={empty}
       paging={paging}
@@ -358,7 +383,7 @@ export const keepLabel = (reason: string) =>
   (t(`reqtrace.keep.${reason}` as MessageKey) as string | undefined) ?? reason;
 
 /**
- * The id box: a pasted `req_…`, `air_…`, 32-hex trace id or client x-request-id opens that request (`open`); an id it
+ * The id box: a pasted `req_…`, `air_…`, 32-hex trace id, ray id or client x-request-id opens that request (`open`); an id it
  * cannot read says so instead of navigating.
  */
 export function IdLookup({ open }: { open: (id: string) => void }) {
@@ -395,16 +420,22 @@ export function IdLookup({ open }: { open: (id: string) => void }) {
   );
 }
 
+/** clock differences between a trace's exporter and Ket */
+const LOOKUP_MS = 5 * 60_000;
+
 /**
  * "Request trace" for a handler view (13 §15.5 reverse links): looks the request up once (`request_traces.get` in
  * its compact tree form) and shows a link only when a kept trace exists and the viewer may read analytics. Reads the
- * env from the route context, so it renders nothing outside an environment.
+ * env from the route context, so it renders nothing outside an environment. A trace id (32 hex) is looked up `around`
+ * the trace, since only `req_` and `air_` ids say when they were made.
  */
 export function RequestTraceLink({
   requestId,
+  around,
   variant = "outline",
 }: {
   requestId: string | null | undefined;
+  around?: { from: string; ms: number };
   variant?: "outline" | "ghost";
 }) {
   const ctx = useRouteContext({ strict: false }) as {
@@ -412,11 +443,19 @@ export function RequestTraceLink({
     project?: MeProject;
     env?: { id: string; slug: string };
   };
-  const id = requestId && /^(req|air)_/.test(requestId) ? requestId : null;
+  const id = requestId && (/^(req|air)_/.test(requestId) || around) ? requestId : null;
   const allowed = !!ctx.project && !!ctx.env && can(ctx.project, "analytics:read");
   const q = useOpQuery<RequestTraceDetail>(
     "request_traces.get",
-    { env_id: ctx.env?.id ?? "", id: id ?? "", format: "tree" },
+    {
+      env_id: ctx.env?.id ?? "",
+      id: id ?? "",
+      format: "tree",
+      ...(around && {
+        from: new Date(Date.parse(around.from) - LOOKUP_MS).toISOString(),
+        to: new Date(Date.parse(around.from) + around.ms + LOOKUP_MS).toISOString(),
+      }),
+    },
     { enabled: !!id && allowed, retry: false, staleTime: 60_000, refetchOnWindowFocus: false },
   );
   if (!id || !allowed || !q.data || !ctx.org || !ctx.project || !ctx.env) return null;
@@ -455,6 +494,12 @@ export function RequestSpanDrawer({
   const parent = span?.parent_span_id
     ? detail.spans.find((s) => s.span_id === span.parent_span_id)
     : undefined;
+  // a trace context Cloudflare's zone or the caller sent, whose own span never arrived (28 §13.2)
+  const parentLabel = parent
+    ? spanLabel(parent)
+    : span?.parent_span_id && detail.trace.edge_kind === "cloudflare" && !detail.customer_parent
+      ? t("reqtrace.cf.parent_missing")
+      : "—";
   const link = span ? spanLink(span, detail.links) : undefined;
   const followUp: TraceInvocation[] =
     span && !span.parent_span_id ? detail.invocations.filter((i) => i.follow_up) : [];
@@ -510,7 +555,7 @@ export function RequestSpanDrawer({
                   ...(span.cached
                     ? [{ label: t("reqtrace.cache"), value: t("reqtrace.cached") }]
                     : []),
-                  { label: t("otel.parent"), value: parent ? spanLabel(parent) : "—" },
+                  { label: t("otel.parent"), value: parentLabel },
                   { label: t("otel.span_id"), value: span.span_id, mono: true },
                 ]}
               />

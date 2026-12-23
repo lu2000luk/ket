@@ -1,8 +1,9 @@
 // The kept requests list (13 §19 `/requests`, `/admin/requests`): URL filters (type, source, status class, keep reason,
 // linked record kind, errors, a minimum duration), the time range, a 5 s live mode and the id box that opens a pasted
-// `req_…`, `air_…`, trace id or client request id. Behind Railway's edge (27 §11.2) it also filters by replica, replica
-// region and edge region, and an edge status or "Edge only" filter lists Railway's HTTP logs instead (`railway_edge.*`).
-import { Link, useNavigate } from "@tanstack/react-router";
+// `req_…`, `air_…`, trace id, ray id or client request id. Behind an edge (27 §11.2, 28 §14) it also filters by the edge,
+// replica, replica region and edge region, and an edge status or "Edge only" filter lists the edge's HTTP logs instead
+// (`railway_edge.*`, both edges). `?edge=<ray id>` (a `cloudflare_ray` link) opens that ray.
+import { Link, Navigate, useNavigate } from "@tanstack/react-router";
 import { Settings2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useBounds } from "@/components/ai-obs/parts";
@@ -22,6 +23,7 @@ import { type OpName, useOpQuery } from "@/lib/api";
 import { useOpPages } from "@/lib/data";
 import { t } from "@/lib/i18n";
 import {
+  EDGE_KINDS,
   type EdgeHttpLog,
   KEEP_REASONS,
   LINK_KINDS,
@@ -30,7 +32,7 @@ import {
   type RequestTrace,
   shortRailwayId,
 } from "@/lib/requests";
-import { EdgeLogsGrid } from "./edge";
+import { EdgeLogsGrid, edgeLabel } from "./edge";
 import { IdLookup, keepLabel, kindLabel, RequestsGrid } from "./parts";
 
 const KEYS = [
@@ -43,10 +45,11 @@ const KEYS = [
   "errors",
 ] as const;
 const MIN_MS = [100, 500, 1000, 3000, 10_000];
-/** the edge filters; the first two switch the list to Railway's HTTP logs */
+/** the edge filters; the first two switch the list to the edge's HTTP logs */
 const EDGE_KEYS = [
   "edge_status",
   "edge_only",
+  "edge_kind",
   "edge_region",
   "replica_region",
   "replica_id",
@@ -86,7 +89,7 @@ export function RequestsListPage({
       : String(search[k]);
 
   const edgeOp = op === "request_traces.list" ? "railway_edge.list" : "railway_edge.list_instance";
-  // an edge status or "Edge only" lists Railway's HTTP logs: Ket has no trace of an edge-only request
+  // an edge status or "Edge only" lists the edge's HTTP logs: Ket has no trace of an edge-only request
   const edgeMode = !!str("edge_status") || str("edge_only") === "1";
 
   // live mode leaves `to` open so each refetch reads up to the server's now
@@ -97,10 +100,10 @@ export function RequestsListPage({
   if (str("status_class")) input.status_class = Number(str("status_class"));
   if (str("min_ms")) input.min_duration_ms = Number(str("min_ms"));
   if (str("errors") === "1") input.has_error = true;
-  for (const k of [...LINKED, "edge_region", "replica_region", "replica_id"])
+  for (const k of [...LINKED, "edge_kind", "edge_region", "replica_region", "replica_id"])
     if (str(k)) input[k] = str(k);
 
-  // Railway's HTTP logs know none of the trace filters: drop them on entering edge mode rather than hide them
+  // the edge's HTTP logs know none of the trace filters: drop them on entering edge mode rather than hide them
   const staleTrace = edgeMode ? TRACE_ONLY_KEYS.filter((k) => str(k)) : [];
   // biome-ignore lint/correctness/useExhaustiveDependencies: per set of stale keys
   useEffect(() => {
@@ -110,7 +113,7 @@ export function RequestsListPage({
   const edgeInput: Record<string, unknown> = { ...range };
   if (str("edge_status")) edgeInput.status_class = Number(str("edge_status"));
   if (str("edge_only") === "1") edgeInput.edge_only = true;
-  for (const k of ["edge_region", "replica_id"]) if (str(k)) edgeInput[k] = str(k);
+  for (const k of ["edge_kind", "edge_region", "replica_id"]) if (str(k)) edgeInput[k] = str(k);
 
   const refresh = { staleTime: live ? 0 : 15_000, refetchInterval: live ? 5000 : (false as const) };
   const pages = useOpPages<{ requests: RequestTrace[]; next: string | null }>(op, input, {
@@ -118,7 +121,7 @@ export function RequestsListPage({
     enabled: !edgeMode,
   });
   const edgePages = useOpPages<EdgePage>(edgeOp, edgeInput, { ...refresh, enabled: edgeMode });
-  // is there an edge at all? (Railway's logs in the range): the edge filters show only then
+  // is there an edge at all? (its logs in the range): the edge filters show only then
   const probe = useOpQuery<EdgePage>(
     edgeOp,
     { ...scope, from: bounds.from, limit: 1 },
@@ -145,6 +148,11 @@ export function RequestsListPage({
           key: "edge_status",
           label: t("reqtrace.filter.edge_status"),
           options: [2, 3, 4, 5].map((n) => ({ value: String(n), label: `${n}xx` })),
+        },
+        {
+          key: "edge_kind",
+          label: t("reqtrace.edge.title"),
+          options: EDGE_KINDS.map((v) => ({ value: v, label: edgeLabel(v) })),
         },
         valued("edge_region", uniq(seen.map((r) => r.edge_region))),
         ...(edgeMode ? [] : [valued("replica_region", uniq(seen.map((r) => r.replica_region)))]),
@@ -217,6 +225,8 @@ export function RequestsListPage({
     </FilterBar>
   );
   const active = edgeMode ? edgePages : pages;
+  const ray = str("edge");
+  if (ray) return <Navigate to={`${detailBase}/${encodeURIComponent(ray)}` as "/"} replace />;
 
   return (
     <Page>
@@ -239,6 +249,7 @@ export function RequestsListPage({
           paging={edgePages}
           detailBase={detailBase}
           edgeOnly={str("edge_only") === "1"}
+          cloudflare={str("edge_kind") === "cloudflare"}
           toolbar={toolbar}
           empty={<NoMatch title={t("reqtrace.edge.none_match")} onClear={clear} />}
         />

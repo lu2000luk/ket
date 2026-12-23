@@ -3,7 +3,7 @@
 // chips (only what the API resolved) and the id box's classification.
 
 import type { Tone } from "@/components/status-badge";
-import { fmtDuration, type Span } from "@/lib/otel";
+import { fmtDuration, type LogRecord, type Span } from "@/lib/otel";
 
 export interface RequestTrace {
   request_id: string;
@@ -52,8 +52,9 @@ export interface RequestTrace {
   node: string;
   ket_version: string;
   retention_days: number;
-  /** `railway` when it came through Railway's edge (27 §9.2); the rest is empty off an edge */
+  /** the edge it came through (27 §9.2, 28 §13.1); the rest is empty off an edge */
   edge_kind?: string | null;
+  /** Railway's request id, or Cloudflare's ray id */
   edge_request_id?: string | null;
   edge_region?: string | null;
   edge_queue_us?: number | null;
@@ -62,9 +63,32 @@ export interface RequestTrace {
   deployment_id?: string | null;
 }
 
-/** Railway's HTTP log of a request (`railway_edge.*`, the `edge` of `request_traces.get`; 27 §10.1). */
+/** What Cloudflare's HTTP request row says beyond Railway's (28 §14). */
+export interface CloudflareLog {
+  zone: string | null;
+  /** the ray of the request whose Worker made this one */
+  parent_ray_id: string | null;
+  cache_status: string | null;
+  /** null: Cloudflare got no answer from the origin, or did not ask it */
+  origin_status: number | null;
+  ttfb_ms: number | null;
+  tls_protocol: string | null;
+  security_action: string | null;
+  security_source: string | null;
+  security_rule: string | null;
+  security_rule_id: string | null;
+  worker_script: string | null;
+  worker_status: string | null;
+  worker_subrequest: boolean;
+  worker_cpu_ms: number | null;
+  worker_wall_ms: number | null;
+}
+
+/** The edge's HTTP log of a request (`railway_edge.*`, `cloudflare_edge.*`, the `edge` of `request_traces.get`). */
 export interface EdgeHttpLog {
   edge_request_id: string;
+  edge_kind: EdgeKind;
+  cloudflare: CloudflareLog | null;
   /** Ket's `req_`; null: edge only */
   request_id: string | null;
   ts: string;
@@ -91,14 +115,37 @@ export interface EdgeHttpLog {
   edge_only: boolean;
 }
 
+export const EDGE_KINDS = ["railway", "cloudflare"] as const;
+export type EdgeKind = (typeof EDGE_KINDS)[number];
+
+/** One firewall event of a ray id (Logpush `firewall_events`). */
+export interface SecurityEvent {
+  ts: string;
+  action: string;
+  source: string | null;
+  rule_id: string | null;
+  rule: string | null;
+}
+
+/** The Worker run of a ray id: from its spans, its Trace Event or the HTTP request row. */
+export interface EdgeWorker {
+  script: string | null;
+  outcome: string | null;
+  cpu_ms: number | null;
+  wall_ms: number | null;
+}
+
 export interface TraceEdge {
-  source: "railway";
-  /** false: the log is not indexed yet or past Railway's retention */
+  source: EdgeKind;
+  /** false: the edge's log is not stored (yet) */
   available: boolean;
   http_log: EdgeHttpLog | null;
   spans_imported: number;
   fetched_at: string | null;
   console_url?: string | null;
+  /** Cloudflare only */
+  security?: SecurityEvent[];
+  worker?: EdgeWorker | null;
 }
 
 export interface ReqSpan {
@@ -141,7 +188,7 @@ export interface RequestTraceDetail {
   links: TraceLink[];
   spans: ReqSpan[];
   invocations: TraceInvocation[];
-  /** Railway's view of the request; null or absent when it did not come through an edge */
+  /** the edge's view of the request; null or absent when it did not come through an edge */
   edge?: TraceEdge | null;
   tree: string | null;
   /** the customer's span that called Ket, found through the federated sources (21 §4.5) */
@@ -246,6 +293,7 @@ export const LINK_KINDS = [
   "journey_enrollment",
   "message_delivery",
   "customer_trace",
+  "cloudflare_ray",
 ] as const;
 
 export const usToMs = (us: number) => us / 1000;
@@ -340,9 +388,15 @@ export function responseEnd(spans: ReqSpan[], trace: Pick<RequestTrace, "duratio
   return ev ? ev.offset_us : (root?.start_us ?? 0) + trace.duration_us;
 }
 
-/** A span Railway recorded (imported, `ket.source = railway`) or one drawn from its HTTP log (`ket.synthetic`). */
+/** Who recorded a span that is not Ket's: Railway's edge or a Cloudflare Worker (`ket.source`). */
+export function spanEdge(s: Pick<ReqSpan, "attributes">): EdgeKind | null {
+  const v = s.attributes["ket.source"];
+  return v === "railway" || v === "cloudflare" ? v : null;
+}
+
+/** A span an edge recorded, or one drawn from its HTTP log (`ket.synthetic`). */
 export const isEdgeSpan = (s: Pick<ReqSpan, "attributes">) =>
-  s.attributes["ket.source"] === "railway" || s.attributes["ket.synthetic"] === true;
+  spanEdge(s) !== null || s.attributes["ket.synthetic"] === true;
 
 const shift = (s: ReqSpan, by: number): ReqSpan =>
   by === 0
@@ -388,17 +442,28 @@ const synthetic = (
 export const EDGE_SPAN = "edge.synthetic";
 
 /**
- * The waterfall's spans (27 §11.2) and how far Ket's spans moved right (`offsetUs`, for the response marker). Real
- * Railway spans are drawn as stored. Without them, a request with an edge log gets synthetic bars around Ket's root,
- * laid out from the root's start (not the log's timestamp, so clock skew cannot move them): `railway.edge` for the
- * time at the edge, `edge.queue` (the edge queue time) before Ket's root, and `edge.upstream` (Railway's upstream
- * time) holding Ket's root. Everything is shifted so the earliest bar starts at 0.
+ * How long before Ket's root the edge started: the edge queue time; at Cloudflare, which sends no start time by
+ * default, the row's own start when the origin's time still fits behind it (else the clocks disagree: 0).
+ */
+function edgeLead(log: EdgeHttpLog, trace: RequestTraceDetail["trace"]): number {
+  const queue = Math.max(0, trace.edge_queue_us ?? 0);
+  if (queue > 0 || log.edge_kind !== "cloudflare") return queue;
+  const lead = (Date.parse(trace.ts) - Date.parse(log.ts)) * 1000;
+  return lead > 0 && lead + log.upstream_ms * 1000 <= log.total_ms * 1000 ? lead : 0;
+}
+
+/**
+ * The waterfall's spans (27 §11.2, 28 §14) and how far Ket's spans moved right (`offsetUs`, for the response marker).
+ * Real edge and Worker spans are drawn as stored. Without them, a request with an edge log gets synthetic bars around
+ * Ket's root, laid out from the root's start: `railway.edge` or `cloudflare.edge` for the time at the edge,
+ * `edge.queue` (the edge queue time) before Ket's root, and `edge.upstream` (the edge's upstream time) holding Ket's
+ * root. Everything is shifted so the earliest bar starts at 0.
  */
 export function waterfallSpans(d: Pick<RequestTraceDetail, "spans" | "edge" | "trace">): {
   spans: ReqSpan[];
   offsetUs: number;
 } {
-  if (d.spans.some((s) => s.attributes["ket.source"] === "railway")) {
+  if (d.spans.some((s) => spanEdge(s))) {
     const root = rootOf(ketSpans(d.spans));
     const own = d.spans.find((s) => s.span_id === root?.span_id);
     return { spans: d.spans, offsetUs: own?.start_us ?? 0 };
@@ -408,35 +473,40 @@ export function waterfallSpans(d: Pick<RequestTraceDetail, "spans" | "edge" | "t
   const root = rootOf(own);
   if (!log || !root) return { spans: own, offsetUs: 0 };
   const queue = Math.max(0, d.trace.edge_queue_us ?? 0);
+  const lead = edgeLead(log, d.trace);
+  const cf = log.edge_kind === "cloudflare";
   const up = Math.max(0, log.upstream_ms * 1000);
-  const total = Math.max(log.total_ms * 1000, queue + up);
+  const total = Math.max(log.total_ms * 1000, lead + up);
   const region = log.edge_region ?? d.trace.edge_region;
   const err = log.status >= 500;
   const upId = `${EDGE_SPAN}.upstream`;
+  const from = { "ket.edge": log.edge_kind };
   const out: ReqSpan[] = [
     synthetic(
       EDGE_SPAN,
       null,
-      region ? `railway.edge ${region}` : "railway.edge",
-      -queue,
+      [cf ? "cloudflare.edge" : "railway.edge", region].filter(Boolean).join(" "),
+      -lead,
       total,
       err,
       {
-        "railway.request_id": log.edge_request_id,
-        "railway.edge": region,
+        ...from,
+        [cf ? "cloudflare.ray_id" : "railway.request_id"]: log.edge_request_id,
+        [cf ? "cloudflare.colo" : "railway.edge"]: region,
         "http.response.status_code": log.status,
       },
     ),
     ...(queue > 0
-      ? [synthetic(`${EDGE_SPAN}.queue`, EDGE_SPAN, "edge.queue", -queue, queue, false, {})]
+      ? [synthetic(`${EDGE_SPAN}.queue`, EDGE_SPAN, "edge.queue", -queue, queue, false, from)]
       : []),
     synthetic(upId, EDGE_SPAN, "edge.upstream", 0, up, false, {
+      ...from,
       "server.address": log.upstream_address,
       "network.protocol.name": log.upstream_proto,
     }),
     ...own.map((s) => (s.span_id === root.span_id ? { ...s, parent_span_id: upId } : s)),
   ];
-  return { spans: out.map((s) => shift(s, queue)), offsetUs: queue };
+  return { spans: out.map((s) => shift(s, lead)), offsetUs: lead };
 }
 
 /** The edge's status differs from Ket's: the client got the edge's (a 502 while Ket answered 200, say). */
@@ -484,7 +554,62 @@ export function spanCategory(name: string): SpanCategory {
   return "ket";
 }
 
-/** A span's color group: Railway's spans (imported or drawn from the HTTP log) are the edge, the rest by name. */
+/** A Cloudflare ray id, with or without the data center. */
+export const isRay = (id: string) => /^[0-9a-f]{16}(-[A-Z]{3,4})?$/.test(id.trim());
+
+/** The 16 digits of a ray id: how Cloudflare's own logs and spans name it. */
+export const bareRay = (id: string) => id.trim().split("-")[0];
+
+/** The ray ids of a request's Worker runs: its own, and the one its caller's Worker sent (`ket-edge-ray`). */
+export function raysOf(d: Pick<RequestTraceDetail, "trace" | "links">): string[] {
+  const own = d.trace.edge_kind === "cloudflare" ? d.trace.edge_request_id : null;
+  const linked = d.links.filter((l) => l.kind === "cloudflare_ray").map((l) => l.id);
+  return [...new Set([own, ...linked].filter((r): r is string => !!r && isRay(r)).map(bareRay))];
+}
+
+/** The script log lines a trace recorded as span events (`capture.script_logs`), in the log grid's shape. */
+export function scriptLogs(spans: ReqSpan[], trace: Pick<RequestTrace, "ts" | "trace_id">) {
+  const own = ketSpans(spans);
+  // offsets count from the earliest span, which may be a Worker's; `ts` is when Ket's root began
+  const start = Date.parse(trace.ts) - (rootOf(own)?.start_us ?? 0) / 1000;
+  const number: Record<string, number> = { debug: 5, info: 9, log: 9, warn: 13, error: 17 };
+  return own.flatMap((s) =>
+    s.events
+      .filter((e) => e.name === "log")
+      .map((e): LogRecord => {
+        const level = String(e.attributes["log.level"] ?? "info").toLowerCase();
+        return {
+          ts: new Date(start + e.offset_us / 1000).toISOString(),
+          severity_number: number[level] ?? 9,
+          severity: level === "log" ? "info" : level,
+          body: String(e.attributes["log.message"] ?? ""),
+          event_name: null,
+          service: "ket",
+          trace_id: trace.trace_id,
+          span_id: s.span_id,
+          scope: s.name,
+          attributes: {},
+          resource: {},
+          user_id: null,
+          distinct_id: null,
+        };
+      }),
+  );
+}
+
+/** One list from several log reads, oldest first; a line two reads returned (by trace id and by ray) shows once. */
+export function mergeLogs(...lists: LogRecord[][]): LogRecord[] {
+  const seen = new Set<string>();
+  return lists
+    .flat()
+    .filter((l) => {
+      const k = [l.ts, l.service, l.span_id, l.event_name, l.body].join("\u0000");
+      return seen.has(k) ? false : seen.add(k);
+    })
+    .sort((a, b) => Date.parse(a.ts) - Date.parse(b.ts));
+}
+
+/** A span's color group: an edge's spans (imported or drawn from the HTTP log) are the edge, the rest by name. */
 export const categoryOf = (s: Pick<ReqSpan, "name" | "attributes">): SpanCategory =>
   isEdgeSpan(s) ? "edge" : spanCategory(s.name);
 
@@ -532,7 +657,15 @@ export function flame(spans: ReqSpan[], from: number, to: number): FlameBox[] {
   return out;
 }
 
-/** Request spans in the #237 waterfall's span shape (µs → ns; service "ket", or "railway" for edge spans). */
+// a Worker's spans carry its own service name; synthetic bars name their edge first ("cloudflare.edge FRA")
+const serviceOf = (s: ReqSpan) => {
+  const own = s.attributes["service.name"];
+  if (spanEdge(s) === "cloudflare" && typeof own === "string" && own) return own;
+  if (!isEdgeSpan(s)) return "ket";
+  return spanEdge(s) ?? (s.attributes["ket.edge"] === "cloudflare" ? "cloudflare" : "railway");
+};
+
+/** Request spans in the #237 waterfall's span shape (µs → ns; service "ket", the edge's name or the Worker's). */
 export function asOtelSpans(spans: ReqSpan[], ts: string): Span[] {
   return spans.map((s) => ({
     span_id: s.span_id,
@@ -541,8 +674,8 @@ export function asOtelSpans(spans: ReqSpan[], ts: string): Span[] {
     kind: s.kind,
     status: s.status,
     status_message: s.status_message,
-    service: isEdgeSpan(s) ? "railway" : "ket",
-    scope: isEdgeSpan(s) ? "railway" : "ket.request",
+    service: serviceOf(s),
+    scope: isEdgeSpan(s) ? (spanEdge(s) ?? "edge") : "ket.request",
     ts,
     offset_ns: s.start_us * 1000,
     duration_ns: s.duration_us * 1000,

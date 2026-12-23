@@ -3,6 +3,7 @@
 // spread into SHOTS by shots.manifest.ts.
 import { peopleOps } from "./people.fixtures";
 import type { Fixture, Shot } from "./shots.manifest";
+import { workerDetail } from "./shots.requests";
 
 const NOW = Math.floor(Date.now() / 60_000) * 60_000;
 const ago = (ms: number) => new Date(NOW - ms).toISOString();
@@ -175,6 +176,27 @@ const trace = {
       issue_id: "iss_2",
     },
   ],
+};
+
+export const cloudflareTraceOps: Record<string, Fixture> = {
+  "otel_traces.get": {
+    ...trace,
+    spans: spans.map((s) =>
+      s.service === "storefront"
+        ? {
+            ...s,
+            scope: "",
+            resource: {
+              "service.name": s.service,
+              "cloud.provider": "cloudflare",
+              "cloud.platform": "cloudflare.workers",
+              "ket.cf.destination": "cfd_01jbx4q7m2",
+            },
+          }
+        : s,
+    ),
+  },
+  "request_traces.get": workerDetail,
 };
 
 const LOGS: [number, string, string, string, Record<string, unknown>, boolean][] = [
@@ -959,6 +981,14 @@ export const OTEL_SHOTS: Shot[] = [
       await page.getByRole("treeitem").nth(7).click();
       await page.getByRole("dialog").first().waitFor();
     },
+  },
+  // a Worker exported its spans of the trace, and Ket kept the request that carried it (28 §14)
+  {
+    area,
+    name: "trace-cloudflare",
+    route: `${p}/traces/${TRACE}`,
+    ops: { ...otelOps, ...cloudflareTraceOps },
+    waitFor: "Request trace",
   },
   { area, name: "traces-federated", route: `${p}/traces`, ops: { ...otelOps, ...fedOps } },
   {
