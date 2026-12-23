@@ -8,7 +8,8 @@ defmodule Ket.Legal.Signer do
 
   `sealed` (`Ket.Legal.Sealed`) opens to `data`: `name`, `email`, `title`, and once signed `signature`
   (`%{"kind", "text", "hand", "strokes", "initials"}`), `values` (texts by field key), `ip`, `user_agent`; `reason` once
-  declined. Only hashes of the link token, the emailed code and the access code are stored.
+  declined. `verification` `provider`: they sign at an e-sign vendor, which calls them `external_id`; `data` keeps their
+  `access_code` until the vendor has it. Only hashes of the link token, the emailed code and the access code are stored.
   """
   use Ket.ID.Schema, prefix: "lgs"
 
@@ -22,6 +23,7 @@ defmodule Ket.Legal.Signer do
     field :status, :string, default: "waiting"
     field :verification, :string
     field :member_id, :string
+    field :external_id, :string
     field :auto, :boolean, default: false
     field :sealed, :binary, redact: true
     field :kid, :string

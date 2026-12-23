@@ -85,6 +85,8 @@
   "mail_voided_body": "Bonjour {name},\n\n{company} a retiré {title} ({number}). Vous n'avez pas à le signer.",
   "mail_expired_subject": "Non signé à temps : {title}",
   "mail_expired_body": "Bonjour {name},\n\nle délai de signature de {title} ({number}) est dépassé avant que tous aient signé. Envoyez-le à nouveau depuis le document dans Ket.",
+  "mail_failed_subject": "Non envoyé pour signature : {title}",
+  "mail_failed_body": "Bonjour {name},\n\n{title} ({number}) n'a pas pu être envoyé pour signature : personne ne peut le signer.\n\n{error}\n\nLe document peut être envoyé à nouveau depuis Ket.",
   "cert_title": "Certificat de signature",
   "cert_document": "Document",
   "cert_version": "Version",

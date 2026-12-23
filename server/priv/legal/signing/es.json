@@ -85,6 +85,8 @@
   "mail_voided_body": "Hola, {name}:\n\n{company} ha retirado {title} ({number}). No tiene que firmarlo.",
   "mail_expired_subject": "No firmado a tiempo: {title}",
   "mail_expired_body": "Hola, {name}:\n\nel plazo para firmar {title} ({number}) terminó antes de que todos firmaran. Envíelo de nuevo desde el documento en Ket.",
+  "mail_failed_subject": "No enviado para firmar: {title}",
+  "mail_failed_body": "Hola, {name}:\n\n{title} ({number}) no se pudo enviar para su firma, así que nadie puede firmarlo.\n\n{error}\n\nEl documento está listo para enviarse de nuevo desde Ket.",
   "cert_title": "Certificado de firma",
   "cert_document": "Documento",
   "cert_version": "Versión",

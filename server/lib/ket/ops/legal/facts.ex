@@ -236,7 +236,7 @@ defmodule Ket.Ops.Legal.SettingsUpdate do
     summary: "Change the project's legal settings",
     description:
       "Changes the owner's company facts (merged; null or an empty text removes one), the default locale, the paper " <>
-        "size, e-signature options (signing, merged; null: the default) or signing_authorities (all of them). Documents " <>
+        "size, esign_provider (ket or an e-signature integration), e-signature options (signing, merged; null: the default) or signing_authorities (all of them). Documents " <>
         "already rendered keep their text and sent envelopes their dates. The seal has legal_settings.set_seal.",
     permission: "legal:admin",
     scope: :project,
@@ -259,7 +259,7 @@ defmodule Ket.Ops.Legal.SettingsUpdate do
 
   @impl true
   def run(_actor, input, opts) do
-    keys = [:company, :default_locale, :paper, :signing, :signing_authorities]
+    keys = [:company, :default_locale, :paper, :esign_provider, :signing, :signing_authorities]
     attrs = input |> Op.params() |> Map.take(keys)
 
     with {:ok, {old, new}} <- Legal.update_settings(opts[:target].project_id, attrs),

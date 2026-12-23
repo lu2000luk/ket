@@ -85,6 +85,8 @@
   "mail_voided_body": "Guten Tag {name},\n\n{company} hat {title} ({number}) zurückgezogen. Sie müssen es nicht unterschreiben.",
   "mail_expired_subject": "Nicht rechtzeitig unterschrieben: {title}",
   "mail_expired_body": "Guten Tag {name},\n\ndie Frist für {title} ({number}) ist abgelaufen, bevor alle unterschrieben haben. Senden Sie es in Ket erneut.",
+  "mail_failed_subject": "Nicht zur Unterschrift gesendet: {title}",
+  "mail_failed_body": "Guten Tag {name},\n\n{title} ({number}) konnte nicht zur Unterschrift gesendet werden, niemand kann es unterschreiben.\n\n{error}\n\nDas Dokument kann in Ket erneut gesendet werden.",
   "cert_title": "Abschlusszertifikat",
   "cert_document": "Dokument",
   "cert_version": "Version",

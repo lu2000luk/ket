@@ -15,6 +15,8 @@ defmodule Ket.Legal do
       `Ket.Legal.Signing` (the signers' side, served by `KetWeb.LegalPages`), `Ket.Legal.Trail` (the hash chain of
       `legal_events`), `Ket.Legal.Completion` (the stamped PDF with its certificate), `Ket.Legal.Seal` (PAdES) and
       `Ket.Legal.Authorities` (who countersigns, stored signatures, the seal key).
+    * **E-sign vendors** (22 §15, #427): `Ket.Legal.Provider` has an envelope signed at DocuSign, Dropbox Sign, Documenso or
+      OpenSign (`Ket.Integrations.ESign`) instead.
 
   The Ops `legal_templates.*`, `legal_parties.*`, `legal_documents.*`, `legal_facts.*`, `legal_settings.*`, `legal_envelopes.*`
   and `legal.verify_hash` are in `Ket.Ops.Legal`, scripts reach a few through `utils.legal`.
@@ -29,6 +31,7 @@ defmodule Ket.Legal do
       Ket.Flags,
       Ket.Git,
       Ket.ID,
+      Ket.Integrations,
       Ket.Messaging,
       Ket.Repo,
       Ket.Scripts,
@@ -50,10 +53,12 @@ defmodule Ket.Legal do
       Jobs.Complete,
       Jobs.Daily,
       Jobs.Mail,
+      Jobs.Provider,
       Jobs.Sweep,
       Markdown,
       Parties,
       Party,
+      Provider,
       Render,
       RepoSource,
       Seal,
@@ -72,7 +77,7 @@ defmodule Ket.Legal do
     ]
 
   alias Ket.{Actor, Repo, Tenancy, Webhooks}
-  alias Ket.Legal.{Documents, Jobs, Settings}
+  alias Ket.Legal.{Documents, Facts, Jobs, Provider, Settings}
 
   @doc "The Oban crontab entries of the daily job and of the hourly envelope sweep."
   def jobs, do: [crontab: [Jobs.Daily.cron(), Jobs.Sweep.cron()]]
@@ -82,7 +87,8 @@ defmodule Ket.Legal do
 
   @doc """
   Changes the settings; `company` keys are merged, an empty or null value removes a fact; so are the keys of `signing`,
-  where null goes back to the default. `{:ok, {old, new}}`.
+  where null goes back to the default. `esign_provider` is `ket` or the id or name of an e-sign integration.
+  `{:ok, {old, new}}`.
   """
   @spec update_settings(String.t(), map()) ::
           {:ok, {Settings.t(), Settings.t()}} | {:error, Ecto.Changeset.t() | Ket.Error.t()}
@@ -102,9 +108,24 @@ defmodule Ket.Legal do
     attrs = Map.merge(attrs, %{company: company, signing: signing})
 
     with :ok <- authorities(project_id, attrs[:signing_authorities]),
+         {:ok, attrs} <- esign_provider(project_id, attrs),
          {:ok, new} <- old |> Settings.changeset(attrs) |> Repo.insert_or_update(),
          do: {:ok, {old, new}}
   end
+
+  # kept as the id: a renamed integration stays the default
+  defp esign_provider(project_id, %{esign_provider: ref} = attrs) when is_binary(ref) do
+    env =
+      case Facts.env(project_id, nil) do
+        {:ok, env} -> env.id
+        _ -> nil
+      end
+
+    with {:ok, p} <- Provider.choose(project_id, env, ref),
+         do: {:ok, %{attrs | esign_provider: if(p, do: p.id, else: "ket")}}
+  end
+
+  defp esign_provider(_project_id, attrs), do: {:ok, Map.delete(attrs, :esign_provider)}
 
   defp authorities(_project_id, nil), do: :ok
 

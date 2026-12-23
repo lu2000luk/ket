@@ -1,8 +1,9 @@
 defmodule Ket.Legal.Envelope do
   @moduledoc """
   A signing request (`legal_envelopes`, `lge_`, 22 §12, §14): one version of a document, its signers in order and the
-  final PDF. `provider` is `ket` (the built-in e-signature) or an e-sign integration (`int_`, #427), whose id for it is
-  `external_id`.
+  final PDF. `provider` is `ket` (the built-in e-signature) or an e-sign integration (`int_`, `Ket.Legal.Provider`), whose
+  id for it is `external_id`; `embedded` there: it mails nobody, the customer's app shows the signing page, which goes on
+  to `return_url`. `certificate_key` is the certificate file of a vendor that has one.
 
   `status`: `draft` → `sent` → `in_progress` (somebody signed) → `completed`; `declined`, `expired`, `voided` end it
   before that, `failed` is a provider's error. `fields` are the boxes of the PDF once their signers are known:
@@ -21,6 +22,8 @@ defmodule Ket.Legal.Envelope do
     field :document_version_id, Ket.ID.Type, prefix: "ldv"
     field :provider, :string, default: "ket"
     field :external_id, :string
+    field :embedded, :boolean, default: false
+    field :return_url, :string
     field :status, :string, default: "draft"
     field :order, :string, default: "sequential"
     field :locale, :string, default: "en"

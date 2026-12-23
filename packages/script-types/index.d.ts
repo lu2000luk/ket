@@ -1814,6 +1814,9 @@ declare global {
       send(document: string, o: {
         signers: ReadonlyArray<LegalSigner>; order?: "sequential" | "parallel"; message?: string; locale?: string;
         expiryDays?: number; reminderDays?: number; reminderMax?: number;
+        /** "ket" or the id or name of an e-signature integration (default: the project's). embedded: it mails nobody,
+         *  your app opens legal_envelopes.signing_url for each signer. */
+        provider?: string; embedded?: boolean; returnUrl?: string;
       }): Promise<LegalEnvelope>;
     }
 

@@ -831,6 +831,7 @@ defmodule Ket.Ops do
     Ket.Ops.Legal.EnvelopesVoid,
     Ket.Ops.Legal.EnvelopesCountersign,
     Ket.Ops.Legal.EnvelopesRequest,
+    Ket.Ops.Legal.EnvelopesSigningUrl,
     Ket.Ops.Legal.SettingsSetSignature,
     Ket.Ops.Legal.SettingsDeleteSignature,
     Ket.Ops.Legal.SettingsSetSeal,

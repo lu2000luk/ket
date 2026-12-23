@@ -2,7 +2,7 @@ defmodule Ket.Legal.Settings do
   @moduledoc """
   The project's legal settings (`legal_settings`, 22 §12): `company`, the owner's facts templates read as `owner.*`
   (`keys/0`), the default locale of new documents and the paper size of their PDFs, and what the built-in e-signature
-  uses (22 §14): `signing` (`signing/1` with its defaults), `signing_authorities` (the members who may countersign) and
+  uses (22 §14): `esign_provider`, who signs when an envelope names no provider (`ket` or an `int_` id, #427), `signing` (`signing/1` with its defaults), `signing_authorities` (the members who may countersign) and
   `seal`, the public facts of the seal certificate. `sealed` (`Ket.Legal.Sealed`) holds `%{"seal" => %{"key", "chain"},
   "signatures" => %{member id => stored signature}}` (`Ket.Legal.Authorities`). Policy hosting options (§16) add their
   columns with the row that uses them.
@@ -61,6 +61,7 @@ defmodule Ket.Legal.Settings do
     field :company, Ket.Types.JSON, default: %{}
     field :default_locale, :string, default: "en"
     field :paper, :string, default: "a4"
+    field :esign_provider, :string, default: "ket"
     field :signing, Ket.Types.JSON, default: %{}
     field :signing_authorities, Ket.Types.JSON, default: []
     field :seal, Ket.Types.JSON
@@ -89,7 +90,14 @@ defmodule Ket.Legal.Settings do
   @doc false
   def changeset(s, attrs) do
     s
-    |> cast(attrs, [:company, :default_locale, :paper, :signing, :signing_authorities])
+    |> cast(attrs, [
+      :company,
+      :default_locale,
+      :paper,
+      :esign_provider,
+      :signing,
+      :signing_authorities
+    ])
     |> validate_required([:project_id])
     |> validate_format(:default_locale, @locale, message: "is a locale such as en or pt-BR")
     |> validate_inclusion(:paper, ~w(a4 letter))
