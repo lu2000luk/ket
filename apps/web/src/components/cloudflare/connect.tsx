@@ -88,7 +88,7 @@ export default function ConnectCloudflare({ open, onOpenChange, ...props }: Conn
 function NoEnvironment({ org }: { org: MeOrg }) {
   const navigate = useNavigate();
   const project = org.projects.find((p) => can(p, "projects:admin"));
-  const create = useSave("environments.create", () =>
+  const createEnv = useSave("environments.create", () =>
     navigate({
       href: `/${org.slug}/${project?.slug}/production/settings/integrations/cloudflare`,
     }),
@@ -106,9 +106,9 @@ function NoEnvironment({ org }: { org: MeOrg }) {
           action={
             project && (
               <Button
-                loading={create.isPending}
+                loading={createEnv.isPending}
                 onClick={() =>
-                  create.mutate({
+                  createEnv.mutate({
                     project_id: project.id,
                     name: "Production",
                     slug: "production",

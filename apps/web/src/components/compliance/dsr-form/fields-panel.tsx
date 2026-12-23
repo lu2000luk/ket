@@ -2,7 +2,6 @@
 // the page, each with its texts, the request types it belongs to, its choices and the property a correction sets.
 import { Copy, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
-import { Choice } from "@/components/data/parts";
 import { EmptyState } from "@/components/states";
 import { ActionItems, type ActionList, ActionMenu } from "@/components/ui/action-menu";
 import { Badge } from "@/components/ui/badge";

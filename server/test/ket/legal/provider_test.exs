@@ -201,6 +201,12 @@ defmodule Ket.Legal.ProviderTest do
       final = FakeESign.final(c.fake, ext)
       done = get(c, e)
       assert done.status == "completed" and done.sha256 == Render.sha256(final)
+
+      # the vendor mailed the signed copy, Ket has no link of its own to mail
+      assert {:error, %{code: :conflict, message: m}} =
+               run(c, "legal_envelopes.remind", %{"id" => e.id})
+
+      assert m =~ "legal_envelopes.download"
       assert List.last(kinds(e)) == "completed" and "delivered" in kinds(e)
 
       file = run!(c, "legal_envelopes.download", %{"id" => e.id, "inline" => true})

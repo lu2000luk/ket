@@ -4,8 +4,7 @@ defmodule Ket.Legal.Tokens do
   guess is refused before a database read. Kinds: `confirm` and `unsubscribe` (a subscriber), `objection` (a document
   version and who was told: a subscriber, or a party and the hash of one contact's address); of a request page (22 §16)
   `request` (the page after sending, which proves nothing), `verify` and `status` (mailed). The key derives from
-  `secret_key_base` on every node; a new one
-  ends the links mailed before.
+  `secret_key_base` on every node; a new one ends the links mailed before.
   """
 
   alias Ket.Legal.SignTokens
@@ -18,9 +17,9 @@ defmodule Ket.Legal.Tokens do
     "verify" => 5,
     "status" => 6
   }
-  @prefixes %{"lgp" => 1, "sps" => 2, "ldv" => 3, "lrq" => 4}
+  @prefixes %{"lgp" => 1, "sps" => 2, "ldv" => 3, "lrq" => 5}
   @names Map.new(@prefixes, fn {k, v} -> {v, k} end)
-  # the first 16 bytes of an `email_hash/2`
+  # in place of a prefix: the first 16 bytes of an `email_hash/2` follow
   @email 4
   @mac 20
 
