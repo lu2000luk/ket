@@ -125,6 +125,9 @@ curl -X POST https://ket.example.com/api/v1/projects/prj_…/annotations \
 The key belongs to an environment, and the annotation goes there unless you name another one.
 
 ```ts
+import { init } from "@ket/js/node";
+
+const ket = init("ket_sk_…", { host: "https://ket.example.com" });
 await ket.annotations.create({ text: "Import finished", tags: ["import"] });
 ```
 
@@ -147,6 +150,8 @@ ket.annotations.create("Import finished", tags = listOf("import"))
 ```ts
 capabilities({ annotations: "write" });
 
+const started = Date.now();
+// … the work …
 await utils.annotations.create({ text: "Prices updated", at: started, endAt: Date.now(), tags: ["prices"] });
 ```
 
