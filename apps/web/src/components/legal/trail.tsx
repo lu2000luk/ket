@@ -44,6 +44,8 @@ const ICONS: Record<string, ComponentType<{ className?: string }>> = {
   voided: Ban,
   expired: Clock,
   completed: CircleCheck,
+  delivered: Send,
+  failed: ShieldAlert,
 };
 const iconOf = (kind: string) =>
   ICONS[kind] ??
@@ -138,7 +140,7 @@ export function Trail({ envelope: e }: { envelope: Envelope }) {
                       "z-1 flex size-7 items-center justify-center rounded-full border bg-background text-muted-foreground",
                       x.kind === "signed" || x.kind === "completed"
                         ? "text-success-foreground"
-                        : (x.kind === "declined" || x.kind.endsWith("_failed")) &&
+                        : (x.kind === "declined" || x.kind.endsWith("failed")) &&
                             "text-destructive-foreground",
                       broken && "border-destructive bg-destructive/8 text-destructive-foreground",
                     )}

@@ -7,6 +7,7 @@ import { AgentChangeLine } from "@/components/agent/change-line";
 import { Choice } from "@/components/data/parts";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { AsideSection, DetailLayout, Facts, Mono, SearchTabs } from "@/components/detail";
+import { LeaveGuard } from "@/components/legal/leave-guard";
 import { DateField } from "@/components/legal/new-document";
 import {
   Diff,
@@ -546,6 +547,7 @@ function Details({ d }: { d: LegalDocument }) {
           )}
         </div>
       )}
+      <LeaveGuard dirty={editable && dirty} />
     </form>
   );
 }

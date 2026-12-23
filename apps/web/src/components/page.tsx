@@ -240,7 +240,7 @@ export function PageTabs({ tabs, className }: { tabs: PageTab[]; className?: str
     <ContextMenu
       actions={linkUnder}
       className={cn(
-        "relative z-0 flex min-w-0 shrink-0 gap-5 overflow-x-auto border-b [scrollbar-width:none]",
+        "fade-edges relative z-0 flex min-w-0 shrink-0 gap-5 overflow-x-auto border-b [scrollbar-width:none]",
         className,
       )}
       render={<nav ref={row} />}

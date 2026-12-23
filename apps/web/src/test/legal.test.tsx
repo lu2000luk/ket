@@ -1,10 +1,21 @@
 // The legal dashboard (roadmap #430, 22 §27) against the mocked API: every route renders, the template editor shows the
 // server's problems where they are, the request page builder sends what changed, dangerous steps are asked first.
-import { fireEvent, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
+import { VariablesPanel } from "@/components/legal/template-editor";
 import { ApiError, type OpName } from "@/lib/api";
 import { t } from "@/lib/i18n";
-import { lintErrors, lintMarkers, lintPlace, renameVar, varUses } from "@/lib/legal";
+import {
+  lg,
+  lintErrors,
+  lintMarkers,
+  lintPlace,
+  renameVar,
+  type TemplateContent,
+  varUses,
+} from "@/lib/legal";
 import { env, me, mockApi, org, project, signedIn } from "@/test/api";
 import {
   document,
@@ -217,6 +228,169 @@ describe("the template editor", () => {
     ).toBe(true);
     expect(v.getByRole("button", { name: "Duplicate to edit" })).toBeTruthy();
     expect(v.queryByRole("button", { name: "Save draft" })).toBeNull();
+  });
+});
+
+function Variables({
+  start,
+  onContent,
+}: {
+  start: TemplateContent;
+  onContent: (c: TemplateContent) => void;
+}) {
+  const [content, setContent] = useState(start);
+  return (
+    <VariablesPanel
+      content={content}
+      onChange={(c) => {
+        setContent(c);
+        onContent(c);
+      }}
+      readOnly={false}
+    />
+  );
+}
+
+describe("the variables of a template", () => {
+  it("a deleted row takes its open form along, a rename keeps it", async () => {
+    const text = (v: string) => ({ type: "string", description: v });
+    const start = {
+      ...template().content,
+      filled_by: {},
+      vars_schema: { properties: { one: text("1"), two: text("2"), three: text("3") } },
+    } as unknown as TemplateContent;
+    let now = start;
+    const user = userEvent.setup();
+    const v = render(<Variables start={start} onContent={(c) => (now = c)} />);
+    const names = () => v.queryAllByRole("textbox", { name: "Name" }) as HTMLInputElement[];
+    await user.click(v.getByRole("button", { name: /^two/ }));
+    await user.clear(names()[0]);
+    await user.type(names()[0], "second");
+    await user.tab();
+    expect(Object.keys(now.vars_schema.properties ?? {})).toEqual(["one", "second", "three"]);
+    expect(names().map((x) => x.value)).toEqual(["second"]);
+    await user.click(v.getByRole("button", { name: t("lgt.var_actions", { name: "second" }) }));
+    await user.click(await v.findByRole("menuitem", { name: /Delete/ }));
+    const ask = await v.findByRole("alertdialog");
+    await user.click(within(ask).getByRole("button", { name: /Delete/ }));
+    await waitFor(() =>
+      expect(Object.keys(now.vars_schema.properties ?? {})).toEqual(["one", "three"]),
+    );
+    expect(names()).toEqual([]);
+    await user.click(v.getByRole("button", { name: /^three/ }));
+    expect(names().map((x) => x.value)).toEqual(["three"]);
+  });
+});
+
+describe("an envelope", () => {
+  const path = `${base}/signatures/${envelope().id}`;
+  const saved = () => {
+    const e = envelope({ status: "draft", sent_at: null, provider: "ket", embedded: false });
+    return { ...e, signers: e.signers.map((s) => ({ ...s, access_code: false })) };
+  };
+  const edit = async (over: Partial<Record<string, Handler>> = {}) => {
+    const a = api({
+      "legal_envelopes.get": saved,
+      "legal_envelopes.update": saved,
+      ...over,
+    });
+    const v = renderRoute(path, { api: a });
+    await v.findByRole("form", { name: t("lge.editor") });
+    return { a, v };
+  };
+  const pick = async (v: ReturnType<typeof renderRoute>, name: string) => {
+    await v.user.click(v.getByRole("combobox", { name: t("lge.provider") }));
+    await v.user.click(await v.findByRole("option", { name }));
+  };
+
+  it("sends the signers again with a new provider, and only a service signs inside an app", async () => {
+    const { a, v } = await edit();
+    const embed = t("common.add_field", { label: t("lge.embedded") });
+    expect(v.queryByRole("button", { name: embed })).toBeNull();
+    await v.user.click(
+      v.getByRole("button", { name: t("common.add_field", { label: t("lge.provider") }) }),
+    );
+    await pick(v, "docusign-eu");
+    await v.user.click(v.getByRole("button", { name: embed }));
+    await pick(v, "Ket");
+    expect(v.queryByRole("switch", { name: t("lge.embedded") })).toBeNull();
+    await pick(v, "docusign-eu");
+    await v.user.click(v.getByRole("button", { name: t("lgd.save_draft") }));
+    await waitFor(() => expect(calls(a, "legal_envelopes.update")).toHaveLength(1));
+    const [sent] = calls(a, "legal_envelopes.update");
+    expect(sent).toMatchObject({ provider: "int_2", embedded: false });
+    expect(sent.signers).toHaveLength(2);
+  });
+
+  it("undo puts back the removed signer alone", async () => {
+    const { v } = await edit();
+    const mails = () =>
+      (v.queryAllByRole("textbox", { name: t("lgp.email") }) as HTMLInputElement[]).map(
+        (x) => x.value,
+      );
+    await v.user.click(v.getByRole("button", { name: t("lge.add_signer") }));
+    await v.user.click(await v.findByRole("menuitem", { name: "Witness" }));
+    const before = mails();
+    const [first] = saved().signers;
+    await v.user.click(
+      v.getByRole("button", { name: t("lge.signer_actions", { name: "Witness" }) }),
+    );
+    await v.user.click(await v.findByRole("menuitem", { name: t("lge.remove_signer") }));
+    await waitFor(() => expect(mails()).toHaveLength(before.length - 1));
+    fireEvent.change(v.getByDisplayValue(first.email ?? ""), {
+      target: { value: "new@x.example" },
+    });
+    await v.user.click(await v.findByRole("button", { name: t("toast.undo") }));
+    await waitFor(() => expect(mails()).toHaveLength(before.length));
+    expect(mails()).toEqual(before.map((m) => (m === first.email ? "new@x.example" : m)));
+  });
+
+  it("asks before unsaved changes are left", async () => {
+    const { v } = await edit();
+    const [first] = saved().signers;
+    fireEvent.change(v.getByDisplayValue(first.email ?? ""), {
+      target: { value: "new@x.example" },
+    });
+    void v.router.navigate({ to: `${base}/signatures` as "/" });
+    const ask = await v.findByRole("alertdialog");
+    expect(within(ask).getByText(t("dsrf.leave_title"))).toBeTruthy();
+    expect(v.router.state.location.pathname).toBe(path);
+    await v.user.click(within(ask).getByRole("button", { name: t("dsrf.leave") }));
+    await waitFor(() => expect(v.router.state.location.pathname).toBe(`${base}/signatures`));
+  });
+
+  it("asks before another tab drops the details of a document", async () => {
+    const v = renderRoute(`${base}/documents/${document().id}?tab=details`, { api: api() });
+    const title = await v.findByRole("textbox", { name: t("lgd.title") });
+    fireEvent.change(title, { target: { value: "Another title" } });
+    await v.user.click(v.getByRole("link", { name: t("lgd.tab_versions") }));
+    const ask = await v.findByRole("alertdialog");
+    await v.user.click(within(ask).getByRole("button", { name: t("common.cancel") }));
+    expect((title as HTMLInputElement).value).toBe("Another title");
+    expect(v.router.state.location.search).toEqual({ tab: "details" });
+  });
+
+  it.each([
+    [false, "ket"],
+    [false, "int_2"],
+    [true, "int_2"],
+  ])("a signing link is there only for embedded signing (%s, %s)", async (embedded, provider) => {
+    const v = renderRoute(path, {
+      api: api({ "legal_envelopes.get": () => envelope({ embedded, provider }) }),
+    });
+    const [first] = envelope().signers;
+    const row = (await v.findByText(first.name ?? "")).closest("li") as HTMLElement;
+    fireEvent.contextMenu(row);
+    if (embedded) expect(await v.findByRole("menuitem", { name: t("lge.copy_link") })).toBeTruthy();
+    else {
+      expect(await v.findByRole("menuitem", { name: t("lge.remind_one") })).toBeTruthy();
+      expect(v.queryByRole("menuitem", { name: t("lge.copy_link") })).toBeNull();
+    }
+  });
+
+  it("names every step the server writes for a signature service", () => {
+    expect(lg("ev", "delivered")).not.toBe("delivered");
+    expect(lg("ev", "failed")).not.toBe("failed");
   });
 });
 

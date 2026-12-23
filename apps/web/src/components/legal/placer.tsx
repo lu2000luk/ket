@@ -3,7 +3,17 @@
 // needs a drag (WCAG 2.5.7). Behind the boxes, Chromium's own PDF viewer draws the page, alone in its file so that its
 // place in the frame is known; elsewhere the boxes stand on a blank page of the real size, and the page with the boxes
 // drawn into it is one click away.
-import { ChevronLeft, ChevronRight, CopyPlus, Trash2, Wand2 } from "lucide-react";
+import {
+  CalendarDays,
+  ChevronLeft,
+  ChevronRight,
+  CopyPlus,
+  PenLine,
+  Signature,
+  Trash2,
+  Type,
+  Wand2,
+} from "lucide-react";
 import {
   type CSSProperties,
   type KeyboardEvent,
@@ -36,6 +46,13 @@ import {
 } from "@/lib/legal-placer";
 import { toast } from "@/lib/toast";
 import { cn, popIn } from "@/lib/utils";
+
+const KIND_ICON = {
+  signature: PenLine,
+  initials: Signature,
+  date_signed: CalendarDays,
+  text: Type,
+} satisfies Record<FieldKind, unknown>;
 
 /** One hue per signer, the same on their row and on their boxes. */
 export const HUES = [250, 150, 40, 320, 200, 90, 20, 280];
@@ -454,6 +471,7 @@ export function FieldBox({
     onBox(next);
   };
   const label = f.kind === "text" && f.label ? f.label : lg("kind", f.kind);
+  const Icon = KIND_ICON[f.kind];
   return (
     <ContextMenu
       actions={actions}
@@ -476,9 +494,12 @@ export function FieldBox({
         onPointerMove={move}
         onPointerUp={end}
         onPointerCancel={end}
-        className="flex size-full touch-none cursor-grab items-center justify-center overflow-hidden px-1 outline-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing"
+        title={`${label} · ${who}`}
+        className="@container flex size-full touch-none cursor-grab items-center justify-center px-1 outline-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing"
       >
-        <span className="truncate font-medium text-[11px] text-neutral-900 leading-none">
+        {/* too narrow for its words: the icon says it */}
+        <Icon aria-hidden className="size-2.5 shrink-0 text-neutral-900 @min-[4.5rem]:hidden" />
+        <span className="hidden truncate font-medium text-[11px] @min-[4.5rem]:block text-neutral-900 leading-none">
           {label}
           <span className="font-normal text-neutral-700"> · {who}</span>
         </span>

@@ -198,7 +198,7 @@ curl -X POST "$KET_URL/api/v1/projects/$PROJECT/legal/envelopes/$ENVELOPE/signin
 
 Whoever has the link can sign, so make it on your server when that signer asks. DocuSign's works once within five minutes,
 and its envelopes need a `return_url`, the page where the signer goes afterwards. Dropbox Sign's only opens in its
-[`hellosign-embedded`](https://github.com/hellosign/hellosign-embedded) library with the returned `client_id`.
+[`hellosign-embedded`](https://github.com/hellosign/hellosign-embedded) library with the returned `client_id`. In the dashboard, *Copy signing link* on a signer's row of such an envelope copies the same link.
 
 ## Send from a script
 

@@ -2,11 +2,12 @@
 // mail says, and for an uploaded PDF where everybody signs. A saved envelope that was not sent is edited here too.
 import { useNavigate } from "@tanstack/react-router";
 import { GripVertical, Plus, Send, Trash2, UserRound } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Installs } from "@/components/compliance/dsr-form/settings-panels";
 import { Choice } from "@/components/data/parts";
 import { ErrorFix } from "@/components/error-fix";
 import { useMembers } from "@/components/feedback/parts";
+import { LeaveGuard } from "@/components/legal/leave-guard";
 import { DocumentFrame, useLegal, useProviders } from "@/components/legal/parts";
 import { Dot, FieldPlacer, usePages } from "@/components/legal/placer";
 import { OptionalField, OptionalFields } from "@/components/optional-field";
@@ -145,7 +146,12 @@ export function EnvelopeEditor({
   );
   const { pages, failed } = usePages(uploaded ? file.data?.data : null);
 
-  const changed = !envelope || JSON.stringify(signers) !== JSON.stringify(start.signers);
+  // the server checks the signers for their provider: a new one needs them again
+  const changed =
+    !envelope ||
+    o.provider !== start.options.provider ||
+    JSON.stringify(signers) !== JSON.stringify(start.signers);
+  const dirty = JSON.stringify({ signers, fields, options: o }) !== JSON.stringify(start);
   const problems = signers.map((s) => signerProblem(s, changed));
   const people = signers.filter((s) => s.role !== "cc");
   const unplaced = uploaded
@@ -186,6 +192,7 @@ export function EnvelopeEditor({
       to: "/$org/$project/$env/compliance/legal/signatures/$envelopeId",
       params: { ...params, envelopeId: id },
       replace: true,
+      ignoreBlocker: true,
     });
   const save = async () => {
     try {
@@ -215,6 +222,19 @@ export function EnvelopeEditor({
     setFields((f) => f.filter((x) => ids.has(x.signer ?? "")));
     if (!ids.has(active)) setActive(next.find((s) => ids.has(s.id))?.id ?? "");
   };
+  const vendor = useRef(false);
+  vendor.current = o.provider !== "ket";
+  const remove = (s: EditSigner) => {
+    const at = signers.indexOf(s);
+    const boxes = fields.filter((f) => f.signer === s.id);
+    list(signers.filter((x) => x.id !== s.id));
+    // the undo of a toast adds to the signers and boxes there are then
+    toast.undo(t("lge.signer_removed", { name: nameOf(s) }), () => {
+      const back = { ...s, auto: s.auto && !vendor.current };
+      setSigners((l) => [...l.slice(0, at), back, ...l.slice(at)]);
+      setFields((f) => [...f, ...boxes]);
+    });
+  };
   const placer = people.map((s) => ({ id: s.id, name: nameOf(s), auto: s.auto }));
   return (
     <div className="flex min-w-0 flex-col gap-6 lg:grid lg:grid-cols-[minmax(340px,2fr)_minmax(0,3fr)] lg:items-start">
@@ -230,6 +250,7 @@ export function EnvelopeEditor({
         <Signers
           signers={signers}
           onChange={list}
+          onRemove={remove}
           problems={tried ? problems : signers.map(() => null)}
           sequential={o.order === "sequential"}
           onOrder={(order) => set({ order })}
@@ -300,7 +321,11 @@ export function EnvelopeEditor({
                   value={o.provider}
                   options={vendors.options(o.provider)}
                   onChange={(provider) => {
-                    set({ provider });
+                    // only a service signs inside an app: Ket mails its links itself
+                    set({
+                      provider,
+                      ...(provider === "ket" && { embedded: false, return_url: "" }),
+                    });
                     if (provider !== "ket")
                       setSigners((l) => l.map((s) => ({ ...s, auto: false })));
                   }}
@@ -309,29 +334,31 @@ export function EnvelopeEditor({
               </div>
             </Field>
           </OptionalField>
-          <OptionalField
-            label={t("lge.embedded")}
-            set={o.embedded}
-            onOpen={() => set({ embedded: true })}
-          >
-            <Field>
-              <div className="flex w-full items-center justify-between gap-3">
-                <FieldLabel>{t("lge.embedded")}</FieldLabel>
-                <Switch
-                  aria-label={t("lge.embedded")}
-                  checked={o.embedded}
-                  onCheckedChange={(embedded) => set({ embedded })}
+          {o.provider !== "ket" && (
+            <OptionalField
+              label={t("lge.embedded")}
+              set={o.embedded}
+              onOpen={() => set({ embedded: true })}
+            >
+              <Field>
+                <div className="flex w-full items-center justify-between gap-3">
+                  <FieldLabel>{t("lge.embedded")}</FieldLabel>
+                  <Switch
+                    aria-label={t("lge.embedded")}
+                    checked={o.embedded}
+                    onCheckedChange={(embedded) => set({ embedded })}
+                  />
+                </div>
+                <Input
+                  type="url"
+                  aria-label={t("lge.return_url")}
+                  placeholder="https://app.example.com/contracts/done"
+                  value={o.return_url}
+                  onChange={(e) => set({ return_url: e.target.value })}
                 />
-              </div>
-              <Input
-                type="url"
-                aria-label={t("lge.return_url")}
-                placeholder="https://app.example.com/contracts/done"
-                value={o.return_url}
-                onChange={(e) => set({ return_url: e.target.value })}
-              />
-            </Field>
-          </OptionalField>
+              </Field>
+            </OptionalField>
+          )}
         </OptionalFields>
         <ErrorFix error={store.error} />
         <div className="flex flex-wrap items-center justify-end gap-2">
@@ -378,6 +405,7 @@ export function EnvelopeEditor({
           <Skeleton className="aspect-[1/1.3] w-full rounded-xl" />
         )}
       </section>
+      <LeaveGuard dirty={dirty && !store.isPending && !store.isSuccess} />
       <ConfirmDialog
         open={sending}
         onOpenChange={setSending}
@@ -435,6 +463,7 @@ function Days({
 function Signers({
   signers,
   onChange,
+  onRemove,
   problems,
   sequential,
   order,
@@ -447,6 +476,7 @@ function Signers({
 }: {
   signers: EditSigner[];
   onChange: (s: EditSigner[]) => void;
+  onRemove: (s: EditSigner) => void;
   problems: ReturnType<typeof signerProblem>[];
   sequential: boolean;
   order: Options["order"];
@@ -515,10 +545,7 @@ function Signers({
                 icon: <Trash2 aria-hidden />,
                 destructive: true,
                 confirm: "undo",
-                onSelect: () => {
-                  onChange(signers.filter((x) => x.id !== s.id));
-                  toast.undo(t("lge.signer_removed", { name: nameOf(s) }), () => onChange(signers));
-                },
+                onSelect: () => onRemove(s),
               },
             ];
             return (

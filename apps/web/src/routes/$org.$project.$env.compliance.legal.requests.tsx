@@ -99,7 +99,7 @@ function RequestsPage() {
     {
       id: "why",
       header: t("lgr.why"),
-      className: "max-w-64",
+      className: "hidden max-w-64 xl:table-cell",
       cell: (r) => (r.reason ? lg("why", r.reason) : "—"),
     },
     { id: "received", header: t("lgr.received"), cell: (r) => <Ago at={r.created_at} /> },

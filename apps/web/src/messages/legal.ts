@@ -123,6 +123,8 @@ export const legalEn = {
   "lg.ev.voided": "Voided by",
   "lg.ev.expired": "Expired:",
   "lg.ev.completed": "Completed and sealed by",
+  "lg.ev.delivered": "Handed to the signature service by",
+  "lg.ev.failed": "The signature service did not take it. Stopped by",
   // how a signer proves who they are
   "lg.ver.link_and_code": "Link and emailed code",
   "lg.ver.link": "Link only",

@@ -247,8 +247,11 @@ function SignerRow({ e, s }: { e: Envelope; s: Signer }) {
         pending: remind.isPending,
         onSelect: () => remind.mutateAsync({ project_id: pid, id: e.id, signer_id: s.id }),
       },
+    // Ket mails its own links and shows them to nobody
     canWrite &&
       waits &&
+      e.embedded &&
+      e.provider !== "ket" &&
       !s.member_id && {
         id: "link",
         label: t("lge.copy_link"),

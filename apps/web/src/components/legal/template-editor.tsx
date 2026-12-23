@@ -276,9 +276,9 @@ function PreviewPane({
   const other = p.error && p.errors.length === 0 ? p.error : null;
   if (other && !p.data)
     return <QueryError error={other} retry={() => void p.retry()} className="" />;
-  const frame = "h-[calc(100dvh-19rem)] min-h-96";
+  const frame = "h-[calc(100dvh-22.75rem)] min-h-96";
   return (
-    <div className="relative">
+    <div className="flex min-w-0 flex-col gap-3">
       {mode === "pdf" ? (
         <PdfFrame data={p.data?.pdf} title={t("lgt.preview")} className={frame} />
       ) : (
@@ -289,23 +289,20 @@ function PreviewPane({
           className={frame}
         />
       )}
-      {(other || missing.length > 0 || p.errors.length > 0) && (
-        <p
-          role="status"
-          className={cn(
-            popIn,
-            "absolute inset-x-3 bottom-3 max-h-24 overflow-y-auto rounded-lg border bg-popover px-3 py-2 text-body shadow-md",
-          )}
-        >
-          {other
-            ? other instanceof ApiError
-              ? other.message
-              : t("dsrf.preview_failed")
-            : p.errors.length > 0
-              ? t(p.data ? "lgt.preview_old" : "lgt.preview_none")
-              : t("lgt.missing", { names: missing.join(", ") })}
-        </p>
-      )}
+      {/* always there: the document neither moves nor is covered when something is to be said */}
+      <div role="status" className="h-12 overflow-y-auto text-body">
+        {(other || missing.length > 0 || p.errors.length > 0) && (
+          <p className={cn(popIn, "min-w-0 break-words")}>
+            {other
+              ? other instanceof ApiError
+                ? other.message
+                : t("dsrf.preview_failed")
+              : p.errors.length > 0
+                ? t(p.data ? "lgt.preview_old" : "lgt.preview_none")
+                : t("lgt.missing", { names: missing.join(", ") })}
+          </p>
+        )}
+      </div>
     </div>
   );
 }
@@ -541,6 +538,19 @@ export function VariablesPanel({
   const props = content.vars_schema.properties ?? {};
   const entries = Object.entries(props);
   const [added, setAdded] = useState<string | null>(null);
+  // a rename keeps the open row and its focus, a deleted one takes what was typed in it along
+  const ids = useRef(new Map<string, number>());
+  const made = useRef(0);
+  const idOf = (name: string) => {
+    const id = ids.current.get(name) ?? made.current++;
+    ids.current.set(name, id);
+    return id;
+  };
+  const rename = (name: string, to: string) => {
+    ids.current.set(to, idOf(name));
+    ids.current.delete(name);
+    onChange(renameVar(content, name, to));
+  };
   const patch = (properties: Record<string, VarSchema>, rest: Partial<TemplateContent> = {}) =>
     onChange({
       ...content,
@@ -554,6 +564,7 @@ export function VariablesPanel({
     patch({ ...props, [name]: varSchema("text") });
   };
   const remove = (name: string) => {
+    ids.current.delete(name);
     const { [name]: _, ...rest } = props;
     const { [name]: __, ...filled } = content.filled_by;
     patch(rest, {
@@ -574,7 +585,7 @@ export function VariablesPanel({
         </p>
       ) : (
         <ul className="flex min-w-0 flex-col rounded-xl border bg-card p-1.5">
-          {entries.map(([name, schema], i) => {
+          {entries.map(([name, schema]) => {
             const uses = varUses(content, name);
             const required = content.vars_schema.required?.includes(name) ?? false;
             const by = content.filled_by[name] ?? "owner";
@@ -597,9 +608,7 @@ export function VariablesPanel({
                 ] as const);
             return (
               <ContextMenu
-                // positional: a rename keeps the open row and its focus
-                // biome-ignore lint/suspicious/noArrayIndexKey: see above
-                key={i}
+                key={idOf(name)}
                 actions={actions}
                 render={<li />}
                 className="flex min-w-0 items-start gap-1 rounded-lg px-2 py-0.5 hover:bg-muted/60"
@@ -627,7 +636,7 @@ export function VariablesPanel({
                     by={by}
                     taken={props}
                     readOnly={readOnly}
-                    onRename={(to) => onChange(renameVar(content, name, to))}
+                    onRename={(to) => rename(name, to)}
                     onSchema={(s) => patch({ ...props, [name]: s })}
                     onRequired={(on) =>
                       patch(props, {

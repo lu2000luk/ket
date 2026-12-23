@@ -135,7 +135,7 @@ function DocumentsPage() {
     {
       id: "title",
       header: t("lgd.title"),
-      className: "min-w-64",
+      className: "min-w-48 xl:min-w-64",
       cell: (d) => (
         <TwoLine
           primary={
@@ -164,16 +164,22 @@ function DocumentsPage() {
     {
       id: "party",
       header: t("lg.party"),
-      className: "max-w-56",
+      className: "max-w-48 xl:max-w-56",
       title: (d) => d.party_name ?? undefined,
       cell: (d) =>
         d.party_name ?? <span className="text-muted-foreground">{lg("aud", d.audience)}</span>,
     },
-    { id: "type", header: t("lgd.type"), cell: (d) => lg("type", d.type) },
+    {
+      id: "type",
+      header: t("lgd.type"),
+      className: "hidden xl:table-cell",
+      cell: (d) => lg("type", d.type),
+    },
     {
       id: "version",
       header: t("lg.version"),
       numeric: true,
+      className: "hidden xl:table-cell",
       cell: (d) => d.current_version || "—",
     },
     {
