@@ -9,9 +9,11 @@ defmodule Ket.Obs.PromQL.Krm do
       whose descriptions are the metadata HELP. A name without a dot (a scraped metric, #549) stays as it is.
     * **Labels**: the series labels (static labels included) named as attribute labels (`host.name` → `host_name`),
       plus `monitor` and `instance` (the monitor's name) and `job="krm"`, so node_exporter-style dashboards filter
-      the same way. Railway series (27 §8.4, #565: they carry `railway.service_id`) have `job="railway"` instead
-      and keep a `quantile` label (`railway.http.duration`). Matchers on `job`, `monitor` and `instance` are resolved here (monitors by name to
-      `monitor_id`), the other ones compile to SQL over `labels`; every series is re-checked against all matchers.
+      the same way. Railway series (27 §8.4, #565: they carry `railway.service_id`) have `job="railway"` and
+      Cloudflare series (28 §15.4, #585: they carry `cloudflare.account`) `job="cloudflare"` instead, and both keep a
+      `quantile` label (`railway.http.duration`, `cloudflare.worker.cpu_time`). Matchers on `job`, `monitor` and
+      `instance` are resolved here (monitors by name to `monitor_id`), the other ones compile to SQL over `labels`;
+      every series is re-checked against all matchers.
     * **Resolution routing** (26 §12.3): a selector is read at the coarsest resolution whose bucket is ≤ the query
       step (raw below 60 s; instant queries and remote read raw), stitched to coarser levels where a level's
       retention (the built-in defaults) no longer covers the range (`Ket.Krm.Read.segments/4`). A rollup bucket is
@@ -28,7 +30,9 @@ defmodule Ket.Obs.PromQL.Krm do
 
   @levels [60, 3600, 86_400]
   @own ~w(job monitor instance)
-  @jobs ~w(krm railway)
+  @jobs ~w(krm railway cloudflare)
+  # the label that tells a platform's series from an agent's
+  @platform_labels [{"railway.service_id", "railway"}, {"cloudflare.account", "cloudflare"}]
   @max_names 10_000
   @hour 3_600_000
 
@@ -314,7 +318,11 @@ defmodule Ket.Obs.PromQL.Krm do
     name = Map.get(monitors, mon) || monitor_id(mon)
 
     attrs = Enum.zip(as_list(keys), as_list(values))
-    job = if List.keymember?(attrs, "railway.service_id", 0), do: "railway", else: "krm"
+
+    job =
+      Enum.find_value(@platform_labels, "krm", fn {label, job} ->
+        if List.keymember?(attrs, label, 0), do: job
+      end)
 
     prom
     |> Series.base_labels(job, keys, values, MapSet.new())
@@ -322,8 +330,8 @@ defmodule Ket.Obs.PromQL.Krm do
     |> put_quantile(job, attrs)
   end
 
-  # Railway's latency quantiles are separate gauge series: their `quantile` label tells them apart
-  defp put_quantile(labels, "railway", attrs) do
+  # a platform's latency quantiles are separate gauge series: their `quantile` label tells them apart
+  defp put_quantile(labels, job, attrs) when job != "krm" do
     case List.keyfind(attrs, "quantile", 0) do
       {_, q} when q not in [nil, ""] -> Map.put(labels, "quantile", to_string(q))
       _ -> labels

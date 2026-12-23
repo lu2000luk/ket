@@ -16,7 +16,9 @@ defmodule Ket.Test.FakeCloudflare do
     * destinations are created (201), changed and deleted, and `script-settings` read and patched, on the rows of the
       token (`rows/3` reads them): a name is unique, the token's `preflight` function (`fn url, headers -> status end`)
       is Cloudflare's test request before it saves a destination, `job/4` sets a job's status and
-      `deploy/4` is a `wrangler deploy`, which writes the config file's observability block over the settings.
+      `deploy/4` is a `wrangler deploy`, which writes the config file's observability block over the settings;
+    * GraphQL Analytics: `respond/3` answers a query by its operation name, `graphql_limit/2` refuses the next ones
+      as Cloudflare does over 300 queries in 5 minutes (HTTP 200 with an error).
 
   `calls/1` lists `%{method, path, query, body}` in order. `send_logpush/4` is the Logpush sender: it posts a gzipped
   NDJSON batch to a job's `destination_conf`, with its `header_*` parameters as request headers, as Cloudflare does.
@@ -42,7 +44,9 @@ defmodule Ket.Test.FakeCloudflare do
           used: 0,
           jobs: [],
           next_job: 146,
-          ownership: nil
+          ownership: nil,
+          graphql: %{},
+          graphql_limit: 0
         }
       end)
 
@@ -160,6 +164,22 @@ defmodule Ket.Test.FakeCloudflare do
   def lose(%{agent: a}, regex, opts \\ []),
     do: Agent.update(a, &%{&1 | lose: regex, then_break: opts[:break]})
 
+  @doc "Answers GraphQL operation `name` with `fun.(variables)`: the dataset's rows."
+  def respond(%{agent: a}, name, fun), do: Agent.update(a, &put_in(&1, [:graphql, name], fun))
+
+  @doc "The next `n` GraphQL queries are over the limit."
+  def graphql_limit(%{agent: a}, n), do: Agent.update(a, &%{&1 | graphql_limit: n})
+
+  @doc "The GraphQL calls so far: `[{operation name, variables}]`."
+  def queries(fake) do
+    for %{path: ["graphql"], body: body} <- calls(fake) do
+      %{"query" => q, "variables" => vars} = Jason.decode!(body)
+      {operation(q), vars}
+    end
+  end
+
+  defp operation(query), do: ~r/query (\w+)/ |> Regex.run(query) |> List.wrap() |> List.last()
+
   def calls(%{agent: a}), do: Agent.get(a, &Enum.reverse(&1.calls))
 
   @doc "Posts `lines` (maps; `:validate` = the job validation upload) to `destination_conf`; `{status, body}`."
@@ -239,6 +259,7 @@ defmodule Ket.Test.FakeCloudflare do
 
   defp noted(s, call) do
     s = %{s | calls: [call | s.calls], used: s.used + 1, throttle: max(s.throttle - 1, 0)}
+    s = if call.path == ["graphql"], do: %{s | graphql_limit: max(s.graphql_limit - 1, 0)}, else: s
 
     if hit?(s.lose, call),
       do: %{s | lose: nil, then_break: nil, break: s.then_break || s.break},
@@ -256,7 +277,9 @@ defmodule Ket.Test.FakeCloudflare do
   defp authorized(conn, path, body, st) do
     with ["Bearer " <> token] <- get_req_header(conn, "authorization"),
          %{} = spec <- st.tokens[token] do
-      route(conn, conn.method, path, Map.merge(spec, %{fake: st, agent: st.agent, token: token}), body)
+      extra = Map.take(st, [:agent, :graphql, :graphql_limit])
+      spec = Map.merge(spec, Map.merge(extra, %{fake: st, token: token}))
+      route(conn, conn.method, path, spec, body)
     else
       _ -> error(conn, 401, 1000, "Invalid API Token")
     end
@@ -395,27 +418,26 @@ defmodule Ket.Test.FakeCloudflare do
     if known?, do: allowed(conn, t, permission, run), else: denied(conn)
   end
 
-  defp route(conn, "POST", ["graphql"], t, body) do
-    %{"query" => _, "variables" => %{"account" => account}} = Jason.decode!(body)
+  defp route(conn, "POST", ["graphql"], %{graphql_limit: n}, _body) when n > 0 do
+    refuse(conn, "limit reached, please try reduced time period or fewer queries", "budget")
+  end
 
-    if :analytics in t.can and account?(t, account) do
-      json(conn, 200, %{
-        data: %{
-          viewer: %{accounts: [%{workersInvocationsAdaptive: [%{sum: %{requests: 12}}]}]}
-        },
-        errors: nil
-      })
-    else
-      json(conn, 200, %{
-        data: nil,
-        errors: [
-          %{
-            message: "not authorized for that account",
-            path: ["viewer", "accounts", 0],
-            extensions: %{code: "authz"}
-          }
-        ]
-      })
+  defp route(conn, "POST", ["graphql"], t, body) do
+    %{"query" => query, "variables" => vars} = Jason.decode!(body)
+    rows = Map.get(t.graphql, operation(query), fn _ -> [%{sum: %{requests: 12}}] end)
+
+    cond do
+      :analytics not in t.can ->
+        refuse(conn, "not authorized for that account", "authz")
+
+      vars["zone"] ->
+        data(conn, :zones, %{httpRequestsAdaptiveGroups: rows.(vars)})
+
+      account?(t, vars["account"]) ->
+        data(conn, :accounts, %{workersInvocationsAdaptive: rows.(vars)})
+
+      true ->
+        refuse(conn, "not authorized for that account", "authz")
     end
   end
 
@@ -465,6 +487,16 @@ defmodule Ket.Test.FakeCloudflare do
         Agent.update(st.agent, &%{&1 | jobs: List.delete(&1.jobs, job)})
         ok(conn, %{id: job["id"]}, nil)
     end
+  end
+
+  defp data(conn, key, answer),
+    do: json(conn, 200, %{data: %{viewer: %{key => [answer]}}, errors: nil})
+
+  defp refuse(conn, message, code) do
+    json(conn, 200, %{
+      data: nil,
+      errors: [%{message: message, path: ["viewer"], extensions: %{code: code}}]
+    })
   end
 
   defp verify(conn, t) do

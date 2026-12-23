@@ -318,6 +318,43 @@ defmodule KetWeb.ObsKrmTest do
       assert "railway" in ok!(get(c, @base <> "/api/v1/label/job/values", range(c)))
     end
 
+    # #585 (28 §15.4): Cloudflare series (they carry cloudflare.account) answer as job="cloudflare", quantiles kept
+    test "Cloudflare series answer with job cloudflare and their quantile label", c do
+      cf =
+        Repo.insert!(%Monitor{
+          org_id: c.web.org_id,
+          project_id: c.web.project_id,
+          env_id: c.env.id,
+          name: "cf.shop-api",
+          platform: "cloudflare",
+          group_key: "cloudflare:acc-1"
+        })
+
+      labels = %{"cloudflare.account" => "acc-1", "cloudflare.script" => "shop-api"}
+      cpu = {"cloudflare.worker.cpu_time", "us"}
+
+      write!(c, cf, fn _k ->
+        [
+          {def_(cf, cpu, "gauge", Map.put(labels, "quantile", "0.99")), 4000.0},
+          {def_(cf, cpu, "gauge", Map.put(labels, "quantile", "0.5")), 900.0}
+        ]
+      end)
+
+      t = c.s0 + 610
+      q = ~s(cloudflare_worker_cpu_time_microseconds{job="cloudflare", quantile="0.99"})
+      assert %{"result" => [%{"metric" => metric, "value" => [_, "4000"]}]} = instant(c, q, t)
+
+      assert %{
+               "job" => "cloudflare",
+               "instance" => "cf.shop-api",
+               "cloudflare_script" => "shop-api"
+             } = metric
+
+      krm = ~s(cloudflare_worker_cpu_time_microseconds{job="krm"})
+      assert %{"result" => []} = instant(c, krm, t)
+      assert "cloudflare" in ok!(get(c, @base <> "/api/v1/label/job/values", range(c)))
+    end
+
     test "a range query at step 60 s reads the 1 m rollups, at 1 h the 1 h rollups", c do
       by = matrix(c, ~s(system_cpu_utilization_ratio{job="krm"}), c.s0 + 600, c.s0 + 1200, 60)
       assert Enum.all?(by["web-1"]["values"], fn [_, v] -> v == "0.5" end)

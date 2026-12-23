@@ -126,6 +126,7 @@ defmodule Ket.Users.Jobs.SquashJobTest do
              {"* * * * *", Ket.Railway.Poller},
              {"* * * * *", Ket.Railway.Jobs.Autoscale},
              {"*/5 * * * *", Ket.Railway.Jobs.OAuthRefresh},
+             {"* * * * *", Ket.Cloudflare.Poller},
              {"11 * * * *", Ket.Grafana.Sync},
              {"*/5 * * * *", Ket.Feedback.Jobs.FormPoll},
              {"* * * * *", Ket.Forges.Jobs.Poll},

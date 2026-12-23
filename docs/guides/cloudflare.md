@@ -9,7 +9,8 @@ Three parts, usable on their own:
 - **Destinations**: Ket gives you a URL and a key per signal, you enter them at Cloudflare. No Cloudflare token.
 - **Logpush jobs**: Cloudflare uploads a dataset to Ket every 30 seconds. By hand, or created by Ket.
 - **A connection**: a Cloudflare API token stored in Ket. Ket then makes the destinations at Cloudflare itself, turns
-  the export of your Workers on without a deploy, and watches all of it.
+  the export of your Workers on without a deploy, and watches all of it, and
+  reads the [metrics of your Workers](#worker-metrics).
 
 Requirements: Ket reachable from the internet over https (`KET_PUBLIC_URL`), and a Cloudflare plan with Workers
 Observability export. Cloudflare prices exported events; see its
@@ -225,6 +226,7 @@ add:
 | Logpush jobs | Account · Logs · Read or Edit |
 | Zone Logpush jobs | Zone · Logs · Read or Edit |
 | Worker metrics | Account · Account Analytics · Read |
+| Zone traffic | Zone · Analytics · Read, and Zone · Zone · Read for its name |
 
 Ket never tests a write by writing, so an Edit permission shows as unknown (`null`) when its read works. User tokens
 and account-owned tokens both work; pass `account_id` for an account-owned token that cannot list its account. The
@@ -320,6 +322,56 @@ request id.
 name it) needs a connection and is read every 5 minutes. To be told, use the alert metric
 [`cloudflare.delivery`](../admin/alerts.md#cloudflare-delivery).
 
+## Worker metrics
+
+Ket reads requests by status, errors, subrequests, CPU time and wall time of the Workers you track from Cloudflare's
+analytics. Every tracked Worker is a monitor on the Nodes page (`cf.<script>`), next to your machines, with its
+metrics in charts, boards, alerts and Grafana. This needs the connection above; the Worker itself needs no change.
+
+```sh
+curl -X POST "https://ket.example.com/api/v1/orgs/$ORG_ID/integrations/cloudflare/cloudflare/workers" \
+  -H "Authorization: Bearer $KET_PAT" -H "Content-Type: application/json" \
+  -d '{"script": "shop-api"}'
+```
+
+`cloudflare_workers.track` takes:
+
+| Input | Default | |
+|---|---|---|
+| `account_id` | the connection's only account | needed when it uses several |
+| `env_id` | the connection's `env_id` | the environment that gets the metrics |
+| `error_ratio` | 0.05 | above this share of failed requests in 15 minutes the monitor is degraded |
+| `backfill_days` | 7 | history to read, up to 31 days; 0 reads none |
+
+Track it again to change `env_id` or `error_ratio`. `cloudflare_workers.untrack` stops reading and keeps what is
+stored.
+
+- **How fresh**: Ket reads every 5 minutes and leaves out the last 2, which Cloudflare still fills. Each read goes
+  back 10 minutes further and replaces the minutes Cloudflare corrected.
+- **History**: `cloudflare_metrics.backfill` reads up to 31 days again, a day at a time, into the hourly and daily
+  charts. After Ket was down it reads the last 24 hours by itself (`KET_CLOUDFLARE_METRICS_CATCHUP_H`).
+- **Progress**: `cloudflare_metrics.streams` shows each Worker with its state and the time up to which its metrics are
+  stored, the reads with their last error, and a backfill in progress.
+
+[Platform monitors](../hosting/krm/platform-monitors.md#cloudflare-workers) lists the metrics, their labels and the
+monitor states. [Alerts](../admin/alerts.md#cloudflare-metrics) has the rules that ship with it: Worker errors over 2 %
+and more than 10 exceptions a minute, both off until you enable them.
+
+### Zones
+
+End-user requests of a zone per status class are off by default. List the zone ids in `traffic_zones` of the
+connection (`integrations.update`); each zone costs one query per read. When a Logpush job sends the zone's firewall
+events to Ket, they become the metric `cloudflare.security.events`.
+
+### Cloudflare's query limit
+
+Cloudflare allows 300 analytics queries per 5 minutes and user. Ket uses at most 30 % of it: one account with up to 100
+Workers takes 2 queries per read, a zone takes 1. When that is not enough, zones are read less often first, then
+Workers. Two settings of the connection change this: `budget_share` (0.05 to 0.9) and `metrics_every_s` (300 to 3600).
+One connection tracks up to 200 Workers (`KET_CLOUDFLARE_MAX_WORKERS`) and 50 zones
+(`KET_CLOUDFLARE_MAX_TRAFFIC_ZONES`). Ket lists the account's Workers every 15 minutes
+(`KET_CLOUDFLARE_SCRIPTS_EVERY_S`) to see which ones were removed.
+
 ## Troubleshooting
 
 | Symptom | Cause |
@@ -337,5 +389,8 @@ name it) needs a connection and is read every 5 minutes. To be told, use the ale
 | 413 from `/logpush/v1` | The file is over a [limit](#limits-of-an-upload). The message names the job setting to lower. |
 | `rejected` grows on a job | The job sends CSV or a custom template, or lacks a required field. `last_error` counts the reasons. |
 | No edge requests, but `sampled` grows | They are neither errors nor blocks and have no kept trace. Set `edge_mode` to `all` to store them. |
+| A tracked Worker has no monitor | Ket has not seen it yet: it had no requests and the token cannot list Workers (Workers Scripts · Read). `cloudflare_metrics.streams` shows the error of the last read. |
+| Metrics stop, `paused_until` is set | Cloudflare's query limit was reached, by Ket or by another tool with a token of the same user. Ket goes on after 5 minutes; a smaller `budget_share` leaves more for others. |
+| `throttled` is true | The reads need more than their share of the limit. Raise `budget_share`, or list fewer zones. |
 
 `last_error` on the destination or job holds the last refusal.

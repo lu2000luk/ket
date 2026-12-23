@@ -311,9 +311,27 @@ defmodule Ket.Cloudflare.Client do
     message = text(e["message"])
     ext = if is_map(e["extensions"]), do: e["extensions"]["code"]
 
-    if ext == "authz" or message =~ ~r/not authorized|does not have (access|permission)/i,
-      do: not_authorized(nil, message, opts),
-      else: refused(resp, nil, message, opts)
+    cond do
+      ext == "authz" or message =~ ~r/not authorized|does not have (access|permission)/i ->
+        not_authorized(nil, message, opts)
+
+      ext == "budget" or message =~ ~r/budget depleted|limit reached/i ->
+        queries_used_up()
+
+      true ->
+        refused(resp, nil, message, opts)
+    end
+  end
+
+  # GraphQL has its own limit, so REST calls of the token go on
+  defp queries_used_up do
+    {:error,
+     Error.new(
+       :rate_limited,
+       "Cloudflare's GraphQL limit is used up (300 queries per 5 minutes for all tokens of a user). Ket asks again " <>
+         "in 5 minutes; a smaller budget_share on the connection leaves more for other tools.",
+       %{reason: "rate_limited", retry_after: 300}
+     )}
   end
 
   defp http_error(resp, opts), do: refused(resp, nil, "HTTP #{resp.status}", opts)

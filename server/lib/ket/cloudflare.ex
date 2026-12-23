@@ -8,14 +8,14 @@ defmodule Ket.Cloudflare do
     Cloudflare's attributes and applies the destination's limit and sampling. No install or Cloudflare token needed.
   - **Connection** (#579, 28 §7–§8.3): `Ket.Cloudflare.Kind`, the API client (`Client`: bearer API tokens only), the
     token check (`TokenCheck`) and `connect/4`, which stores a checked token as an install of the org.
-
   - **Logpush** (#582, 28 Part C): `Ket.Cloudflare.LogpushJobs` keeps one row and one bound key per job and writes jobs
     through the API; `Ket.Cloudflare.Logpush` stores what arrives on `/logpush/v1/<dataset>` (`KetWeb.Logpush`).
   - **API mode** (#581, 28 §8.4, §9): `Ket.Cloudflare.Remote` makes, adopts, rotates and deletes destinations at
     Cloudflare, `WorkerExports` turns the export of workers on and off and sees a deploy that removed it, both on
     `Api`; `Delivery` tells a destination's health from both sides.
-
-  Later rows plug in here: metrics (#585) on `Client.graphql/4`.
+  - **Worker metrics** (#585, 28 §15): `Ket.Cloudflare.Poller` reads the tracked workers' and zones' analytics
+    (`Workers`, `Queries`) into KRM series (`Mapping`) on platform monitors (`Monitors`); `Events` counts the
+    exceptions and security events Cloudflare delivered, for the alert metrics.
   """
   use Boundary,
     deps: [
@@ -29,38 +29,50 @@ defmodule Ket.Cloudflare do
       Ket.Ingest,
       Ket.Integrations,
       Ket.Keys,
+      Ket.Krm,
       Ket.Otel,
+      Ket.Railway,
       Ket.Repo,
       Ket.Tenancy,
       Ket.Traces,
-      Ket.Types.JSON
+      Ket.Types.JSON,
+      Ket.Wire
     ],
     exports: [
       Client,
       Delivery,
       Destination,
       Destinations,
+      Events,
       Kind,
       Logpush,
       Logpush.Datasets,
       Logpush.Mapper,
       LogpushJob,
       LogpushJobs,
+      Mapping,
+      Monitors,
       Otel,
+      Poller,
+      Queries,
       Remote,
       TokenCheck,
-      WorkerExports
+      WorkerExports,
+      Workers
     ]
 
   import Ecto.Query, only: [from: 2]
 
-  alias Ket.Cloudflare.{Client, State, TokenCheck, Valkey}
+  alias Ket.Cloudflare.{Client, Poller, State, TokenCheck, Valkey}
   alias Ket.{Error, Integrations, Repo}
   alias Ket.Integrations.Integration
 
   @doc "Supervised children: the ETS tables and counter flush, and the Valkey connection when `KET_VALKEY_URL` is set."
   @spec child_specs() :: [Supervisor.child_spec() | module()]
   def child_specs, do: [State | if(Valkey.url(), do: [Valkey], else: [])]
+
+  @doc "This context's `Ket.Jobs` contribution: the worker metrics poller, each minute."
+  def jobs, do: [crontab: [Poller.cron()]]
 
   @doc "The value of config key `key` (`Ket.Config`: env var, instance setting or default)."
   @spec setting(atom()) :: term()
@@ -173,9 +185,11 @@ defmodule Ket.Cloudflare do
     end
   end
 
-  defp own_env(nil, _org_id), do: :ok
+  @doc "`:ok` when `env_id` (nil: none given) is an environment of org `org_id`."
+  @spec own_env(String.t() | nil, String.t()) :: :ok | {:error, Error.t()}
+  def own_env(nil, _org_id), do: :ok
 
-  defp own_env(env_id, org_id) do
+  def own_env(env_id, org_id) do
     with %{project_id: pid} <- Ket.Tenancy.get_environment(env_id),
          %{org_id: ^org_id} <- Ket.Tenancy.get_project(pid) do
       :ok

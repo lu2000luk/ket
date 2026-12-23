@@ -326,6 +326,7 @@ defmodule Ket.Application do
       Ket.Obs.jobs(),
       Ket.Krm.jobs(),
       Ket.Railway.jobs(),
+      Ket.Cloudflare.jobs(),
       Ket.Grafana.jobs(),
       Ket.Feedback.jobs(),
       Ket.Forges.jobs(),
