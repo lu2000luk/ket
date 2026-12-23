@@ -99,6 +99,63 @@ export function VerificationPanel({ form, set }: PartProps) {
   );
 }
 
+/** The logo of a public page: chosen from a file, stored at once, shown by its address. */
+export function LogoRow({
+  logo,
+  saving,
+  onLogo,
+  onRemove,
+}: {
+  logo: string | undefined;
+  saving: boolean;
+  /** base64 */
+  onLogo: (data: string) => void;
+  onRemove: () => void;
+}) {
+  const file = useRef<HTMLInputElement>(null);
+  const take = async (f: File | undefined) => {
+    if (!f) return;
+    const r = await readIcon(f);
+    if ("error" in r) toast.error(new Error(r.error));
+    else onLogo(r.data);
+  };
+  return (
+    <Row label={t("dsrf.logo")}>
+      {logo && (
+        <span className="flex h-9 max-w-40 items-center rounded-lg border bg-background px-2">
+          <img src={logo} alt={t("dsrf.logo")} className="max-h-6 max-w-full object-contain" />
+        </span>
+      )}
+      <input
+        ref={file}
+        type="file"
+        accept="image/png,image/svg+xml,image/webp"
+        className="sr-only"
+        tabIndex={-1}
+        aria-hidden
+        onChange={(e) => {
+          void take(e.target.files?.[0]);
+          e.target.value = "";
+        }}
+      />
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        loading={saving}
+        onClick={() => file.current?.click()}
+      >
+        {logo ? t("dsrf.logo_replace") : t("dsrf.logo_choose")}
+      </Button>
+      {logo && (
+        <Button type="button" variant="ghost" size="sm" onClick={onRemove}>
+          {t("dsrf.logo_remove")}
+        </Button>
+      )}
+    </Row>
+  );
+}
+
 export function LookPanel({
   form,
   set,
@@ -109,7 +166,6 @@ export function LookPanel({
   onLogo: (data: string) => void;
   savingLogo: boolean;
 }) {
-  const file = useRef<HTMLInputElement>(null);
   const { logo, ...look } = form.theme;
   const change = (c: Partial<Look>) =>
     set(
@@ -118,75 +174,181 @@ export function LookPanel({
         Object.entries({ ...form.theme, ...c }).filter(([, v]) => v !== undefined && v !== ""),
       ),
     );
-  const take = async (f: File | undefined) => {
-    if (!f) return;
-    const r = await readIcon(f);
-    if ("error" in r) toast.error(new Error(r.error));
-    else onLogo(r.data);
-  };
   return (
     <Block title={t("dsrf.tab_look")} bare>
-      <Row label={t("dsrf.logo")}>
-        {logo && (
-          <span className="flex h-9 max-w-40 items-center rounded-lg border bg-background px-2">
-            <img src={logo} alt={t("dsrf.logo")} className="max-h-6 max-w-full object-contain" />
-          </span>
-        )}
-        <input
-          ref={file}
-          type="file"
-          accept="image/png,image/svg+xml,image/webp"
-          className="sr-only"
-          tabIndex={-1}
-          aria-hidden
-          onChange={(e) => {
-            void take(e.target.files?.[0]);
-            e.target.value = "";
-          }}
-        />
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          loading={savingLogo}
-          onClick={() => file.current?.click()}
-        >
-          {logo ? t("dsrf.logo_replace") : t("dsrf.logo_choose")}
-        </Button>
-        {logo && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              const { logo: _, ...rest } = form.theme;
-              set("theme", rest);
-            }}
-          >
-            {t("dsrf.logo_remove")}
-          </Button>
-        )}
-      </Row>
+      <LogoRow
+        logo={logo}
+        saving={savingLogo}
+        onLogo={onLogo}
+        onRemove={() => {
+          const { logo: _, ...rest } = form.theme;
+          set("theme", rest);
+        }}
+      />
       <LookEditor look={look as Look} onChange={change} defaultScheme="auto" colorsOnly />
     </Block>
   );
 }
 
-type Installs = { integrations: { name?: string; kind?: string }[] };
+type Installs = { integrations: { id?: string; name?: string; kind?: string }[] };
 
-function useInstalls(orgId: string, projectId: string, filter: Record<string, string>) {
+export function useInstalls(orgId: string, projectId: string, filter: Record<string, string>) {
   const q = useOpQuery<Installs>(
     "integrations.list",
     { org_id: orgId, project_id: projectId, limit: 200, ...filter },
     { retry: false },
   );
-  const names = (q.data?.integrations ?? []).map((i) => i.name ?? "").filter(Boolean);
-  return { names, loaded: !!q.data, error: q.error, retry: () => void q.refetch() };
+  const list = q.data?.integrations ?? [];
+  const names = list.map((i) => i.name ?? "").filter(Boolean);
+  return { list, names, loaded: !!q.data, error: q.error, retry: () => void q.refetch() };
 }
 
 /** An installed one that is gone stays choosable, so the form shows what it says. */
-const withKept = (names: string[], kept: string | null | undefined) =>
+export const withKept = (names: string[], kept: string | null | undefined) =>
   kept && !names.includes(kept) ? [...names, kept] : names;
+
+/** The sites that may show the page in a frame. */
+export function Origins({
+  title = t("dsrf.origins"),
+  origins,
+  onChange,
+}: {
+  title?: string;
+  origins: string[];
+  onChange: (origins: string[]) => void;
+}) {
+  const [site, setSite] = useState("");
+  const origin = originOf(site);
+  const [bad, setBad] = useState(false);
+  const add = () => {
+    if (!origin) return setBad(site.trim() !== "");
+    if (!origins.includes(origin)) onChange([...origins, origin]);
+    setSite("");
+    setBad(false);
+  };
+  return (
+    <Block title={title}>
+      {origins.length > 0 && (
+        <ul className="-m-1.5 flex flex-col">
+          {origins.map((o) => {
+            const remove = () => onChange(origins.filter((x) => x !== o));
+            return (
+              <ContextMenu
+                key={o}
+                render={<li />}
+                actions={[copyAction("copy", t("copy.copy_what", { what: o }), o)]}
+                className="flex min-h-9 items-center justify-between gap-2 rounded-lg px-1.5 hover:bg-muted/60"
+              >
+                <span className="min-w-0 truncate font-mono text-mono">{o}</span>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={t("dsrf.origin_remove", { name: o })}
+                  onClick={remove}
+                >
+                  <Trash2 aria-hidden />
+                </Button>
+              </ContextMenu>
+            );
+          })}
+        </ul>
+      )}
+      <Field>
+        <div className="flex w-full gap-2">
+          <Input
+            aria-label={t("dsrf.origin_add")}
+            placeholder="https://example.com"
+            className="flex-1 font-mono"
+            value={site}
+            maxLength={300}
+            aria-invalid={bad || undefined}
+            onChange={(e) => {
+              setSite(e.target.value);
+              setBad(false);
+            }}
+            onKeyDown={(e) => {
+              if (e.key !== "Enter") return;
+              e.preventDefault();
+              add();
+            }}
+          />
+          <Button type="button" variant="outline" onClick={add} disabled={!site.trim()}>
+            <Plus aria-hidden />
+            {t("dsrf.origin_add")}
+          </Button>
+        </div>
+        {bad && (
+          <p role="alert" className="text-destructive-foreground text-meta">
+            {t("dsrf.origin_bad")}
+          </p>
+        )}
+      </Field>
+    </Block>
+  );
+}
+
+/** Which bot check the page asks for, and when. */
+export function Captcha({
+  captcha,
+  onChange,
+  orgId,
+  projectId,
+}: {
+  captcha: { integration: string | null; mode: string };
+  onChange: (captcha: { integration: string | null; mode: string }) => void;
+  orgId: string;
+  projectId: string;
+}) {
+  const installs = useInstalls(orgId, projectId, { kind: "cap" });
+  const caps = withKept(installs.names, captcha.integration);
+  return (
+    <Block title={t("dsrf.captcha")}>
+      <div className="flex flex-wrap gap-4">
+        <Field className="min-w-48 flex-1">
+          <FieldLabel>{t("dsrf.integration")}</FieldLabel>
+          <Choice
+            className="w-full"
+            label={t("dsrf.captcha")}
+            value={captcha.integration ?? ""}
+            options={[
+              { value: "", label: t("dsrf.captcha_none") },
+              ...caps.map((n) => ({ value: n, label: n })),
+            ]}
+            onChange={(n) =>
+              onChange({
+                integration: n || null,
+                mode: !n ? "off" : captcha.mode === "off" ? "suspicious" : captcha.mode,
+              })
+            }
+          />
+        </Field>
+        {captcha.integration && (
+          <Field className="min-w-48 flex-1">
+            <FieldLabel>{t("dsrf.captcha_mode")}</FieldLabel>
+            <Choice
+              className="w-full"
+              label={t("dsrf.captcha_mode")}
+              value={captcha.mode}
+              options={[
+                { value: "suspicious", label: t("dsrf.captcha_suspicious") },
+                { value: "always", label: t("dsrf.captcha_always") },
+                { value: "off", label: t("dsrf.captcha_off") },
+              ]}
+              onChange={(mode) => onChange({ ...captcha, mode })}
+            />
+          </Field>
+        )}
+      </div>
+      <Installs of={installs} />
+      {captcha.mode === "always" && (
+        <Alert variant="info">
+          <AlertDescription>{t("dsrf.captcha_no_js")}</AlertDescription>
+        </Alert>
+      )}
+    </Block>
+  );
+}
 
 export function ProtectionPanel({
   form,
@@ -196,18 +358,6 @@ export function ProtectionPanel({
 }: PartProps & { orgId: string; projectId: string }) {
   const p = form.protection;
   const change = (x: Partial<typeof p>) => set("protection", { ...p, ...x });
-  const installs = useInstalls(orgId, projectId, { kind: "cap" });
-  const caps = withKept(installs.names, p.captcha.integration);
-  const [site, setSite] = useState("");
-  const origin = originOf(site);
-  const [bad, setBad] = useState(false);
-  const add = () => {
-    if (!origin) return setBad(site.trim() !== "");
-    if (!p.allowed_origins.includes(origin))
-      change({ allowed_origins: [...p.allowed_origins, origin] });
-    setSite("");
-    setBad(false);
-  };
   const rate = (label: string, key: string, max: number) => (
     <Num
       key={key}
@@ -220,111 +370,16 @@ export function ProtectionPanel({
   );
   return (
     <>
-      <Block title={t("dsrf.origins")}>
-        {p.allowed_origins.length > 0 && (
-          <ul className="-m-1.5 flex flex-col">
-            {p.allowed_origins.map((o) => {
-              const remove = () =>
-                change({ allowed_origins: p.allowed_origins.filter((x) => x !== o) });
-              return (
-                <ContextMenu
-                  key={o}
-                  render={<li />}
-                  actions={[copyAction("copy", t("copy.copy_what", { what: o }), o)]}
-                  className="flex min-h-9 items-center justify-between gap-2 rounded-lg px-1.5 hover:bg-muted/60"
-                >
-                  <span className="min-w-0 truncate font-mono text-mono">{o}</span>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={t("dsrf.origin_remove", { name: o })}
-                    onClick={remove}
-                  >
-                    <Trash2 aria-hidden />
-                  </Button>
-                </ContextMenu>
-              );
-            })}
-          </ul>
-        )}
-        <Field>
-          <div className="flex w-full gap-2">
-            <Input
-              aria-label={t("dsrf.origin_add")}
-              placeholder="https://example.com"
-              className="flex-1 font-mono"
-              value={site}
-              maxLength={300}
-              aria-invalid={bad || undefined}
-              onChange={(e) => {
-                setSite(e.target.value);
-                setBad(false);
-              }}
-              onKeyDown={(e) => {
-                if (e.key !== "Enter") return;
-                e.preventDefault();
-                add();
-              }}
-            />
-            <Button type="button" variant="outline" onClick={add} disabled={!site.trim()}>
-              <Plus aria-hidden />
-              {t("dsrf.origin_add")}
-            </Button>
-          </div>
-          {bad && (
-            <p role="alert" className="text-destructive-foreground text-meta">
-              {t("dsrf.origin_bad")}
-            </p>
-          )}
-        </Field>
-      </Block>
-      <Block title={t("dsrf.captcha")}>
-        <div className="flex flex-wrap gap-4">
-          <Field className="min-w-48 flex-1">
-            <FieldLabel>{t("dsrf.integration")}</FieldLabel>
-            <Choice
-              className="w-full"
-              label={t("dsrf.captcha")}
-              value={p.captcha.integration ?? ""}
-              options={[
-                { value: "", label: t("dsrf.captcha_none") },
-                ...caps.map((n) => ({ value: n, label: n })),
-              ]}
-              onChange={(n) =>
-                change({
-                  captcha: {
-                    integration: n || null,
-                    mode: !n ? "off" : p.captcha.mode === "off" ? "suspicious" : p.captcha.mode,
-                  },
-                })
-              }
-            />
-          </Field>
-          {p.captcha.integration && (
-            <Field className="min-w-48 flex-1">
-              <FieldLabel>{t("dsrf.captcha_mode")}</FieldLabel>
-              <Choice
-                className="w-full"
-                label={t("dsrf.captcha_mode")}
-                value={p.captcha.mode}
-                options={[
-                  { value: "suspicious", label: t("dsrf.captcha_suspicious") },
-                  { value: "always", label: t("dsrf.captcha_always") },
-                  { value: "off", label: t("dsrf.captcha_off") },
-                ]}
-                onChange={(mode) => change({ captcha: { ...p.captcha, mode } })}
-              />
-            </Field>
-          )}
-        </div>
-        <Installs of={installs} />
-        {p.captcha.mode === "always" && (
-          <Alert variant="info">
-            <AlertDescription>{t("dsrf.captcha_no_js")}</AlertDescription>
-          </Alert>
-        )}
-      </Block>
+      <Origins
+        origins={p.allowed_origins}
+        onChange={(allowed_origins) => change({ allowed_origins })}
+      />
+      <Captcha
+        captcha={p.captcha}
+        onChange={(captcha) => change({ captcha })}
+        orgId={orgId}
+        projectId={projectId}
+      />
       <Block title={t("dsrf.limits")}>
         <div className="grid items-end gap-4 sm:grid-cols-2">
           {rate(t("dsrf.ip_per_hour"), "ip_per_hour", 10_000)}
@@ -381,8 +436,14 @@ export function ProtectionPanel({
 }
 
 /** The way to the integrations, there whatever is installed so nothing moves when the list arrives; why it did not. */
-function Installs({ of, children }: { of: ReturnType<typeof useInstalls>; children?: ReactNode }) {
-  const params = useParams({ from: "/$org/$project/$env/compliance/requests/forms/$formId" });
+export function Installs({
+  of,
+  children,
+}: {
+  of: ReturnType<typeof useInstalls>;
+  children?: ReactNode;
+}) {
+  const params = useParams({ strict: false }) as { org: string; project: string; env: string };
   const denied = of.error instanceof ApiError && of.error.status === 403;
   return (
     <div className="flex flex-wrap items-center gap-2">

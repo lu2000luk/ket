@@ -7,7 +7,7 @@ import {
   conf as tsConf,
   language as tsLanguage,
 } from "monaco-editor/languages/definitions/typescript/typescript.js";
-import { useEffect, useRef } from "react";
+import { type RefObject, useEffect, useRef } from "react";
 import { EDITOR_OPTIONS, followKetTheme, KET_THEME } from "./theme";
 
 const env = self as unknown as { MonacoEnvironment?: monaco.Environment };
@@ -36,7 +36,7 @@ const completionProvider: monaco.languages.CompletionItemProvider = {
       suggestions: list.map((c) => ({
         label: c.label,
         kind: monaco.languages.CompletionItemKind.Variable,
-        insertText: c.label,
+        insertText: c.insert ?? c.label,
         detail: c.detail,
         documentation: c.documentation,
         range,
@@ -73,6 +73,8 @@ export interface KexCompletion {
   label: string;
   detail?: string;
   documentation?: string;
+  /** what goes into the text, when that is not the label */
+  insert?: string;
 }
 
 /** A compile error at a 1-based line and column. */
@@ -98,6 +100,8 @@ export interface CodeEditorProps {
   completions?: KexCompletion[];
   /** errors underlined in the text */
   markers?: EditorMarker[];
+  /** gets the way to put a text at the caret, for a menu beside the editor */
+  insertRef?: RefObject<((text: string) => void) | null>;
 }
 
 export default function MonacoEditor({
@@ -111,6 +115,7 @@ export default function MonacoEditor({
   completions,
   markers,
   readOnly,
+  insertRef,
 }: CodeEditorProps) {
   const host = useRef<HTMLDivElement>(null);
   const editor = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
@@ -142,7 +147,17 @@ export default function MonacoEditor({
     const sized = e.onDidContentSizeChange(fitHeight);
     fitHeight();
     editor.current = e;
+    if (insertRef)
+      insertRef.current = (text) => {
+        const at = e.getSelection();
+        if (!at) return;
+        e.pushUndoStop();
+        e.executeEdits("insert", [{ range: at, text, forceMoveMarkers: true }]);
+        e.pushUndoStop();
+        e.focus();
+      };
     return () => {
+      if (insertRef) insertRef.current = null;
       unfollow();
       sub.dispose();
       sized.dispose();

@@ -151,7 +151,7 @@ export function Picker(props: PickerProps): React.ReactElement {
     >
       <Combobox.Trigger
         id={id}
-        aria-label={summary ? `${label}: ${summary}` : label}
+        aria-label={summary && summary !== label ? `${label}: ${summary}` : label}
         data-slot="picker-trigger"
         className={cn(selectTriggerVariants({ size }), "min-w-0", className)}
       >
