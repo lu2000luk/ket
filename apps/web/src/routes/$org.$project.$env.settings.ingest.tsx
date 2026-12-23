@@ -121,7 +121,8 @@ const GROUPS: {
 
 function IngestSettings() {
   const { project, env } = Route.useRouteContext();
-  const sources = useAnalyticsSources(project, env);
+  // a Ket peer answers single queries: what an environment counts by default is in its own store
+  const sources = useAnalyticsSources(project, env).filter((s) => !s.source?.startsWith("peer:"));
   const q = useOpQuery<Schemas["IngestSettings"]>("ingest.get_settings", { env_id: env.id });
   const w = useOpQuery<Schemas["IngestListWarningsOutput"]>(
     "ingest.list_warnings",
