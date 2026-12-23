@@ -66947,6 +66947,19 @@
               "null"
             ]
           },
+          "lost_signals": {
+            "description": "forward_only: the signals no forward rule takes, which are lost",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "max_attribute_value_bytes": {
             "description": "default 4096",
             "type": [
@@ -67018,7 +67031,7 @@
             ]
           },
           "warnings": {
-            "description": "forward_only: the signals no forward rule takes, which are lost",
+            "description": "forward_only: lost_signals, each as a sentence with the fix",
             "items": {
               "type": [
                 "string",
@@ -67179,6 +67192,19 @@
               "null"
             ]
           },
+          "lost_signals": {
+            "description": "forward_only: the signals no forward rule takes, which are lost",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "max_attribute_value_bytes": {
             "description": "default 4096",
             "type": [
@@ -67250,7 +67276,7 @@
             ]
           },
           "warnings": {
-            "description": "forward_only: the signals no forward rule takes, which are lost",
+            "description": "forward_only: lost_signals, each as a sentence with the fix",
             "items": {
               "type": [
                 "string",
@@ -87766,7 +87792,7 @@
             ]
           },
           "stats": {
-            "description": "rows read/written/deduped/skipped, pages, rate-limit waits, latency_ms",
+            "description": "rows read/written/deduped/skipped/filtered, pages, rate-limit waits, latency_ms; filtered_out: the signals of which pull_filter kept nothing",
             "type": [
               "object",
               "null"
@@ -87900,7 +87926,7 @@
                   ]
                 },
                 "stats": {
-                  "description": "rows read/written/deduped/skipped, pages, rate-limit waits, latency_ms",
+                  "description": "rows read/written/deduped/skipped/filtered, pages, rate-limit waits, latency_ms; filtered_out: the signals of which pull_filter kept nothing",
                   "type": [
                     "object",
                     "null"
@@ -138702,7 +138728,7 @@
                   ]
                 },
                 "stats": {
-                  "description": "rows read/written/deduped/skipped, pages, rate-limit waits, latency_ms",
+                  "description": "rows read/written/deduped/skipped/filtered, pages, rate-limit waits, latency_ms; filtered_out: the signals of which pull_filter kept nothing",
                   "type": [
                     "object",
                     "null"
@@ -138859,7 +138885,7 @@
             ]
           },
           "stats": {
-            "description": "rows read/written/deduped/skipped, pages, rate-limit waits, latency_ms",
+            "description": "rows read/written/deduped/skipped/filtered, pages, rate-limit waits, latency_ms; filtered_out: the signals of which pull_filter kept nothing",
             "type": [
               "object",
               "null"
@@ -138980,7 +139006,7 @@
             ]
           },
           "stats": {
-            "description": "rows read/written/deduped/skipped, pages, rate-limit waits, latency_ms",
+            "description": "rows read/written/deduped/skipped/filtered, pages, rate-limit waits, latency_ms; filtered_out: the signals of which pull_filter kept nothing",
             "type": [
               "object",
               "null"
@@ -139325,7 +139351,7 @@
                     ]
                   },
                   "stats": {
-                    "description": "rows read/written/deduped/skipped, pages, rate-limit waits, latency_ms",
+                    "description": "rows read/written/deduped/skipped/filtered, pages, rate-limit waits, latency_ms; filtered_out: the signals of which pull_filter kept nothing",
                     "type": [
                       "object",
                       "null"
@@ -139759,7 +139785,7 @@
                     ]
                   },
                   "stats": {
-                    "description": "rows read/written/deduped/skipped, pages, rate-limit waits, latency_ms",
+                    "description": "rows read/written/deduped/skipped/filtered, pages, rate-limit waits, latency_ms; filtered_out: the signals of which pull_filter kept nothing",
                     "type": [
                       "object",
                       "null"
@@ -140171,7 +140197,7 @@
                     ]
                   },
                   "stats": {
-                    "description": "rows read/written/deduped/skipped, pages, rate-limit waits, latency_ms",
+                    "description": "rows read/written/deduped/skipped/filtered, pages, rate-limit waits, latency_ms; filtered_out: the signals of which pull_filter kept nothing",
                     "type": [
                       "object",
                       "null"
@@ -140579,7 +140605,7 @@
                     ]
                   },
                   "stats": {
-                    "description": "rows read/written/deduped/skipped, pages, rate-limit waits, latency_ms",
+                    "description": "rows read/written/deduped/skipped/filtered, pages, rate-limit waits, latency_ms; filtered_out: the signals of which pull_filter kept nothing",
                     "type": [
                       "object",
                       "null"
@@ -141433,7 +141459,7 @@
                           ]
                         },
                         "stats": {
-                          "description": "rows read/written/deduped/skipped, pages, rate-limit waits, latency_ms",
+                          "description": "rows read/written/deduped/skipped/filtered, pages, rate-limit waits, latency_ms; filtered_out: the signals of which pull_filter kept nothing",
                           "type": [
                             "object",
                             "null"
@@ -142006,7 +142032,7 @@
             ]
           },
           "stats": {
-            "description": "rows read/written/deduped/skipped, pages, rate-limit waits, latency_ms",
+            "description": "rows read/written/deduped/skipped/filtered, pages, rate-limit waits, latency_ms; filtered_out: the signals of which pull_filter kept nothing",
             "type": [
               "object",
               "null"
@@ -142476,7 +142502,7 @@
                     ]
                   },
                   "stats": {
-                    "description": "rows read/written/deduped/skipped, pages, rate-limit waits, latency_ms",
+                    "description": "rows read/written/deduped/skipped/filtered, pages, rate-limit waits, latency_ms; filtered_out: the signals of which pull_filter kept nothing",
                     "type": [
                       "object",
                       "null"
@@ -143223,7 +143249,7 @@
                     ]
                   },
                   "stats": {
-                    "description": "rows read/written/deduped/skipped, pages, rate-limit waits, latency_ms",
+                    "description": "rows read/written/deduped/skipped/filtered, pages, rate-limit waits, latency_ms; filtered_out: the signals of which pull_filter kept nothing",
                     "type": [
                       "object",
                       "null"
@@ -183196,7 +183222,7 @@
         "readOnlyHint": true,
         "title": "What a connected Ket instance shares and which Ops it allows"
       },
-      "description": "What a connected Ket instance shares and which Ops it allows.\n\nThe other instance behind a ket integration as of the last handshake (peer: its name, version, share, limits,\nenvironments, and error when the handshake fails) and the Ops it lets this one call, by name, from the local\ncache: risk, method, path and schema_hash; schemas: true adds descriptions and JSON Schemas. q searches the names;\npaged with limit/after. The schemas are the other side's version. Refresh with ket_peers.handshake.\n\nRisk: read. Permission: integrations:read.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"integration\":\"partner\",\"q\":\"flags\"}",
+      "description": "What a connected Ket instance shares and which Ops it allows.\n\nThe other instance behind a ket integration as of the last handshake (peer: its name, version, share, limits,\nenvironments, and error when the handshake fails) and the Ops it lets this one call, by name, from the local\ncache: risk (a read unknown to this version counts as write), method, path and schema_hash; schemas: true adds descriptions and JSON Schemas. q searches the names;\npaged with limit/after. The schemas are the other side's version. Refresh with ket_peers.handshake.\n\nRisk: read. Permission: integrations:read.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"integration\":\"partner\",\"q\":\"flags\"}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -186844,10 +186870,16 @@
         "readOnlyHint": false,
         "title": "Approve a pairing request"
       },
-      "description": "Approve a pairing request.\n\nGives the other Ket instance a share with what it asked for, or less: projects, envs, data_kinds, mode, ops, push\nand expires_at replace the requested ones and must stay inside them; row_filters, limits, ip_allow and sql narrow\nfurther. First compare the request's code with the one the other admin sees. The share's key is sealed to the\nrequester and never shown; its instance picks it up within seconds and has a day to do so. push needs the target\nenvironment here, {events: {env_id}}: requested kinds left out are not allowed. PII comes masked and destructive\nOps are off; ket_shares.update can change both later.\n\nRisk: egress. Permission: shares:admin.\nExample input: {\"data_kinds\":[\"events\"],\"org_id\":\"org_01h455vb4pex5vsknk084sn02q\",\"request_id\":\"kpr_01h455vb4pex5vsknk084sn02q\"}",
+      "description": "Approve a pairing request.\n\nGives the other Ket instance a share with what it asked for, or less: projects, envs, data_kinds, mode, ops, push\nand expires_at replace the requested ones and must stay inside them; row_filters, limits, ip_allow and sql narrow\nfurther. Pass the code the other admin reads out as code: a request with another code is refused. The share's key is sealed to the\nrequester and never shown; its instance picks it up within seconds and has a day to do so. push needs the target\nenvironment here, {events: {env_id}}: requested kinds left out are not allowed. PII comes masked and destructive\nOps are off; ket_shares.update can change both later.\n\nRisk: egress. Permission: shares:admin.\nExample input: {\"data_kinds\":[\"events\"],\"org_id\":\"org_01h455vb4pex5vsknk084sn02q\",\"request_id\":\"kpr_01h455vb4pex5vsknk084sn02q\"}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
+          "code": {
+            "description": "the code the other admin reads out, whole or its last 4 characters; another code refuses the approval",
+            "maxLength": 40,
+            "minLength": 4,
+            "type": "string"
+          },
           "confirmation_id": {
             "description": "`prp_` id of an approved proposal: repeats a call that answered confirmation_required",
             "type": "string"

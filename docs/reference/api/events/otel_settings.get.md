@@ -52,6 +52,7 @@ Response `200`:
   "endpoint": "/otlp",
   "env_id": "env_01h455vb4pex5vsknk084sn02q",
   "federation_cache_s": 30,
+  "lost_signals": [],
   "max_attribute_value_bytes": 4096,
   "max_attributes": 128,
   "max_forward_destinations": 20,

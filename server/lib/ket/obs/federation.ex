@@ -387,6 +387,8 @@ defmodule Ket.Obs.Federation do
     items = Enum.map(spans, &item/1)
     token = Obs.token(inst, "trace:" <> q.trace_id, 0, 0)
     sink = config(:sink, Ket.Otel.Import)
+    # `pull_filter` is for pulls: this trace was asked for
+    inst = %{inst | config: Map.delete(inst.config || %{}, "pull_filter")}
 
     case sink.write(
            inst,

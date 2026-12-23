@@ -218,8 +218,15 @@ defmodule Ket.Peering.PairingTest do
         assert {:error, %{code: :invalid_input, details: %{fields: [^field]}}} = approve.(wide)
       end
 
+      for wrong <- ["KET-0000-0000-0000", "0000", "KET"] do
+        assert {:error, %{code: :invalid_input}} = approve.(%{"code" => wrong}), wrong
+      end
+
+      # the end of the code is enough, with a letter O typed for a zero
+      typed = p.code |> String.slice(-4, 4) |> String.downcase() |> String.replace("0", "o")
+
       assert {:ok, %{request: r, share: s}} =
-               approve.(%{"data_kinds" => ["flags"], "ops" => ["flags.list"]})
+               approve.(%{"data_kinds" => ["flags"], "ops" => ["flags.list"], "code" => typed})
 
       assert r.status == "approved" and r.share_id == s.id
       assert s.name == "local.example.com" and s.data_kinds == ["flags"] and s.pii == "masked"

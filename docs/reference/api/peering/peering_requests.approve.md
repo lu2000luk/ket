@@ -20,7 +20,7 @@ POST /api/v1/orgs/{org_id}/peering/requests/{request_id}/approve
 
 Gives the other Ket instance a share with what it asked for, or less: projects, envs, data_kinds, mode, ops, push
 and expires_at replace the requested ones and must stay inside them; row_filters, limits, ip_allow and sql narrow
-further. First compare the request's code with the one the other admin sees. The share's key is sealed to the
+further. Pass the code the other admin reads out as code: a request with another code is refused. The share's key is sealed to the
 requester and never shown; its instance picks it up within seconds and has a day to do so. push needs the target
 environment here, {events: {env_id}}: requested kinds left out are not allowed. PII comes masked and destructive
 Ops are off; ket_shares.update can change both later.
@@ -31,6 +31,7 @@ Ops are off; ket_shares.update can change both later.
 |---|---|---|---|---|
 | `org_id` | path | string | yes | Org id (`org_...`) |
 | `request_id` | path | string | yes | `kpr_` id |
+| `code` | body | string |  | the code the other admin reads out, whole or its last 4 characters; another code refuses the approval |
 | `data_kinds` | body | string[] |  | the data the peer reads |
 | `description` | body | string \| null |  |  |
 | `envs` | body | "*" \| string[] |  | environment ids of those projects, or "*" for every current and future one |

@@ -81,14 +81,15 @@ With the API:
 
    The answer has a code such as `KET-7F3K-9QXT-2M8D`. Read it to the other admin, by phone or chat.
 
-3. On the sharing instance, find the request by its code, compare it, and approve it, or less than it:
+3. On the sharing instance, find the request by its code and approve it, or less than it. `code` (whole, or its last 4
+   characters) makes Ket refuse the approval of any other request:
 
    ```sh
    curl "https://ket.example.com/api/v1/orgs/<org_id>/peering/requests?code=KET-7F3K-9QXT-2M8D" \
      -H "Authorization: Bearer ket_pat_…"
    curl -X POST https://ket.example.com/api/v1/orgs/<org_id>/peering/requests/<kpr_id>/approve \
      -H "Authorization: Bearer ket_pat_…" -H "Content-Type: application/json" \
-     -d '{"data_kinds": ["events"]}'
+     -d '{"code": "KET-7F3K-9QXT-2M8D", "data_kinds": ["events"]}'
    ```
 
 4. Within seconds the integration `partner` appears on the connecting instance. `ket_peers.pair_status` shows how a

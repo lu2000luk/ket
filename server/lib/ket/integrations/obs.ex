@@ -167,7 +167,7 @@ defmodule Ket.Integrations.Obs do
         "title" => "Keep only",
         "maxLength" => 4096,
         "description" =>
-          "KEX over a pulled or backfilled item, with the variables of a forward rule's filter: severity >= 13"
+          "KEX over every pulled or backfilled item, with the variables of a forward rule's filter: signal != \"logs\" || severity >= 13; a trace stays whole when one of its spans matches"
       },
       "interval_s" => %{
         "type" => "integer",
@@ -433,7 +433,21 @@ defmodule Ket.Integrations.Obs do
     end
   end
 
-  defp pull_signal({inst, env_id, sig, cursor, c}, st, state) do
+  defp pull_signal({_inst, _env_id, sig, _cursor, _c} = w, st, state) do
+    with {next, {:ok, after_, state}} <- read_signal(w, st, state),
+         do: {next, {:ok, filtered_out(st, after_, sig), state}}
+  end
+
+  # a signal of which the pull filter left nothing: most often a filter written for another signal
+  defp filtered_out(st, after_, sig) do
+    more = fn k -> (after_[k] || 0) - (st[k] || 0) end
+
+    if more.("filtered") > 0 and more.("written") + more.("deduped") == 0,
+      do: Map.update(after_, "filtered_out", [sig], &(&1 ++ [sig])),
+      else: after_
+  end
+
+  defp read_signal({inst, env_id, sig, cursor, c}, st, state) do
     s = state[sig] || %{}
     last = s["to"] || c.now - c.interval
     floor = c.now - max_range(c, "pull")

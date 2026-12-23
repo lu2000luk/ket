@@ -217,7 +217,7 @@ are sent in separate requests.
 and metric pages, and alerts on them, then get no new data. It needs an enabled rule whose destination is on, and the
 last such rule cannot be removed while it is set. The write-ahead log still protects the items on their way.
 
-What no rule takes is lost: `otel_settings.get` and `.update` list the signals without a rule in `warnings`, and their
+What no rule takes is lost: `otel_settings.get` and `.update` list the signals without a rule in `lost_signals` (and as sentences in `warnings`), and their
 items are counted as dropped with the reason `unmatched` (`loop` for items that already went through this environment).
 An item your filters leave out is not counted.
 

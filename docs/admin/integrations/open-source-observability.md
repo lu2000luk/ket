@@ -28,7 +28,7 @@ query), **Backfill** and **Forwarding**. The form that adds one shows what the k
 | `base_url` | The backend's API (each kind's section says which) |
 | `pull_signals` | Which of `traces`, `logs`, `metrics` to pull |
 | `services`, `exclude_services` | Keep or skip services by name; the backend applies the filter |
-| `pull_filter` | Copy only items this [KEX](../../reference/kex.md) expression is true for, with the variables of a [forward rule](../../guides/opentelemetry.md#forwarding-to-other-backends): `severity >= 13`. Ket applies it after reading, so the backend still answers for every item; a run counts what it left out as `filtered` |
+| `pull_filter` | Copy only items this [KEX](../../reference/kex.md) expression is true for, with the variables of a [forward rule](../../guides/opentelemetry.md#forwarding-to-other-backends): `signal != "logs" \|\| severity >= 13`. It is asked of every signal, and only logs have a `severity`: without `signal != "logs"` the example drops all traces and metrics. A trace stays whole when one of its spans (in the same read) matches. Ket applies the filter after reading, so the backend still answers for every item; a run counts what it left out as `filtered` and names a signal it kept nothing of in `filtered_out`. A filter this version of Ket cannot read stops the pull without losing anything. "Import this trace" ignores the filter |
 | `federated_signals` | Which signals live queries ask this backend for (default: all it can answer) |
 | `interval_s`, `overlap_s` | Pull every 15 to 3600 seconds (default 60), re-reading the last 0 to 3600 seconds (default 120) for late data; duplicates are dropped |
 | `max_items_per_min`, `page_size` | The pull budget (default 60 000) and the items per read (at most 10 000) |

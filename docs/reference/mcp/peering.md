@@ -192,6 +192,7 @@ Approve a pairing request. Permission `shares:admin`, risk egress (open world) Â
 
 | Argument | Type | Required | Description |
 |---|---|---|---|
+| `code` | string |  | the code the other admin reads out, whole or its last 4 characters; another code refuses the approval |
 | `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
 | `data_kinds` | string[] |  | the data the peer reads |
 | `description` | string \| null |  |  |

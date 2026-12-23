@@ -39302,6 +39302,22 @@
             "x-struct": null,
             "x-validate": null
           },
+          "lost_signals": {
+            "description": "forward_only: the signals no forward rule takes, which are lost",
+            "items": {
+              "enum": [
+                "traces",
+                "logs",
+                "metrics"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
           "max_attribute_value_bytes": {
             "description": "default 4096",
             "type": "integer",
@@ -39367,7 +39383,7 @@
             "x-validate": null
           },
           "warnings": {
-            "description": "forward_only: the signals no forward rule takes, which are lost",
+            "description": "forward_only: lost_signals, each as a sentence with the fix",
             "items": {
               "type": "string",
               "x-struct": null,
@@ -53707,7 +53723,7 @@
           },
           "stats": {
             "additionalProperties": true,
-            "description": "rows read/written/deduped/skipped, pages, rate-limit waits, latency_ms",
+            "description": "rows read/written/deduped/skipped/filtered, pages, rate-limit waits, latency_ms; filtered_out: the signals of which pull_filter kept nothing",
             "type": "object",
             "x-struct": null,
             "x-validate": null
@@ -73535,7 +73551,7 @@
     "/api/v1/orgs/{org_id}/peering/requests/{request_id}/approve": {
       "post": {
         "callbacks": {},
-        "description": "Gives the other Ket instance a share with what it asked for, or less: projects, envs, data_kinds, mode, ops, push\nand expires_at replace the requested ones and must stay inside them; row_filters, limits, ip_allow and sql narrow\nfurther. First compare the request's code with the one the other admin sees. The share's key is sealed to the\nrequester and never shown; its instance picks it up within seconds and has a day to do so. push needs the target\nenvironment here, {events: {env_id}}: requested kinds left out are not allowed. PII comes masked and destructive\nOps are off; ket_shares.update can change both later.\n",
+        "description": "Gives the other Ket instance a share with what it asked for, or less: projects, envs, data_kinds, mode, ops, push\nand expires_at replace the requested ones and must stay inside them; row_filters, limits, ip_allow and sql narrow\nfurther. Pass the code the other admin reads out as code: a request with another code is refused. The share's key is sealed to the\nrequester and never shown; its instance picks it up within seconds and has a day to do so. push needs the target\nenvironment here, {events: {env_id}}: requested kinds left out are not allowed. PII comes masked and destructive\nOps are off; ket_shares.update can change both later.\n",
         "operationId": "peering_requests.approve",
         "parameters": [
           {
@@ -73569,6 +73585,14 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "code": {
+                    "description": "the code the other admin reads out, whole or its last 4 characters; another code refuses the approval",
+                    "maxLength": 40,
+                    "minLength": 4,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "data_kinds": {
                     "description": "the data the peer reads",
                     "items": {
@@ -163468,7 +163492,7 @@
     "/api/v1/environments/{env_id}/ket_peers/{integration}/ops": {
       "get": {
         "callbacks": {},
-        "description": "The other instance behind a ket integration as of the last handshake (peer: its name, version, share, limits,\nenvironments, and error when the handshake fails) and the Ops it lets this one call, by name, from the local\ncache: risk, method, path and schema_hash; schemas: true adds descriptions and JSON Schemas. q searches the names;\npaged with limit/after. The schemas are the other side's version. Refresh with ket_peers.handshake.\n",
+        "description": "The other instance behind a ket integration as of the last handshake (peer: its name, version, share, limits,\nenvironments, and error when the handshake fails) and the Ops it lets this one call, by name, from the local\ncache: risk (a read unknown to this version counts as write), method, path and schema_hash; schemas: true adds descriptions and JSON Schemas. q searches the names;\npaged with limit/after. The schemas are the other side's version. Refresh with ket_peers.handshake.\n",
         "operationId": "ket_peers.ops",
         "parameters": [
           {
@@ -238174,6 +238198,7 @@
                       "endpoint": "/otlp",
                       "env_id": "env_01h455vb4pex5vsknk084sn02q",
                       "federation_cache_s": 30,
+                      "lost_signals": [],
                       "max_attribute_value_bytes": 4096,
                       "max_attributes": 128,
                       "max_forward_destinations": 20,
@@ -238379,6 +238404,7 @@
                       "endpoint": "/otlp",
                       "env_id": "env_01h455vb4pex5vsknk084sn02q",
                       "federation_cache_s": 30,
+                      "lost_signals": [],
                       "max_attribute_value_bytes": 4096,
                       "max_attributes": 128,
                       "max_forward_destinations": 20,

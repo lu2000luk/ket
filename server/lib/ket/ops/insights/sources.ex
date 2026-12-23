@@ -1,6 +1,7 @@
 defmodule Ket.Ops.Insights.Sources do
   @moduledoc "Op `insights.sources` (12 §9.4, §9.5): the analytics sources a query's `source` can name."
 
+  alias Ket.Actor
   alias Ket.Integrations.Imports
   alias Ket.Peering.Federated
   alias OpenApiSpex.Schema
@@ -121,8 +122,10 @@ defmodule Ket.Ops.Insights.Sources do
     ]
 
   @impl true
-  def run(_actor, _input, opts),
-    do:
-      {:ok,
-       %{sources: Imports.sources(opts[:target]) ++ Federated.insight_sources(opts[:target])}}
+  def run(actor, _input, opts),
+    do: {:ok, %{sources: Imports.sources(opts[:target]) ++ peers(actor, opts[:target])}}
+
+  # who else shares data with this instance is not a peer's business, and it cannot query them
+  defp peers(%Actor{kind: :peer}, _target), do: []
+  defp peers(_actor, target), do: Federated.insight_sources(target)
 end

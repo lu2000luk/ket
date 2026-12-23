@@ -8411,7 +8411,7 @@ export interface Schemas {
     kind?: "health" | "sync" | "backfill" | "test";
     params?: { [key: string]: unknown } | null;
     started_at?: string;
-    /** rows read/written/deduped/skipped, pages, rate-limit waits, latency_ms */
+    /** rows read/written/deduped/skipped/filtered, pages, rate-limit waits, latency_ms; filtered_out: the signals of which pull_filter kept nothing */
     stats?: { [key: string]: unknown };
     status?: "running" | "ok" | "partial" | "error" | "cancelled";
   };
@@ -10697,6 +10697,8 @@ export interface Schemas {
     env_id?: string;
     /** default 30 */
     federation_cache_s?: number;
+    /** forward_only: the signals no forward rule takes, which are lost */
+    lost_signals?: Array<"traces" | "logs" | "metrics">;
     /** default 4096 */
     max_attribute_value_bytes?: number;
     /** default 128 */
@@ -10717,7 +10719,7 @@ export interface Schemas {
     max_span_links?: number;
     /** forward_only: received items are forwarded and not kept */
     store?: "all" | "forward_only";
-    /** forward_only: the signals no forward rule takes, which are lost */
+    /** forward_only: lost_signals, each as a sentence with the fix */
     warnings?: Array<string>;
   };
   OtelSpan: {
@@ -31731,6 +31733,8 @@ export interface Ops {
   /** Approve a pairing request */
   "peering_requests.approve": {
     input: {
+      /** the code the other admin reads out, whole or its last 4 characters; another code refuses the approval */
+      code?: string;
       /** the data the peer reads */
       data_kinds?: Array<"events" | "users" | "sessions" | "traces" | "logs" | "metrics" | "request_traces" | "ai_requests" | "crashes" | "feedback" | "insights" | "flags" | "cohorts" | "computed">;
       description?: string | null;

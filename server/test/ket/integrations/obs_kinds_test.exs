@@ -66,6 +66,16 @@ defmodule Ket.Integrations.ObsKindsTest do
     end
   end
 
+  defmodule FilterSink do
+    @moduledoc false
+    # a filter that only logs can pass
+    def write(_inst, _env_id, "logs", _req, _token),
+      do: {:ok, %{"read" => 3, "written" => 1, "deduped" => 0, "filtered" => 2}}
+
+    def write(_inst, _env_id, _sig, _req, _token),
+      do: {:ok, %{"read" => 3, "written" => 0, "deduped" => 0, "filtered" => 3}}
+  end
+
   setup do
     c = ConnectorsFixture.tenancy()
     on_exit(ConnectorsFixture.allow_hosts())
@@ -264,6 +274,16 @@ defmodule Ket.Integrations.ObsKindsTest do
       end
 
       assert st["read"] == 3000
+    end
+
+    test "a run names the signals of which the filter kept nothing", c do
+      x = install(c, "tempo")
+      inst = %{x.inst | config: Map.delete(x.inst.config, "pull_signals")}
+      args = %{kind: :sync, params: %{}, cursor: %{}}
+      assert {:ok, st, _} = Obs.sync(MultiKind, inst, args, now: c.now, sink: FilterSink)
+      assert Enum.sort(st["filtered_out"]) == ["metrics", "traces"]
+      assert {:ok, st, _} = Obs.sync(MultiKind, inst, args, now: c.now, sink: BusySink)
+      refute is_map_key(st, "filtered_out")
     end
 
     test "a cursor older than the pull range counts the skipped gap", c do

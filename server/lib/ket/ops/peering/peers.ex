@@ -500,7 +500,7 @@ end
 defmodule Ket.Ops.Peering.PeersOps do
   @moduledoc "Op `ket_peers.ops` (21 §8.4): the cached Ops of a peer."
   alias Ket.Ops.Page
-  alias Ket.Ops.Peering.{OpSpec, PeerView, Schemas}
+  alias Ket.Ops.Peering.{Calls, OpSpec, PeerView, Schemas}
   alias Ket.Peering.Peers
   alias OpenApiSpex.Schema
 
@@ -545,7 +545,7 @@ defmodule Ket.Ops.Peering.PeersOps do
     description: """
     The other instance behind a ket integration as of the last handshake (peer: its name, version, share, limits,
     environments, and error when the handshake fails) and the Ops it lets this one call, by name, from the local
-    cache: risk, method, path and schema_hash; schemas: true adds descriptions and JSON Schemas. q searches the names;
+    cache: risk (a read unknown to this version counts as write), method, path and schema_hash; schemas: true adds descriptions and JSON Schemas. q searches the names;
     paged with limit/after. The schemas are the other side's version. Refresh with ket_peers.handshake.
     """,
     permission: "integrations:read",
@@ -575,7 +575,10 @@ defmodule Ket.Ops.Peering.PeersOps do
       {:ok,
        %{
          peer: PeerView.render(i.id, Peers.get(i.id)),
-         ops: Enum.map(rows, &op(&1.spec, input.schemas == true)),
+         ops:
+           Enum.map(rows, fn %{spec: s} ->
+             op(Map.put(s, "risk", Calls.risk(s)), input.schemas == true)
+           end),
          next: next
        }}
     end

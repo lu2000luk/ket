@@ -11,6 +11,9 @@ defmodule Ket.Peering.AbilitiesTest do
   alias Ket.Agent.Tools
   alias Ket.Analytics.Schema
   alias Ket.Events.PropertyDefinition
+  alias Ket.Insights.Shares
+  alias Ket.Ops.Insights.Sources
+  alias Ket.Ops.Peering.Calls
   alias Ket.Peering.{Instance, Remote, Scopes}
   alias Ket.Tenancy.{Member, ProjectGrant}
   alias Ket.Test.{PeerInstance, PeerWorld}
@@ -306,9 +309,42 @@ defmodule Ket.Peering.AbilitiesTest do
     assert {:ok, saved} = run(c, :local, "insights.run", %{"id" => id})
     assert sum.(saved) == 2
 
+    # a public link shows it like a local insight
+    {:ok, %{token: token}} =
+      run(c, :local, "shares.create", %{"target_type" => "insight", "target_id" => id})
+
+    {:ok, s} = Shares.authenticate(token)
+
+    visitor = %Actor{
+      kind: :share,
+      id: s.id,
+      org_id: s.org_id,
+      env_ids: [s.env_id],
+      scopes: ["insights:read"],
+      request_id: "r"
+    }
+
+    view = %{"token" => token, "env_id" => c.local.env, "tile_id" => "insight"}
+    assert {:ok, %{result: shared}} = Ops.run("shares.view", visitor, view)
+    assert sum.(shared) == 2
+
+    # another partner of this instance neither sees the source nor asks it
+    {:ok, target} = Ops.resolve(:environment, %{env_id: c.local.env})
+    partner = %Actor{kind: :peer, org_id: c.local.org}
+    {:ok, %{sources: seen}} = Sources.run(partner, %{}, target: target)
+    assert seen != [] and not Enum.any?(seen, &String.starts_with?(&1.source, "peer:"))
+    assert {:error, %{code: :forbidden}} = Calls.insight(partner, source, ast, target: target)
+
     # what cannot ask a peer says so instead of counting nothing
     assert {:error, %{details: %{reason: "peer_source"}}} =
              Ket.Insights.run(ast, env_id: c.local.env)
+  end
+
+  test "a peer's Op is a read only when it is one here too" do
+    assert Calls.risk(%{"name" => "flags.list", "risk" => "read"}) == "read"
+    assert Calls.risk(%{"name" => "ket_shares.revoke", "risk" => "read"}) == "irreversible"
+    assert Calls.risk(%{"name" => "from.the_future", "risk" => "read"}) == "write"
+    assert Calls.risk(%{"name" => "flags.list", "risk" => "destructive"}) == "destructive"
   end
 
   test "another environment and another share are out of reach", c0 do
