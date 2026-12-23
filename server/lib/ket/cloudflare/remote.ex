@@ -2,7 +2,7 @@ defmodule Ket.Cloudflare.Remote do
   @moduledoc """
   Destinations Ket writes at Cloudflare with an install's token (28 §8.4, §6.3): `create/3`, `adopt/3`, `rotate/5` and
   `delete/3` through `/accounts/{id}/workers/observability/destinations`, and `refresh/1`, which reads Cloudflare's
-  side of their health.
+  side of their health. `rotate/5` and `delete/3` take a Tail Worker Ket uploaded too (`Ket.Cloudflare.TailWorker`).
 
   Cloudflare tests the endpoint and the key before it saves a destination, so Ket's row and key are committed first and
   taken back when Cloudflare refuses. When a call ends without an answer, Ket reads the destination back to find out
@@ -10,7 +10,7 @@ defmodule Ket.Cloudflare.Remote do
 
   https://developers.cloudflare.com/api/resources/workers/subresources/observability/subresources/destinations/
   """
-  alias Ket.Cloudflare.{Api, Destination, Destinations, State, WorkerExports}
+  alias Ket.Cloudflare.{Api, Destination, Destinations, State, TailWorker, WorkerExports}
   alias Ket.{Error, Keys, Repo}
   alias Ket.Integrations.Integration
 
@@ -229,8 +229,8 @@ defmodule Ket.Cloudflare.Remote do
         )
   end
 
-  # an API-mode row whose install was removed can be taken over again
-  defp managed?(d), do: d.mode == :api and install(d) != nil
+  # a row whose install was removed can be taken over again
+  defp managed?(d), do: install(d) != nil
 
   defp conflict(reason, message),
     do: {:error, Error.new(:conflict, message, %{reason: reason})}
@@ -314,6 +314,9 @@ defmodule Ket.Cloudflare.Remote do
         %{reason: "gone_at_cloudflare"}
       )
 
+  # a Tail Worker holds its key as a secret, which only an upload replaces
+  defp patch(api, _slug, %{mode: :tail} = d, token), do: TailWorker.upload(api, d, token)
+
   defp patch(api, slug, d, token) do
     body = %{
       enabled: true,
@@ -350,6 +353,12 @@ defmodule Ket.Cloudflare.Remote do
     with {:ok, api} <- Api.open(install), do: Api.locked(api, fn -> erase(api, d, target) end)
   end
 
+  defp erase(api, %{mode: :tail} = d, target) do
+    with {:ok, reqs} <- TailWorker.remove(api, d),
+         :ok <- Destinations.delete(d, target),
+         do: {:ok, reqs}
+  end
+
   defp erase(api, d, target) do
     with {:ok, reqs} <- WorkerExports.drop(api, d),
          {:ok, req} <- erase_remote(api, d),
@@ -368,8 +377,8 @@ defmodule Ket.Cloudflare.Remote do
 
   @doc "The live install that manages `d` at Cloudflare, or nil (pasted, or the connection was removed)."
   @spec install(Destination.t()) :: Integration.t() | nil
-  def install(%Destination{mode: :api, integration_id: id, cloudflare_ref: ref})
-      when is_binary(id) and is_binary(ref) do
+  def install(%Destination{mode: mode, integration_id: id, cloudflare_ref: ref})
+      when mode in [:api, :tail] and is_binary(id) and is_binary(ref) do
     case Repo.get(Integration, id) do
       %Integration{deleted_at: nil} = i -> i
       _ -> nil
@@ -457,7 +466,16 @@ defmodule Ket.Cloudflare.Remote do
   defp known(d), do: ["#{d.name}: #{d.cloudflare_problem}"]
 
   # what Cloudflare says of `d`, on its row
-  defp seen(d, r, extra \\ %{}) do
+  defp seen(d, r, extra \\ %{})
+
+  defp seen(%{mode: :tail} = d, _r, extra),
+    do:
+      save(
+        d,
+        Map.merge(%{cloudflare_problem: nil, cloudflare_checked_at: DateTime.utc_now()}, extra)
+      )
+
+  defp seen(d, r, extra) do
     config = r["configuration"] || %{}
     job = config["jobStatus"] || %{}
 

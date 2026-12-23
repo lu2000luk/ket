@@ -273,7 +273,19 @@ defmodule Ket.Scripts.HookCatalog do
      nil, {5_000, 30_000}, :log, "RailwayReplicaContext", nil, [], []},
     {50, "railway.scaleApplied", "railway.scaleApplied", :railway,
      "a Railway scale change finished: done, failed or rolled back, manual or autoscale (27 §18.2)",
-     nil, {5_000, 30_000}, :log, "RailwayScaleContext", nil, [], []}
+     nil, {5_000, 30_000}, :log, "RailwayScaleContext", nil, [], []},
+    # 28 §18.2 (#586): R-36 triggers of the Cloudflare integration, fired off the request that brought the data
+    {51, "cloudflare.workerException", "cloudflare.workerException", :cloudflare,
+     "an uncaught exception of a Cloudflare worker, once whichever path delivered it: a Worker trace or log, a " <>
+       "Workers Trace Events row or the Tail Worker (28 §18.2)", nil, {5_000, 30_000}, :log,
+     "CloudflareExceptionContext", nil, [], []},
+    {52, "cloudflare.deployChanged", "cloudflare.deployChanged", :cloudflare,
+     "a tracked Cloudflare worker got a new active deployment (28 §18.2, §19 idea 3)", nil,
+     {5_000, 30_000}, :log, "CloudflareDeployContext", nil, [], []},
+    {53, "cloudflare.deliveryChanged", "cloudflare.deliveryChanged", :cloudflare,
+     "a Cloudflare destination or Logpush job went silent, recovered, lost its worker export or has an error at " <>
+       "Cloudflare (28 §9, §18.2)", nil, {5_000, 30_000}, :log, "CloudflareDeliveryContext", nil,
+     [], []}
   ]
 
   # ai.provider.*: keyed by slug, request path, sync only, one handler (the provider's attached script); no model

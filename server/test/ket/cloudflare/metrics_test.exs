@@ -213,8 +213,9 @@ defmodule Ket.Cloudflare.MetricsTest do
       assert {:ok, view} = op(c, "cloudflare_metrics.streams", %{id: c.id})
       assert [%{monitor: "cf.shop-api", present: true, error_ratio: 0.01} = w] = view.workers
       assert w.monitor_id == m.id and w.watermark != nil
-      assert Enum.map(view.streams, & &1.name) == ["workers", "scripts"]
-      assert %{limit: 300, share: 0.3, planned: 2.0} = view.budget
+      assert Enum.map(view.streams, & &1.name) == ["workers", "scripts", "usage"]
+      # two queries each five minutes and one an hour
+      assert %{limit: 300, share: 0.3, planned: 2.1} = view.budget
       refute view.throttled
 
       # a stream is not due again before its interval
@@ -326,8 +327,9 @@ defmodule Ket.Cloudflare.MetricsTest do
       _ = stored()
 
       {:ok, _} = poll(c, 60)
-      assert %{state: "online"} = Repo.get_by!(Monitor, env_id: c.env2, platform: "cloudflare")
-      assert stored() |> Map.keys() |> Enum.map(&elem(&1, 0)) |> Enum.uniq() == [c.env2]
+      assert %{state: "online"} = Repo.get_by!(Monitor, env_id: c.env2, name: "cf.shop-api")
+      requests = for {{env, "cloudflare.worker." <> _, _, _}, _} <- stored(), do: env
+      assert Enum.uniq(requests) == [c.env2]
 
       # an environment of another organization is refused, also when set past the Op
       {:ok, org} = Tenancy.create_org(%{slug: "other", name: "Other"})

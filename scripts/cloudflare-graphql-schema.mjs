@@ -34,6 +34,14 @@ const TYPES = {
       "AccountWorkersInvocationsAdaptive",
       "AccountWorkersInvocationsAdaptiveFilter_InputObject",
     ),
+    queueBacklogAdaptiveGroups: node(
+      "AccountQueueBacklogAdaptiveGroups",
+      "AccountQueueBacklogAdaptiveGroupsFilter_InputObject",
+    ),
+    queueMessageOperationsAdaptiveGroups: node(
+      "AccountQueueMessageOperationsAdaptiveGroups",
+      "AccountQueueMessageOperationsAdaptiveGroupsFilter_InputObject",
+    ),
   }),
   zone: o({
     zoneTag: "string!",
@@ -56,6 +64,19 @@ const TYPES = {
     responseBodySize: "uint64!",
     subrequests: "uint64!",
     wallTime: "uint64!",
+  }),
+  // https://developers.cloudflare.com/queues/observability/metrics/
+  AccountQueueBacklogAdaptiveGroups: o({ avg: "AccountQueueBacklogAdaptiveGroupsAvg" }),
+  AccountQueueBacklogAdaptiveGroupsAvg: o({ bytes: "float64!", messages: "float64!" }),
+  AccountQueueBacklogAdaptiveGroupsFilter_InputObject: input({ ...range, queueId: "string" }),
+  AccountQueueMessageOperationsAdaptiveGroups: o({
+    avg: "AccountQueueMessageOperationsAdaptiveGroupsAvg",
+    count: "uint64!",
+  }),
+  AccountQueueMessageOperationsAdaptiveGroupsAvg: o({ retryCount: "float64!" }),
+  AccountQueueMessageOperationsAdaptiveGroupsFilter_InputObject: input({
+    ...range,
+    queueId: "string",
   }),
   ZoneHttpRequestsAdaptiveGroups: o({
     count: "uint64!",

@@ -60,6 +60,7 @@ Response `200`:
     "from": "2026-12-13T10:00:00Z",
     "progress": 0.0
   },
+  "crons": [],
   "env_id": "env_01h455vb4pex5vsknk084sn02q",
   "error_ratio": null,
   "error_ratio_limit": 0.05,
@@ -70,6 +71,7 @@ Response `200`:
   "present": null,
   "script": "shop-api",
   "state": null,
+  "version": null,
   "watermark": null
 }
 ```

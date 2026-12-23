@@ -222,13 +222,14 @@ defmodule Ket.Scripts.ManifestTest do
     test "grants: every coarse permission the bridge catalog knows" do
       g = Capabilities.grants(@all)
 
-      # railway:admin changes the deployment, so `all` leaves it out (R-46: granted by name only)
+      # these change the deployment or the Cloudflare account, so `all` leaves them out (R-46, R-47: by name only)
       for cap <-
-            (Catalog.capabilities() -- ~w(railway:admin)) ++
+            (Catalog.capabilities() -- ~w(railway:admin cloudflare:admin)) ++
               ~w(connectors:write events:write flags:write ai:read ai:write jobs:write pii:read),
           do: assert(cap in g, cap)
 
       refute "railway:admin" in g
+      refute "cloudflare:admin" in g
 
       assert Capabilities.grants(%{all: true}) == g
       assert Capabilities.decide?(@all)

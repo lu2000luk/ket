@@ -456,11 +456,11 @@ defmodule Ket.Cloudflare.TokenCheckTest do
       assert m =~ "did not accept"
     end
 
-    test "it is no observability data source yet: federation and backfill leave it alone", c do
+    test "its Workers Logs are a federated source beside the local rows", c do
       target = %{org_id: c.org, project_id: c.prj, env_id: c.env}
-      assert Enum.map(Federation.sources(target), & &1.type) == ["local"]
+      assert Enum.map(Federation.sources(target), & &1.type) == ["local", "integration"]
       kind = Enum.find(Integrations.kinds(), &(&1.kind == "cloudflare"))
-      assert {kind.syncs, kind.queries, kind.matrix} == {false, false, nil}
+      assert %{"federated" => %{"signals" => ["logs"]}} = kind.matrix
     end
   end
 

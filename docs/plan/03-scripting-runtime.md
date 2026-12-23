@@ -603,6 +603,9 @@ Timeouts are default / max and apply to the sync variant.
 | `railway.deployChanged` | `railway.deployChanged` | the latest deployment of a tracked Railway service changed id or status, with the previous status, commit and author: Railway's notification webhook or the poller, one firing per deployment and status (27 §18.2, §16 idea 1) | — (trigger; `.background` too) | 5 s / 30 s | logged | — | v1 |
 | `railway.replicasChanged` | `railway.replicasChanged` | a replica of a tracked Railway service appeared, changed status, retired, or joined or left the cluster (27 §18.2) | — (trigger; `.background` too) | 5 s / 30 s | logged | — | v1 |
 | `railway.scaleApplied` | `railway.scaleApplied` | a Railway scale change finished (`done`, `failed`, `rolled_back`), manual or autoscale (27 §18.2) | — (trigger; `.background` too) | 5 s / 30 s | logged | — | v1 |
+| `cloudflare.workerException` | `cloudflare.workerException` | an uncaught exception of a Cloudflare worker, from a Worker trace or log, a Workers Trace Events row or the Tail Worker, once per exception whichever path came first (28 §18.2, §19 idea 2) | — (trigger; `.background` too) | 5 s / 30 s | logged | — | v1 |
+| `cloudflare.deployChanged` | `cloudflare.deployChanged` | a tracked Cloudflare worker got a new active deployment, with its versions and the version before (28 §18.2, §19 idea 3) | — (trigger; `.background` too) | 5 s / 30 s | logged | — | v1 |
+| `cloudflare.deliveryChanged` | `cloudflare.deliveryChanged` | a Cloudflare destination or Logpush job went silent, recovered, lost its worker export or has an error at Cloudflare (28 §9, §18.2) | — (trigger; `.background` too) | 5 s / 30 s | logged | — | v1 |
 
 Added (R-37, 18 §11–§12): a job may run on cron schedules declared in code with `jobs.job(name).cron(expr, opts)` or added per env in the dashboard; a fire enqueues `jobs.run:<name>` with the schedule's args (`script_schedules` rows of kind `job`, one run per occurrence across nodes).
 
@@ -824,6 +827,7 @@ declare global {
       legal?: "read" | "write";                           // utils.legal: read = documents, status; write = issue (22 §18)
       metrics?: "read";                                   // utils.metrics: KRM series, PromQL and monitors (26 §15.2)
       railway?: "read" | "admin";                         // utils.railway: read = status, replicas, edge logs, scale preview; admin = scale.apply (27 §18.1; `all` gives read)
+      cloudflare?: "read" | "admin";                      // utils.cloudflare: read = destinations, workers, edge log, Logpush jobs; admin = setWorkerExport (28 §18.1; `all` gives read)
       // No net or secrets entries: any host and any project secret are allowed (R-1, §5.5, §11).
     }
 
@@ -1251,6 +1255,43 @@ declare global {
       get deployChanged(): HookPoint<RailwayDeployContext>; set deployChanged(h: HookSlot<RailwayDeployContext>);
       get replicasChanged(): HookPoint<RailwayReplicaContext>; set replicasChanged(h: HookSlot<RailwayReplicaContext>);
       get scaleApplied(): HookPoint<RailwayScaleContext>; set scaleApplied(h: HookSlot<RailwayScaleContext>);
+    }
+
+    // ───────── Cloudflare (28 §18): utils.cloudflare and the cloudflare.* hook families ─────────
+    /** ctx of cloudflare.workerException: one uncaught exception of a worker, once, whichever path delivered it first. */
+    interface CloudflareExceptionContext extends BaseContext {
+      readonly worker: string | null; readonly version: string | null;     // the script name and version id
+      readonly rayId: string | null;       // 16 hex digits, without the data center
+      readonly exception: { readonly name: string; readonly message: string; readonly stack: string | null };
+      readonly requestId: string | null;   // the linked Ket request (`req_…`), when its trace was kept
+      readonly traceId: string | null; readonly spanId: string | null;
+      /** otlp: a Worker trace or log; logpush: a Workers Trace Events row; tail: the Tail Worker. */
+      readonly source: "otlp" | "logpush" | "tail"; readonly at: EpochMs;
+    }
+    /** ctx of cloudflare.deployChanged: a tracked worker has a new active deployment. */
+    interface CloudflareDeployContext extends BaseContext {
+      readonly worker: string; readonly accountId: string;
+      /** The Cloudflare install (`int_…`) that saw it. */
+      readonly integrationId: string;
+      readonly deployment: {
+        readonly id: string; readonly versionId: string | null; readonly previousVersionId: string | null;
+        readonly versions: ReadonlyArray<{ readonly id: string; readonly percentage: number }>;   // more than one: a gradual rollout
+        readonly message: string | null; readonly author: string | null; readonly trigger: string | null; readonly at: EpochMs;
+      };
+    }
+    /** ctx of cloudflare.deliveryChanged: data from Cloudflare stopped, came back, or Cloudflare reports an error. */
+    interface CloudflareDeliveryContext extends BaseContext {
+      readonly kind: "destination" | "logpush_job"; readonly id: string; readonly name: string;
+      readonly signal: "traces" | "logs" | null;   // of a destination
+      readonly dataset: string | null;             // of a Logpush job
+      /** export_removed: a deploy without the wrangler setting took the destination off its worker. */
+      readonly change: "silent" | "failing" | "export_removed" | "recovered";
+      readonly previous: string; readonly reason: string | null; readonly at: EpochMs;
+    }
+    interface CloudflareHooksApi {
+      get workerException(): HookPoint<CloudflareExceptionContext>; set workerException(h: HookSlot<CloudflareExceptionContext>);
+      get deployChanged(): HookPoint<CloudflareDeployContext>; set deployChanged(h: HookSlot<CloudflareDeployContext>);
+      get deliveryChanged(): HookPoint<CloudflareDeliveryContext>; set deliveryChanged(h: HookSlot<CloudflareDeliveryContext>);
     }
 
     // ───────── AI ─────────
@@ -2325,6 +2366,8 @@ declare global {
       metrics: MetricsApi;
       /** Ket on Railway (27 §18.1); needs capabilities({ railway: "read" }), scale.apply needs railway: "admin". */
       railway: RailwayApi;
+      /** Cloudflare (28 §18.1); needs capabilities({ cloudflare: "read" }), setWorkerExport needs cloudflare: "admin". */
+      cloudflare: CloudflareApi;
       /** Surveys linked to form platforms (14 §10.4); no capability. */
       surveys: SurveysUtils;
       /** Cap, the proof-of-work CAPTCHA (12 §8); no capability. */
@@ -2376,6 +2419,32 @@ declare global {
         preview(layout: RailwayLayout, q?: { service?: string }): Promise<{ ok: boolean; refusals: ReadonlyArray<string>; warnings: ReadonlyArray<string> }>;
         apply(layout: RailwayLayout, q?: { service?: string; reason?: string }): Promise<RailwayScaleChange>;
       };
+    }
+
+    // ───────── Cloudflare (28 §18.1); metrics are read through utils.metrics with the cloudflare.* names ─────────
+    interface CloudflareDestination {
+      id: string; name: string; signals: ReadonlyArray<"traces" | "logs">; envId: string;
+      cloudflareName: string | null; mode: "paste" | "api" | "tail"; lastDeliveryAt: EpochMs | null; itemsLastHour: number;
+    }
+    interface CloudflareWorker {
+      name: string; accountId: string; traces: boolean; logs: boolean;     // exports of this worker to a destination of this env
+      destinations: ReadonlyArray<string>; headSamplingRate: number | null; tracked: boolean; lastDeployAt: EpochMs | null;
+    }
+    interface CloudflareEdgeLog {
+      rayId: string; ts: EpochMs; method: string; host: string; path: string; status: number; originStatus: number | null;
+      colo: string; cacheStatus: string | null; securityAction: string | null; workerScript: string | null; totalMs: number | null;
+    }
+    interface CloudflareLogpushJob { id: string; dataset: string; enabled: boolean; lastComplete: EpochMs | null; lastError: string | null }
+    interface CloudflareApi {
+      destinations(): Promise<ReadonlyArray<CloudflareDestination>>;
+      /** The workers of the env's Cloudflare connections, read from Cloudflare now. */
+      workers(): Promise<ReadonlyArray<CloudflareWorker>>;
+      /** The HTTP row of a ray id (with or without -SJC) or a `req_…` id; null when no Logpush row arrived. */
+      edgeLog(rayOrRequestId: string): Promise<CloudflareEdgeLog | null>;
+      logpushJobs(): Promise<ReadonlyArray<CloudflareLogpushJob>>;
+      /** Turns the export of a worker to this env's destinations on or off at Cloudflare. The next `wrangler deploy` undoes it
+       *  unless `wranglerDiff` goes into the worker's wrangler.toml. */
+      setWorkerExport(worker: string, q: { traces?: boolean; logs?: boolean }): Promise<{ ok: boolean; wranglerDiff: string }>;
     }
 
     // ───────── metrics (26 §15.2) ─────────
@@ -2547,6 +2616,7 @@ declare global {
   const feedback: Ket.FeedbackApi;
   const krm: Ket.KrmApi;
   const railway: Ket.RailwayHooksApi;
+  const cloudflare: Ket.CloudflareHooksApi;
   const ai: Ket.AiApi;
   const flags: Ket.FlagsApi;
   const journeys: Ket.JourneysApi;

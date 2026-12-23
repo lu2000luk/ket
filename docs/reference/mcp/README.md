@@ -26,12 +26,12 @@ keeps read tools only and `?profile=docs` serves the docs tools only. Usage: [MC
 | [feedback](feedback.md) | 30 |
 | [flags](flags.md) | 42 |
 | [insights](insights.md) | 105 |
-| [integrations](integrations.md) | 77 |
+| [integrations](integrations.md) | 84 |
 | [keys](keys.md) | 8 |
 | [legal](legal.md) | 29 |
 | [messaging](messaging.md) | 117 |
 | [meta](meta.md) | 5 |
-| [monitors](monitors.md) | 59 |
+| [monitors](monitors.md) | 60 |
 | [offers](offers.md) | 10 |
 | [peering](peering.md) | 18 |
 | [projects](projects.md) | 92 |

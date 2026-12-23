@@ -41,9 +41,17 @@
 | [`cloudflare_logpush.list`](cloudflare_logpush.list.md) | `GET /api/v1/environments/{env_id}/cloudflare/logpush` | List Cloudflare Logpush jobs |
 | [`cloudflare_logpush.rotate_key`](cloudflare_logpush.rotate_key.md) | `POST /api/v1/environments/{env_id}/cloudflare/logpush/{id}/rotate-key` | Rotate the key of a Cloudflare Logpush job |
 | [`cloudflare_logpush.update`](cloudflare_logpush.update.md) | `PATCH /api/v1/environments/{env_id}/cloudflare/logpush/{id}` | Update a Cloudflare Logpush job |
+| [`cloudflare_tail.attach`](cloudflare_tail.attach.md) | `POST /api/v1/environments/{env_id}/cloudflare/tail/{id}/attach` | Attach a Tail Worker to Workers |
+| [`cloudflare_tail.create`](cloudflare_tail.create.md) | `POST /api/v1/environments/{env_id}/cloudflare/tail` | Create a Cloudflare Tail Worker |
+| [`cloudflare_tail.detach`](cloudflare_tail.detach.md) | `POST /api/v1/environments/{env_id}/cloudflare/tail/{id}/detach` | Detach a Tail Worker from Workers |
+| [`cloudflare_tail.guide`](cloudflare_tail.guide.md) | `GET /api/v1/environments/{env_id}/cloudflare/tail/guide` | Get the Tail Worker setup guide |
+| [`cloudflare_usage.get`](cloudflare_usage.get.md) | `GET /api/v1/orgs/{org_id}/integrations/{id}/cloudflare/usage` | Get the Cloudflare usage of the month |
 | [`cloudflare_workers.disable`](cloudflare_workers.disable.md) | `POST /api/v1/orgs/{org_id}/integrations/{id}/cloudflare/workers/disable` | Turn off the export of Cloudflare Workers to Ket |
 | [`cloudflare_workers.enable`](cloudflare_workers.enable.md) | `POST /api/v1/orgs/{org_id}/integrations/{id}/cloudflare/workers/enable` | Turn on the export of Cloudflare Workers to Ket |
 | [`cloudflare_workers.list`](cloudflare_workers.list.md) | `GET /api/v1/orgs/{org_id}/integrations/{id}/cloudflare/workers` | List Cloudflare Workers and their export |
+| [`cloudflare_zones.list`](cloudflare_zones.list.md) | `GET /api/v1/orgs/{org_id}/integrations/{id}/cloudflare/zones` | List the zones of a Cloudflare connection |
+| [`cloudflare_zones.set_tracing`](cloudflare_zones.set_tracing.md) | `PATCH /api/v1/orgs/{org_id}/integrations/{id}/cloudflare/zones/{zone}/tracing` | Change a Cloudflare zone's trace settings |
+| [`cloudflare_zones.tracing`](cloudflare_zones.tracing.md) | `GET /api/v1/orgs/{org_id}/integrations/{id}/cloudflare/zones/{zone}/tracing` | Get a Cloudflare zone's trace settings |
 | [`forges.branches`](forges.branches.md) | `GET /api/v1/orgs/{org_id}/integrations/{id}/branches` | List the branches of a forge repository |
 | [`forges.repos`](forges.repos.md) | `GET /api/v1/orgs/{org_id}/integrations/{id}/repos` | List the repositories a forge install reaches |
 | [`forward_rules.create`](forward_rules.create.md) | `POST /api/v1/environments/{env_id}/forward_rules` | Forward telemetry to a destination |

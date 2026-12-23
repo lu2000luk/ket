@@ -56,6 +56,7 @@ defmodule Ket.Integrations do
       Forms,
       Imports,
       Imports.Aggregates,
+      Imports.Dedupe,
       Integration,
       Kind,
       Kinds,
@@ -64,6 +65,7 @@ defmodule Ket.Integrations do
       Kinds.Grafana,
       Kinds.Otlp,
       Obs,
+      Obs.Common,
       Obs.Otlp,
       Obs.Wire,
       Run,
@@ -1212,13 +1214,21 @@ defmodule Ket.Integrations do
     end
   end
 
-  # a polling import's live and backfill runs write their own cursor keys side by side
+  # a polling import's live and backfill runs write their own cursor keys side by side; an observability run keeps the
+  # keys that are not its own (a Cloudflare install's metrics state)
   defp store_cursor(i, cursor) do
-    with {:ok, mod} <- Kinds.fetch(i.kind), true <- Imports.polls?(mod) do
-      merge_cursor(i.id, cursor)
-      polled(mod, i.id)
-    else
-      _ -> from(x in Integration, where: x.id == ^i.id) |> Repo.update_all(set: [cursor: cursor])
+    {:ok, mod} = Kinds.fetch(i.kind)
+
+    cond do
+      Imports.polls?(mod) ->
+        merge_cursor(i.id, cursor)
+        polled(mod, i.id)
+
+      Obs.kind?(mod) ->
+        merge_cursor(i.id, Obs.own_cursor(cursor))
+
+      true ->
+        from(x in Integration, where: x.id == ^i.id) |> Repo.update_all(set: [cursor: cursor])
     end
   end
 

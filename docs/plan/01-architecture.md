@@ -1310,6 +1310,8 @@ All env vars, validated at boot by `Ket.Config` (NimbleOptions); invalid config 
 | `KET_CLOUDFLARE_SILENCE_AFTER_S` / `KET_CLOUDFLARE_FIRST_DELIVERY_H` | 1800 / 24 | seconds without a delivery after which a Cloudflare destination counts as silent unless it sets its own (0 = never); hours after which one that never got data shows a checklist (28 §9) |
 | `KET_CLOUDFLARE_MAX_WORKERS` / `KET_CLOUDFLARE_METRICS_CATCHUP_H` / `KET_CLOUDFLARE_RETIRED_KEEP_DAYS` | 200 / 24 / 30 | tracked workers per connection; hours of worker metrics read after a pause; days before a retired worker monitor is deleted (28 §15, §23) |
 | `KET_CLOUDFLARE_SCRIPTS_EVERY_S` / `KET_CLOUDFLARE_MAX_TRAFFIC_ZONES` | 900 / 50 | seconds between two reads of an account's worker list; zones with traffic metrics per connection (28 §15, §23) |
+| `KET_CLOUDFLARE_CRASHES` / `KET_CLOUDFLARE_CRON_GRACE_S` / `KET_CLOUDFLARE_USAGE_EVERY_S` | true / 600 / 3600 | uncaught worker exceptions become crash occurrences; seconds a cron run may take to reach Ket before it is missed; seconds between two usage reads (28 §19) |
+| `KET_CLOUDFLARE_RESTRICT_IPS` | false | the bound keys of Cloudflare destinations and Logpush jobs work only from Cloudflare's published addresses (28 §19 idea 11) |
 | `KET_WAL_DIR` / `KET_WAL_MAX_BYTES` | `/var/lib/ket/wal` / 20 GiB | §6.3 |
 | `KET_FORWARD_MAX_LAG_S` / `KET_FORWARD_MAX_LAG_BYTES` | 900 / 512 MiB | how far an OTel forwarding destination may be behind on a node before its oldest items are dropped (21 §5.2) |
 | `KET_FORWARD_PENDING_BYTES` / `KET_FORWARD_STATS_DAYS` | 16 MiB / 7 | telemetry one forwarder (destination and environment) keeps in memory while its destination is slow or away; days the forward rules' counts are kept (21 §5.2) |

@@ -18,7 +18,8 @@ defmodule Ket.Scripts.Capabilities do
   `metrics:read` (`utils.metrics`: KRM series, PromQL and the monitors, each bridge op adding the Op permission it
   runs with). As built (#565, 27 §18.1):
   `railway: "read" | "admin"` grants `railway:read` / `railway:admin` (`utils.railway`); `all` includes `read` only,
-  `admin` (it changes the deployment) must be named.
+  `admin` (it changes the deployment) must be named. As built (#586, 28 §18.1): `cloudflare: "read" | "admin"` grants
+  `cloudflare:read` / `cloudflare:admin` (`utils.cloudflare`) by the same rule: `admin` changes the Cloudflare account.
 
   `capabilities("all")` (R-26) is stored as `%{"all" => true}` and must stand alone: every capability at its widest
   level, including ones a later Ket version adds (`all?/1`; `Ket.Scripts.Bridge.Grants` passes every fine-grained
@@ -41,10 +42,11 @@ defmodule Ket.Scripts.Capabilities do
     "annotations" => @rw,
     "legal" => @rw,
     "metrics" => ~w(read),
-    "railway" => ~w(read admin)
+    "railway" => ~w(read admin),
+    "cloudflare" => ~w(read admin)
   }
-  # never part of `all` (R-46: scaling changes the deployment, so it is granted by name)
-  @by_name_only ~w(railway:admin)
+  # never part of `all`: they change the deployment (R-46) or the Cloudflare account (R-47), so they are granted by name
+  @by_name_only ~w(railway:admin cloudflare:admin)
   @flags ~w(jobs offers journeys messaging pii)
   @ai ~w(decide complete prompts)
   @name ~r/^[A-Za-z0-9_$.:\-]{1,128}$/
@@ -65,6 +67,7 @@ defmodule Ket.Scripts.Capabilities do
     "legal" => "write",
     "metrics" => "read",
     "railway" => "read",
+    "cloudflare" => "read",
     "events" => "*",
     "connectors" => %{"*" => "write"},
     "notify" => "*",

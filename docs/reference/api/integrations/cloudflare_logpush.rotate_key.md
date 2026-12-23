@@ -74,6 +74,10 @@ Response `200`:
     "created_at": "2027-02-01T10:00:00Z",
     "created_by": "mem_01h455vb4pex5vsknk084sn02q",
     "dataset": "http_requests",
+    "delivery": {
+      "reason": null,
+      "state": "ok"
+    },
     "edge_mode": "errors",
     "enabled": true,
     "endpoint": "https://ket.example.com/logpush/v1/http_requests",
@@ -105,6 +109,7 @@ Response `200`:
     "scope": "zone",
     "scope_id": "023e105f4ecef8ad9ca31a8372d0c353",
     "scope_name": "example.com",
+    "silence_after_s": null,
     "updated_at": "2027-02-01T10:00:00Z",
     "verified_at": "2027-02-01T10:01:00Z"
   },

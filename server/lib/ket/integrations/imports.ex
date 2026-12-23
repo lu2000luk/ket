@@ -29,10 +29,14 @@ defmodule Ket.Integrations.Imports do
   """
   alias Ket.Integrations
   alias Ket.Integrations.Imports.Dedupe
+  alias Ket.Integrations.Integration
   alias Ket.Integrations.Kinds
+
+  import Ecto.Query, only: [from: 2]
 
   # not `ket`: what a peer collected counts like the env's own events (nobody collected it twice)
   @event_kinds ~w(posthog umami matomo)
+  @zaraz "import:cloudflare_zaraz"
   @aggregate_kinds ~w(plausible)
   @batch 1000
   @identity ~w($identify $create_alias $set)
@@ -441,11 +445,25 @@ defmodule Ket.Integrations.Imports do
         nil
 
       s when s in [nil, "sdk"] ->
-        if Integrations.any_enabled?(target, @event_kinds), do: "sdk"
+        if Integrations.any_enabled?(target, @event_kinds) or zaraz?(target),
+          do: "sdk"
 
       s ->
         s
     end
+  end
+
+  # Zaraz events come from a Logpush job (28 §19.5), not from an install; Ket.Cloudflare depends on this context
+  defp zaraz?(%{env: env} = target) do
+    env_id = target[:env_id] || env.id
+
+    Ket.Repo.exists?(
+      from(j in "cloudflare_logpush_jobs",
+        where:
+          j.env_id == type(^env_id, ^Integration.__schema__(:type, :env_id)) and
+            j.dataset == "zaraz_events"
+      )
+    )
   end
 
   @doc """
@@ -514,8 +532,14 @@ defmodule Ket.Integrations.Imports do
         source("import:" <> k, title(k), k, Enum.all?(of, &aggregate?/1), nil, primary)
       end
 
+    zaraz =
+      if zaraz?(target),
+        do: [source(@zaraz, "Cloudflare Zaraz", "cloudflare", false, nil, primary)],
+        else: []
+
     builtin ++
       by_kind ++
+      zaraz ++
       for(i <- installs, do: source(i.id, i.name, i.kind, aggregate?(i), status(i), primary))
   end
 

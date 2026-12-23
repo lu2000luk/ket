@@ -1,0 +1,12 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "allowImportingTsExtensions": false,
+    "newLine": "lf",
+    "rootDir": "src",
+    "outDir": "../../server/priv/cloudflare",
+    "types": []
+  },
+  "include": ["src"]
+}

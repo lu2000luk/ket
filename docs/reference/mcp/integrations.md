@@ -428,6 +428,50 @@ Update a Cloudflare Logpush job. Permission `integrations:write`, risk write · 
 | `id` | string | yes | job id (`cfj_...`) |
 | `name` | string |  | the job's name at Cloudflare |
 | `sample_rate` | number |  | the share of records Cloudflare sends (default 1) |
+| `silence_after_s` | integer \| null |  | seconds without a delivery after which the job counts as silent; 0 or null = never (default: many datasets are empty for days) |
+
+### `cloudflare_tail_attach`
+
+Attach a Tail Worker to Workers. Permission `integrations:write`, risk write · REST: [`cloudflare_tail.attach`](../api/integrations/cloudflare_tail.attach.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `id` | string | yes | the Tail Worker's destination id (`cfd_...`) |
+| `workers` | string[] | yes | the Workers, by name |
+
+### `cloudflare_tail_detach`
+
+Detach a Tail Worker from Workers. Permission `integrations:write`, risk write · REST: [`cloudflare_tail.detach`](../api/integrations/cloudflare_tail.detach.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `id` | string | yes | the Tail Worker's destination id (`cfd_...`) |
+| `workers` | string[] | yes | the Workers, by name |
+
+### `cloudflare_tail_guide`
+
+Get the Tail Worker setup guide. Permission `integrations:read`, risk read (read-only, idempotent) · REST: [`cloudflare_tail.guide`](../api/integrations/cloudflare_tail.guide.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `id` | string |  | a Tail Worker's destination id (default: the values for a new one) |
+
+### `cloudflare_usage_get`
+
+Get the Cloudflare usage of the month. Permission `integrations:read`, risk read (read-only, idempotent) · REST: [`cloudflare_usage.get`](../api/integrations/cloudflare_usage.get.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `account_id` | string |  | the Cloudflare account; needed when the connection uses more than one |
+| `env_id` | string |  | an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install |
+| `id` | string | yes | the Cloudflare connection (`int_...` or name) |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+| `project_id` | string |  | Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope |
 
 ### `cloudflare_workers_disable`
 
@@ -479,6 +523,51 @@ List Cloudflare Workers and their export. Permission `integrations:read`, risk r
 | `project_id` | string |  | Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope |
 | `q` | string |  | search: case-insensitive substring of the Worker name |
 | `state` | "exporting" \| "removed" \| "off" \| "gone" |  | only Workers in this state |
+
+### `cloudflare_zones_list`
+
+List the zones of a Cloudflare connection. Permission `integrations:read`, risk read (read-only, idempotent) · REST: [`cloudflare_zones.list`](../api/integrations/cloudflare_zones.list.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `after` | string |  | `next` of the previous page |
+| `env_id` | string |  | an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install |
+| `id` | string | yes | the Cloudflare connection (`int_...` or name) |
+| `limit` | integer |  | page size (default 50) |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+| `project_id` | string |  | Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope |
+| `q` | string |  | search: case-insensitive substring of the domain |
+
+### `cloudflare_zones_set_tracing`
+
+Change a Cloudflare zone's trace settings. Permission `integrations:admin`, risk write · REST: [`cloudflare_zones.set_tracing`](../api/integrations/cloudflare_zones.set_tracing.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `dry_run` | boolean |  | only show the settings it would have, write nothing |
+| `enabled` | boolean |  | Cloudflare traces requests of the zone |
+| `env_id` | string |  | an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install |
+| `forward_context` | boolean |  | Forward to origin: requests to the origin carry Cloudflare's `traceparent`, so Ket's traces continue it |
+| `id` | string | yes | the Cloudflare connection (`int_...` or name) |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+| `persist` | boolean |  | Cloudflare stores the traces too (counts toward its observability allowance) |
+| `project_id` | string |  | Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope |
+| `propagation_policy` | "accept" \| "reject" |  | whether a caller's own `traceparent` is taken over at the edge: accept = from anyone, reject = never |
+| `sampling_ratio` | number |  | the share of requests traced |
+| `zone` | string | yes | the zone's id or domain, in one of the connection's accounts |
+
+### `cloudflare_zones_tracing`
+
+Get a Cloudflare zone's trace settings. Permission `integrations:read`, risk read (read-only, idempotent) · REST: [`cloudflare_zones.tracing`](../api/integrations/cloudflare_zones.tracing.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `env_id` | string |  | an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install |
+| `id` | string | yes | the Cloudflare connection (`int_...` or name) |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+| `project_id` | string |  | Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope |
+| `zone` | string | yes | the zone's id or domain, in one of the connection's accounts |
 
 ### `forges_branches`
 

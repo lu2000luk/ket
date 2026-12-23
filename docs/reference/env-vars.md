@@ -368,3 +368,7 @@ docker compose exec ket /opt/ket/bin/ket-entry doctor
 | <a id="ket_cloudflare_retired_keep_days"></a>`KET_CLOUDFLARE_RETIRED_KEEP_DAYS` | integer ≥ 1, live | `30` | days before the monitor of a removed or untracked Worker is deleted (1 to 3650) |
 | <a id="ket_cloudflare_scripts_every_s"></a>`KET_CLOUDFLARE_SCRIPTS_EVERY_S` | integer ≥ 1, live | `900` | seconds between two reads of an account's Worker list, which show removed Workers (60 to 21600) |
 | <a id="ket_cloudflare_max_traffic_zones"></a>`KET_CLOUDFLARE_MAX_TRAFFIC_ZONES` | integer ≥ 1, live | `50` | zones with traffic metrics per Cloudflare connection (1 to 1000) |
+| <a id="ket_cloudflare_crashes"></a>`KET_CLOUDFLARE_CRASHES` | boolean, live | `true` | store uncaught exceptions of Cloudflare Workers as crashes too (true or false) |
+| <a id="ket_cloudflare_cron_grace_s"></a>`KET_CLOUDFLARE_CRON_GRACE_S` | integer ≥ 0, live | `600` | seconds a run of a Worker's Cron Trigger may take to reach Ket before it counts as missed (0 to 3600) |
+| <a id="ket_cloudflare_usage_every_s"></a>`KET_CLOUDFLARE_USAGE_EVERY_S` | integer ≥ 1, live | `3600` | seconds between two reads of a Cloudflare account's usage (600 to 86400) |
+| <a id="ket_cloudflare_restrict_ips"></a>`KET_CLOUDFLARE_RESTRICT_IPS` | boolean, live | `false` | take the keys of Cloudflare destinations and Logpush jobs only from Cloudflare's published addresses (true or false) |

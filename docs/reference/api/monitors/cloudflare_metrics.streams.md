@@ -53,6 +53,7 @@ Response `200`:
     "share": 0.3
   },
   "paused_until": null,
+  "queues_error": null,
   "streams": [
     {
       "error": null,
@@ -81,6 +82,14 @@ Response `200`:
         "from": "2026-12-13T10:00:00Z",
         "progress": 0.286
       },
+      "crons": [
+        {
+          "cron": "*/30 * * * *",
+          "last_run_at": "2026-12-20T10:00:00Z",
+          "missed": [],
+          "status": "ok"
+        }
+      ],
       "env_id": "env_01h455vb4pex5vsknk084sn02q",
       "error_ratio": 0.004,
       "error_ratio_limit": 0.05,
@@ -91,6 +100,7 @@ Response `200`:
       "present": true,
       "script": "shop-api",
       "state": "online",
+      "version": "3f2a1b9c-6b0e-4a4d-9d0a-1f5b7f0c2d11",
       "watermark": "2026-12-20T10:03:00Z"
     }
   ],

@@ -13,7 +13,7 @@ defmodule Ket.Cloudflare.Otel do
       preflight included.
   """
   alias Ket.Cloudflare
-  alias Ket.Cloudflare.{Dedupe, Destination, Destinations, State}
+  alias Ket.Cloudflare.{BoundKey, Dedupe, Destination, Destinations, Exceptions, State}
   alias Ket.{Error, Keys}
   alias Ket.Ingest.{Decompress, RateLimit}
   alias Ket.Otel.{Decode, Normalize}
@@ -35,7 +35,9 @@ defmodule Ket.Cloudflare.Otel do
   def authenticate(token, signal, ip) do
     case Keys.authenticate_bound(token, ip) do
       {:ok, %{binding: %{"kind" => "cloudflare_destination", "id" => id}} = auth} ->
-        destination(auth, id, signal)
+        with {:ok, _} = ok <- destination(auth, id, signal),
+             :ok <- noted(BoundKey.from_cloudflare(ip), %{id: id}),
+             do: ok
 
       {:ok, _other} ->
         {:error,
@@ -108,6 +110,7 @@ defmodule Ket.Cloudflare.Otel do
   end
 
   defp noted({:ok, _, _} = ok, _d), do: ok
+  defp noted(:ok, _d), do: :ok
 
   defp noted({:error, e}, d) do
     State.error(d.id, e.message)
@@ -125,6 +128,7 @@ defmodule Ket.Cloudflare.Otel do
 
     # an empty request writes nothing, so repeating it is fine
     if result.items > 0, do: Dedupe.remember(d.id, digest)
+    Exceptions.seen(d.env_id, result.entries, if(d.mode == :tail, do: "tail", else: "otlp"))
     State.delivered(d.id)
 
     # data, not Cloudflare's test request, with the key a rotation put there: the old one can end

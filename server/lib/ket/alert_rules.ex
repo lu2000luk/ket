@@ -1606,11 +1606,24 @@ defmodule Ket.AlertRules do
     }
   ]
 
+  # 28 §19 idea 9 (#587), its own marker too
+  @cloudflare_cron_defaults [
+    %{
+      "name" => "Cloudflare cron run missed",
+      "metric" => "cloudflare.cron",
+      "op" => ">",
+      "threshold" => 0,
+      "group_by" => ["script", "cron"],
+      "severity" => "warning"
+    }
+  ]
+
   @krm_marker "alerts_krm_seeded"
   @watch_marker "alerts_krm_watch_seeded"
   @railway_marker "alerts_railway_seeded"
   @cloudflare_delivery_marker "alerts_cloudflare_delivery_seeded"
   @cloudflare_marker "alerts_cloudflare_seeded"
+  @cloudflare_cron_marker "alerts_cloudflare_cron_seeded"
 
   # rule sets added after an org may have been seeded: {settings marker, rules}, all disabled
   @extra_defaults [
@@ -1618,7 +1631,8 @@ defmodule Ket.AlertRules do
     {@watch_marker, @watch_defaults},
     {@railway_marker, @railway_defaults},
     {@cloudflare_delivery_marker, @cloudflare_delivery_defaults},
-    {@cloudflare_marker, @cloudflare_defaults}
+    {@cloudflare_marker, @cloudflare_defaults},
+    {@cloudflare_cron_marker, @cloudflare_cron_defaults}
   ]
 
   @doc "The default rules seeded per org (12 §4.2; the KRM, Railway and Cloudflare ones of 26 §14, 27 §8.3, 28 §15.4 disabled)."

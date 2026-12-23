@@ -11,6 +11,12 @@ defmodule Ket.Cloudflare.Poller do
   | `scripts` | `GET /accounts/{id}/workers/scripts`: which workers exist, and the monitor states | `KET_CLOUDFLARE_SCRIPTS_EVERY_S` (900 s) | 2 |
   | `zones` | end-user requests per status class of the `traffic_zones` | `metrics_every_s` | 3 |
   | `security` | the zones' firewall events stored from Logpush (no Cloudflare call) | `metrics_every_s` | 4 |
+  | `crons` | missed runs of Cron Triggers, from the stored runs (no Cloudflare call, `Ket.Cloudflare.Crons`) | 60 s | 5 |
+  | `queues` | backlog and retries of the queues tracked workers consume (`Ket.Cloudflare.Queues`) | `metrics_every_s` | 6 |
+  | `usage` | the month's requests, CPU time and cost per account (`Ket.Cloudflare.Usage`) | `KET_CLOUDFLARE_USAGE_EVERY_S` (3600 s) | 7 |
+
+  The `scripts` stream also reads the deployments (`Ket.Cloudflare.Deploys`) and schedules of each worker that changed,
+  or that was not read for 6 hours, and the accounts' queues.
 
   - **Windows**: Cloudflare's newest minutes lag, so a read ends 2 minutes ago and starts 10 minutes before the last
     one; changed minutes replace the stored points (`Ket.Cloudflare.Mapping`). After a pause it catches up in one-hour
@@ -34,7 +40,19 @@ defmodule Ket.Cloudflare.Poller do
   require Logger
 
   alias Ket.Cloudflare
-  alias Ket.Cloudflare.{Client, Events, Mapping, Monitors, Queries, TokenCheck, Workers}
+  alias Ket.Cloudflare.{Api, Client, Crons, DeliveryWatch, Deploys, Destination, Events, Mapping}
+
+  alias Ket.Cloudflare.{
+    Monitors,
+    Observability,
+    Queries,
+    Queues,
+    TokenCheck,
+    Usage,
+    WorkerExports,
+    Workers
+  }
+
   alias Ket.Error
   alias Ket.Integrations
   alias Ket.Integrations.Integration
@@ -59,6 +77,8 @@ defmodule Ket.Cloudflare.Poller do
   @scripts_per_query 100
   @retention_ms 31 * @day
   @max_chunks 8
+  # a worker's deployments and schedules are read again after this long without a change
+  @reread_ms 6 * @hour
 
   @doc "The `Oban.Cron` entry: every minute."
   def cron, do: {"* * * * *", __MODULE__}
@@ -73,19 +93,48 @@ defmodule Ket.Cloudflare.Poller do
 
   def perform(%Oban.Job{}), do: dispatch(DateTime.utc_now())
 
-  @doc "The cron's work: one poll job per install that tracks something, then the monitors nothing tracks."
+  @doc """
+  The cron's work: one poll job per install that tracks something, the monitors nothing tracks, and what changed in the
+  deliveries (`Ket.Cloudflare.DeliveryWatch`).
+  """
   @spec dispatch(DateTime.t()) :: :ok
   def dispatch(now) do
-    installs =
-      Repo.all(
-        from i in Integration,
-          where: i.kind == "cloudflare" and i.enabled and is_nil(i.deleted_at)
-      )
-
+    installs = installs()
     for i <- installs, Workers.tracked(i) != [], do: enqueue(i.id)
     Monitors.retire_untracked(installs)
     Monitors.delete_retired(now)
-    :ok
+    DeliveryWatch.run(now)
+  end
+
+  defp installs do
+    Repo.all(
+      from i in Integration,
+        where: i.kind == "cloudflare" and i.enabled and is_nil(i.deleted_at)
+    )
+  end
+
+  @doc """
+  Has the `scripts` stream of every install that tracks one of `scripts` in `env_id` run now, and returns those that
+  are tracked (`Ket.Cloudflare.Deploys.hint/2`).
+  """
+  @spec look(String.t(), [String.t()]) :: [String.t()]
+  def look(env_id, scripts) do
+    now = System.system_time(:millisecond)
+
+    for i <- installs(),
+        tracked =
+          for(
+            %{kind: "worker", env_id: ^env_id, script: s} <- Workers.tracked(i),
+            s in scripts,
+            do: s
+          ),
+        tracked != [],
+        reduce: [] do
+      acc ->
+        save(i, fn st, _install -> Map.put(st, "look", now) end)
+        enqueue(i.id)
+        Enum.uniq(acc ++ tracked)
+    end
   end
 
   @doc "Queues a poll of install `id` now. Never fails the caller."
@@ -140,10 +189,20 @@ defmodule Ket.Cloudflare.Poller do
       zones: zones,
       share: i.config["budget_share"] || @share,
       every_s: i.config["metrics_every_s"] || @every_s,
+      queues: consumed(workers, state(i)),
+      crons?: Enum.any?(workers, &(crons(state(i), &1) != [])),
       sink: Keyword.get(opts, :sink, &Ingest.append/2),
       force: Keyword.get(opts, :force, false),
       read: Keyword.take(opts, [:conn, :database])
     }
+  end
+
+  # `[{tracked worker, queue}]`, as the `scripts` stream last saw them
+  defp consumed(workers, st) do
+    for w <- workers,
+        q <- get_in(st, ["queues", w.account]) || [],
+        w.script in q["workers"],
+        do: {w, q}
   end
 
   defp state(i), do: (i.cursor || %{})["metrics"] || %{}
@@ -163,9 +222,17 @@ defmodule Ket.Cloudflare.Poller do
             queries: 0
           },
           %{name: "zones", priority: 3, every_s: ctx.every_s, queries: length(ctx.zones)},
-          %{name: "security", priority: 4, every_s: ctx.every_s, queries: 0}
+          %{name: "security", priority: 4, every_s: ctx.every_s, queries: 0},
+          %{name: "crons", priority: 5, every_s: 60, queries: 0},
+          %{name: "queues", priority: 6, every_s: ctx.every_s, queries: length(ctx.queues)},
+          %{
+            name: "usage",
+            priority: 7,
+            every_s: Cloudflare.setting(:cloudflare_usage_every_s),
+            queries: ctx.workers |> Enum.uniq_by(& &1.account) |> length()
+          }
         ],
-        &if(&1.name in ["workers", "scripts"], do: ctx.workers != [], else: ctx.zones != [])
+        &applies?(ctx, &1.name)
       )
 
     {planned, throttled} =
@@ -177,6 +244,11 @@ defmodule Ket.Cloudflare.Poller do
     stretch = Map.new(planned, &{&1.name, &1.stretch})
     {Enum.map(specs, &Map.put(&1, :stretch, stretch[&1.name] || 1)), throttled}
   end
+
+  defp applies?(ctx, name) when name in ["zones", "security"], do: ctx.zones != []
+  defp applies?(ctx, "queues"), do: ctx.queues != []
+  defp applies?(ctx, "crons"), do: ctx.crons?
+  defp applies?(ctx, _name), do: ctx.workers != []
 
   # counts and latency are two queries per account and 100 workers
   defp worker_queries(ctx) do
@@ -219,8 +291,15 @@ defmodule Ket.Cloudflare.Poller do
 
   defp due?(ctx, st, s) do
     case get_in(st, ["streams", s.name, "at"]) do
-      at when is_integer(at) -> ctx.now - at >= s.every_s * s.stretch * 1000 - @slack_ms
-      _ -> true
+      # asked for since (`look/2`)
+      at when is_integer(at) and s.name == "scripts" and is_map_key(st, "look") ->
+        st["look"] > at or ctx.now - at >= s.every_s * 1000 - @slack_ms
+
+      at when is_integer(at) ->
+        ctx.now - at >= s.every_s * s.stretch * 1000 - @slack_ms
+
+      _ ->
+        true
     end
   end
 
@@ -312,14 +391,190 @@ defmodule Ket.Cloudflare.Poller do
     end)
   end
 
+  # the runs of the env's workers with Cron Triggers since the last check
+  defp stream("crons", ctx, st) do
+    grace = Cloudflare.setting(:cloudflare_cron_grace_s) * 1000
+
+    ctx.workers
+    |> Enum.filter(&(crons(st, &1) != []))
+    |> Enum.group_by(& &1.env_id)
+    |> each(st, fn {env_id, workers}, st ->
+      from = workers |> Enum.map(&(st["crons"][&1.id] || %{})) |> Crons.from(ctx.now, grace)
+
+      case Events.cron_runs(env_id, {from, ctx.now}, ctx.read) do
+        {:ok, runs} ->
+          by = Enum.group_by(runs, & &1.script, &Map.put(&1, :full?, &1.source != "cloudflare"))
+          opts = %{now: ctx.now, grace_ms: grace}
+          st = Enum.reduce(workers, st, &check_crons(&2, &1, by[&1.script] || [], opts))
+          {:ok, states(st, ctx, workers)}
+
+        {:error, _} ->
+          {:error,
+           Error.new(
+             :unavailable,
+             "Ket could not read the stored runs; it checks the schedules again in a minute."
+           )}
+      end
+    end)
+  end
+
+  defp stream("queues", ctx, st) do
+    to = floor_to(ctx.now - @lag_ms, @minute)
+    span = {to - ctx.every_s * 1000, to}
+
+    each(ctx.queues, st, fn {w, q}, st ->
+      with {:ok, series} <- Queues.read(ctx.token, w, q, span), do: write(ctx, st, [{w, series}])
+    end)
+  end
+
+  defp stream("usage", ctx, st) do
+    for(%{kind: "account"} = a <- Workers.monitored(ctx.install), do: a)
+    |> each(st, fn a, st ->
+      known = get_in(st, ["usage", a.id])
+
+      with {:ok, u} <- Usage.read(ctx.token, ctx.install.id, a.id, known, ctx.now),
+           {:ok, st} <- write(ctx, st, [{a, Usage.series(a.id, u)}]),
+           do: {:ok, put_in(st, [Access.key("usage", %{}), a.id], u)}
+    end)
+  end
+
+  @doc "The month's usage of `install`'s accounts (or of `account_id`), asked for now: what `cloudflare_usage.get` shows."
+  @spec usage(Integration.t(), String.t() | nil) :: {:ok, map()} | {:error, Error.t()}
+  def usage(install, account_id) do
+    known = state(install)["usage"] || %{}
+    now = System.system_time(:millisecond)
+
+    with {:ok, api} <- Api.open(install),
+         {:ok, accounts} <- usage_accounts(api, account_id),
+         {:ok, views} <- usages(accounts, &Usage.read(api.token, install.id, &1, known[&1], now)) do
+      p = Usage.pricing()
+      pricing = %{plan: p["plan"], currency: p["currency"], read_on: p["read_on"]}
+
+      {:ok,
+       %{
+         accounts: Enum.reverse(views),
+         approximate: true,
+         pricing: Map.put(pricing, :source, p["source"])
+       }}
+    end
+  end
+
+  defp usages(accounts, read) do
+    Enum.reduce_while(accounts, {:ok, []}, fn a, {:ok, acc} ->
+      case read.(a) do
+        {:ok, u} -> {:cont, {:ok, [Usage.view(a, u) | acc]}}
+        error -> {:halt, error}
+      end
+    end)
+  end
+
+  defp usage_accounts(api, nil), do: {:ok, api.accounts}
+  defp usage_accounts(api, id), do: with({:ok, id} <- Api.account(api, id), do: {:ok, [id]})
+
+  @doc "The Cron Triggers of the tracked workers of `env_id`, from their monitors."
+  @spec crons(String.t()) :: [map()]
+  def crons(env_id) do
+    for {{"worker", account, script}, %{state: state} = m} when state != "retired" <-
+          Monitors.index(env_id),
+        c <- m.platform_ref["crons"] || [],
+        do: Map.merge(cron_view(c), %{script: script, account_id: account, monitor_id: m.id})
+  end
+
+  defp crons(st, w), do: get_in(st, ["workers", w.id, "crons"]) || []
+
+  defp check_crons(st, w, runs, opts) do
+    opts = Map.put(opts, :sampled?, sampled?(st, w))
+    new = Crons.check(get_in(st, ["crons", w.id]), crons(st, w), runs, opts)
+    put_in(st, [Access.key("crons", %{}), w.id], new)
+  end
+
+  # by Cloudflare, or by the destination in Ket
+  defp sampled?(st, w) do
+    get_in(st, ["workers", w.id, "sampled"]) == true or
+      Repo.exists?(from(d in Destination, where: d.env_id == ^w.env_id and d.sample_ratio < 1.0))
+  end
+
   defp scripts_of(ctx, st, account, workers) do
     path = ["accounts", account, "workers", "scripts"]
 
     with {:ok, rows, _} <-
            Client.request(ctx.token, "GET", path, permission: permission(:scripts_read)) do
       found = for %{"id" => name} = row <- List.wrap(rows), into: %{}, do: {name, row}
+      st = Enum.reduce(workers, st, &present(&2, &1, found, ctx.now))
 
-      {:ok, workers |> Enum.reduce(st, &present(&2, &1, found, ctx.now)) |> states(ctx, workers)}
+      {st, error} =
+        for(w <- workers, row = found[w.script], stale?(ctx, st, w, row), do: {w, row})
+        |> each(st, fn {w, row}, st -> details(ctx, st, w, row) end)
+
+      {st, error} = queues_of(st, ctx, account, error)
+      st = states(st, ctx, workers)
+      if error, do: {:error, error, st}, else: {:ok, st}
+    end
+  end
+
+  # its deployments or schedules may have changed since they were read
+  defp stale?(ctx, st, w, row) do
+    case get_in(st, ["workers", w.id, "read"]) do
+      [at, modified_on] -> modified_on != row["modified_on"] or ctx.now - at >= @reread_ms
+      _ -> true
+    end
+  end
+
+  defp details(ctx, st, w, row) do
+    path = ["accounts", w.account, "workers", "scripts", w.script]
+    opts = [permission: permission(:scripts_read)]
+
+    with {:ok, deployments, _} <- Client.request(ctx.token, "GET", path ++ ["deployments"], opts),
+         {:ok, schedules, _} <- Client.request(ctx.token, "GET", path ++ ["schedules"], opts) do
+      known = st["workers"][w.id]
+      # without an answer it is the one known
+      d = Deploys.active(deployments) || %{id: known["deployment"], version: known["version"]}
+      if known["deployment"] not in [nil, d.id], do: deployed(ctx, w, d, known["version"])
+
+      entry =
+        Map.merge(known, %{
+          "read" => [ctx.now, row["modified_on"]],
+          "deployment" => d.id,
+          "version" => d.version || known["version"],
+          "crons" => for(%{"cron" => c} <- List.wrap((schedules || %{})["schedules"]), do: c),
+          "sampled" => sampled_export?(row["observability"])
+        })
+
+      {:ok, put_in(st, ["workers", w.id], entry)}
+    end
+  end
+
+  defp deployed(ctx, w, deployment, previous) do
+    Deploys.changed(ctx.install, w, deployment, previous)
+
+    WorkerExports.recheck(%{
+      token: ctx.token,
+      install_id: ctx.install.id,
+      accounts: ctx.install.config["account_ids"] || []
+    })
+  end
+
+  # every signal the worker exports is sampled at Cloudflare, so a run may be missing for that reason alone
+  defp sampled_export?(block) do
+    block = Observability.normal(block)
+
+    rates =
+      for s <- Observability.signals(),
+          %{"enabled" => true, "destinations" => [_ | _]} = section <- [block[s]],
+          do: section["head_sampling_rate"] || 1
+
+    rates != [] and Enum.all?(rates, &(&1 < 1))
+  end
+
+  # a token without the permission, or an account without Queues, has no queue series; the stream says why
+  defp queues_of(st, ctx, account, error) do
+    with false <- limited?(error),
+         {:ok, queues} <- Queues.list(ctx.token, account) do
+      st = put_in(st, [Access.key("queues", %{}), account], queues)
+      {mark(st, "queues", nil, nil), error}
+    else
+      true -> {st, error}
+      {:error, e} -> {mark(st, "queues", nil, e.message), if(limited?(e), do: e, else: error)}
     end
   end
 
@@ -465,7 +720,12 @@ defmodule Ket.Cloudflare.Poller do
     # a worker that was never seen counts from now: it retires a day later, not at once
     entry =
       if row,
-        do: %{"present" => true, "seen" => now, "modified_on" => row["modified_on"]},
+        do:
+          Map.merge(known, %{
+            "present" => true,
+            "seen" => now,
+            "modified_on" => row["modified_on"]
+          }),
         else: Map.merge(known, %{"present" => false, "seen" => known["seen"] || now})
 
     put_in(st, [Access.key("workers", %{}), w.id], entry)
@@ -497,12 +757,15 @@ defmodule Ket.Cloudflare.Poller do
 
   defp follow(ctx, st, index, w, known) do
     with {:ok, m} <- Monitors.ensure(index, w, ctx.install) do
-      m =
-        if known["modified_on"],
-          do: Monitors.put_ref(m, %{"modified_on" => known["modified_on"]}),
-          else: m
+      ref = for k <- ~w(modified_on version), v = known[k], into: %{}, do: {k, v}
+      crons = cron_views(st, w)
+      # one that lost its last trigger shows none
+      ref = if crons != [] or m.platform_ref["crons"], do: Map.put(ref, "crons", crons), else: ref
+      m = Monitors.put_ref(m, ref)
 
       facts = %{
+        # of the triggers it still has
+        late: (st["crons"][w.id] || %{}) |> Map.take(crons(st, w)) |> Crons.late(),
         present: known["present"],
         seen_ms: known["seen"],
         ratio: ratio(st, w),
@@ -510,6 +773,13 @@ defmodule Ket.Cloudflare.Poller do
       }
 
       Monitors.follow(m, facts, ctx.now)
+    end
+  end
+
+  defp cron_views(st, w) do
+    case crons(st, w) do
+      [] -> []
+      crons -> Crons.view(crons, get_in(st, ["crons", w.id]), %{sampled?: sampled?(st, w)})
     end
   end
 
@@ -568,18 +838,19 @@ defmodule Ket.Cloudflare.Poller do
       case Monitors.ensure(index, item, ctx.install) do
         # a disabled monitor's data is refused, as from an agent
         {:ok, %Monitor{enabled: false}} -> {:cont, :ok}
-        {:ok, m} -> store(ctx, item, zone_online(m, item), series)
+        {:ok, m} -> store(ctx, item, running(m, item), series)
         {:error, e} -> {:halt, {:error, error(e)}}
       end
     end)
   end
 
-  defp zone_online(m, %{kind: "zone"}) do
+  # a worker's state has its own rules (`states/3`)
+  defp running(m, %{kind: "worker"}), do: m
+
+  defp running(m, _zone_or_account) do
     {:ok, m} = Ket.Krm.set_state(m, "online", "cloudflare: running")
     m
   end
-
-  defp zone_online(m, _), do: m
 
   defp store(ctx, item, m, series) do
     {entries, stats} = Ingest.samples(m, items(m, series), ctx.now)
@@ -642,7 +913,7 @@ defmodule Ket.Cloudflare.Poller do
   defp drop(st, ids) do
     st = Map.replace(st, "acc", Map.drop(st["acc"] || %{}, Enum.map(ids, &("worker:" <> &1))))
 
-    Enum.reduce(~w(live workers backfill), st, fn key, st ->
+    Enum.reduce(~w(live workers backfill crons), st, fn key, st ->
       Map.replace(st, key, Map.drop(st[key] || %{}, ids))
     end)
   end
@@ -737,6 +1008,7 @@ defmodule Ket.Cloudflare.Poller do
         {key, series} -> series == %{} or {"zone", zone_id(key)} not in tracked
       end)
 
+    ours = if look = stored["look"], do: Map.put(ours, "look", look), else: ours
     ours |> Map.put("backfill", backfills(stored, tracked, start, ours)) |> Map.put("acc", acc)
   end
 
@@ -786,6 +1058,8 @@ defmodule Ket.Cloudflare.Poller do
         planned: planned |> Enum.sum() |> Kernel.*(1.0) |> Float.round(1)
       },
       streams: Enum.map(specs, &stream_view(&1, st)),
+      # no stream while Cloudflare refuses the list of queues, so the reason is here
+      queues_error: get_in(st, ["streams", "queues", "error"]),
       backfill_error: get_in(st, ["streams", "backfill", "error"]),
       workers: views(ctx.workers, st),
       zones: views(ctx.zones, st)
@@ -838,12 +1112,22 @@ defmodule Ket.Cloudflare.Poller do
       present: known["present"],
       last_seen_at: iso(known["seen"]),
       modified_on: known["modified_on"],
+      version: known["version"],
+      crons: Enum.map(cron_views(st, w), &cron_view/1),
       error_ratio: ratio(st, w),
       error_ratio_limit: w.error_ratio,
       watermark: iso(get_in(st, ["wm", w.account])),
       backfill: backfill_view(get_in(st, ["backfill", w.id]), get_in(st, ["live", w.id]))
     })
   end
+
+  defp cron_view(c),
+    do: %{
+      cron: c["cron"],
+      status: c["status"],
+      last_run_at: iso(c["last_run_at"]),
+      missed: Enum.map(c["missed"], &iso/1)
+    }
 
   defp monitor_view(nil), do: %{monitor_id: nil, monitor: nil, state: nil}
   defp monitor_view(m), do: %{monitor_id: m.id, monitor: m.name, state: m.state}

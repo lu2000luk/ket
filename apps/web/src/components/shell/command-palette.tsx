@@ -25,6 +25,7 @@ import { OPS } from "@/lib/api/ops.gen";
 import { t } from "@/lib/i18n";
 import { NAV_ITEMS } from "@/lib/nav";
 import { usePageActionList } from "@/lib/page-actions";
+import { bareRay, idKind, isRay, normalizeId } from "@/lib/requests";
 import { SCRATCH_PERMISSION } from "@/lib/scratchpad";
 import { can, envSwitch, type MeEnv } from "@/lib/session";
 import { setTheme } from "@/lib/theme";
@@ -303,7 +304,29 @@ export function CommandPalette({
       { id: "act:logout", label: t("user.logout"), run: () => go("/logout") },
     );
 
+    // a pasted request, trace or Cloudflare ray id opens its request; a Worker's log lines name the ray
+    const id = q.trim();
+    const ids: PaletteItem[] = [];
+    if (
+      base &&
+      can(project, "analytics:read") &&
+      (isRay(id) || /request|trace/.test(idKind(id) ?? ""))
+    ) {
+      ids.push({
+        id: "id:request",
+        label: t("palette.request_id", { id }),
+        run: () => go(`${base}/requests/${encodeURIComponent(normalizeId(id))}`),
+      });
+      if (isRay(id))
+        ids.push({
+          id: "id:logs",
+          label: t("palette.ray_logs", { id }),
+          run: () => go(`${base}/logs?q=${bareRay(id)}`),
+        });
+    }
+
     const out: PaletteGroup[] = [
+      { value: t("palette.request"), items: ids },
       { value: t("palette.page"), items: page },
       { value: t("palette.navigation"), items: nav },
       { value: t("palette.entities"), items: entities },

@@ -84,6 +84,14 @@ const railway: Ket.RailwayHooksApi;
 
 Type: [`Ket.RailwayHooksApi`](railway.md#railwayhooksapi).
 
+### `cloudflare`
+
+```ts
+const cloudflare: Ket.CloudflareHooksApi;
+```
+
+Type: [`Ket.CloudflareHooksApi`](cloudflare.md#cloudflarehooksapi).
+
 ### `ai`
 
 ```ts

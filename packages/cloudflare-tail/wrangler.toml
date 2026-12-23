@@ -1,0 +1,6 @@
+name = "ket-tail"
+main = "src/tail_worker.ts"
+compatibility_date = "2026-12-01"
+
+[vars]
+KET_URL = "https://ket.example.com/otlp/v1/logs"

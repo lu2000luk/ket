@@ -101,7 +101,7 @@ end
 
 defmodule Ket.Ops.Cloudflare.Remove do
   @moduledoc "Op `cloudflare.remove` (28 §8.4): \"Remove from Cloudflare\"."
-  alias Ket.Cloudflare.{Destinations, Remote, WorkerExports}
+  alias Ket.Cloudflare.{Destinations, LogpushJobs, Remote, WorkerExports, ZoneTracing}
   alias Ket.Ops.Cloudflare.Schemas, as: S
   alias Ket.Ops.Integrations.Schemas, as: I
   alias OpenApiSpex.Schema
@@ -127,11 +127,13 @@ defmodule Ket.Ops.Cloudflare.Remove do
     @item %{
       type: %Schema{
         type: :string,
-        enum: ["worker", "destination"],
-        description: "worker: its export was turned off; destination: it was deleted"
+        enum: ["worker", "destination", "tail_worker", "logpush_job", "zone"],
+        description:
+          "worker: its export was turned off; destination, tail_worker, logpush_job: deleted; zone: its trace " <>
+            "settings are those of before"
       },
       name: S.str("its name at Cloudflare"),
-      account_id: S.nstr("its Cloudflare account")
+      account_id: S.nstr("its Cloudflare account; null for a zone and a zone's Logpush job")
     }
 
     OpenApiSpex.schema(%{
@@ -160,9 +162,9 @@ defmodule Ket.Ops.Cloudflare.Remove do
     summary: "Remove from Cloudflare what Ket made there",
     description: """
     Takes back everything Ket created at Cloudflare with one connection: the Workers whose export it turned on get
-    the observability settings they had before (destinations of other services stay), then the destinations it made
-    or adopted are deleted, in Ket too, and their keys revoked. Traces and logs already stored stay, and so does the
-    connection. What fails is listed with the reason and stays as it is, so the call can be repeated. Take the
+    the observability settings they had before (destinations of other services stay), zones their trace settings, then
+    the destinations, Tail Workers and Logpush jobs it made or adopted are deleted, in Ket too, and their keys
+    revoked. Traces and logs already stored stay, and so does the connection. What fails is listed with the reason and stays as it is, so the call can be repeated. Take the
     destination names out of each Worker's Wrangler config too, or its next deploy fails or brings them back. Call
     this before you delete the connection: without its token Ket cannot clean up.
     """,
@@ -199,15 +201,36 @@ defmodule Ket.Ops.Cloudflare.Remove do
           destination(d, done)
         end
 
-      {:ok, Keyword.put(opts, :cloudflare_removed, Enum.map(workers, &worker/1) ++ destinations)}
+      zones =
+        for {name, done} <- ZoneTracing.restore(install), do: item("zone", name, nil, done)
+
+      items = Enum.map(workers, &worker/1) ++ zones ++ destinations ++ jobs(install)
+      {:ok, Keyword.put(opts, :cloudflare_removed, items)}
     end
   end
 
-  defp destination(d, {:ok, requests}),
-    do: %{type: "destination", name: d.name, account_id: d.account_id, requests: requests}
+  defp jobs(install) do
+    for %{mode: :api, cloudflare_job_id: id} = j when id != nil <-
+          LogpushJobs.of_install(install.id) do
+      done =
+        with {:ok, req} <- LogpushJobs.delete_remote(j, install),
+             :ok <- LogpushJobs.delete(j, %{org_id: install.org_id}),
+             do: {:ok, req}
 
-  defp destination(d, {:error, e}),
-    do: %{type: "destination", name: d.name, account_id: d.account_id, error: message(e)}
+      item("logpush_job", j.name, if(j.scope == :account, do: j.scope_id), done)
+    end
+  end
+
+  defp destination(d, done) do
+    type = if d.mode == :tail, do: "tail_worker", else: "destination"
+    item(type, d.name, d.account_id, done)
+  end
+
+  defp item(type, name, account, {:ok, requests}),
+    do: %{type: type, name: name, account_id: account, requests: List.wrap(requests)}
+
+  defp item(type, name, account, {:error, e}),
+    do: %{type: type, name: name, account_id: account, error: message(e)}
 
   defp worker(%{ok: true} = w),
     do: %{type: "worker", name: w.script, account_id: w.account_id, requests: [w.request_id]}

@@ -2,7 +2,8 @@ defmodule Ket.AlertRules.CloudflareDelivery do
   @moduledoc """
   The alert metric `cloudflare.delivery` (28 §9, §15.4, #581): how many Cloudflare deliveries into an environment are
   silent, failing or were taken out of a worker by a deploy (`Ket.Cloudflare.Delivery`), read from the app DB and
-  evaluated by the #232 engine. The filter `state` picks others (`waiting`, `ok`); `kind` is `destination`.
+  evaluated by the #232 engine. The filter `state` picks others (`waiting`, `ok`); `kind` is `destination` or
+  `logpush_job`, whose `signal` is its dataset.
   """
   alias Ket.AlertRules.{Metrics, Rule}
   alias Ket.Cloudflare.Delivery
@@ -25,7 +26,7 @@ defmodule Ket.AlertRules.CloudflareDelivery do
         filters: @labels,
         group_by: @labels,
         description:
-          "Cloudflare destinations that stopped delivering, that Cloudflare reports errors for, or whose export a " <>
+          "Cloudflare destinations and Logpush jobs that stopped delivering, that Cloudflare reports errors for, or whose export a " <>
             "deploy removed (filter state for other states)"
       }
     ]

@@ -1,0 +1,353 @@
+{
+  "resourceLogs": [
+    {
+      "resource": {
+        "attributes": [
+          {
+            "key": "service.name",
+            "value": {
+              "stringValue": "shop-api"
+            }
+          },
+          {
+            "key": "cloud.provider",
+            "value": {
+              "stringValue": "cloudflare"
+            }
+          }
+        ]
+      },
+      "scopeLogs": [
+        {
+          "scope": {
+            "name": "ket-cloudflare-tail"
+          },
+          "logRecords": [
+            {
+              "timeUnixNano": "1793491200010000000",
+              "severityNumber": 9,
+              "severityText": "log",
+              "body": {
+                "stringValue": "cart loaded {\"items\":3}"
+              },
+              "attributes": [
+                {
+                  "key": "cloudflare.script_name",
+                  "value": {
+                    "stringValue": "shop-api"
+                  }
+                },
+                {
+                  "key": "cloudflare.script_version.id",
+                  "value": {
+                    "stringValue": "5a6b7c8d-1111-4222-8333-944445555666"
+                  }
+                },
+                {
+                  "key": "cloudflare.event_type",
+                  "value": {
+                    "stringValue": "fetch"
+                  }
+                },
+                {
+                  "key": "cloudflare.outcome",
+                  "value": {
+                    "stringValue": "exception"
+                  }
+                },
+                {
+                  "key": "cloudflare.ray_id",
+                  "value": {
+                    "stringValue": "8f3a1c2d4e5f6071"
+                  }
+                },
+                {
+                  "key": "http.request.method",
+                  "value": {
+                    "stringValue": "POST"
+                  }
+                },
+                {
+                  "key": "url.full",
+                  "value": {
+                    "stringValue": "https://shop.example.com/cart"
+                  }
+                }
+              ],
+              "traceId": "7b2f9c0d1e3a4b5c6d7e8f9012345678",
+              "spanId": "a1b2c3d4e5f60718"
+            },
+            {
+              "timeUnixNano": "1793491200020000000",
+              "severityNumber": 17,
+              "severityText": "error",
+              "body": {
+                "stringValue": "stock unavailable"
+              },
+              "attributes": [
+                {
+                  "key": "cloudflare.script_name",
+                  "value": {
+                    "stringValue": "shop-api"
+                  }
+                },
+                {
+                  "key": "cloudflare.script_version.id",
+                  "value": {
+                    "stringValue": "5a6b7c8d-1111-4222-8333-944445555666"
+                  }
+                },
+                {
+                  "key": "cloudflare.event_type",
+                  "value": {
+                    "stringValue": "fetch"
+                  }
+                },
+                {
+                  "key": "cloudflare.outcome",
+                  "value": {
+                    "stringValue": "exception"
+                  }
+                },
+                {
+                  "key": "cloudflare.ray_id",
+                  "value": {
+                    "stringValue": "8f3a1c2d4e5f6071"
+                  }
+                },
+                {
+                  "key": "http.request.method",
+                  "value": {
+                    "stringValue": "POST"
+                  }
+                },
+                {
+                  "key": "url.full",
+                  "value": {
+                    "stringValue": "https://shop.example.com/cart"
+                  }
+                }
+              ],
+              "traceId": "7b2f9c0d1e3a4b5c6d7e8f9012345678",
+              "spanId": "a1b2c3d4e5f60718"
+            },
+            {
+              "timeUnixNano": "1793491200031000000",
+              "severityNumber": 17,
+              "severityText": "error",
+              "body": {
+                "stringValue": "TypeError: Cannot read properties of undefined (reading 'id')"
+              },
+              "attributes": [
+                {
+                  "key": "cloudflare.script_name",
+                  "value": {
+                    "stringValue": "shop-api"
+                  }
+                },
+                {
+                  "key": "cloudflare.script_version.id",
+                  "value": {
+                    "stringValue": "5a6b7c8d-1111-4222-8333-944445555666"
+                  }
+                },
+                {
+                  "key": "cloudflare.event_type",
+                  "value": {
+                    "stringValue": "fetch"
+                  }
+                },
+                {
+                  "key": "cloudflare.outcome",
+                  "value": {
+                    "stringValue": "exception"
+                  }
+                },
+                {
+                  "key": "cloudflare.ray_id",
+                  "value": {
+                    "stringValue": "8f3a1c2d4e5f6071"
+                  }
+                },
+                {
+                  "key": "http.request.method",
+                  "value": {
+                    "stringValue": "POST"
+                  }
+                },
+                {
+                  "key": "url.full",
+                  "value": {
+                    "stringValue": "https://shop.example.com/cart"
+                  }
+                },
+                {
+                  "key": "exception.type",
+                  "value": {
+                    "stringValue": "TypeError"
+                  }
+                },
+                {
+                  "key": "exception.message",
+                  "value": {
+                    "stringValue": "Cannot read properties of undefined (reading 'id')"
+                  }
+                },
+                {
+                  "key": "exception.stacktrace",
+                  "value": {
+                    "stringValue": "    at cart (index.js:12:7)\n    at async Object.fetch (index.js:40:3)"
+                  }
+                }
+              ],
+              "eventName": "exception",
+              "traceId": "7b2f9c0d1e3a4b5c6d7e8f9012345678",
+              "spanId": "a1b2c3d4e5f60718"
+            },
+            {
+              "timeUnixNano": "1793491200000000000",
+              "severityNumber": 17,
+              "severityText": "error",
+              "body": {
+                "stringValue": "shop-api fetch exception"
+              },
+              "attributes": [
+                {
+                  "key": "cloudflare.script_name",
+                  "value": {
+                    "stringValue": "shop-api"
+                  }
+                },
+                {
+                  "key": "cloudflare.script_version.id",
+                  "value": {
+                    "stringValue": "5a6b7c8d-1111-4222-8333-944445555666"
+                  }
+                },
+                {
+                  "key": "cloudflare.event_type",
+                  "value": {
+                    "stringValue": "fetch"
+                  }
+                },
+                {
+                  "key": "cloudflare.outcome",
+                  "value": {
+                    "stringValue": "exception"
+                  }
+                },
+                {
+                  "key": "cloudflare.ray_id",
+                  "value": {
+                    "stringValue": "8f3a1c2d4e5f6071"
+                  }
+                },
+                {
+                  "key": "http.request.method",
+                  "value": {
+                    "stringValue": "POST"
+                  }
+                },
+                {
+                  "key": "url.full",
+                  "value": {
+                    "stringValue": "https://shop.example.com/cart"
+                  }
+                },
+                {
+                  "key": "cloudflare.cpu_time_ms",
+                  "value": {
+                    "intValue": "12"
+                  }
+                },
+                {
+                  "key": "cloudflare.wall_time_ms",
+                  "value": {
+                    "doubleValue": 48.5
+                  }
+                },
+                {
+                  "key": "http.response.status_code",
+                  "value": {
+                    "intValue": "500"
+                  }
+                }
+              ],
+              "eventName": "cloudflare.invocation",
+              "traceId": "7b2f9c0d1e3a4b5c6d7e8f9012345678",
+              "spanId": "a1b2c3d4e5f60718"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "resource": {
+        "attributes": [
+          {
+            "key": "service.name",
+            "value": {
+              "stringValue": "image-resizer"
+            }
+          },
+          {
+            "key": "cloud.provider",
+            "value": {
+              "stringValue": "cloudflare"
+            }
+          }
+        ]
+      },
+      "scopeLogs": [
+        {
+          "scope": {
+            "name": "ket-cloudflare-tail"
+          },
+          "logRecords": [
+            {
+              "timeUnixNano": "1793491201000000000",
+              "severityNumber": 9,
+              "severityText": "info",
+              "body": {
+                "stringValue": "image-resizer scheduled ok"
+              },
+              "attributes": [
+                {
+                  "key": "cloudflare.script_name",
+                  "value": {
+                    "stringValue": "image-resizer"
+                  }
+                },
+                {
+                  "key": "cloudflare.event_type",
+                  "value": {
+                    "stringValue": "scheduled"
+                  }
+                },
+                {
+                  "key": "cloudflare.outcome",
+                  "value": {
+                    "stringValue": "ok"
+                  }
+                },
+                {
+                  "key": "faas.cron",
+                  "value": {
+                    "stringValue": "*/5 * * * *"
+                  }
+                },
+                {
+                  "key": "cloudflare.scheduled_time",
+                  "value": {
+                    "intValue": "1793491200000"
+                  }
+                }
+              ],
+              "eventName": "cloudflare.invocation"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

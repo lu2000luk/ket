@@ -27,6 +27,7 @@
       "!server/priv/railway/schema.json",
       "!server/priv/cloudflare/graphql_schema.json",
       "!server/priv/cloudflare/logpush_datasets.json",
+      "!server/priv/cloudflare/tail_worker.js",
       "!deploy/helm/ket/templates",
       "!server/test/support/golden",
       "!bench/fixtures",

@@ -22,17 +22,25 @@ defmodule Ket.Cloudflare.Logpush do
   **Validation and ownership** (§10.2): a body of one line `{"content": "tests"}` is Cloudflare's test upload and one
   of a lone token its ownership file, kept on the job for 10 minutes. Neither writes a row.
 
+  **Events** (`zaraz_events`, only when an admin makes such a job): product events with `source` `import:cloudflare_zaraz`
+  through `Ket.Ingest.ingest_internal/3`. One that Ket's SDK sent too (same user and name within 2 s, 12 §9.4) is left
+  out, and a repeated record has the same event id.
+
+  **Workers in audit logs**: a change of a worker that a connection tracks in this env gets no annotation of its own; the
+  poller reads its deployments at once and annotates those (`Ket.Cloudflare.Deploys`).
+
   **Edge rows** (`http_requests`, and `firewall_events` whose rule ended the request): one with a kept trace of the ray
   id (`Ket.Traces.Edge`) takes the trace's request, user and env (of the same org); the others are written when they are
   an error, a block or a worker failure, or for `edge_mode` `all`, at most `KET_LOGPUSH_EDGE_ROWS_PER_S` per env.
   """
   alias Ket.Annotations
   alias Ket.Cloudflare
-  alias Ket.Cloudflare.{Dedupe, LogpushJob, LogpushJobs, State}
+  alias Ket.Cloudflare.{BoundKey, Dedupe, Deploys, Exceptions, LogpushJob, LogpushJobs, State}
   alias Ket.Cloudflare.Logpush.{Datasets, Mapper}
   alias Ket.Compliance.PII
   alias Ket.{Error, Keys, Tenancy}
   alias Ket.Ingest.{EnvConfig, RateLimit, WAL}
+  alias Ket.Integrations.Imports
   alias Ket.Otel
   alias Ket.Otel.Normalize
   alias Ket.Otel.Settings, as: OtelSettings
@@ -66,7 +74,7 @@ defmodule Ket.Cloudflare.Logpush do
     with {:ok, %{binding: %{"kind" => @binding, "id" => id}} = auth} <-
            Keys.authenticate_bound(token, ip),
          {:ok, job} <- LogpushJobs.fetch(id) do
-      job(auth, job, dataset)
+      with {:ok, _} = ok <- job(auth, job, dataset), :ok <- sender(id, ip), do: ok
     else
       {:error, _} = e ->
         e
@@ -78,6 +86,13 @@ defmodule Ket.Cloudflare.Logpush do
            "This path needs the key of a Logpush job in the Authorization header. cloudflare_logpush.create issues " <>
              "one inside destination_conf."
          )}
+    end
+  end
+
+  defp sender(id, ip) do
+    with {:error, e} <- BoundKey.from_cloudflare(ip) do
+      State.error(id, e.message)
+      {:error, e}
     end
   end
 
@@ -422,6 +437,7 @@ defmodule Ket.Cloudflare.Logpush do
     no_time: "without a usable timestamp",
     no_ray_id: "without a ray id",
     pii_dropped: "dropped by the PII policy",
+    event_refused: "refused as events (ingest.list_warnings says why)",
     dsr_suppressed: "of erased subjects"
   }
 
@@ -479,17 +495,52 @@ defmodule Ket.Cloudflare.Logpush do
     else
       {records, st} = decode(lines, st)
       {logs, edge, changes, st} = rows(records, st)
+      events = Enum.flat_map(records, &(&1[:events] || []))
 
       # logs last and part by part: no table replaces a log written twice
       with :ok <- append_edge(edge),
-           :ok <- append_logs(logs, st.job, digest) do
+           :ok <- append_logs(logs, st.job, digest),
+           {:ok, st} <- capture(events, st) do
         Dedupe.remember(st.job.id, digest)
+        Exceptions.seen(st.job.env_id, logs, "logpush")
         st = annotate(changes, st)
         {:ok, stat(st, :items, length(logs) + edge_count(edge))}
       else
         {:error, _} -> failed(st, overloaded())
       end
     end
+  end
+
+  @zaraz "import:cloudflare_zaraz"
+
+  defp capture([], st), do: {:ok, st}
+
+  defp capture(events, st) do
+    {events, twins} = Imports.Dedupe.drop(st.job.env_id, Enum.map(events, &event(&1, st.job)))
+    sender = %{type: "imports", ids: List.wrap(st.job.integration_id)}
+    opts = [trust_timestamps: true, source: @zaraz, sender: sender]
+
+    events
+    |> Enum.chunk_every(1_000)
+    |> Enum.reduce_while({:ok, stat(st, :sampled, twins)}, fn chunk, {:ok, st} ->
+      case Ket.Ingest.ingest_internal(st.job.env_id, %{"events" => chunk}, opts) do
+        {:ok, r} ->
+          st = stat(st, :items, r[:accepted] || 0)
+          {:cont, {:ok, bad(st, :event_refused, length(r[:rejected] || []))}}
+
+        error ->
+          {:halt, error}
+      end
+    end)
+  end
+
+  defp event(e, job) do
+    {id, e} = Map.pop!(e, "id")
+    e = Map.put(e, "uuid", Imports.uuid(job.id, id))
+
+    if job.integration_id,
+      do: put_in(e, ["properties", "$import_integration"], job.integration_id),
+      else: e
   end
 
   defp edge_count(edge), do: Enum.sum_by(edge, fn {_, entries} -> length(entries) end)
@@ -603,6 +654,7 @@ defmodule Ket.Cloudflare.Logpush do
     {Enum.map(result.entries, fn {k, c} -> {k, Map.merge(c, marks)} end), st}
   end
 
+  defp bad(st, _reason, 0), do: st
   defp bad(st, reason, n), do: %{st | bad: Map.update(st.bad, reason, n, &(&1 + n))}
 
   defp integration_bin(id) do
@@ -768,11 +820,27 @@ defmodule Ket.Cloudflare.Logpush do
   defp annotate([], st), do: st
 
   defp annotate(changes, st) do
+    changes = tracked(changes, st.job.env_id)
     {take, over} = Enum.split(changes, Cloudflare.setting(:logpush_max_annotations))
     project_id = project_id(st)
     failed = Enum.count(take, &(mark(&1, project_id, st) != :ok))
     counts = %{over: length(over), failed: failed}
     %{st | unmarked: Map.merge(st.unmarked, counts, fn _, a, b -> a + b end)}
+  end
+
+  # the deployment itself becomes the annotation of a worker the poller follows
+  defp tracked(changes, env_id) do
+    case for %{script: s} when is_binary(s) <- changes, uniq: true, do: s do
+      [] ->
+        changes
+
+      scripts ->
+        followed = Deploys.hint(env_id, scripts)
+        Enum.reject(changes, &(&1.script in followed))
+    end
+  rescue
+    # the app DB is away: they are annotated, or counted as failed, one by one
+    _ -> changes
   end
 
   defp project_id(st) do

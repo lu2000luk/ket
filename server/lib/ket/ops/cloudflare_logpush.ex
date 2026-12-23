@@ -55,7 +55,16 @@ defmodule Ket.Ops.CloudflareLogpush.Schemas do
       },
       edge_mode: edge_mode("default errors"),
       annotate: annotate("default #{Enum.join(Mapper.default_groups(), ", ")}"),
-      enabled: C.bool("false: Cloudflare keeps the job but sends nothing (default true)")
+      enabled: C.bool("false: Cloudflare keeps the job but sends nothing (default true)"),
+      silence_after_s: %Schema{
+        type: :integer,
+        minimum: 0,
+        maximum: 604_800,
+        nullable: true,
+        description:
+          "seconds without a delivery after which the job counts as silent; 0 or null = never (default: many datasets " <>
+            "are empty for days)"
+      }
     }
 
   def edge_mode(default),
@@ -104,6 +113,8 @@ defmodule Ket.Ops.CloudflareLogpush.Schemas do
           last_delivery_at: "2027-02-01T10:05:12Z",
           last_error: nil,
           last_error_at: nil,
+          silence_after_s: nil,
+          delivery: %{state: "ok", reason: nil},
           cloudflare: %{last_complete: nil, last_error: nil, error: nil, checked_at: nil},
           counters: %{
             requests: 42,
@@ -128,6 +139,7 @@ defmodule Ket.Ops.CloudflareLogpush.Schemas do
           %{
             verified_at: nil,
             last_delivery_at: nil,
+            delivery: %{state: "waiting", reason: "No data has arrived yet."},
             counters: %{
               requests: 0,
               items: 0,
@@ -209,9 +221,9 @@ defmodule Ket.Ops.CloudflareLogpush.Schemas do
   def attrs(input, opts) do
     input
     |> Ket.Op.params()
-    |> Map.take([:name, :fields, :filter, :sample_rate, :edge_mode, :annotate, :enabled])
+    |> Map.take(Map.keys(settings()))
     |> Map.replace_lazy(:filter, &Jason.encode!/1)
-    |> Map.merge(Ket.Op.nulls(opts, [:filter]))
+    |> Map.merge(Ket.Op.nulls(opts, [:filter, :silence_after_s]))
   end
 
   @doc """
@@ -293,6 +305,20 @@ defmodule Ket.Ops.CloudflareLogpush.Job do
         last_delivery_at: C.nts("the last stored delivery, up to a minute late"),
         last_error: C.nstr("why Ket last refused a delivery or left out some of its records"),
         last_error_at: C.nts("when that was"),
+        delivery: %Schema{
+          type: :object,
+          description: "whether data arrives",
+          properties: %{
+            state: %Schema{
+              type: :string,
+              enum: C.delivery_states() -- ["export_removed"],
+              description:
+                "waiting: nothing arrived yet; silent: nothing for silence_after_s; failing: Cloudflare reports an " <>
+                  "error, or the job is gone there"
+            },
+            reason: C.nstr("why; null when ok")
+          }
+        },
         cloudflare: %Schema{
           type: :object,
           description: "what Cloudflare last said of an api job, read every 5 minutes",

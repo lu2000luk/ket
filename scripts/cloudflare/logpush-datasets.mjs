@@ -10,17 +10,29 @@ const OUT = fileURLToPath(
   new URL("../../server/priv/cloudflare/logpush_datasets.json", import.meta.url),
 );
 
-// #587 maps ai_gateway_events and zaraz_events onto other tables; dlp_forensic_copies holds the matched secrets
-const SKIP = ["ai_gateway_events", "zaraz_events", "dlp_forensic_copies"];
+// this dataset holds the secrets it matched
+const SKIP = ["dlp_forensic_copies"];
 
 // Fields Ket never stores or asks for: request and response bodies, tokens, cookies, raw headers, captured content
 const SECRET =
-  /^(ResourceRequest|ResourceResponse|ActorTokenDetails|NewValue|OldValue|Cookies|Body|Username|Password|AWSVPCFlowJSON|(Upload|Download)MatchedDlpProfileEntries|.*(Query|Payload|Headers|ResponseBody))$/;
+  /^(ResourceRequest|ResourceResponse|ActorTokenDetails|NewValue|OldValue|Cookies|Body|Username|Password|AWSVPCFlowJSON|(Upload|Download)MatchedDlpProfileEntries|.*(Query|Payload|Headers|RequestBody|ResponseBody))$/;
 
-// time: the record's timestamp field; summary: the fields of the log's body; severity: of every record
+// fields: exactly these instead of all but SECRET; time: the record's timestamp field; summary: the fields of the
+// log's body; severity: of every record
 const TABLE = {
   workers_trace_events: { map: "workers", time: "EventTimestampMs" },
   http_requests: { map: "edge", time: "EdgeStartTimestamp" },
+  // the mapper reads the event and the client id out of Body and leaves its cookies and addresses
+  zaraz_events: {
+    map: "zaraz",
+    time: "TimestampStart",
+    fields: ["Body", "EventType", "TimestampStart"],
+  },
+  ai_gateway_events: {
+    map: "ai_gateway",
+    service: "cloudflare-ai-gateway",
+    summary: ["Provider", "Model", "StatusCode"],
+  },
   firewall_events: {
     map: "firewall",
     service: "cloudflare-security",
@@ -124,7 +136,7 @@ for (const scope of ["zone", "account"]) {
     const text = await page(`${scope}/${name}`);
     const all = [...text.matchAll(/^## (\w+)\s*\n+Type: `([^`]+)`/gm)].map((m) => m[1]);
     const t = TABLE[name] ?? {};
-    const fields = all.filter((f) => !SECRET.test(f));
+    const fields = t.fields?.filter((f) => all.includes(f)) ?? all.filter((f) => !SECRET.test(f));
     const time =
       t.time ??
       fields.find((f) => /^(Timestamp|Datetime|DateTime)$/.test(f)) ??

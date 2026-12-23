@@ -1068,6 +1068,26 @@ export const ENV_GROUPS: { group: string; vars: EnvVar[] }[] = [
         "name": "KET_CLOUDFLARE_MAX_TRAFFIC_ZONES",
         "def": "50",
         "help": "zones with traffic metrics per Cloudflare connection (1 to 1000)"
+      },
+      {
+        "name": "KET_CLOUDFLARE_CRASHES",
+        "def": "true",
+        "help": "store uncaught exceptions of Cloudflare Workers as crashes too (true or false)"
+      },
+      {
+        "name": "KET_CLOUDFLARE_CRON_GRACE_S",
+        "def": "600",
+        "help": "seconds a run of a Worker's Cron Trigger may take to reach Ket before it counts as missed (0 to 3600)"
+      },
+      {
+        "name": "KET_CLOUDFLARE_USAGE_EVERY_S",
+        "def": "3600",
+        "help": "seconds between two reads of a Cloudflare account's usage (600 to 86400)"
+      },
+      {
+        "name": "KET_CLOUDFLARE_RESTRICT_IPS",
+        "def": "false",
+        "help": "take the keys of Cloudflare destinations and Logpush jobs only from Cloudflare's published addresses (true or false)"
       }
     ]
   }
