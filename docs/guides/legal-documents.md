@@ -20,6 +20,24 @@ change the company facts. Other roles have no access. Names, emails and phone nu
 
 Customers can ask for a DPA or BAA themselves on a [legal request page](legal-request-page.md).
 
+## In the dashboard
+
+Everything below is under **Privacy & compliance > Legal**:
+
+| Tab | What you do there |
+|---|---|
+| Documents | issue a document from a template or an uploaded PDF, compare versions, see when a fact of your install changed since one was rendered, send it for signature |
+| Templates | write the text in Markdown with completion for variables and signature fields; mistakes are marked in the text, the filled document or its PDF is beside it for any counterparty and language |
+| Signatures | every envelope with its signers and [trail](e-signature.md#the-evidence) |
+| Counterparties | your customers' companies, who signs and who gets notices |
+| Sub-processors, Processing record | what Ket found in your install, your corrections and additions, **Publish and notify** |
+| Policies | the public documents: publish, address, ask for consent again |
+| Request pages, Requests | the [page where customers ask](legal-request-page.md) and what waits for you |
+| Settings | your company, who may sign, the seal, cookies, legal bases, look and texts of the public pages |
+
+A built-in template cannot be edited: **Duplicate to edit** makes your own copy. **Write with AI** in the editor's "…"
+menu lets the [legal helper](#ask-the-legal-helper) draft or change the text; you see the difference before you use it.
+
 ## Issue a DPA for a customer
 
 The examples use the REST API with a personal access token; every call is also an MCP tool and a CLI command.

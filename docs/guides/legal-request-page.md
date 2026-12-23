@@ -10,6 +10,13 @@ fit for that.
 
 ## Set it up
 
+In the dashboard, **Privacy & compliance > Legal > Request pages** creates a page and opens its builder: the documents,
+questions, texts, look and limits on the left, the page as visitors see it on the right, for every step, on desktop and
+phone. The number on **Publish** counts what still stops it; each problem has a **Fix** that opens the right tab. **Requests**
+beside it lists what waits for you, with **Approve** and **Reject**.
+
+With the API:
+
 1. Fill in your company and say who may sign, see [legal documents](legal-documents.md) and
    [e-signature](e-signature.md). `KET_PUBLIC_URL` and an email connection (or `KET_SMTP_URL`) are needed too.
 2. Create the page. Without `documents` it offers the built-in DPA and leaves every request to you:
