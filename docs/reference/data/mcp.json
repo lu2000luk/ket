@@ -40897,7 +40897,7 @@
         "readOnlyHint": true,
         "title": "List the install's subprocessors"
       },
-      "description": "List the install's subprocessors.\n\nGenerates the subprocessor list from the install's configuration, so it cannot drift: the app database,\nClickHouse, Valkey and object storage hosts, the KMS, AI providers and web search providers, webhook\nendpoints, export destinations and audit sinks of the org. Each entry has its host (never a credential or\npath), region when configured, purpose, the personal data that reaches it and where it is configured;\nentries with the same category, name and host are merged. markdown is the same list as a page for your own\nnotice or DPA annex. Hosts you run yourself are infrastructure, not subprocessors.\n\nRisk: read. Permission: compliance:read.\nExample input: {\"org_id\":\"org_01h455vb4pex5vsknk084sn02q\"}",
+      "description": "List the install's subprocessors.\n\nGenerates the subprocessor list from the install's configuration, so it cannot drift: the app database,\nClickHouse, Valkey and object storage hosts, the KMS, the mail server, AI and web search providers,\nintegrations, message channels, CRMs, webhook endpoints, export destinations and audit sinks of the org. Each entry has its host (never a credential or\npath), region when configured, purpose, the personal data that reaches it and where it is configured;\nentries with the same category, name and host are merged. markdown is the same list as a page for your own\nnotice or DPA annex. Hosts you run yourself are infrastructure, not subprocessors.\n\nRisk: read. Permission: compliance:read.\nExample input: {\"org_id\":\"org_01h455vb4pex5vsknk084sn02q\"}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -40916,7 +40916,7 @@
             "items": {
               "properties": {
                 "category": {
-                  "description": "infrastructure, key_management, ai_provider, ai_search, webhook, export_destination or audit_sink",
+                  "description": "infrastructure, key_management, email, ai_provider, ai_search, integration, messaging, crm, webhook, export_destination or audit_sink",
                   "type": [
                     "string",
                     "null"
@@ -40929,8 +40929,22 @@
                     "null"
                   ]
                 },
+                "country": {
+                  "description": "ISO 3166-1 code of the vendor's country, when Ket knows the vendor",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
                 "data": {
                   "description": "the personal data that reaches it",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "dpa_url": {
+                  "description": "the vendor's DPA",
                   "type": [
                     "string",
                     "null"
@@ -40943,9 +40957,23 @@
                     "null"
                   ]
                 },
+                "mechanism": {
+                  "description": "what usually covers a transfer to it: adequacy, sccs, dpf, bcr, derogation",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
                 "name": {
                   "type": [
                     "string",
+                    "null"
+                  ]
+                },
+                "personal": {
+                  "description": "false: no personal data of end users reaches it",
+                  "type": [
+                    "boolean",
                     "null"
                   ]
                 },
@@ -40963,6 +40991,12 @@
                 },
                 "scope": {
                   "description": "org, or the prj_/env_ ids it is configured in",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "since": {
                   "type": [
                     "string",
                     "null"
@@ -135768,6 +135802,80 @@
                     "string",
                     "null"
                   ]
+                },
+                "vendor": {
+                  "description": "the company an install sends data to, as the sub-processor list names it",
+                  "properties": {
+                    "country": {
+                      "description": "ISO 3166-1",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "data": {
+                      "description": "the personal data that reaches it",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "dpa_url": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "hosts": {
+                      "description": "only installs at these domains are this vendor's; empty: all",
+                      "items": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "type": [
+                        "array",
+                        "null"
+                      ]
+                    },
+                    "location": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "mechanism": {
+                      "description": "what usually covers a transfer to it, e.g. sccs",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "name": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "personal": {
+                      "description": "false: no end-user data reaches it",
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "purpose": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "type": [
+                    "object",
+                    "null"
+                  ]
                 }
               },
               "type": [
@@ -139853,7 +139961,7 @@
         "readOnlyHint": false,
         "title": "Archive a legal document"
       },
-      "description": "Archive a legal document.\n\nTakes a legal document out of the lists and stops its reminder. Its versions and PDFs are kept and can still be read and downloaded. Refused while it is out for signature.\n\nRisk: write. Permission: legal:write.\nExample input: {\"id\":\"DPA-2026-0001\",\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\"}",
+      "description": "Archive a legal document.\n\nTakes a legal document out of the lists and stops its reminder. Its versions and PDFs are kept and can still be read and downloaded. Refused while it is out for signature or public (legal_documents.unpublish).\n\nRisk: write. Permission: legal:write.\nExample input: {\"id\":\"DPA-2026-0001\",\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\"}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -139928,6 +140036,13 @@
               "null"
             ]
           },
+          "facts_changed": {
+            "description": "the install changed since the published version, in something its text prints (legal_facts.diff); only legal_documents.list and .get check it, null elsewhere",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "id": {
             "description": "`lgd_` id",
             "type": [
@@ -139970,14 +140085,42 @@
               "null"
             ]
           },
+          "public_url": {
+            "description": "its public address while it is published",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "published_at": {
+            "description": "",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "published_version": {
+            "description": "the version its public address shows; null: not public",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
           "renewal_days": {
             "type": [
               "number",
               "null"
             ]
           },
+          "slug": {
+            "description": "the last part of its public address",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "status": {
-            "description": "draft: changed since its last render; ready: its current version matches its data",
+            "description": "draft: changed since its last render; ready: its current version matches its data; published: that version is public",
             "type": [
               "string",
               "null"
@@ -140032,6 +140175,13 @@
           "vars": {
             "type": [
               "object",
+              "null"
+            ]
+          },
+          "void_reason": {
+            "description": "why it is void",
+            "type": [
+              "string",
               "null"
             ]
           }
@@ -140161,6 +140311,10 @@
                 "maxLength": 300,
                 "minLength": 1,
                 "type": "string"
+              },
+              "notices": {
+                "description": "tell its contacts about sub-processor changes while it has a DPA (default true)",
+                "type": "boolean"
               },
               "registration_number": {
                 "description": "company register number",
@@ -140318,6 +140472,13 @@
                   "null"
                 ]
               },
+              "facts_changed": {
+                "description": "the install changed since the published version, in something its text prints (legal_facts.diff); only legal_documents.list and .get check it, null elsewhere",
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
               "id": {
                 "description": "`lgd_` id",
                 "type": [
@@ -140360,14 +140521,42 @@
                   "null"
                 ]
               },
+              "public_url": {
+                "description": "its public address while it is published",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "published_at": {
+                "description": "",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "published_version": {
+                "description": "the version its public address shows; null: not public",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
               "renewal_days": {
                 "type": [
                   "number",
                   "null"
                 ]
               },
+              "slug": {
+                "description": "the last part of its public address",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
               "status": {
-                "description": "draft: changed since its last render; ready: its current version matches its data",
+                "description": "draft: changed since its last render; ready: its current version matches its data; published: that version is public",
                 "type": [
                   "string",
                   "null"
@@ -140422,6 +140611,13 @@
               "vars": {
                 "type": [
                   "object",
+                  "null"
+                ]
+              },
+              "void_reason": {
+                "description": "why it is void",
+                "type": [
+                  "string",
                   "null"
                 ]
               }
@@ -140482,10 +140678,24 @@
                   "null"
                 ]
               },
+              "notice": {
+                "description": "the sub-processor notice sent with it: changes, effective_at, note, recipients, sent_at",
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
               "pages": {
                 "description": "null for an uploaded PDF",
                 "type": [
                   "number",
+                  "null"
+                ]
+              },
+              "published_at": {
+                "description": "when it first went public",
+                "type": [
+                  "string",
                   "null"
                 ]
               },
@@ -140674,6 +140884,13 @@
                   "null"
                 ]
               },
+              "facts_changed": {
+                "description": "the install changed since the published version, in something its text prints (legal_facts.diff); only legal_documents.list and .get check it, null elsewhere",
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
               "id": {
                 "description": "`lgd_` id",
                 "type": [
@@ -140716,14 +140933,42 @@
                   "null"
                 ]
               },
+              "public_url": {
+                "description": "its public address while it is published",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "published_at": {
+                "description": "",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "published_version": {
+                "description": "the version its public address shows; null: not public",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
               "renewal_days": {
                 "type": [
                   "number",
                   "null"
                 ]
               },
+              "slug": {
+                "description": "the last part of its public address",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
               "status": {
-                "description": "draft: changed since its last render; ready: its current version matches its data",
+                "description": "draft: changed since its last render; ready: its current version matches its data; published: that version is public",
                 "type": [
                   "string",
                   "null"
@@ -140778,6 +141023,13 @@
               "vars": {
                 "type": [
                   "object",
+                  "null"
+                ]
+              },
+              "void_reason": {
+                "description": "why it is void",
+                "type": [
+                  "string",
                   "null"
                 ]
               }
@@ -140838,10 +141090,24 @@
                   "null"
                 ]
               },
+              "notice": {
+                "description": "the sub-processor notice sent with it: changes, effective_at, note, recipients, sent_at",
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
               "pages": {
                 "description": "null for an uploaded PDF",
                 "type": [
                   "number",
+                  "null"
+                ]
+              },
+              "published_at": {
+                "description": "when it first went public",
+                "type": [
+                  "string",
                   "null"
                 ]
               },
@@ -141167,7 +141433,7 @@
         "readOnlyHint": true,
         "title": "Get a legal document"
       },
-      "description": "Get a legal document.\n\nReturns a legal document with one version of it (the current one by default): its text as Markdown and safe HTML,\nthe SHA-256 of its PDF and the boxes of its signature tags. version is null before the first render\n(legal_documents.render). Without pii:read the names and emails of the party's people read as •••. The PDF itself\ncomes from legal_documents.download.\n\nRisk: read. Permission: legal:read.\nExample input: {\"id\":\"lgd_01h455vb4pex5vsknk084sn02q\",\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\"}",
+      "description": "Get a legal document.\n\nReturns a legal document with one version of it (the current one by default): its text as Markdown and safe HTML,\nthe SHA-256 of its PDF and the boxes of its signature tags. version is null before the first render\n(legal_documents.render). facts_changes lists what the install does differently since the published version was\nrendered. Without pii:read the names and emails of the party's people read as •••. The PDF itself\ncomes from legal_documents.download.\n\nRisk: read. Permission: legal:read.\nExample input: {\"id\":\"lgd_01h455vb4pex5vsknk084sn02q\",\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\"}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -141244,6 +141510,13 @@
                   "null"
                 ]
               },
+              "facts_changed": {
+                "description": "the install changed since the published version, in something its text prints (legal_facts.diff); only legal_documents.list and .get check it, null elsewhere",
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
               "id": {
                 "description": "`lgd_` id",
                 "type": [
@@ -141286,14 +141559,42 @@
                   "null"
                 ]
               },
+              "public_url": {
+                "description": "its public address while it is published",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "published_at": {
+                "description": "",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "published_version": {
+                "description": "the version its public address shows; null: not public",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
               "renewal_days": {
                 "type": [
                   "number",
                   "null"
                 ]
               },
+              "slug": {
+                "description": "the last part of its public address",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
               "status": {
-                "description": "draft: changed since its last render; ready: its current version matches its data",
+                "description": "draft: changed since its last render; ready: its current version matches its data; published: that version is public",
                 "type": [
                   "string",
                   "null"
@@ -141350,10 +141651,65 @@
                   "object",
                   "null"
                 ]
+              },
+              "void_reason": {
+                "description": "why it is void",
+                "type": [
+                  "string",
+                  "null"
+                ]
               }
             },
             "type": [
               "object",
+              "null"
+            ]
+          },
+          "facts_changes": {
+            "description": "what the install does differently since the published version was rendered, in the parts its text prints",
+            "items": {
+              "properties": {
+                "after": {
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "before": {
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "change": {
+                  "description": "",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "item": {
+                  "description": "the entry, e.g. a subprocessor's category and name",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "section": {
+                  "description": "the generated.* section, e.g. subprocessors",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
               "null"
             ]
           },
@@ -141482,10 +141838,24 @@
                   "null"
                 ]
               },
+              "notice": {
+                "description": "the sub-processor notice sent with it: changes, effective_at, note, recipients, sent_at",
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
               "pages": {
                 "description": "null for an uploaded PDF",
                 "type": [
                   "number",
+                  "null"
+                ]
+              },
+              "published_at": {
+                "description": "when it first went public",
+                "type": [
+                  "string",
                   "null"
                 ]
               },
@@ -141677,6 +142047,13 @@
                     "null"
                   ]
                 },
+                "facts_changed": {
+                  "description": "the install changed since the published version, in something its text prints (legal_facts.diff); only legal_documents.list and .get check it, null elsewhere",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
                 "id": {
                   "description": "`lgd_` id",
                   "type": [
@@ -141719,14 +142096,42 @@
                     "null"
                   ]
                 },
+                "public_url": {
+                  "description": "its public address while it is published",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "published_at": {
+                  "description": "",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "published_version": {
+                  "description": "the version its public address shows; null: not public",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
                 "renewal_days": {
                   "type": [
                     "number",
                     "null"
                   ]
                 },
+                "slug": {
+                  "description": "the last part of its public address",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
                 "status": {
-                  "description": "draft: changed since its last render; ready: its current version matches its data",
+                  "description": "draft: changed since its last render; ready: its current version matches its data; published: that version is public",
                   "type": [
                     "string",
                     "null"
@@ -141783,6 +142188,13 @@
                     "object",
                     "null"
                   ]
+                },
+                "void_reason": {
+                  "description": "why it is void",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 }
               },
               "type": [
@@ -141806,6 +142218,558 @@
         "type": "object"
       },
       "title": "List legal documents"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "legal_documents.public_url",
+        "io.ket/permission": "legal:read",
+        "io.ket/risk": "read",
+        "io.ket/toolset": "legal"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Get the public addresses of a legal document"
+      },
+      "description": "Get the public addresses of a legal document.\n\nReturns where a published document is served: the page, the exact version, Markdown, JSON and PDF, its languages, and snippets for a site that embeds it. Fails for a document that is not published.\n\nRisk: read. Permission: legal:read.\nExample input: {\"id\":\"SUB-2026-0001\",\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "document id (`lgd_...`) or number, e.g. `DPA-2026-0001`",
+            "type": "string"
+          },
+          "project_id": {
+            "description": "Project id (`prj_...`)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "id"
+        ],
+        "type": "object"
+      },
+      "name": "legal_documents_public_url",
+      "outputSchema": {
+        "properties": {
+          "json_url": {
+            "description": "text, HTML, versions and changes, readable from any site",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "languages": {
+            "items": {
+              "properties": {
+                "locale": {
+                  "description": "",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "url": {
+                  "description": "",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "markdown_url": {
+            "description": "",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pdf_url": {
+            "description": "",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "snippets": {
+            "description": "code for a site that shows the document itself",
+            "properties": {
+              "fetch": {
+                "description": "",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "iframe": {
+                "description": "",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "link": {
+                "description": "",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "subscribe_url": {
+            "description": "sub-processor documents: the sign-up for change notices",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "url": {
+            "description": "the page; it always shows the published version",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version_url": {
+            "description": "the page of exactly this version",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Get the public addresses of a legal document"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "legal_documents.publish",
+        "io.ket/permission": "legal:admin",
+        "io.ket/risk": "write",
+        "io.ket/toolset": "legal"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Publish a legal document"
+      },
+      "description": "Publish a legal document.\n\nPuts the current version of a policy or record at its public address /p/v1/legal/<org>/<project>/<slug>: a page\nwithout JavaScript, plus .md, .json and .pdf. Versions published before stay readable under /v/<n> and in the\nchangelog. The document must be rendered (status ready). For a privacy or cookie policy, reprompt: true asks visitors\nfor consent again. A sub-processor document whose list changed is better published with\nsubprocessors.publish_notice, which also tells the customers.\n\nRisk: write. Permission: legal:admin.\nExample input: {\"id\":\"PRIV-2026-0001\",\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\",\"reprompt\":true}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "confirmation_id": {
+            "description": "`prp_` id of an approved proposal: repeats a call that answered confirmation_required",
+            "type": "string"
+          },
+          "env_ids": {
+            "description": "environments (id or slug) whose banner changes; default: the document's",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 50,
+            "type": "array"
+          },
+          "id": {
+            "description": "document id (`lgd_...`) or number, e.g. `DPA-2026-0001`",
+            "type": "string"
+          },
+          "note": {
+            "description": "what changed, for the public changelog",
+            "maxLength": 500,
+            "type": "string"
+          },
+          "project_id": {
+            "description": "Project id (`prj_...`)",
+            "type": "string"
+          },
+          "reprompt": {
+            "description": "privacy and cookie policies: ask every visitor for consent again (sets the cookie banner's policy_version). Leave false for a change of wording",
+            "type": "boolean"
+          },
+          "set_banner_link": {
+            "description": "privacy and cookie policies: link the banner to this address (default true)",
+            "type": "boolean"
+          },
+          "slug": {
+            "description": "the last part of the address (default: the one it had, else privacy, cookies, terms, subprocessors, ropa); documents with the same slug and another locale are the languages of one page",
+            "maxLength": 80,
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "id"
+        ],
+        "type": "object"
+      },
+      "name": "legal_documents_publish",
+      "outputSchema": {
+        "properties": {
+          "banner_env_ids": {
+            "description": "environments whose cookie banner changed",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "document": {
+            "properties": {
+              "audience": {
+                "description": "customer: signed with a party; own: the owner's records; public: a policy to publish",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "created_at": {
+                "description": "",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "created_by": {
+                "description": "",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "current_version": {
+                "description": "0: never rendered",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "effective_at": {
+                "description": "",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "env_id": {
+                "description": "the environment its facts and repo template come from",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "expires_at": {
+                "description": "",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "facts_changed": {
+                "description": "the install changed since the published version, in something its text prints (legal_facts.diff); only legal_documents.list and .get check it, null elsewhere",
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "id": {
+                "description": "`lgd_` id",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "locale": {
+                "description": "",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "number": {
+                "description": "unique in the project",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "party_id": {
+                "description": "",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "party_name": {
+                "description": "the party's legal name",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "project_id": {
+                "description": "",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "public_url": {
+                "description": "its public address while it is published",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "published_at": {
+                "description": "",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "published_version": {
+                "description": "the version its public address shows; null: not public",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "renewal_days": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "slug": {
+                "description": "the last part of its public address",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "status": {
+                "description": "draft: changed since its last render; ready: its current version matches its data; published: that version is public",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "tags": {
+                "items": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "template_id": {
+                "description": "null: an uploaded PDF",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "template_version": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "title": {
+                "description": "",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "type": {
+                "description": "what kind of document",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "updated_at": {
+                "description": "",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "vars": {
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "void_reason": {
+                "description": "why it is void",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "the document's id",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "url": {
+            "description": "the public address",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "properties": {
+              "bytes": {
+                "description": "size of the PDF",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "created_at": {
+                "description": "",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "created_by": {
+                "description": "",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "id": {
+                "description": "`ldv_` id",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "locale": {
+                "description": "",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "note": {
+                "description": "what changed",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "notice": {
+                "description": "the sub-processor notice sent with it: changes, effective_at, note, recipients, sent_at",
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "pages": {
+                "description": "null for an uploaded PDF",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "published_at": {
+                "description": "when it first went public",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "sha256": {
+                "description": "SHA-256 of the PDF, lower-case hex",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "source": {
+                "description": "",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "template_version": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "version": {
+                "description": "",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "warning": {
+            "description": "something to do next, e.g. customers were not told of a change",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Publish a legal document"
     },
     {
       "_meta": {
@@ -141904,6 +142868,13 @@
                   "null"
                 ]
               },
+              "facts_changed": {
+                "description": "the install changed since the published version, in something its text prints (legal_facts.diff); only legal_documents.list and .get check it, null elsewhere",
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
               "id": {
                 "description": "`lgd_` id",
                 "type": [
@@ -141946,14 +142917,42 @@
                   "null"
                 ]
               },
+              "public_url": {
+                "description": "its public address while it is published",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "published_at": {
+                "description": "",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "published_version": {
+                "description": "the version its public address shows; null: not public",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
               "renewal_days": {
                 "type": [
                   "number",
                   "null"
                 ]
               },
+              "slug": {
+                "description": "the last part of its public address",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
               "status": {
-                "description": "draft: changed since its last render; ready: its current version matches its data",
+                "description": "draft: changed since its last render; ready: its current version matches its data; published: that version is public",
                 "type": [
                   "string",
                   "null"
@@ -142008,6 +143007,13 @@
               "vars": {
                 "type": [
                   "object",
+                  "null"
+                ]
+              },
+              "void_reason": {
+                "description": "why it is void",
+                "type": [
+                  "string",
                   "null"
                 ]
               }
@@ -142068,10 +143074,24 @@
                   "null"
                 ]
               },
+              "notice": {
+                "description": "the sub-processor notice sent with it: changes, effective_at, note, recipients, sent_at",
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
               "pages": {
                 "description": "null for an uploaded PDF",
                 "type": [
                   "number",
+                  "null"
+                ]
+              },
+              "published_at": {
+                "description": "when it first went public",
+                "type": [
+                  "string",
                   "null"
                 ]
               },
@@ -142116,6 +143136,250 @@
     {
       "_meta": {
         "io.ket/core": false,
+        "io.ket/op": "legal_documents.unpublish",
+        "io.ket/permission": "legal:admin",
+        "io.ket/risk": "write",
+        "io.ket/toolset": "legal"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Take a published legal document down"
+      },
+      "description": "Take a published legal document down.\n\nRemoves a document from its public address: the page, its files and every earlier version answer 404 until it is published again. The versions stay in Ket. A link the cookie banner has to it is not removed: change it with consent_configs.update.\n\nRisk: write. Permission: legal:admin.\nExample input: {\"id\":\"PRIV-2026-0001\",\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "confirmation_id": {
+            "description": "`prp_` id of an approved proposal: repeats a call that answered confirmation_required",
+            "type": "string"
+          },
+          "id": {
+            "description": "document id (`lgd_...`) or number, e.g. `DPA-2026-0001`",
+            "type": "string"
+          },
+          "project_id": {
+            "description": "Project id (`prj_...`)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "id"
+        ],
+        "type": "object"
+      },
+      "name": "legal_documents_unpublish",
+      "outputSchema": {
+        "properties": {
+          "audience": {
+            "description": "customer: signed with a party; own: the owner's records; public: a policy to publish",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "description": "",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_by": {
+            "description": "",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "current_version": {
+            "description": "0: never rendered",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "effective_at": {
+            "description": "",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "env_id": {
+            "description": "the environment its facts and repo template come from",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expires_at": {
+            "description": "",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "facts_changed": {
+            "description": "the install changed since the published version, in something its text prints (legal_facts.diff); only legal_documents.list and .get check it, null elsewhere",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "`lgd_` id",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "locale": {
+            "description": "",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "number": {
+            "description": "unique in the project",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "party_id": {
+            "description": "",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "party_name": {
+            "description": "the party's legal name",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "project_id": {
+            "description": "",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "public_url": {
+            "description": "its public address while it is published",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "published_at": {
+            "description": "",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "published_version": {
+            "description": "the version its public address shows; null: not public",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "renewal_days": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "slug": {
+            "description": "the last part of its public address",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "description": "draft: changed since its last render; ready: its current version matches its data; published: that version is public",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tags": {
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "template_id": {
+            "description": "null: an uploaded PDF",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "template_version": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "title": {
+            "description": "",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "type": {
+            "description": "what kind of document",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updated_at": {
+            "description": "",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "vars": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "void_reason": {
+            "description": "why it is void",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Take a published legal document down"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
         "io.ket/op": "legal_documents.update",
         "io.ket/permission": "legal:write",
         "io.ket/risk": "write",
@@ -142128,7 +143392,7 @@
         "readOnlyHint": false,
         "title": "Change a legal document"
       },
-      "description": "Change a legal document.\n\nChanges a document that is still draft or ready: title, party, vars (merged), locale, dates, reminder, tags, or\nupdate_template to move it to the template's current version (compare with legal_templates.diff). A change that\ntouches the text makes it a draft again: render it to get the next version. Earlier versions stay.\n\nRisk: write. Permission: legal:write.\nExample input: {\"expires_at\":\"2027-12-10\",\"id\":\"lgd_01h455vb4pex5vsknk084sn02q\",\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\",\"renewal_days\":60}",
+      "description": "Change a legal document.\n\nChanges a document that is draft, ready or published: title, party, vars (merged), locale, dates, reminder, tags, or\nupdate_template to move it to the template's current version (compare with legal_templates.diff). A change that\ntouches the text makes it a draft again: render it to get the next version. Earlier versions stay, and a\npublished document's address keeps showing the published version.\n\nRisk: write. Permission: legal:write.\nExample input: {\"expires_at\":\"2027-12-10\",\"id\":\"lgd_01h455vb4pex5vsknk084sn02q\",\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\",\"renewal_days\":60}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -142259,6 +143523,13 @@
               "null"
             ]
           },
+          "facts_changed": {
+            "description": "the install changed since the published version, in something its text prints (legal_facts.diff); only legal_documents.list and .get check it, null elsewhere",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "id": {
             "description": "`lgd_` id",
             "type": [
@@ -142301,14 +143572,42 @@
               "null"
             ]
           },
+          "public_url": {
+            "description": "its public address while it is published",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "published_at": {
+            "description": "",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "published_version": {
+            "description": "the version its public address shows; null: not public",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
           "renewal_days": {
             "type": [
               "number",
               "null"
             ]
           },
+          "slug": {
+            "description": "the last part of its public address",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "status": {
-            "description": "draft: changed since its last render; ready: its current version matches its data",
+            "description": "draft: changed since its last render; ready: its current version matches its data; published: that version is public",
             "type": [
               "string",
               "null"
@@ -142363,6 +143662,13 @@
           "vars": {
             "type": [
               "object",
+              "null"
+            ]
+          },
+          "void_reason": {
+            "description": "why it is void",
+            "type": [
+              "string",
               "null"
             ]
           }
@@ -142470,10 +143776,24 @@
                     "null"
                   ]
                 },
+                "notice": {
+                  "description": "the sub-processor notice sent with it: changes, effective_at, note, recipients, sent_at",
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
                 "pages": {
                   "description": "null for an uploaded PDF",
                   "type": [
                     "number",
+                    "null"
+                  ]
+                },
+                "published_at": {
+                  "description": "when it first went public",
+                  "type": [
+                    "string",
                     "null"
                   ]
                 },
@@ -142519,6 +143839,257 @@
         "type": "object"
       },
       "title": "List a legal document's versions"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "legal_documents.void",
+        "io.ket/permission": "legal:admin",
+        "io.ket/risk": "destructive",
+        "io.ket/toolset": "legal"
+      },
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Void a legal document"
+      },
+      "description": "Void a legal document.\n\nMarks a document void with a reason: it can no longer change, be published or count as an agreement (its party gets no sub-processor notices for it). Text and PDF stay readable. Cannot be undone; take a published one down first with legal_documents.unpublish.\n\nRisk: destructive. Permission: legal:admin.\nExample input: {\"id\":\"DPA-2026-0001\",\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\",\"reason\":\"Issued to the wrong company\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "confirmation_id": {
+            "description": "`prp_` id of an approved proposal: repeats a call that answered confirmation_required",
+            "type": "string"
+          },
+          "id": {
+            "description": "document id (`lgd_...`) or number, e.g. `DPA-2026-0001`",
+            "type": "string"
+          },
+          "project_id": {
+            "description": "Project id (`prj_...`)",
+            "type": "string"
+          },
+          "reason": {
+            "description": "why, kept with the document",
+            "maxLength": 1000,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "id",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "name": "legal_documents_void",
+      "outputSchema": {
+        "properties": {
+          "audience": {
+            "description": "customer: signed with a party; own: the owner's records; public: a policy to publish",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "description": "",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_by": {
+            "description": "",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "current_version": {
+            "description": "0: never rendered",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "effective_at": {
+            "description": "",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "env_id": {
+            "description": "the environment its facts and repo template come from",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expires_at": {
+            "description": "",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "facts_changed": {
+            "description": "the install changed since the published version, in something its text prints (legal_facts.diff); only legal_documents.list and .get check it, null elsewhere",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "`lgd_` id",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "locale": {
+            "description": "",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "number": {
+            "description": "unique in the project",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "party_id": {
+            "description": "",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "party_name": {
+            "description": "the party's legal name",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "project_id": {
+            "description": "",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "public_url": {
+            "description": "its public address while it is published",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "published_at": {
+            "description": "",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "published_version": {
+            "description": "the version its public address shows; null: not public",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "renewal_days": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "slug": {
+            "description": "the last part of its public address",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "description": "draft: changed since its last render; ready: its current version matches its data; published: that version is public",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tags": {
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "template_id": {
+            "description": "null: an uploaded PDF",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "template_version": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "title": {
+            "description": "",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "type": {
+            "description": "what kind of document",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updated_at": {
+            "description": "",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "vars": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "void_reason": {
+            "description": "why it is void",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Void a legal document"
     },
     {
       "_meta": {
@@ -142635,7 +144206,7 @@
         "readOnlyHint": true,
         "title": "Show the facts legal documents are filled from"
       },
-      "description": "Show the facts legal documents are filled from.\n\nReturns what the install does in one environment, as legal templates read it (generated.*): subprocessors, infrastructure, technical and organisational measures (toms), processing, retention, purposes, consent. Each document version stores the snapshot it was rendered from.\n\nRisk: read. Permission: legal:read.\nExample input: {\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\"}",
+      "description": "Show the facts legal documents are filled from.\n\nReturns what the install does in one environment, as legal templates read it (generated.*): subprocessors, infrastructure, transfers outside the EEA, processing activities, technical and organisational measures (toms), processing, retention, purposes, consent, cookies, the data request form. Each document version stores the snapshot it was rendered from.\n\nRisk: read. Permission: legal:read.\nExample input: {\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\"}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -142657,7 +144228,7 @@
       "outputSchema": {
         "properties": {
           "facts": {
-            "description": "the snapshot templates read as generated.*: env, subprocessors, infrastructure, toms, processing, retention, purposes, consent, cookies",
+            "description": "the snapshot templates read as generated.*: env, subprocessors, infrastructure, transfers, activities, toms, processing, retention, purposes, consent, cookies, data_request, notice",
             "type": [
               "object",
               "null"
@@ -142760,6 +144331,10 @@
             "maxLength": 300,
             "minLength": 1,
             "type": "string"
+          },
+          "notices": {
+            "description": "tell its contacts about sub-processor changes while it has a DPA (default true)",
+            "type": "boolean"
           },
           "project_id": {
             "description": "Project id (`prj_...`)",
@@ -142925,6 +144500,13 @@
           },
           "masked": {
             "description": "people are stored but hidden: the caller lacks `pii:read`",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "notices": {
+            "description": "tell its contacts about sub-processor changes while it has a DPA (default true)",
             "type": [
               "boolean",
               "null"
@@ -143147,6 +144729,13 @@
               "null"
             ]
           },
+          "notices": {
+            "description": "tell its contacts about sub-processor changes while it has a DPA (default true)",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "project_id": {
             "description": "",
             "type": [
@@ -143355,6 +144944,13 @@
           },
           "masked": {
             "description": "people are stored but hidden: the caller lacks `pii:read`",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "notices": {
+            "description": "tell its contacts about sub-processor changes while it has a DPA (default true)",
             "type": [
               "boolean",
               "null"
@@ -143597,6 +145193,13 @@
                     "null"
                   ]
                 },
+                "notices": {
+                  "description": "tell its contacts about sub-processor changes while it has a DPA (default true)",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
                 "project_id": {
                   "description": "",
                   "type": [
@@ -143787,6 +145390,10 @@
             "minLength": 1,
             "type": "string"
           },
+          "notices": {
+            "description": "tell its contacts about sub-processor changes while it has a DPA (default true)",
+            "type": "boolean"
+          },
           "project_id": {
             "description": "Project id (`prj_...`)",
             "type": "string"
@@ -143965,6 +145572,13 @@
               "null"
             ]
           },
+          "notices": {
+            "description": "tell its contacts about sub-processor changes while it has a DPA (default true)",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "project_id": {
             "description": "",
             "type": [
@@ -144038,6 +145652,716 @@
     {
       "_meta": {
         "io.ket/core": false,
+        "io.ket/op": "legal_requests.approve",
+        "io.ket/permission": "legal:admin",
+        "io.ket/risk": "egress",
+        "io.ket/toolset": "legal"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true,
+        "readOnlyHint": false,
+        "title": "Accept a legal request"
+      },
+      "description": "Accept a legal request.\n\nAccepts a request that needs review. For an objection this records that you follow it: change the integration or agree on something yourself, Ket changes nothing. answer is mailed to the sender. Final.\n\nRisk: egress. Permission: legal:admin.\nExample input: {\"answer\":\"Your data stays in the EU region: we turned the provider off for your account.\",\"id\":\"lrq_01h455vb4pex5vsknk084sn02q\",\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "answer": {
+            "description": "mailed to who sent it; left out: nothing is sent",
+            "maxLength": 5000,
+            "minLength": 1,
+            "type": "string"
+          },
+          "confirmation_id": {
+            "description": "`prp_` id of an approved proposal: repeats a call that answered confirmation_required",
+            "type": "string"
+          },
+          "id": {
+            "description": "`lrq_` id",
+            "type": "string"
+          },
+          "project_id": {
+            "description": "Project id (`prj_...`)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "id"
+        ],
+        "type": "object"
+      },
+      "name": "legal_requests_approve",
+      "outputSchema": {
+        "properties": {
+          "answer": {
+            "description": "the answer that was mailed",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "description": "",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "decided_at": {
+            "description": "",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "decided_by": {
+            "description": "",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "document_id": {
+            "description": "",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "document_version": {
+            "description": "the version the notice was about",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "email": {
+            "description": "where an answer goes; null when unknown, or without `pii:read`",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "`lrq_` id",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "masked": {
+            "description": "the caller lacks `pii:read`",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "null without `pii:read`",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "party_id": {
+            "description": "the customer whose contact sent it",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "party_name": {
+            "description": "",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "project_id": {
+            "description": "",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "description": "approved: accepted",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "subscriber_id": {
+            "description": "the subscriber who sent it",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "text": {
+            "description": "what they wrote; null without `pii:read`",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "type": {
+            "description": "objection: against an announced sub-processor change",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Accept a legal request"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "legal_requests.get",
+        "io.ket/permission": "legal:read",
+        "io.ket/risk": "read",
+        "io.ket/toolset": "legal"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Get a legal request"
+      },
+      "description": "Get a legal request.\n\nReturns one request of a counterparty: what it is about, who sent it and what they wrote, and the decision. Text, name and address are null without pii:read.\n\nRisk: read. Permission: legal:read.\nExample input: {\"id\":\"lrq_01h455vb4pex5vsknk084sn02q\",\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "`lrq_` id",
+            "type": "string"
+          },
+          "project_id": {
+            "description": "Project id (`prj_...`)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "id"
+        ],
+        "type": "object"
+      },
+      "name": "legal_requests_get",
+      "outputSchema": {
+        "properties": {
+          "answer": {
+            "description": "the answer that was mailed",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "description": "",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "decided_at": {
+            "description": "",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "decided_by": {
+            "description": "",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "document_id": {
+            "description": "",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "document_version": {
+            "description": "the version the notice was about",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "email": {
+            "description": "where an answer goes; null when unknown, or without `pii:read`",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "`lrq_` id",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "masked": {
+            "description": "the caller lacks `pii:read`",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "null without `pii:read`",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "party_id": {
+            "description": "the customer whose contact sent it",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "party_name": {
+            "description": "",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "project_id": {
+            "description": "",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "description": "approved: accepted",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "subscriber_id": {
+            "description": "the subscriber who sent it",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "text": {
+            "description": "what they wrote; null without `pii:read`",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "type": {
+            "description": "objection: against an announced sub-processor change",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Get a legal request"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "legal_requests.list",
+        "io.ket/permission": "legal:read",
+        "io.ket/risk": "read",
+        "io.ket/toolset": "legal"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "List legal requests"
+      },
+      "description": "List legal requests.\n\nLists what counterparties sent for a decision, newest first: objections to an announced sub-processor change. Filters: type, status, document_id. Texts, names and addresses are null without pii:read. Paged with limit/after.\n\nRisk: read. Permission: legal:read.\nExample input: {\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\",\"status\":\"needs_review\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "after": {
+            "description": "`next` of the previous page",
+            "type": "string"
+          },
+          "document_id": {
+            "description": "`lgd_` id",
+            "type": "string"
+          },
+          "limit": {
+            "description": "page size (default 50)",
+            "maximum": 200,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "project_id": {
+            "description": "Project id (`prj_...`)",
+            "type": "string"
+          },
+          "status": {
+            "description": "",
+            "enum": [
+              "needs_review",
+              "approved",
+              "rejected"
+            ],
+            "type": "string"
+          },
+          "type": {
+            "description": "",
+            "enum": [
+              "objection"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id"
+        ],
+        "type": "object"
+      },
+      "name": "legal_requests_list",
+      "outputSchema": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requests": {
+            "items": {
+              "properties": {
+                "answer": {
+                  "description": "the answer that was mailed",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "created_at": {
+                  "description": "",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "decided_at": {
+                  "description": "",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "decided_by": {
+                  "description": "",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "document_id": {
+                  "description": "",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "document_version": {
+                  "description": "the version the notice was about",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "email": {
+                  "description": "where an answer goes; null when unknown, or without `pii:read`",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "id": {
+                  "description": "`lrq_` id",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "masked": {
+                  "description": "the caller lacks `pii:read`",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "name": {
+                  "description": "null without `pii:read`",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "party_id": {
+                  "description": "the customer whose contact sent it",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "party_name": {
+                  "description": "",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "project_id": {
+                  "description": "",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "status": {
+                  "description": "approved: accepted",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "subscriber_id": {
+                  "description": "the subscriber who sent it",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "text": {
+                  "description": "what they wrote; null without `pii:read`",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "type": {
+                  "description": "objection: against an announced sub-processor change",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "List legal requests"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "legal_requests.reject",
+        "io.ket/permission": "legal:admin",
+        "io.ket/risk": "egress",
+        "io.ket/toolset": "legal"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true,
+        "readOnlyHint": false,
+        "title": "Reject a legal request"
+      },
+      "description": "Reject a legal request.\n\nRejects a request that needs review; answer is mailed to the sender. An agreement may let a customer end it when you keep a sub-processor it objected to: check the DPA first. Final.\n\nRisk: egress. Permission: legal:admin.\nExample input: {\"id\":\"lrq_01h455vb4pex5vsknk084sn02q\",\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "answer": {
+            "description": "mailed to who sent it; left out: nothing is sent",
+            "maxLength": 5000,
+            "minLength": 1,
+            "type": "string"
+          },
+          "confirmation_id": {
+            "description": "`prp_` id of an approved proposal: repeats a call that answered confirmation_required",
+            "type": "string"
+          },
+          "id": {
+            "description": "`lrq_` id",
+            "type": "string"
+          },
+          "project_id": {
+            "description": "Project id (`prj_...`)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "id"
+        ],
+        "type": "object"
+      },
+      "name": "legal_requests_reject",
+      "outputSchema": {
+        "properties": {
+          "answer": {
+            "description": "the answer that was mailed",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "description": "",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "decided_at": {
+            "description": "",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "decided_by": {
+            "description": "",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "document_id": {
+            "description": "",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "document_version": {
+            "description": "the version the notice was about",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "email": {
+            "description": "where an answer goes; null when unknown, or without `pii:read`",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "`lrq_` id",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "masked": {
+            "description": "the caller lacks `pii:read`",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "null without `pii:read`",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "party_id": {
+            "description": "the customer whose contact sent it",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "party_name": {
+            "description": "",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "project_id": {
+            "description": "",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "description": "approved: accepted",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "subscriber_id": {
+            "description": "the subscriber who sent it",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "text": {
+            "description": "what they wrote; null without `pii:read`",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "type": {
+            "description": "objection: against an announced sub-processor change",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Reject a legal request"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
         "io.ket/op": "legal_settings.get",
         "io.ket/permission": "legal:read",
         "io.ket/risk": "read",
@@ -144050,7 +146374,7 @@
         "readOnlyHint": true,
         "title": "Get the project's legal settings"
       },
-      "description": "Get the project's legal settings.\n\nReturns the owner's company facts that legal templates print as owner.* (legal name, address, privacy contact, signatory, governing law…; null when not set), the default locale of new documents and the paper size of PDFs.\n\nRisk: read. Permission: legal:read.\nExample input: {\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\"}",
+      "description": "Get the project's legal settings.\n\nReturns the owner's company facts that legal templates print as owner.* (legal name, address, privacy contact, signatory, governing law…; null when not set), the default locale and paper of documents, the cookies and legal bases policies name, the days of notice of a sub-processor change and the look of the public pages.\n\nRisk: read. Permission: legal:read.\nExample input: {\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\"}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -144195,10 +146519,207 @@
               "null"
             ]
           },
+          "cookies": {
+            "description": "cookies and storage of your sites, for the cookie policy (an update replaces the list). What the Ket SDK stores is listed by itself; an entry with the same name replaces it, with hidden: true it goes",
+            "items": {
+              "properties": {
+                "hidden": {
+                  "description": "leave the SDK entry of this name out",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "lifetime": {
+                  "description": "e.g. 30 days",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "name": {
+                  "description": "",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "necessary": {
+                  "description": "works without consent (default false)",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "provider": {
+                  "description": "default: you",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "purpose": {
+                  "description": "",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "type": {
+                  "description": "default cookie",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "default_locale": {
             "description": "locale, e.g. en or pt-BR",
             "type": [
               "string",
+              "null"
+            ]
+          },
+          "legal_bases": {
+            "additionalProperties": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "the legal basis (GDPR Art 6) of a consent purpose (analytics, marketing, personalization, replay, ai_logging) or processing activity (analytics, crashes, feedback, ai, messaging, privacy, agreements, accounts); merged, null removes one",
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "notice_days": {
+            "description": "days between a sub-processor notice and its effective date; keep it equal to your DPA",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "page": {
+            "description": "the public pages and notice mails; the given keys replace the stored ones, null removes one",
+            "properties": {
+              "allowed_origins": {
+                "description": "sites that may show a document in a frame, e.g. https://example.com; empty: any",
+                "items": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "confirmations_per_hour": {
+                "description": "most confirmation mails per hour (default 100)",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "subscriptions": {
+                "description": "anybody can sign up for change notices (default true)",
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "texts": {
+                "additionalProperties": {
+                  "additionalProperties": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "description": "locale → text key → text, in place of the English default. Keys: versions, version, current, published, effective, past, pdf, markdown, languages, changes, change_added, change_removed, change_changed, not_found, not_found_text, dead_link, dead_link_text, rate_limited, rate_limited_text, unavailable, unavailable_text, subscribe, subscribe_text, email, email_invalid, subscribe_button, subscribed, subscribed_text, confirm, confirm_text, confirm_button, confirmed, confirmed_text, unsubscribe, unsubscribe_text, unsubscribe_button, unsubscribed, unsubscribed_text, objection, objection_text, objection_reason, objection_reason_missing, objection_name, objection_button, objected, objected_text, objection_closed, objection_closed_text, confirm_subject, confirm_mail, notice_subject, notice_mail, notice_reason_party, notice_reason_subscriber, answer_subject, answer_mail",
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "theme": {
+                "description": "every color of the pages comes from accent, background and contrast",
+                "properties": {
+                  "accent": {
+                    "description": "e.g. #1d4ed8",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "background": {
+                    "description": "e.g. #ffffff",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "contrast": {
+                    "description": "0..100, default 30",
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "font": {
+                    "description": "font names",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "logo": {
+                    "description": "an uploaded icon (/api/v1/icons/…)",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "radius": {
+                    "description": "corner radius in px",
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "scheme": {
+                    "description": "default auto: as the visitor's device",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
               "null"
             ]
           },
@@ -144229,7 +146750,7 @@
         "readOnlyHint": false,
         "title": "Change the project's legal settings"
       },
-      "description": "Change the project's legal settings.\n\nChanges the owner's company facts (merged; null or an empty text removes one), the default locale or the paper size. Documents already rendered keep their text; the next render uses the new facts.\n\nRisk: write. Permission: legal:admin.\nExample input: {\"company\":{\"legal_name\":\"Acme Ltd\",\"privacy_email\":\"privacy@acme.example\"},\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\"}",
+      "description": "Change the project's legal settings.\n\nChanges the owner's company facts (merged; null or an empty text removes one), default locale, paper, cookies (the whole list), legal bases, notice days or the public pages (theme, texts, origins; merged). Documents already rendered keep their text; the next render uses the new facts, the pages change at once.\n\nRisk: write. Permission: legal:admin.\nExample input: {\"company\":{\"legal_name\":\"Acme Ltd\",\"privacy_email\":\"privacy@acme.example\"},\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\"}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -144380,10 +146901,194 @@
             "description": "`prp_` id of an approved proposal: repeats a call that answered confirmation_required",
             "type": "string"
           },
+          "cookies": {
+            "description": "cookies and storage of your sites, for the cookie policy (an update replaces the list). What the Ket SDK stores is listed by itself; an entry with the same name replaces it, with hidden: true it goes",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "hidden": {
+                  "description": "leave the SDK entry of this name out",
+                  "type": "boolean"
+                },
+                "lifetime": {
+                  "description": "e.g. 30 days",
+                  "maxLength": 100,
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "name": {
+                  "description": "",
+                  "maxLength": 200,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "necessary": {
+                  "description": "works without consent (default false)",
+                  "type": "boolean"
+                },
+                "provider": {
+                  "description": "default: you",
+                  "maxLength": 200,
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "purpose": {
+                  "description": "",
+                  "maxLength": 500,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "type": {
+                  "description": "default cookie",
+                  "enum": [
+                    "cookie",
+                    "localStorage",
+                    "sessionStorage",
+                    "IndexedDB",
+                    "pixel",
+                    "other"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name",
+                "purpose"
+              ],
+              "type": "object"
+            },
+            "maxItems": 500,
+            "type": "array"
+          },
           "default_locale": {
             "description": "locale, e.g. en or pt-BR",
             "maxLength": 20,
             "type": "string"
+          },
+          "legal_bases": {
+            "additionalProperties": {
+              "enum": [
+                "consent",
+                "contract",
+                "legal_obligation",
+                "vital_interests",
+                "public_task",
+                "legitimate_interests",
+                null
+              ],
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "the legal basis (GDPR Art 6) of a consent purpose (analytics, marketing, personalization, replay, ai_logging) or processing activity (analytics, crashes, feedback, ai, messaging, privacy, agreements, accounts); merged, null removes one",
+            "type": "object"
+          },
+          "notice_days": {
+            "description": "days between a sub-processor notice and its effective date; keep it equal to your DPA",
+            "maximum": 365,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "page": {
+            "additionalProperties": false,
+            "description": "the public pages and notice mails; the given keys replace the stored ones, null removes one",
+            "properties": {
+              "allowed_origins": {
+                "description": "sites that may show a document in a frame, e.g. https://example.com; empty: any",
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 50,
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "confirmations_per_hour": {
+                "description": "most confirmation mails per hour (default 100)",
+                "maximum": 10000,
+                "minimum": 1,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "subscriptions": {
+                "description": "anybody can sign up for change notices (default true)",
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "texts": {
+                "additionalProperties": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                },
+                "description": "locale → text key → text, in place of the English default. Keys: versions, version, current, published, effective, past, pdf, markdown, languages, changes, change_added, change_removed, change_changed, not_found, not_found_text, dead_link, dead_link_text, rate_limited, rate_limited_text, unavailable, unavailable_text, subscribe, subscribe_text, email, email_invalid, subscribe_button, subscribed, subscribed_text, confirm, confirm_text, confirm_button, confirmed, confirmed_text, unsubscribe, unsubscribe_text, unsubscribe_button, unsubscribed, unsubscribed_text, objection, objection_text, objection_reason, objection_reason_missing, objection_name, objection_button, objected, objected_text, objection_closed, objection_closed_text, confirm_subject, confirm_mail, notice_subject, notice_mail, notice_reason_party, notice_reason_subscriber, answer_subject, answer_mail",
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "theme": {
+                "additionalProperties": false,
+                "description": "every color of the pages comes from accent, background and contrast",
+                "properties": {
+                  "accent": {
+                    "description": "e.g. #1d4ed8",
+                    "type": "string"
+                  },
+                  "background": {
+                    "description": "e.g. #ffffff",
+                    "type": "string"
+                  },
+                  "contrast": {
+                    "description": "0..100, default 30",
+                    "maximum": 100,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "font": {
+                    "description": "font names",
+                    "maxLength": 200,
+                    "type": "string"
+                  },
+                  "logo": {
+                    "description": "an uploaded icon (/api/v1/icons/…)",
+                    "maxLength": 200,
+                    "type": "string"
+                  },
+                  "radius": {
+                    "description": "corner radius in px",
+                    "maximum": 24,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "scheme": {
+                    "description": "default auto: as the visitor's device",
+                    "enum": [
+                      "auto",
+                      "light",
+                      "dark"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              }
+            },
+            "type": "object"
           },
           "paper": {
             "description": "paper of rendered PDFs",
@@ -144534,10 +147239,207 @@
               "null"
             ]
           },
+          "cookies": {
+            "description": "cookies and storage of your sites, for the cookie policy (an update replaces the list). What the Ket SDK stores is listed by itself; an entry with the same name replaces it, with hidden: true it goes",
+            "items": {
+              "properties": {
+                "hidden": {
+                  "description": "leave the SDK entry of this name out",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "lifetime": {
+                  "description": "e.g. 30 days",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "name": {
+                  "description": "",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "necessary": {
+                  "description": "works without consent (default false)",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "provider": {
+                  "description": "default: you",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "purpose": {
+                  "description": "",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "type": {
+                  "description": "default cookie",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "default_locale": {
             "description": "locale, e.g. en or pt-BR",
             "type": [
               "string",
+              "null"
+            ]
+          },
+          "legal_bases": {
+            "additionalProperties": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "the legal basis (GDPR Art 6) of a consent purpose (analytics, marketing, personalization, replay, ai_logging) or processing activity (analytics, crashes, feedback, ai, messaging, privacy, agreements, accounts); merged, null removes one",
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "notice_days": {
+            "description": "days between a sub-processor notice and its effective date; keep it equal to your DPA",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "page": {
+            "description": "the public pages and notice mails; the given keys replace the stored ones, null removes one",
+            "properties": {
+              "allowed_origins": {
+                "description": "sites that may show a document in a frame, e.g. https://example.com; empty: any",
+                "items": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "confirmations_per_hour": {
+                "description": "most confirmation mails per hour (default 100)",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "subscriptions": {
+                "description": "anybody can sign up for change notices (default true)",
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "texts": {
+                "additionalProperties": {
+                  "additionalProperties": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "description": "locale → text key → text, in place of the English default. Keys: versions, version, current, published, effective, past, pdf, markdown, languages, changes, change_added, change_removed, change_changed, not_found, not_found_text, dead_link, dead_link_text, rate_limited, rate_limited_text, unavailable, unavailable_text, subscribe, subscribe_text, email, email_invalid, subscribe_button, subscribed, subscribed_text, confirm, confirm_text, confirm_button, confirmed, confirmed_text, unsubscribe, unsubscribe_text, unsubscribe_button, unsubscribed, unsubscribed_text, objection, objection_text, objection_reason, objection_reason_missing, objection_name, objection_button, objected, objected_text, objection_closed, objection_closed_text, confirm_subject, confirm_mail, notice_subject, notice_mail, notice_reason_party, notice_reason_subscriber, answer_subject, answer_mail",
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "theme": {
+                "description": "every color of the pages comes from accent, background and contrast",
+                "properties": {
+                  "accent": {
+                    "description": "e.g. #1d4ed8",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "background": {
+                    "description": "e.g. #ffffff",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "contrast": {
+                    "description": "0..100, default 30",
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "font": {
+                    "description": "font names",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "logo": {
+                    "description": "an uploaded icon (/api/v1/icons/…)",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "radius": {
+                    "description": "corner radius in px",
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "scheme": {
+                    "description": "default auto: as the visitor's device",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
               "null"
             ]
           },
@@ -146615,6 +149517,1428 @@
         "type": "object"
       },
       "title": "List a legal template's versions"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "ropa.export",
+        "io.ket/permission": "legal:read",
+        "io.ket/risk": "read",
+        "io.ket/toolset": "legal"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Export the record of processing activities"
+      },
+      "description": "Export the record of processing activities.\n\nReturns the record of processing activities (GDPR Art 30) as an Excel workbook or a CSV file of the activities, base64 in data. Hidden activities are left out. For a dated PDF render the ropa document instead.\n\nRisk: read. Permission: legal:read.\nExample input: {\"format\":\"csv\",\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "env_id": {
+            "description": "the environment to read; default: the first production one (`env_...` or its slug)",
+            "type": "string"
+          },
+          "format": {
+            "description": "xlsx (default): a sheet each for activities, recipients, retention, measures and the organisation; csv: the activities",
+            "enum": [
+              "xlsx",
+              "csv"
+            ],
+            "type": "string"
+          },
+          "project_id": {
+            "description": "Project id (`prj_...`)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id"
+        ],
+        "type": "object"
+      },
+      "name": "ropa_export",
+      "outputSchema": {
+        "properties": {
+          "bytes": {
+            "description": "",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "content_type": {
+            "description": "",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "data": {
+            "description": "the file, base64",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "filename": {
+            "description": "",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Export the record of processing activities"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "ropa.get",
+        "io.ket/permission": "legal:read",
+        "io.ket/risk": "read",
+        "io.ket/toolset": "legal"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Get the record of processing activities"
+      },
+      "description": "Get the record of processing activities.\n\nReturns the record of processing activities (GDPR Art 30) of one environment: one activity per feature it uses, plus those added by hand, with purposes, legal basis, data, recipients, transfers, retention and the security measures. The ropa document prints it (template ket-ropa). A starting point, not legal advice.\n\nRisk: read. Permission: legal:read.\nExample input: {\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "env_id": {
+            "description": "the environment to read; default: the first production one (`env_...` or its slug)",
+            "type": "string"
+          },
+          "project_id": {
+            "description": "Project id (`prj_...`)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id"
+        ],
+        "type": "object"
+      },
+      "name": "ropa_get",
+      "outputSchema": {
+        "properties": {
+          "activities": {
+            "items": {
+              "properties": {
+                "data": {
+                  "description": "categories of data; analytics names the personal properties of the event catalog",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "data_subjects": {
+                  "description": "",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "hidden": {
+                  "description": "left out of the record",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "key": {
+                  "description": "names the activity in ropa.update_manual; also the key of its legal basis",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "legal_basis": {
+                  "description": "GDPR Art 6, in words",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "name": {
+                  "description": "",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "overridden": {
+                  "description": "fields a member replaced",
+                  "items": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
+                "purpose": {
+                  "description": "",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "recipients": {
+                  "description": "",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "retention": {
+                  "description": "",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "source": {
+                  "description": "generated: a feature this environment uses; manual: added by a member",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "transfers": {
+                  "description": "recipients outside the EEA with their safeguard",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "env_id": {
+            "description": "the environment read",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "measures": {
+            "description": "technical and organisational measures (Art 32)",
+            "items": {
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "organisation": {
+            "description": "the company facts of legal_settings",
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "recipients": {
+            "description": "sub-processors and infrastructure",
+            "items": {
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "retention": {
+            "description": "days per kind of data; null: until deleted",
+            "items": {
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "transfers": {
+            "description": "recipients outside the EEA",
+            "items": {
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Get the record of processing activities"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "ropa.update_manual",
+        "io.ket/permission": "legal:write",
+        "io.ket/risk": "write",
+        "io.ket/toolset": "legal"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Add or correct a processing activity"
+      },
+      "description": "Add or correct a processing activity.\n\nWithout key adds an activity Ket cannot see to the record of processing (payroll, accounting: name, purpose,\ndata_subjects and data are needed). With key changes it, or corrects a generated activity (null gives the generated\ntext back), or hides it. activity is null after a manual one was removed, or when the environment does not use the\nfeature of a generated one. The legal basis of a consent purpose is better set in legal_settings.update.\n\nRisk: write. Permission: legal:write.\nExample input: {\"data\":\"bank details, salaries, tax data\",\"data_subjects\":\"employees\",\"legal_basis\":\"legal obligation, Art 6(1)(c)\",\"name\":\"Payroll\",\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\",\"purpose\":\"to pay our staff\",\"retention\":\"10 years\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "confirmation_id": {
+            "description": "`prp_` id of an approved proposal: repeats a call that answered confirmation_required",
+            "type": "string"
+          },
+          "data": {
+            "description": "categories of data",
+            "maxLength": 1000,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "data_subjects": {
+            "description": "e.g. employees",
+            "maxLength": 1000,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hidden": {
+            "description": "leave it out of the record",
+            "type": "boolean"
+          },
+          "key": {
+            "description": "an activity of ropa.get; leave it out to add one",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "legal_basis": {
+            "description": "in words, e.g. legal obligation, Art 6(1)(c)",
+            "maxLength": 500,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "",
+            "maxLength": 300,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "project_id": {
+            "description": "Project id (`prj_...`)",
+            "type": "string"
+          },
+          "purpose": {
+            "description": "",
+            "maxLength": 1000,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "recipients": {
+            "description": "",
+            "maxLength": 1000,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "remove": {
+            "description": "delete an activity added by hand, or drop every correction of a generated one",
+            "type": "boolean"
+          },
+          "retention": {
+            "description": "",
+            "maxLength": 300,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "transfers": {
+            "description": "countries outside the EEA and the safeguard",
+            "maxLength": 1000,
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "project_id"
+        ],
+        "type": "object"
+      },
+      "name": "ropa_update_manual",
+      "outputSchema": {
+        "properties": {
+          "activity": {
+            "properties": {
+              "data": {
+                "description": "categories of data; analytics names the personal properties of the event catalog",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "data_subjects": {
+                "description": "",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "hidden": {
+                "description": "left out of the record",
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "key": {
+                "description": "names the activity in ropa.update_manual; also the key of its legal basis",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "legal_basis": {
+                "description": "GDPR Art 6, in words",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "name": {
+                "description": "",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "overridden": {
+                "description": "fields a member replaced",
+                "items": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "purpose": {
+                "description": "",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "recipients": {
+                "description": "",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "retention": {
+                "description": "",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "source": {
+                "description": "generated: a feature this environment uses; manual: added by a member",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "transfers": {
+                "description": "recipients outside the EEA with their safeguard",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "key": {
+            "description": "",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Add or correct a processing activity"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "subprocessor_subscribers.list",
+        "io.ket/permission": "legal:read",
+        "io.ket/risk": "read",
+        "io.ket/toolset": "legal"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "List who gets sub-processor notices"
+      },
+      "description": "List who gets sub-processor notices.\n\nLists who signed up on the public sub-processor page for change notices, newest first, with the state of each address. Customers with a DPA are told anyway and are not listed here. Addresses are null without pii:read. Paged with limit/after.\n\nRisk: read. Permission: legal:read.\nExample input: {\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\",\"status\":\"confirmed\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "after": {
+            "description": "`next` of the previous page",
+            "type": "string"
+          },
+          "limit": {
+            "description": "page size (default 50)",
+            "maximum": 200,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "project_id": {
+            "description": "Project id (`prj_...`)",
+            "type": "string"
+          },
+          "status": {
+            "description": "",
+            "enum": [
+              "pending",
+              "confirmed",
+              "unsubscribed"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id"
+        ],
+        "type": "object"
+      },
+      "name": "subprocessor_subscribers_list",
+      "outputSchema": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "subscribers": {
+            "items": {
+              "properties": {
+                "confirmed_at": {
+                  "description": "",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "created_at": {
+                  "description": "",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "email": {
+                  "description": "null after unsubscribing, or without `pii:read`",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "id": {
+                  "description": "`sps_` id",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "locale": {
+                  "description": "",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "masked": {
+                  "description": "the caller lacks `pii:read`",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "status": {
+                  "description": "pending: the address is not confirmed and gets no notice",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "unsubscribed_at": {
+                  "description": "",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "List who gets sub-processor notices"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "subprocessor_subscribers.remove",
+        "io.ket/permission": "legal:write",
+        "io.ket/risk": "destructive",
+        "io.ket/toolset": "legal"
+      },
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Delete a sub-processor notice subscriber"
+      },
+      "description": "Delete a sub-processor notice subscriber.\n\nDeletes a subscriber and its address, for example when a person asks for erasure. It gets no more notices, and can sign up again. Cannot be undone.\n\nRisk: destructive. Permission: legal:write.\nExample input: {\"id\":\"sps_01h455vb4pex5vsknk084sn02q\",\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "confirmation_id": {
+            "description": "`prp_` id of an approved proposal: repeats a call that answered confirmation_required",
+            "type": "string"
+          },
+          "id": {
+            "description": "`sps_` id",
+            "type": "string"
+          },
+          "project_id": {
+            "description": "Project id (`prj_...`)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "id"
+        ],
+        "type": "object"
+      },
+      "name": "subprocessor_subscribers_remove",
+      "outputSchema": {
+        "properties": {
+          "id": {
+            "description": "",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Delete a sub-processor notice subscriber"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "subprocessors.list",
+        "io.ket/permission": "legal:read",
+        "io.ket/risk": "read",
+        "io.ket/toolset": "legal"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "List the sub-processors"
+      },
+      "description": "List the sub-processors.\n\nLists the third parties one environment sends personal data to, as legal documents print them: found in the install's\nconfiguration (integrations, AI and search providers, message channels, CRMs, backups, exports, webhooks, hosted\ndatabases), with a member's corrections, plus entries added by hand. missing says what a complete record still needs,\npending what changed since the published list. Correct one with subprocessors.update_entry. Paged with limit/after.\n\nRisk: read. Permission: legal:read.\nExample input: {\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "after": {
+            "description": "`next` of the previous page",
+            "type": "string"
+          },
+          "env_id": {
+            "description": "the environment to read; default: the first production one (`env_...` or its slug)",
+            "type": "string"
+          },
+          "limit": {
+            "description": "page size (default 50)",
+            "maximum": 200,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "project_id": {
+            "description": "Project id (`prj_...`)",
+            "type": "string"
+          },
+          "q": {
+            "description": "search: case-insensitive substring of the name, category or purpose",
+            "maxLength": 200,
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id"
+        ],
+        "type": "object"
+      },
+      "name": "subprocessors_list",
+      "outputSchema": {
+        "properties": {
+          "document_id": {
+            "description": "the project's sub-processor document",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "entries": {
+            "items": {
+              "properties": {
+                "category": {
+                  "description": "e.g. ai_provider, integration, messaging, crm, webhook, infrastructure, service",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "change": {
+                  "description": "against the published list; null: unchanged, or nothing published",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "country": {
+                  "description": "ISO 3166-1 code of the company's country, e.g. US",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "data": {
+                  "description": "personal data it gets",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "dpa_url": {
+                  "description": "its data processing agreement",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "hidden": {
+                  "description": "left out of documents and notices",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "host": {
+                  "description": "",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "key": {
+                  "description": "names the entry in subprocessors.update_entry",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "location": {
+                  "description": "where the data lies, e.g. a region",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "mechanism": {
+                  "description": "what covers a transfer outside the EEA (GDPR Chapter V)",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "missing": {
+                  "description": "what a complete record still needs: location, mechanism",
+                  "items": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
+                "name": {
+                  "description": "legal name",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "overridden": {
+                  "description": "fields a member replaced",
+                  "items": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
+                "purpose": {
+                  "description": "",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "since": {
+                  "description": "first configured",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "source": {
+                  "description": "generated: found in the install's configuration; manual: added by a member",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "transfer": {
+                  "description": "the country is outside the EEA",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pending": {
+            "description": "changes since the published version",
+            "items": {
+              "properties": {
+                "after": {
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "before": {
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "change": {
+                  "description": "",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "item": {
+                  "description": "the entry, e.g. a subprocessor's category and name",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "section": {
+                  "description": "the generated.* section, e.g. subprocessors",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "published_version": {
+            "description": "null: the list is not public",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "List the sub-processors"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "subprocessors.publish_notice",
+        "io.ket/permission": "legal:admin",
+        "io.ket/risk": "egress",
+        "io.ket/toolset": "legal"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true,
+        "readOnlyHint": false,
+        "title": "Publish the sub-processor list and tell customers"
+      },
+      "description": "Publish the sub-processor list and tell customers.\n\nPublishes the current version of the sub-processor document and emails what changed, the effective date and a link to\nobject to every confirmed subscriber and the contacts of every customer with a DPA (unless the party has notices\noff). Objections arrive as legal_requests. The daily check renders the version when the install changed; otherwise use\nlegal_documents.render first. dry_run: true shows the changes and the number of recipients. Sent emails cannot be\ntaken back.\n\nRisk: egress. Permission: legal:admin.\nExample input: {\"note\":\"We add an AI provider for support answers.\",\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "confirmation_id": {
+            "description": "`prp_` id of an approved proposal: repeats a call that answered confirmation_required",
+            "type": "string"
+          },
+          "document_id": {
+            "description": "the sub-processor document (id or number); default: the project's published one",
+            "type": "string"
+          },
+          "dry_run": {
+            "description": "only return the changes and how many would be told",
+            "type": "boolean"
+          },
+          "effective_at": {
+            "description": "the day the change takes effect; default: today plus notice_days of the legal settings",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "note": {
+            "description": "a sentence for the mail and the changelog, e.g. why",
+            "maxLength": 500,
+            "type": "string"
+          },
+          "parties": {
+            "description": "mail the contacts of customers with a DPA (default true)",
+            "type": "boolean"
+          },
+          "project_id": {
+            "description": "Project id (`prj_...`)",
+            "type": "string"
+          },
+          "subscribers": {
+            "description": "mail the confirmed subscribers (default true)",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "project_id"
+        ],
+        "type": "object"
+      },
+      "name": "subprocessors_publish_notice",
+      "outputSchema": {
+        "properties": {
+          "changes": {
+            "items": {
+              "properties": {
+                "after": {
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "before": {
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "change": {
+                  "description": "",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "item": {
+                  "description": "the entry, e.g. a subprocessor's category and name",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "section": {
+                  "description": "the generated.* section, e.g. subprocessors",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "document_id": {
+            "description": "",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "effective_at": {
+            "description": "",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "parties": {
+            "description": "addresses of DPA parties",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "published": {
+            "description": "false for a dry run",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "subscribers": {
+            "description": "subscribers",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "url": {
+            "description": "the public list; null before the first publish",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "description": "the version the notice is about",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Publish the sub-processor list and tell customers"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "subprocessors.update_entry",
+        "io.ket/permission": "legal:write",
+        "io.ket/risk": "write",
+        "io.ket/toolset": "legal"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Correct, hide or add a sub-processor"
+      },
+      "description": "Correct, hide or add a sub-processor.\n\nChanges what legal documents say about one sub-processor (a location, legal name, transfer mechanism; null gives the\ngenerated value back), hides it, or without key adds a company Ket cannot see (hosting, support, payments: name,\npurpose and data are needed). The published list stays as it is until the next version is published. entry is null\nafter a manual one was removed.\n\nRisk: write. Permission: legal:write.\nExample input: {\"key\":\"ai_provider: OpenAI (api.openai.com)\",\"location\":\"EU (data residency)\",\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "category": {
+            "description": "e.g. hosting, support, payments",
+            "maxLength": 60,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "confirmation_id": {
+            "description": "`prp_` id of an approved proposal: repeats a call that answered confirmation_required",
+            "type": "string"
+          },
+          "country": {
+            "description": "two-letter code, e.g. US",
+            "pattern": "^[A-Z]{2}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "data": {
+            "description": "personal data it gets",
+            "maxLength": 500,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dpa_url": {
+            "description": "http(s) URL",
+            "maxLength": 500,
+            "pattern": "^https?://[^\\s<>\"]+$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hidden": {
+            "description": "leave it out of documents and notices",
+            "type": "boolean"
+          },
+          "host": {
+            "description": "",
+            "maxLength": 255,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "key": {
+            "description": "an entry of subprocessors.list; leave it out to add one",
+            "maxLength": 600,
+            "type": "string"
+          },
+          "location": {
+            "description": "where the data lies",
+            "maxLength": 200,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mechanism": {
+            "description": "what covers a transfer outside the EEA",
+            "enum": [
+              "adequacy",
+              "sccs",
+              "dpf",
+              "bcr",
+              "derogation",
+              "none",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "legal name",
+            "maxLength": 300,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "project_id": {
+            "description": "Project id (`prj_...`)",
+            "type": "string"
+          },
+          "purpose": {
+            "description": "",
+            "maxLength": 500,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "remove": {
+            "description": "delete an entry added by hand, or drop every correction of a generated one",
+            "type": "boolean"
+          },
+          "since": {
+            "description": "",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "project_id"
+        ],
+        "type": "object"
+      },
+      "name": "subprocessors_update_entry",
+      "outputSchema": {
+        "properties": {
+          "entry": {
+            "properties": {
+              "category": {
+                "description": "e.g. ai_provider, integration, messaging, crm, webhook, infrastructure, service",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "change": {
+                "description": "against the published list; null: unchanged, or nothing published",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "country": {
+                "description": "ISO 3166-1 code of the company's country, e.g. US",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "data": {
+                "description": "personal data it gets",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "dpa_url": {
+                "description": "its data processing agreement",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "hidden": {
+                "description": "left out of documents and notices",
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "host": {
+                "description": "",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "key": {
+                "description": "names the entry in subprocessors.update_entry",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "location": {
+                "description": "where the data lies, e.g. a region",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "mechanism": {
+                "description": "what covers a transfer outside the EEA (GDPR Chapter V)",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "missing": {
+                "description": "what a complete record still needs: location, mechanism",
+                "items": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "name": {
+                "description": "legal name",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "overridden": {
+                "description": "fields a member replaced",
+                "items": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "purpose": {
+                "description": "",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "since": {
+                "description": "first configured",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "source": {
+                "description": "generated: found in the install's configuration; manual: added by a member",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "transfer": {
+                "description": "the country is outside the EEA",
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "key": {
+            "description": "",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Correct, hide or add a sub-processor"
     },
     {
       "_meta": {

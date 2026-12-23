@@ -20,7 +20,8 @@ GET /api/v1/projects/{project_id}/legal/documents/{id}
 
 Returns a legal document with one version of it (the current one by default): its text as Markdown and safe HTML,
 the SHA-256 of its PDF and the boxes of its signature tags. version is null before the first render
-(legal_documents.render). Without pii:read the names and emails of the party's people read as •••. The PDF itself
+(legal_documents.render). facts_changes lists what the install does differently since the published version was
+rendered. Without pii:read the names and emails of the party's people read as •••. The PDF itself
 comes from legal_documents.download.
 
 ## Parameters
@@ -54,13 +55,18 @@ Response `200`:
     "effective_at": "2026-12-10",
     "env_id": "env_01h455vb4pex5vsknk084sn02q",
     "expires_at": null,
+    "facts_changed": null,
     "id": "lgd_01h455vb4pex5vsknk084sn02q",
     "locale": "en",
     "number": "DPA-2026-0001",
     "party_id": "lgp_01h455vb4pex5vsknk084sn02q",
     "party_name": "Example GmbH",
     "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+    "public_url": null,
+    "published_at": null,
+    "published_version": null,
     "renewal_days": null,
+    "slug": null,
     "status": "ready",
     "tags": [
       "2026"
@@ -72,8 +78,10 @@ Response `200`:
     "updated_at": "2026-12-10T09:00:00.000000Z",
     "vars": {
       "services": "the Example service"
-    }
+    },
+    "void_reason": null
   },
+  "facts_changes": [],
   "fields": [
     {
       "h": 42,
@@ -95,7 +103,9 @@ Response `200`:
     "id": "ldv_01h455vb4pex5vsknk084sn02q",
     "locale": "en",
     "note": null,
+    "notice": null,
     "pages": 9,
+    "published_at": null,
     "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
     "source": "rendered",
     "template_version": 1,
