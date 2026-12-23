@@ -10,7 +10,12 @@ defmodule Ket.Cloudflare.Logpush.Mapper do
     * `edge`: an `edge_http_logs` row of an `http_requests` record, or of a `firewall_events` record whose rule ended
       the request; `ids` are the edge request ids a kept trace may have (the ray id, with and without the data
       center), `keep?` whether it is worth storing without one;
-    * `change`: the chart annotation of an audit log record that changed something (`group` says what).
+    * `change`: the chart annotation of an audit log record that changed something (`group` says what, `script` which
+      worker);
+    * `events` (only `zaraz_events`): the product events of a `client_request` record that name an event and a client.
+
+  An `ai_gateway_events` log has the GenAI attributes (`gen_ai.*`) besides Cloudflare's own; the dataset's bodies are
+  never asked for, and left out if they come.
 
   IP address fields follow the env's `ip_mode`, and URLs and paths lose their query string.
   """
@@ -45,6 +50,8 @@ defmodule Ket.Cloudflare.Logpush.Mapper do
     "workers_trace_events" => ~w(EventTimestampMs ScriptName),
     "http_requests" => ~w(RayID EdgeStartTimestamp EdgeResponseStatus)
   }
+  # the names a client id goes by in the track properties, the user's own id first
+  @zaraz_ids ~w(user_id client_id clientId distinct_id)
   @edge_fields ~w(RayID ParentRayID ZoneName EdgeStartTimestamp EdgeEndTimestamp EdgeTimeToFirstByteMs EdgeColoCode
     EdgeResponseStatus EdgeResponseBytes ClientRequestMethod ClientRequestHost ClientRequestPath
     ClientRequestProtocol ClientSSLProtocol ClientRequestUserAgent ClientRequestBytes ClientIP OriginIP OriginResponseStatus
@@ -117,6 +124,17 @@ defmodule Ket.Cloudflare.Logpush.Mapper do
      }}
   end
 
+  defp map("ai_gateway", dataset, r, ns, privacy) do
+    status = int(r["StatusCode"])
+    severity = if status >= 400, do: @error, else: @info
+    severity = if r["RateLimited"] == true, do: @warn, else: severity
+    log = generic(dataset, r, ns, privacy, severity)
+    {:ok, %{logs: [%{log | attrs: gen_ai(r) ++ log.attrs}], edge: nil, change: nil}}
+  end
+
+  defp map("zaraz", _dataset, r, ns, _privacy),
+    do: {:ok, %{logs: [], edge: nil, change: nil, events: zaraz(r, ns)}}
+
   defp map("generic", dataset, r, ns, privacy) do
     severity = if dataset.severity == "warn", do: @warn, else: @info
     {:ok, %{logs: [generic(dataset, r, ns, privacy, severity)], edge: nil, change: nil}}
@@ -154,6 +172,31 @@ defmodule Ket.Cloudflare.Logpush.Mapper do
           if(is_binary(ray), do: [{"cloudflare.ray_id", ray}], else: []) ++
           for({k, v} <- Enum.sort(values), do: {"cloudflare." <> k, v})
     }
+  end
+
+  # https://opentelemetry.io/docs/specs/semconv/registry/attributes/gen-ai/
+  defp gen_ai(r) do
+    metrics = object(r["Metrics"])
+    cost = metrics["cost"]
+
+    attrs([
+      {"gen_ai.provider.name", present(r["Provider"])},
+      {"gen_ai.request.model", present(r["RequestedModel"]) || present(r["Model"])},
+      {"gen_ai.response.model", present(r["Model"])},
+      {"gen_ai.usage.input_tokens",
+       tokens(metrics, ~r/\A(?:tokens?in|(?:input|prompt)tokens?)\z/)},
+      {"gen_ai.usage.output_tokens",
+       tokens(metrics, ~r/\A(?:tokens?out|(?:output|completion)tokens?)\z/)},
+      {"http.response.status_code", positive(int(r["StatusCode"]))},
+      {"ket.ai.cost_micros", if(is_number(cost), do: round(cost * 1_000_000))}
+    ])
+  end
+
+  # Cloudflare documents `cost` and `durationMs` of Metrics; its token counts are found by any usual spelling
+  defp tokens(metrics, re) do
+    Enum.find_value(metrics, fn {k, v} ->
+      if is_integer(v) and k |> String.downcase() |> String.replace("_", "") =~ re, do: v
+    end)
   end
 
   defp clean(_name, %{} = m, p), do: Map.new(m, fn {k, v} -> {k, clean(k, v, p)} end)
@@ -257,6 +300,68 @@ defmodule Ket.Cloudflare.Logpush.Mapper do
   defp message(v), do: Jason.encode!(v)
 
   defp attrs(pairs), do: Enum.reject(pairs, fn {_, v} -> v in [nil, "", [], %{}] end)
+
+  # --- zaraz_events as product events --------------------------------------------------------------------------------
+
+  # https://developers.cloudflare.com/zaraz/http-events-api/ : what `zaraz.track(name, properties)` sent. A record of
+  # another type is Zaraz' own log of the same request. An event without a client id has no user to belong to.
+  defp zaraz(%{"EventType" => "client_request"} = r, ns) do
+    for {%{} = e, i} <- r["Body"] |> zaraz_events() |> Enum.with_index(),
+        client = object(e["client"]),
+        name = present(client["__zarazTrack"]),
+        {:ok, who} <- [zaraz_client(client)] do
+      props =
+        client
+        |> Map.reject(fn {k, _} -> String.starts_with?(k, "__") or k in @zaraz_ids end)
+        |> Map.merge(zaraz_page(object(e["system"])))
+
+      Map.merge(who, %{
+        "event" => if(name == "Pageview", do: "$pageview", else: name),
+        "ts" => div(ns, 1_000_000),
+        "properties" => props,
+        # the same record delivered twice is the same event
+        "id" => "#{ns}:#{i}:#{name}:#{Enum.join(Map.values(who), ":")}"
+      })
+    end
+  end
+
+  defp zaraz(_r, _ns), do: []
+
+  defp zaraz_events(%{"events" => events}) when is_list(events), do: events
+
+  defp zaraz_events(s) when is_binary(s) do
+    case Jason.decode(s) do
+      {:ok, %{} = body} -> zaraz_events(body)
+      _ -> []
+    end
+  end
+
+  defp zaraz_events(_), do: []
+
+  defp zaraz_client(client) do
+    user = present(client["user_id"])
+    anonymous = Enum.find_value(@zaraz_ids -- ["user_id"], &present(client[&1]))
+
+    case attrs([{"app_user_id", user}, {"anonymous_id", anonymous}]) do
+      [] -> :error
+      who -> {:ok, Map.new(who)}
+    end
+  end
+
+  # never its cookies or addresses
+  defp zaraz_page(system) do
+    page = object(system["page"])
+    device = object(system["device"])
+
+    Map.new(
+      attrs([
+        {"$current_url", page["url"] |> text() |> no_query()},
+        {"$referrer", page["referrer"] |> text() |> no_query()},
+        {"$title", text(page["title"])},
+        {"$locale", text(device["language"])}
+      ])
+    )
+  end
 
   # --- http_requests and blocked requests as edge rows --------------------------------------------------------------
 
@@ -409,6 +514,7 @@ defmodule Ket.Cloudflare.Logpush.Mapper do
          {group, _, label} <- Enum.find(@group_patterns, fn {_, re, _} -> what =~ re end) do
       %{
         group: group,
+        script: if(group == "workers", do: script(r, uri)),
         kind: if(group == "workers", do: "deploy", else: "infra"),
         source_ref: "cloudflare:" <> String.slice(id, 0, 128),
         ms: ms,
@@ -429,17 +535,18 @@ defmodule Ket.Cloudflare.Logpush.Mapper do
   defp verb(action), do: action |> String.downcase() |> String.replace("_", " ") |> cap(64)
 
   defp subject("workers", r, uri) do
-    name =
-      case Regex.run(~r/\/scripts\/([^\/?]+)/, uri) do
-        [_, name] -> decoded(name)
-        nil -> text(r["ResourceID"])
-      end
-
-    if name == "", do: "", else: " " <> cap(name, 128)
+    if name = script(r, uri), do: " " <> cap(name, 128), else: ""
   end
 
   defp subject(_group, r, _uri) do
     if zone = present(r["ZoneName"]), do: " in #{cap(zone, 255)}", else: ""
+  end
+
+  defp script(r, uri) do
+    case Regex.run(~r/\/scripts\/([^\/?]+)/, uri) do
+      [_, name] -> decoded(name)
+      nil -> present(r["ResourceID"])
+    end
   end
 
   defp by(r) do

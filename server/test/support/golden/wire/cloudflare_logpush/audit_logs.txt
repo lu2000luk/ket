@@ -3,6 +3,7 @@
     "group": "waf",
     "kind": "infra",
     "ms": 1793491200000,
+    "script": null,
     "source_ref": "cloudflare:a5d2b7c0-0001",
     "tags": [
       "cloudflare",

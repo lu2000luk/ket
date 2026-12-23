@@ -14,7 +14,7 @@ defmodule Ket.Cloudflare.LogpushJobs do
   import Ecto.Query, only: [from: 2]
 
   alias Ket.Cloudflare
-  alias Ket.Cloudflare.{BoundKey, Client, Destinations, LogpushJob, State, TokenCheck}
+  alias Ket.Cloudflare.{BoundKey, Client, Delivery, Destinations, LogpushJob, State, TokenCheck}
   alias Ket.Cloudflare.Logpush.{Datasets, Mapper}
   alias Ket.{Error, Integrations, Keys, Repo, Tenancy}
   alias Ket.Repo.Page
@@ -148,7 +148,16 @@ defmodule Ket.Cloudflare.LogpushJobs do
   defp defaults(target, dataset, attrs) do
     set =
       attrs
-      |> Map.take([:name, :fields, :filter, :sample_rate, :edge_mode, :annotate, :enabled])
+      |> Map.take([
+        :name,
+        :fields,
+        :filter,
+        :sample_rate,
+        :edge_mode,
+        :annotate,
+        :enabled,
+        :silence_after_s
+      ])
       |> Map.reject(fn {k, v} -> is_nil(v) and k != :filter end)
 
     Map.merge(
@@ -682,6 +691,11 @@ defmodule Ket.Cloudflare.LogpushJobs do
   # one write in flight per install, on every node (28 §23)
   defp locked(install, fun), do: :global.trans({{__MODULE__, install.id}, self()}, fun)
 
+  @doc "The zone `ref` (id or domain) of the install's accounts: `%{scope: :zone, scope_id, scope_name}`."
+  @spec zone(Integrations.Integration.t(), map(), String.t()) ::
+          {:ok, map()} | {:error, Error.t()}
+  def zone(install, api, ref), do: place(install, api, :zone, ref)
+
   # the account or zone a job reads, which must be one of the install's
   defp place(install, _api, :account, id) do
     accounts = install.config["account_ids"] || []
@@ -889,6 +903,8 @@ defmodule Ket.Cloudflare.LogpushJobs do
       last_delivery_at: j.last_delivery_at,
       last_error: j.last_error,
       last_error_at: j.last_error_at,
+      silence_after_s: j.silence_after_s,
+      delivery: Delivery.job(j),
       cloudflare: %{
         last_complete: j.cloudflare_last_complete,
         last_error: j.cloudflare_last_error,
