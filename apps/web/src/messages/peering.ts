@@ -361,6 +361,7 @@ export const peeringEn = {
   // observability installs
   "integrations.overview": "Overview",
   "integrations.stat.filtered": "Filtered",
+  "integrations.stat.filtered_out": "Kept nothing of",
   "integrations.cap.otel_pull": "Pull",
   "integrations.cap.otel_backfill": "Backfill",
   "integrations.cap.otel_federated": "Live queries",
@@ -383,7 +384,9 @@ export const peeringEn = {
   "obsi.tab.federation": "Federation",
   "obsi.tab.forwarding": "Forwarding",
   "obsi.keep_only": "Keep only items where",
-  "obsi.keep_only_hint": "KEX, for example severity >= 13. Empty keeps every item.",
+  "obsi.keep_only_hint":
+    'KEX, for example signal != "logs" || severity >= 13. Empty keeps every item.',
+  "obsi.kept_none": "The last run kept nothing of: {signals}. The filter is false for them.",
   "obsi.live": "Asked live",
   "obsi.test_query": "Test query",
   "obsi.run": "Run",
@@ -403,6 +406,8 @@ export const peeringEn = {
   "otlp.store.all": "Keep and forward",
   "otlp.store.forward_only": "Only forward",
   "otlp.store_help": "Only forward needs a forward rule of an integration that is on.",
+  "otlp.lost":
+    "Lost now: {signals}. No forward rule that is on takes them. Add one to an integration, or set Received telemetry to Keep and forward.",
   "otlp.forward_only_title": "Stop keeping telemetry?",
   "otlp.forward_only_body":
     "New traces, logs and metrics only go to your forward rules. Pages, charts and alerts on them get no new data. What is stored stays.",

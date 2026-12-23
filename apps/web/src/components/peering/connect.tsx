@@ -318,16 +318,30 @@ function Waiting({
   );
 }
 
-/** The requests of an environment that still wait for the other side, above its integrations. */
-export function PendingPairings({ envId }: { envId: string }) {
+/**
+ * The requests of an environment that still wait for the other side, and what comes below them: `children` wait until
+ * the requests are known, so nothing moves down when they arrive.
+ */
+export function PendingPairings({
+  envId,
+  children,
+}: {
+  /** undefined: who looks cannot pair */
+  envId: string | undefined;
+  children: ReactNode;
+}) {
   const q = useOpQuery<{ pairings: Pairing[] }>(
     "ket_peers.pairings",
     { env_id: envId, pending: true, limit: 20 },
-    { refetchInterval: (r) => (r.state.data?.pairings.length ? 5000 : false) },
+    {
+      enabled: envId !== undefined,
+      refetchInterval: (r) => (r.state.data?.pairings.length ? 5000 : false),
+    },
   );
   const list = q.data?.pairings ?? [];
-  if (list.length === 0) return null;
-  return (
+  if (q.isLoading) return null;
+  if (list.length === 0) return children;
+  const waiting = (
     <Section title={t("kp.waiting")} variant="bare">
       <ul className="grid gap-3">
         {list.map((p) => {
@@ -355,5 +369,11 @@ export function PendingPairings({ envId }: { envId: string }) {
         })}
       </ul>
     </Section>
+  );
+  return (
+    <>
+      {waiting}
+      {children}
+    </>
   );
 }

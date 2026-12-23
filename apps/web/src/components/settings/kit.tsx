@@ -287,6 +287,26 @@ export function EnvKind({ kind }: { kind: string | null | undefined }) {
   );
 }
 
+/** Text with its `code` set as code (schema descriptions are written that way). */
+export function Coded({ children }: { children: string }) {
+  return children.split(/`([^`\n]+)`/).map((part, i) =>
+    i % 2 ? (
+      // biome-ignore lint/suspicious/noArrayIndexKey: the parts of one fixed text
+      <code key={i} className="font-mono">
+        {part}
+      </code>
+    ) : (
+      part
+    ),
+  );
+}
+
+const Help = ({ children }: { children: string }) => (
+  <FieldDescription>
+    <Coded>{children}</Coded>
+  </FieldDescription>
+);
+
 export const when = (iso: string | null | undefined) => (iso ? formatDateTime(iso) : "—");
 
 /** A relative time ("3 h ago") with the absolute time on hover (DESIGN.md checklist 24). */
@@ -670,7 +690,7 @@ function SqlField({
           />
         </Suspense>
       </div>
-      {f.help && <FieldDescription>{f.help}</FieldDescription>}
+      {f.help && <Help>{f.help}</Help>}
       {err}
     </Field>
   );
@@ -708,7 +728,7 @@ function FieldInput({
         />
         <div className="flex flex-col gap-1">
           <FieldLabel htmlFor={id}>{f.label}</FieldLabel>
-          {f.help && <FieldDescription>{f.help}</FieldDescription>}
+          {f.help && <Help>{f.help}</Help>}
         </div>
       </Field>
     );
@@ -737,7 +757,7 @@ function FieldInput({
             ))}
           </SelectPopup>
         </Select>
-        {f.help && <FieldDescription>{f.help}</FieldDescription>}
+        {f.help && <Help>{f.help}</Help>}
         {err}
       </Field>
     );
@@ -756,7 +776,7 @@ function FieldInput({
           value={text.split("\n").filter(Boolean)}
           onChange={(v) => onChange(v.join("\n"))}
         />
-        {f.help && <FieldDescription>{f.help}</FieldDescription>}
+        {f.help && <Help>{f.help}</Help>}
         {err}
       </Field>
     );
@@ -802,7 +822,7 @@ function FieldInput({
           onChange={(e) => onChange(e.target.value)}
         />
       )}
-      {f.help && <FieldDescription>{f.help}</FieldDescription>}
+      {f.help && <Help>{f.help}</Help>}
       {err}
     </Field>
   );

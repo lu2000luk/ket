@@ -230,6 +230,7 @@ export function PullForm({
   canWrite,
   pending,
   error,
+  filteredOut = [],
   onSave,
 }: {
   schema: KindSchema | undefined;
@@ -237,6 +238,8 @@ export function PullForm({
   canWrite: boolean;
   pending: boolean;
   error: Error | null;
+  /** the signals of which the last run's filter kept nothing */
+  filteredOut?: string[];
   onSave: (config: Record<string, unknown>) => void;
 }) {
   const value = { ...switchDefaults(schema), ...config };
@@ -268,7 +271,20 @@ export function PullForm({
           disabled={!canWrite}
           variables={RULE_VARIABLES}
           error={kexError(refused?.message.replace(/^pull_filter:?\s*/, ""))}
-          hint={t("obsi.keep_only_hint")}
+          // on the line of the hint, so it moves nothing when the runs arrive
+          hint={
+            kept && filteredOut.length > 0 ? (
+              <span role="status" className="text-warning-foreground">
+                {t("obsi.kept_none", {
+                  signals: signalOptions(filteredOut)
+                    .map((o) => o.label)
+                    .join(", "),
+                })}
+              </span>
+            ) : (
+              t("obsi.keep_only_hint")
+            )
+          }
         />
       </div>
     </SettingsForm>

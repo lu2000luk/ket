@@ -2,6 +2,7 @@
 import { fireEvent, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { CodeEditorProps } from "@/components/editor/monaco";
+import { typedEnd } from "@/components/peering/code";
 import { askInput, peerName } from "@/components/peering/connect";
 import { draftOfShare, emptyShare, shareInput } from "@/components/peering/share-editor";
 import type { KetShare, Pairing, Peer, PeeringRequest } from "@/components/peering/types";
@@ -256,6 +257,29 @@ describe("shares", () => {
     });
   });
 
+  it("leaves the end of a share alone when something else is edited", async () => {
+    const ending = share({ expires_at: "2999-01-31T10:00:00Z" });
+    const a = api({
+      "ket_shares.list": () => ({ shares: [ending], next: null }),
+      "ket_shares.get": () => ({ share: ending, allowed_ops: [] }),
+      "ket_shares.usage": () => ({
+        since: at,
+        total: { calls: 0, errors: 0 },
+        series: [],
+        ops: [],
+        truncated: false,
+      }),
+      "ket_shares.update": () => ending,
+    });
+    const r = renderRoute("/acme/settings/ket-shares/shr_1", { api: a });
+    await r.user.click(await r.findByRole("button", { name: "Edit share" }));
+    const sheet = within(await r.findByRole("dialog"));
+    await r.user.type(sheet.getByRole("textbox", { name: "Name" }), " 2");
+    await r.user.click(sheet.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(last(a, "ket_shares.update")).toMatchObject({ name: "Partner 2" }));
+    expect(last(a, "ket_shares.update")).not.toHaveProperty("expires_at");
+  });
+
   it("revokes only after its name is typed", async () => {
     const a = api({
       "ket_shares.get": () => ({ share: share(), allowed_ops: ["flags.list"] }),
@@ -321,9 +345,70 @@ describe("pairing, the approving side", () => {
       expect(last(a, "peering_requests.approve")).toEqual({
         org_id: "org_acme",
         request_id: "prq_1",
+        code: "92XB",
         data_kinds: ["events"],
         mode: "read",
         push: {},
+      }),
+    );
+  });
+
+  it("reads O, I and L in a typed code as the digits they stand for", () => {
+    expect(typedEnd("ket-7f3k-9qxt-oil2")).toBe("0112");
+    expect(typedEnd("9o xb")).toBe("90XB");
+  });
+
+  it("strikes the environments of a struck-out project with it", async () => {
+    const two = me({
+      orgs: [
+        {
+          ...org(
+            "acme",
+            [
+              project("app", [env("production", "production")], PERMS),
+              project("shop", [env("live", "production")], PERMS),
+            ],
+            "owner",
+          ),
+          permissions: ORG_PERMS,
+        },
+      ],
+    });
+    const asked = request({
+      requested: { ...wanted, projects: ["app", "shop"], envs: ["production", "live"] },
+    });
+    const a = mockApi({
+      requests: signedIn(two),
+      ops: {
+        "peering_requests.list": (i: OpInput) => ({
+          requests: i.status === "pending" ? [asked] : [],
+          next: null,
+        }),
+        "peering_requests.get": () => ({
+          request: asked,
+          in_org: {
+            projects: ["prj_app", "prj_shop"],
+            envs: ["env_production", "env_live"],
+            unknown: [],
+          },
+        }),
+        "peering_requests.approve": () => ({ request: asked, share: share() }),
+        "peering_settings.get": () => ({ requests: "window", window_until: at, window_s: 1800 }),
+      },
+    });
+    const r = renderRoute("/acme/settings/ket-shares/requests", { api: a });
+    await r.user.click(await r.findByRole("button", { name: "Review" }));
+    const sheet = within(await r.findByRole("dialog"));
+    await r.user.type(sheet.getByRole("textbox", { name: "End of the code" }), "92xb");
+    await r.user.click(await sheet.findByRole("button", { name: "SHOP" }));
+    expect(sheet.getByRole("button", { name: "SHOP / Live" }).getAttribute("aria-pressed")).toBe(
+      "false",
+    );
+    await r.user.click(sheet.getByRole("button", { name: "Approve" }));
+    await waitFor(() =>
+      expect(last(a, "peering_requests.approve")).toMatchObject({
+        projects: ["prj_app"],
+        envs: ["env_production"],
       }),
     );
   });

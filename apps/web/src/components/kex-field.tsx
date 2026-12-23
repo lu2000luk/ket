@@ -1,7 +1,7 @@
 // A KEX expression over a known set of variables (a forward rule's filter, a share's row filter): the Monaco editor
 // with those variables as completions, the error the server found marked at its place, and one status line that is
 // always there, so an error never moves what is below it.
-import { useMemo } from "react";
+import { type ReactNode, useMemo } from "react";
 import { CodeEditor } from "@/components/editor";
 import { cn } from "@/lib/utils";
 
@@ -35,7 +35,7 @@ export function KexField({
   variables?: Record<string, string>;
   error?: KexError | null;
   /** the status line while there is no error */
-  hint?: string;
+  hint?: ReactNode;
   disabled?: boolean;
   className?: string;
 }) {

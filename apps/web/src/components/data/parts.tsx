@@ -35,16 +35,23 @@ export function Choice({
   onChange,
   className,
   size,
+  disabled,
 }: {
   label: string;
   value: string;
   options: Option[];
   onChange: (value: string) => void;
   className?: string;
+  disabled?: boolean;
   size?: "sm" | "default";
 }) {
   return (
-    <Select items={options} value={value} onValueChange={(v) => onChange(String(v ?? ""))}>
+    <Select
+      items={options}
+      value={value}
+      disabled={disabled}
+      onValueChange={(v) => onChange(String(v ?? ""))}
+    >
       <SelectTrigger aria-label={label} size={size} className={cn("w-auto min-w-32", className)}>
         {options.some((o) => o.icon) ? <SelectIconValue items={options} /> : <SelectValue />}
       </SelectTrigger>

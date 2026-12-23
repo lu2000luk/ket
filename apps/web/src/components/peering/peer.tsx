@@ -10,6 +10,7 @@ import { ForwardRules } from "@/components/otel/forward-rules";
 import { type KindSchema, schemaFields } from "@/components/settings/kind-schema";
 import {
   Ago,
+  Coded,
   Facts,
   JsonView,
   Section,
@@ -53,9 +54,10 @@ type PeerOp = {
 type OpsPage = { peer: Peer; ops: PeerOp[]; next: string | null };
 
 /** the scope of every `ket_peers.*` call: this env and the integration's id */
-type PeerScope = { env_id: string; integration: string };
+export type PeerScope = { env_id: string; integration: string };
 
-const usePeer = (scope: PeerScope) => useOpQuery<OpsPage>("ket_peers.ops", { ...scope, limit: 1 });
+export const usePeer = (scope: PeerScope | null) =>
+  useOpQuery<OpsPage>("ket_peers.ops", { ...scope, limit: 1 }, { enabled: scope !== null });
 
 const envRef = (e: RemoteEnv) => (e.project_slug ? `${e.project_slug}/${e.slug}` : e.slug);
 const pushed = (p: Peer): string[] =>
@@ -303,7 +305,7 @@ function TryOp({ scope, name }: { scope: PeerScope; name: string }) {
           <>
             {op.description && (
               <p className="whitespace-pre-line text-body text-muted-foreground">
-                {op.description.trim()}
+                <Coded>{op.description.trim()}</Coded>
               </p>
             )}
             <SettingsForm
@@ -424,6 +426,7 @@ export function PeerSync({
                     label={t("kp.sync_from_n", { n: i + 1 })}
                     className="w-full"
                     value={m.remote_env}
+                    disabled={!canWrite}
                     options={[
                       ...remote.map((e) => ({ value: envRef(e), label: envRef(e) })),
                       // stored by id or slug, or no longer shared: still shown as it is
@@ -438,23 +441,26 @@ export function PeerSync({
                     label={t("kp.sync_into_n", { n: i + 1 })}
                     className="w-full"
                     value={m.env_id ?? scope.env_id}
+                    disabled={!canWrite}
                     options={locals.map((o) => ({
                       value: o.value,
                       label: `${o.group} / ${o.label}`,
                     }))}
                     onChange={(env_id) => set(i, { env_id })}
                   />
-                  <ActionMenu
-                    label={t("kp.sync_actions_n", { n: i + 1 })}
-                    actions={[
-                      {
-                        id: "remove",
-                        label: t("kp.sync_remove"),
-                        icon: <Trash2 aria-hidden />,
-                        onSelect: () => setMaps(maps.filter((_, j) => j !== i)),
-                      },
-                    ]}
-                  />
+                  {canWrite && (
+                    <ActionMenu
+                      label={t("kp.sync_actions_n", { n: i + 1 })}
+                      actions={[
+                        {
+                          id: "remove",
+                          label: t("kp.sync_remove"),
+                          icon: <Trash2 aria-hidden />,
+                          onSelect: () => setMaps(maps.filter((_, j) => j !== i)),
+                        },
+                      ]}
+                    />
+                  )}
                 </div>
                 <div className="flex flex-wrap items-end justify-between gap-3">
                   <ToggleChips

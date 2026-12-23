@@ -33,7 +33,7 @@ import { formatDateTime, formatUnit, t } from "@/lib/i18n";
 import { can, type MeOrg } from "@/lib/session";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
-import { lastGroup, PairingCode } from "./code";
+import { lastGroup, PairingCode, typedEnd } from "./code";
 import { sharingBase, sharingTabs } from "./shares";
 import { envOptions, kindName, type PeeringRequest, scopeNames, type WantedScope } from "./types";
 
@@ -316,7 +316,7 @@ function Narrow({
   onChange,
 }: {
   label: string;
-  items: { value: string; label: string }[];
+  items: { value: string; label: string; disabled?: boolean }[];
   value: string[];
   onChange: (v: string[]) => void;
 }) {
@@ -330,11 +330,12 @@ function Narrow({
               key={i.value}
               type="button"
               aria-pressed={on}
+              disabled={i.disabled}
               onClick={() =>
                 onChange(on ? value.filter((v) => v !== i.value) : [...value, i.value])
               }
               className={cn(
-                "press inline-flex h-7 max-w-full items-center gap-1 rounded-full border ps-2 pe-3 font-medium text-meta outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
+                "press inline-flex h-7 max-w-full items-center gap-1 rounded-full border ps-2 pe-3 font-medium text-meta outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
                 on
                   ? "border-success/40 bg-success/8 text-success-foreground"
                   : "text-muted-foreground line-through",
@@ -382,7 +383,7 @@ function ApproveForm({
   const everyEnv = want.envs == null || want.envs === "*";
   const [code, setCode] = useState("");
   const [projects, setProjects] = useState<string[] | null>(null);
-  const [envs, setEnvs] = useState<string[] | null>(null);
+  const [pickedEnvs, setEnvs] = useState<string[] | null>(null);
   const [kinds, setKinds] = useState(want.data_kinds ?? []);
   const [mode, setMode] = useState(want.mode ?? "read");
   const [ops, setOps] = useState(want.ops);
@@ -395,15 +396,21 @@ function ApproveForm({
     },
   });
   const options = envOptions(org);
-  const matches =
-    code.replace(/[\s-]/g, "").toUpperCase().slice(-4) === lastGroup(r.code).toUpperCase();
+  const matches = typedEnd(code) === lastGroup(r.code);
+  // the environments of a struck-out project go with it, and come back with it
+  const reachable = envOptions(org, projects ?? "*").map((o) => o.value);
+  const wantedEnvs = pickedEnvs ?? (everyEnv ? null : (here?.envs ?? null));
+  const leftEnvs = wantedEnvs?.filter((e) => reachable.includes(e)) ?? null;
+  const envs = everyEnv && leftEnvs?.length === 0 ? null : leftEnvs;
+  const narrowed = envs !== null && (pickedEnvs !== null || envs.length < (here?.envs.length ?? 0));
   const submit = (e: FormEvent) => {
     e.preventDefault();
     approve.mutate({
       org_id: org.id,
       request_id: r.id,
+      code: typedEnd(code),
       ...(projects ? { projects } : {}),
-      ...(envs ? { envs } : {}),
+      ...(narrowed ? { envs } : {}),
       data_kinds: kinds,
       mode,
       ...(ops && ops !== want.ops ? { ops } : {}),
@@ -501,8 +508,9 @@ function ApproveForm({
                 items={(here?.envs ?? []).map((id) => ({
                   value: id,
                   label: scopeNames(org, "envs", [id]),
+                  disabled: !reachable.includes(id),
                 }))}
-                value={envs ?? here?.envs ?? []}
+                value={envs ?? []}
                 onChange={setEnvs}
               />
             )}
@@ -590,7 +598,13 @@ function ApproveForm({
         <Button
           type="submit"
           loading={approve.isPending}
-          disabled={!matches || !here || ops?.length === 0}
+          disabled={
+            !matches ||
+            !here ||
+            ops?.length === 0 ||
+            projects?.length === 0 ||
+            (!everyEnv && envs?.length === 0)
+          }
         >
           {t("kp.approve")}
         </Button>

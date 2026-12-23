@@ -30,6 +30,7 @@ const receiver = {
   accept_publishable_keys: true,
   store: "all",
   warnings: [],
+  lost_signals: [],
   max_items: 10_000,
   max_attributes: 128,
   max_attribute_value_bytes: 4096,
@@ -144,6 +145,22 @@ describe("receiver and SDK tracing", () => {
     );
   });
 
+  it("names the signals that are lost, with the way to the rules", async () => {
+    const a = api({
+      "otel_settings.get": () => ({
+        ...receiver,
+        store: "forward_only",
+        lost_signals: ["metrics"],
+      }),
+    });
+    const r = renderRoute(`${SETTINGS}?tab=receiver`, { api: a });
+    const alert = within(await r.findByRole("alert"));
+    expect(alert.getByText(/^Lost now: Metrics\./)).toBeTruthy();
+    expect(alert.getByRole("link", { name: "Integrations" }).getAttribute("href")).toBe(
+      "/acme/app/production/settings/integrations",
+    );
+  });
+
   it("sends only the platform switches that moved and the sample as a share", async () => {
     expect(switched({ a: true, b: false }, ["b"])).toEqual({ a: false, b: true });
     const a = api();
@@ -164,6 +181,29 @@ describe("receiver and SDK tracing", () => {
 });
 
 describe("an observability install", () => {
+  it("says when the last run's filter kept nothing of a signal", async () => {
+    const run = (stats: object) => ({
+      id: "isr_1",
+      kind: "sync",
+      status: "ok",
+      started_at: "2026-12-01T10:00:00Z",
+      stats,
+    });
+    const a = api({
+      "integrations.get": () => ({
+        ...install,
+        config: { ...install.config, pull_filter: "duration_ms > 100" },
+      }),
+      "integration_runs.list": () => ({
+        runs: [run({ read: 4, filtered: 4, filtered_out: ["logs"] })],
+        next: null,
+      }),
+    });
+    const r = renderRoute(`${LOKI}?tab=pull`, { api: a });
+    expect(await r.findByText(/The last run kept nothing of: Logs/)).toBeTruthy();
+    expect(r.getByText(/Kept nothing of Logs/)).toBeTruthy();
+  });
+
   it("shows the matrix with the vendor's limits and the push guide", async () => {
     expect(limitText({ page_size: 5000, max_range_s: 7200, retention_days: 14 })).toEqual([
       "5,000 per page",

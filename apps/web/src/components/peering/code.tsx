@@ -7,6 +7,15 @@ import { cn } from "@/lib/utils";
 
 export const lastGroup = (code: string) => code.slice(code.lastIndexOf("-") + 1);
 
+/** The end of a typed code as it is shown: I and L are read as 1, O as 0 (the server's `Seal.normalize_code`). */
+export const typedEnd = (typed: string) =>
+  typed
+    .toUpperCase()
+    .replace(/[^0-9A-Z]/g, "")
+    .replace(/[IL]/g, "1")
+    .replace(/O/g, "0")
+    .slice(-4);
+
 export function PairingCode({
   code,
   hideEnd = false,

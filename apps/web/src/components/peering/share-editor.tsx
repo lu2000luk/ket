@@ -82,7 +82,8 @@ export const emptyShare = (): ShareDraft => ({
   expires: "",
 });
 
-const DEFAULT_LIMITS: Record<keyof Limits, [number, number, number]> = {
+/** [default, min, max] of `Ket.Peering.Share.limits/0`; op-inputs.test.ts fails when they drift */
+export const DEFAULT_LIMITS: Record<keyof Limits, [number, number, number]> = {
   requests_per_min: [600, 60, 100_000],
   concurrent_queries: [4, 1, 64],
   export_rows_per_min: [1_000_000, 1, 100_000_000],
@@ -236,7 +237,12 @@ function ShareForm({
         ...(ops ? { ops } : {}),
         ...(expires_at ? { expires_at } : {}),
       });
-    } else update.mutate({ org_id: org.id, share_id: editing.id, ...input });
+    } else {
+      const { expires_at, ...rest } = input;
+      // a pairing ends at a time of day: the date alone would prolong it to the end of that day
+      const ends = d.expires === draftOfShare(editing).expires ? {} : { expires_at };
+      update.mutate({ org_id: org.id, share_id: editing.id, ...rest, ...ends });
+    }
   };
   return (
     <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">

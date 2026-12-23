@@ -354,7 +354,14 @@ const run = (id: string, kind: string, min: number, over: Record<string, unknown
   status: "ok",
   started_at: ago(min),
   finished_at: ago(min - 0.05),
-  stats: { read: 1840, written: 1212, deduped: 96, filtered: 532, rejected: 0 },
+  stats: {
+    read: 1840,
+    written: 1212,
+    deduped: 96,
+    filtered: 532,
+    rejected: 0,
+    filtered_out: ["traces"],
+  },
   error: null,
   ...over,
 });
@@ -598,9 +605,8 @@ const envOps = {
     enabled: true,
     accept_publishable_keys: true,
     store: "forward_only",
-    warnings: [
-      "received metrics are neither stored nor forwarded: no enabled forward rule of an integration that is on takes them. Add one (forward_rules.create) or set store: all",
-    ],
+    warnings: [],
+    lost_signals: ["metrics"],
     max_items: 10_000,
     max_attributes: 128,
     max_attribute_value_bytes: 4096,

@@ -1,17 +1,20 @@
 // How an environment takes telemetry in (12 §6.2, 21 §5.2, §16): the OTLP receiver with its store mode, and the
 // tracing the installed SDKs do by themselves (21 §6.1).
+import { Link, useParams } from "@tanstack/react-router";
 import { useState } from "react";
 import { ToggleChips } from "@/components/toggle-chips";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Alert, AlertAction, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useOpQuery } from "@/lib/api";
 import { formatNumber, type MessageKey, t } from "@/lib/i18n";
 import { type FieldSpec, Loaded, Section, SettingsForm, useSave } from "./kit";
+import { signalOptions } from "./obs-install";
 
-type Receiver = { store: "all" | "forward_only"; warnings: string[] } & Record<string, unknown>;
+type Receiver = { store: "all" | "forward_only"; lost_signals: string[] } & Record<string, unknown>;
 
-/** [name, min, max] as `Ket.Otel.Settings` bounds them */
-const LIMITS: [string, number, number][] = [
+/** [name, min, max] as `Ket.Otel.Settings` bounds them; op-inputs.test.ts fails when they drift */
+export const LIMITS: [string, number, number][] = [
   ["max_items", 1, 50_000],
   ["max_attributes", 1, 1024],
   ["max_attribute_value_bytes", 64, 65_536],
@@ -26,6 +29,7 @@ const LIMITS: [string, number, number][] = [
 
 export function ReceiverSettings({ envId, canWrite }: { envId: string; canWrite: boolean }) {
   const input = { env_id: envId };
+  const { org, project, env } = useParams({ strict: false }) as Record<string, string>;
   const q = useOpQuery<Receiver>("otel_settings.get", input);
   const [asking, setAsking] = useState<Record<string, unknown> | null>(null);
   const save = useSave("otel_settings.update", () => setAsking(null));
@@ -63,14 +67,30 @@ export function ReceiverSettings({ envId, canWrite }: { envId: string; canWrite:
       <Loaded q={q}>
         {(s) => (
           <>
-            {s.warnings.length > 0 && (
+            {s.lost_signals.length > 0 && (
               <div className="p-4 pb-0">
                 <Alert variant="warning">
                   <AlertDescription>
-                    {s.warnings.map((w) => (
-                      <p key={w}>{w}</p>
-                    ))}
+                    {t("otlp.lost", {
+                      signals: signalOptions(s.lost_signals)
+                        .map((o) => o.label)
+                        .join(", "),
+                    })}
                   </AlertDescription>
+                  <AlertAction>
+                    <Button
+                      size="xs"
+                      variant="outline"
+                      render={
+                        <Link
+                          to="/$org/$project/$env/settings/integrations"
+                          params={{ org, project, env }}
+                        />
+                      }
+                    >
+                      {t("nav.integrations")}
+                    </Button>
+                  </AlertAction>
                 </Alert>
               </div>
             )}

@@ -7,7 +7,7 @@ import type { Schemas } from "@ket/api";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, Blocks, Cable, History, Plus, RefreshCw, Search, Trash2 } from "lucide-react";
-import { type ReactNode, useMemo, useState } from "react";
+import { type ComponentProps, type ReactNode, useMemo, useState } from "react";
 import { kindIcon } from "@/components/brand-icons";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { useUrlFilter } from "@/components/filter-bar";
@@ -15,7 +15,15 @@ import { KindLabel } from "@/components/kind-label";
 import { ForwardRules } from "@/components/otel/forward-rules";
 import { HideWhenEmpty, Panel } from "@/components/page";
 import { ConnectKet, PendingPairings } from "@/components/peering/connect";
-import { PeerOps, PeerOverview, PeerPush, PeerQueries, PeerSync } from "@/components/peering/peer";
+import {
+  PeerOps,
+  PeerOverview,
+  PeerPush,
+  PeerQueries,
+  type PeerScope,
+  PeerSync,
+  usePeer,
+} from "@/components/peering/peer";
 import { EmptyState, PageSkeleton, QueryError } from "@/components/states";
 import { StatusBadge as Status } from "@/components/status-badge";
 import { ToggleChips } from "@/components/toggle-chips";
@@ -124,7 +132,12 @@ const capLabel = (c: string) => label(`integrations.cap.${c}`, c);
 /** a run stat as words: a known flag reads "Sent", a count "Rows 12"; unknown keys stay `key=value` */
 export const statText = (k: string, v: unknown) => {
   const name = t(`integrations.stat.${k}` as MessageKey);
-  const value = typeof v === "number" ? formatNumber(v) : String(v);
+  const value =
+    typeof v === "number"
+      ? formatNumber(v)
+      : Array.isArray(v)
+        ? v.map((x) => label(`fwd.signal.${x}`, String(x))).join(", ")
+        : String(v);
   if (name === undefined) return `${k}=${value}`;
   return v === true ? name : `${name} ${value}`;
 };
@@ -342,8 +355,11 @@ export function IntegrationList({
           }
         />
       )}
-      {place.env && canWrite && <PendingPairings envId={place.env.id} />}
-      {place.project && connectors && <Databases projectId={place.project.id} href={connectors} />}
+      <PendingPairings envId={canWrite ? place.env?.id : undefined}>
+        {place.project && connectors && (
+          <Databases projectId={place.project.id} href={connectors} />
+        )}
+      </PendingPairings>
       <AddSheet
         open={open}
         onOpenChange={setOpen}
@@ -768,7 +784,8 @@ export function IntegrationDetail({
             body: (
               <>
                 <Section variant="flush" wide>
-                  <PullForm
+                  <PullTab
+                    input={input}
                     key={JSON.stringify([i.updated_at, i.config])}
                     schema={schema}
                     config={i.config ?? {}}
@@ -985,6 +1002,7 @@ export function IntegrationDetail({
           <BackfillForm
             input={input}
             signals={peer ? SYNCED : backfills}
+            peer={peer}
             onDone={(started) => {
               setBackfilling(false);
               if (started) after();
@@ -994,6 +1012,21 @@ export function IntegrationDetail({
       </Dialog>
     </SettingsPage>
   );
+}
+
+/** The pull settings beside what the last run made of their filter. */
+function PullTab({
+  input,
+  ...form
+}: { input: OpInput } & Omit<ComponentProps<typeof PullForm>, "filteredOut">) {
+  // the page the run list under the form reads too
+  const runs = useOpPages<Schemas["IntegrationRunsListOutput"]>("integration_runs.list", {
+    ...input,
+    kind: "sync",
+    limit: 50,
+  });
+  const last = runs.data?.pages[0]?.runs?.find((r) => r.kind === "sync" && r.status !== "running");
+  return <PullForm {...form} filteredOut={last?.stats?.filtered_out as string[] | undefined} />;
 }
 
 /** the kinds of data a backfill from a Ket peer can copy */
@@ -1047,14 +1080,19 @@ const isoDay = (daysAgo: number) =>
 function BackfillForm({
   input,
   signals,
+  peer,
   onDone,
 }: {
   input: OpInput;
+  peer: PeerScope | null;
   /** what the kind can backfill apart; empty: everything it has */
   signals: string[];
   onDone: (started: boolean) => void;
 }) {
-  const [picked, setPicked] = useState(signals);
+  const [chosen, setPicked] = useState(signals);
+  // what a peer's share does not give would fail the run
+  const shared = usePeer(peer).data?.peer.share?.data_kinds;
+  const picked = shared ? chosen.filter((s) => shared.includes(s)) : chosen;
   const [from, setFrom] = useState(isoDay(90));
   const [to, setTo] = useState(isoDay(0));
   const start = useSave<Run>(
@@ -1086,7 +1124,10 @@ function BackfillForm({
         {signals.length > 1 && (
           <ToggleChips
             label={t("fwd.signals")}
-            options={signalOptions(signals)}
+            options={signalOptions(signals).map((o) => ({
+              ...o,
+              disabled: shared && !shared.includes(o.value) ? t("kp.sync_unshared") : undefined,
+            }))}
             value={picked}
             onChange={(v) => v.length > 0 && setPicked(v)}
           />
@@ -1139,7 +1180,11 @@ function BackfillForm({
         <Button type="button" variant="outline" onClick={() => onDone(false)}>
           {t("common.cancel")}
         </Button>
-        <Button type="submit" loading={start.isPending}>
+        <Button
+          type="submit"
+          loading={start.isPending}
+          disabled={signals.length > 0 && picked.length === 0}
+        >
           {t("integrations.backfill_start")}
         </Button>
       </DialogFooter>
