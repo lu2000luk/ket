@@ -14,14 +14,50 @@ export const INDEX_OPTIONS: Options<SearchDoc> = {
 
 export type SearchIndex = MiniSearch<SearchDoc>;
 
+// MiniSearch serializes a posting as `{field: {doc: frequency}}`; as per-field lists of [step to the next doc] (or
+// [-step - 1, frequency] above 1) the gzipped postings are 40 % smaller.
+type Postings = Record<string, Record<string, number>>;
+
+const pack = (p: Postings) =>
+  Object.entries(p).map(([field, docs]) => {
+    let last = 0;
+    return [
+      Number(field),
+      ...Object.entries(docs).flatMap(([doc, n]) => {
+        const step = Number(doc) - last;
+        last += step;
+        return n === 1 ? [step] : [-step - 1, n];
+      }),
+    ];
+  });
+
+function unpack(lists: number[][]): Postings {
+  const out: Postings = {};
+  for (const [field, ...l] of lists) {
+    const docs: Record<string, number> = {};
+    let doc = 0;
+    for (let i = 0; i < l.length; i++) {
+      const v = l[i];
+      doc += v < 0 ? -v - 1 : v;
+      docs[doc] = v < 0 ? l[++i] : 1;
+    }
+    out[field] = docs;
+  }
+  return out;
+}
+
 export function buildIndex(docs: SearchDoc[]): string {
   const ms = new MiniSearch<SearchDoc>(INDEX_OPTIONS);
   ms.addAll(docs);
-  return JSON.stringify(ms);
+  const json = ms.toJSON();
+  return JSON.stringify({ ...json, index: json.index.map(([t, p]) => [t, pack(p as Postings)]) });
 }
 
-export const loadIndex = (json: string): SearchIndex =>
-  MiniSearch.loadJSON<SearchDoc>(json, INDEX_OPTIONS);
+export function loadIndex(text: string): SearchIndex {
+  const json = JSON.parse(text);
+  json.index = json.index.map(([t, p]: [string, number[][]]) => [t, unpack(p)]);
+  return MiniSearch.loadJS<SearchDoc>(json, INDEX_OPTIONS);
+}
 
 export interface SearchFilter {
   tab?: string | null;

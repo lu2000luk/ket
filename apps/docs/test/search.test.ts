@@ -1,13 +1,20 @@
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import MiniSearch from "minisearch";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { Highlighted, loadEngine } from "../app/components/search.tsx";
 import { buildSite, writeSite } from "../app/content/build.ts";
 import type { RefData } from "../app/content/reference.ts";
-import { buildIndex, loadIndex, parseQuery, runSearch } from "../app/content/search.ts";
+import {
+  buildIndex,
+  INDEX_OPTIONS,
+  loadIndex,
+  parseQuery,
+  runSearch,
+} from "../app/content/search.ts";
 import { searchDocs, sections, textOf } from "../app/content/search-index.ts";
 import type { PageData } from "../app/content/types.ts";
 
@@ -169,6 +176,14 @@ const ref: RefData = {
 const docs = searchDocs(pages, ref);
 const index = loadIndex(buildIndex(docs));
 const find = (q: string, f = {}) => runSearch(index, q, f);
+
+it("the packed index holds every posting MiniSearch does", () => {
+  const ms = new MiniSearch(INDEX_OPTIONS);
+  ms.addAll(docs);
+  const plain = JSON.stringify(ms);
+  expect(index.toJSON()).toEqual(MiniSearch.loadJSON(plain, INDEX_OPTIONS).toJSON());
+  expect(buildIndex(docs).length).toBeLessThan(plain.length);
+});
 
 describe("html to sections", () => {
   it("drops code captions, buttons and icons and decodes entities", () => {
