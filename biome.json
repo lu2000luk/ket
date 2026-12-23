@@ -33,6 +33,7 @@
       "!server/priv/static/r",
       "!server/priv/static/dsr",
       "!apps/web/e2e/dsr/pages.json",
+      "!apps/web/e2e/legal/pages.json",
       "!packages/ui/registry/*.json",
       "!apps/web/src/components/ui",
       "!apps/web/src/lib/utils.ts",
