@@ -36,6 +36,7 @@ defmodule Ket.Peering do
       Ket.Obs.Federation,
       Ket.Obs.Query,
       Ket.Otel,
+      Ket.Query,
       Ket.Repo,
       Ket.Tenancy,
       Ket.Types.JSON,

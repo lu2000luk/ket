@@ -207,8 +207,14 @@ defmodule Ket.Peering.Erasures do
 
     params = %{"env" => uuid(env_id, "env"), "users" => users}
 
+    # not the events: all this person has are the synced ones, which `delete_synced/4` takes last. Gone before a later
+    # table fails, the next run would not know the person any more
     tables =
-      for t <- Schema.tables(), {:subject, cols, _} <- [Schema.table(t).dsr], "user_id" in cols, do: t
+      for t <- Schema.tables(),
+          t != "events",
+          {:subject, cols, _} <- [Schema.table(t).dsr],
+          "user_id" in cols,
+          do: t
 
     each(tables, &delete(&1, "env_id = {env:UUID} AND user_id IN {users:Array(UUID)}", params))
   end

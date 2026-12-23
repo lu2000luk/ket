@@ -342,7 +342,8 @@ defmodule Ket.Peering.AbilitiesTest do
     schemas = fn ->
       if(ctx.backend == :clickhouse,
         do: "SELECT name FROM system.users WHERE startsWith(name, 'ket_shr')",
-        else: "SELECT DISTINCT schema_name FROM duckdb_schemas() WHERE schema_name LIKE 'ket_shr%'"
+        else:
+          "SELECT DISTINCT schema_name FROM duckdb_schemas() WHERE schema_name LIKE 'ket_shr%'"
       )
       |> q()
       |> List.flatten()
