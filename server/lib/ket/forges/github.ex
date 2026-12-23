@@ -14,7 +14,8 @@ defmodule Ket.Forges.GitHub do
   alias Ket.Forges.{Forge, HTTP, Tokens}
 
   @default "https://api.github.com"
-  @events ~w(release create push deployment_status workflow_run installation)
+  @events ~w(release create push deployment_status workflow_run installation pull_request
+             pull_request_review)
 
   @impl Ket.Integrations.Kind
   def meta,
@@ -181,8 +182,10 @@ defmodule Ket.Forges.GitHub do
   end
 
   defp paged(inst, path, opts, max) do
+    query = Map.merge(%{"per_page" => 100}, opts[:query] || %{})
+
     with {:ok, h} <- auth(inst),
-         do: HTTP.paged(base(inst), path, [headers: h, query: %{"per_page" => 100}] ++ opts, max)
+         do: HTTP.paged(base(inst), path, Keyword.merge(opts, headers: h, query: query), max)
   end
 
   @impl Ket.Forges.Forge
@@ -479,6 +482,177 @@ defmodule Ket.Forges.GitHub do
          do: {:ok, %{number: b["number"], url: b["html_url"]}}
   end
 
+  # --- pull requests (14 §7.5) ---------------------------------------------------------------------------------------
+
+  @impl Ket.Forges.Forge
+  def pulls(inst, repo, opts) do
+    with {:ok, list, _} <-
+           paged(
+             inst,
+             "/repos/#{repo}/pulls",
+             [query: %{"state" => "open"}],
+             Keyword.get(opts, :limit, 1000)
+           ),
+         do: {:ok, Enum.map(list, &pull_of/1)}
+  end
+
+  @impl Ket.Forges.Forge
+  def pull(inst, repo, number, _opts) do
+    with {:ok, %{body: b}} <- get(inst, "/repos/#{repo}/pulls/#{number}"), do: {:ok, pull_of(b)}
+  end
+
+  defp pull_of(p) do
+    merged? = p["merged"] == true or is_binary(p["merged_at"])
+
+    %{
+      number: p["number"],
+      url: p["html_url"],
+      title: p["title"],
+      state: if(merged?, do: :merged, else: String.to_existing_atom(p["state"])),
+      draft: p["draft"] == true,
+      # a deleted fork has no repository any more
+      fork: get_in(p, ["head", "repo", "id"]) != get_in(p, ["base", "repo", "id"]),
+      source: get_in(p, ["head", "ref"]),
+      target: get_in(p, ["base", "ref"]),
+      sha: get_in(p, ["head", "sha"]),
+      author: account(p["user"]),
+      merge_sha: if(merged?, do: p["merge_commit_sha"]),
+      merged_by: account(p["merged_by"]),
+      merge_base: nil,
+      version: nil
+    }
+  end
+
+  @doc false
+  # an account of GitHub, Gitea or Forgejo
+  def account(%{"id" => id, "login" => login} = u),
+    do: %{id: to_string(id), login: login, email: blank(u["email"])}
+
+  def account(_), do: nil
+
+  defp blank(s) when s in [nil, ""], do: nil
+  defp blank(s), do: s
+
+  # a comment changes no verdict; a dismissed review keeps its place in the list
+  @impl Ket.Forges.Forge
+  def reviews(inst, repo, pull) do
+    states = %{
+      "APPROVED" => :approved,
+      "CHANGES_REQUESTED" => :changes_requested,
+      "DISMISSED" => :dismissed
+    }
+
+    with {:ok, list, _} <- paged(inst, "/repos/#{repo}/pulls/#{pull.number}/reviews", [], 1000) do
+      {:ok,
+       Forge.verdicts(
+         for r <- list, state = states[r["state"]], user = account(r["user"]) do
+           %{user: user, state: state, sha: r["commit_id"], at: parse_time(r["submitted_at"])}
+         end
+       )}
+    end
+  end
+
+  @impl Ket.Forges.Forge
+  def merge_base(inst, repo, pull) do
+    case get(inst, "/repos/#{repo}/compare/#{URI.encode(pull.target)}...#{pull.sha}") do
+      {:ok, %{body: %{"merge_base_commit" => %{"sha" => sha}}}} -> {:ok, sha}
+      {:ok, _} -> {:error, "unexpected answer comparing two commits"}
+      error -> error
+    end
+  end
+
+  # the public profile email, which GitHub only takes from the verified ones
+  @impl Ket.Forges.Forge
+  def user(inst, %{login: login}) do
+    with {:ok, %{body: b}} <- get(inst, "/users/#{URI.encode(login || "")}") do
+      case account(b) do
+        nil -> {:error, "GitHub has no user #{login}"}
+        u -> {:ok, u}
+      end
+    end
+  end
+
+  @impl Ket.Forges.Forge
+  def approve(inst, repo, pull) do
+    body = %{event: "APPROVE", commit_id: pull.sha, body: "Approved in Ket."}
+    send_json(inst, "POST", "/repos/#{repo}/pulls/#{pull.number}/reviews", body)
+  end
+
+  @impl Ket.Forges.Forge
+  def merge(inst, repo, pull, method) do
+    with {:ok, method} <- merge_method(inst, repo, method),
+         {:ok, %{body: b}} <-
+           send_json(inst, "PUT", "/repos/#{repo}/pulls/#{pull.number}/merge", %{
+             sha: pull.sha,
+             merge_method: method
+           }),
+         do: {:ok, b["sha"]}
+  end
+
+  # the first way the repository allows
+  defp merge_method(inst, repo, nil) do
+    with {:ok, %{body: b}} <- get(inst, "/repos/#{repo}") do
+      allowed =
+        for {m, key} <- [
+              {"merge", "allow_merge_commit"},
+              {"squash", "allow_squash_merge"},
+              {"rebase", "allow_rebase_merge"}
+            ],
+            b[key] != false,
+            do: m
+
+      {:ok, List.first(allowed) || "merge"}
+    end
+  end
+
+  defp merge_method(_inst, _repo, method), do: {:ok, method}
+
+  @impl Ket.Forges.Forge
+  def close_pull(inst, repo, pull),
+    do: send_json(inst, "PATCH", "/repos/#{repo}/pulls/#{pull.number}", %{state: "closed"})
+
+  @impl Ket.Forges.Forge
+  def post_status(inst, repo, sha, s) do
+    body = %{
+      context: s.context,
+      state: s.state,
+      description: Forge.cut(s.description, 140),
+      target_url: s.url
+    }
+
+    send_json(inst, "POST", "/repos/#{repo}/statuses/#{sha}", body)
+  end
+
+  # GitHub takes 50 annotations per call and 64 KiB of summary
+  @impl Ket.Forges.Forge
+  def check_run(%{config: %{"auth" => "token"}}, _repo, _run), do: :unsupported
+
+  def check_run(inst, repo, run) do
+    body = %{
+      name: run.name,
+      head_sha: run.sha,
+      status: "completed",
+      conclusion: run.conclusion,
+      details_url: run.url,
+      output: %{
+        title: Forge.cut(run.title, 200),
+        summary: Forge.cut(run.summary, 60_000),
+        annotations:
+          for a <- Enum.take(run.annotations, 50) do
+            %{
+              path: a.path,
+              start_line: a.line,
+              end_line: a.line,
+              annotation_level: a.level,
+              message: Forge.cut(a.message, 2000)
+            }
+          end
+      }
+    }
+
+    send_json(inst, "POST", "/repos/#{repo}/check-runs", body)
+  end
+
   # --- webhooks ---------------------------------------------------------------------------------------------------
 
   @impl Ket.Forges.Forge
@@ -495,7 +669,20 @@ defmodule Ket.Forges.GitHub do
   defp event("release", %{"release" => r}), do: [{:release, release(r)}]
   defp event("create", %{"ref_type" => "tag"}), do: [:sync]
   defp event("push", %{"ref" => "refs/tags/" <> _}), do: [:sync]
-  defp event("push", %{"ref" => "refs/heads/" <> _}), do: [:push]
+
+  defp event("push", %{"ref" => "refs/heads/" <> branch} = b),
+    do: [{:push, %{branch: branch, sha: b["after"], user: account(b["sender"])}}]
+
+  defp event(type, %{"pull_request" => %{"number" => n}})
+       when type in ["pull_request", "pull_request_review"],
+       do: [{:pull_request, n}]
+
+  defp event(type, %{"action" => "rerequested"} = b) when type in ["check_run", "check_suite"] do
+    case b[type] do
+      %{"head_sha" => sha} -> [{:recheck, sha}]
+      _ -> []
+    end
+  end
 
   defp event("deployment_status", %{
          "deployment_status" => %{"state" => "success"} = s,

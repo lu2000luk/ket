@@ -316,24 +316,33 @@ defmodule Ket.Forges.WritesTest do
 
   test "a branch push is a :push event on every forge, a tag push is not" do
     push = FakeForge.fixture("github/webhook_push")
-    assert GitHub.events(%{"x-github-event" => "push"}, push) == [:push]
+    event = {:push, %{branch: "env/production", sha: push["after"], user: nil}}
+    assert GitHub.events(%{"x-github-event" => "push"}, push) == [event]
 
     assert GitHub.events(%{"x-github-event" => "push"}, %{push | "ref" => "refs/tags/v1"}) == [
              :sync
            ]
 
-    assert GitLab.events(
-             %{"x-gitlab-event" => "Push Hook"},
-             FakeForge.fixture("gitlab/webhook_push")
-           ) ==
-             [:push]
+    assert [{:push, %{branch: "main", user: nil}}] =
+             GitLab.events(
+               %{"x-gitlab-event" => "Push Hook"},
+               FakeForge.fixture("gitlab/webhook_push")
+             )
 
-    assert Gitea.events(%{"x-gitea-event" => "push"}, push) == [:push]
+    assert [{:push, %{branch: "env/production"}}] =
+             Gitea.events(%{"x-gitea-event" => "push"}, push)
 
-    bb = %{"push" => %{"changes" => [%{"new" => nil, "old" => %{"type" => "branch"}}]}}
-    assert Bitbucket.events(%{"x-event-key" => "repo:push"}, bb) == [:push]
+    old = %{"type" => "branch", "name" => "topic"}
+    bb = %{"push" => %{"changes" => [%{"new" => nil, "old" => old}]}}
 
-    dc = %{"changes" => [%{"ref" => %{"type" => "BRANCH"}, "refId" => "refs/heads/main"}]}
-    assert BitbucketDC.events(%{"x-event-key" => "repo:refs_changed"}, dc) == [:push]
+    assert Bitbucket.events(%{"x-event-key" => "repo:push"}, bb) == [
+             {:push, %{branch: "topic", sha: nil, user: nil}}
+           ]
+
+    ref = %{"type" => "BRANCH", "displayId" => "main"}
+    dc = %{"changes" => [%{"ref" => ref, "refId" => "refs/heads/main"}]}
+
+    assert [{:push, %{branch: "main"}}] =
+             BitbucketDC.events(%{"x-event-key" => "repo:refs_changed"}, dc)
   end
 end

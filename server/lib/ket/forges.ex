@@ -17,6 +17,8 @@ defmodule Ket.Forges do
   `Ket.Forges.Jobs.Poll` syncs every source when it is due (5 min, Bitbucket 10 min) so missed or disabled webhooks
   converge. Each sync is an `integration_runs` row (`sync`, `params.source`) of the install.
 
+  Whose Ket member a forge account is (14 §7.5) says `Ket.Forges.Identities`.
+
   A project whose primary repository is on a forge (14 §7) is `Ket.GitSource`'s: it writes through these clients, and
   hears of webhooks as a listener (`config :ket, :forge_listeners, [mod]`, each `forge_events(integration_id,
   repository | nil, events)`).
@@ -47,6 +49,8 @@ defmodule Ket.Forges do
       GitHubApp,
       GitLab,
       HTTP,
+      Identities,
+      Identity,
       ReleaseCommit,
       Releases,
       Source,
