@@ -12,12 +12,15 @@ import type { InsightQuery } from "@/lib/insights/types";
 import { can } from "@/lib/session";
 
 interface Search {
+  /** the annotations toggle */
+  annotations?: string;
   kind?: string;
   q?: unknown;
 }
 
 export const Route = createFileRoute("/$org/$project/$env/insights/new")({
   validateSearch: (s: Record<string, unknown>): Search => ({
+    ...(typeof s.annotations === "string" ? { annotations: s.annotations } : {}),
     ...(typeof s.kind === "string" ? { kind: s.kind } : {}),
     ...(s.q && (typeof s.q === "string" || typeof s.q === "object") ? { q: s.q } : {}),
   }),
@@ -36,7 +39,10 @@ function NewInsight() {
   const initial = decodeQuery(search.q, search.kind);
   const mirror = useCallback(
     (q: InsightQuery) =>
-      void navigate({ search: { kind: q.kind, q: normalize(q) }, replace: true }),
+      void navigate({
+        search: (prev) => ({ ...prev, kind: q.kind, q: normalize(q) }),
+        replace: true,
+      }),
     [navigate],
   );
   if (!can(project, "insights:read")) return <NoAccess />;

@@ -26,6 +26,8 @@ import {
   Zap,
 } from "lucide-react";
 import { type CSSProperties, useCallback, useRef, useState } from "react";
+import { AnnotationScope } from "@/components/annotations/context";
+import { AnnotationsToggle } from "@/components/annotations/toggle";
 import { ActionTileDialog } from "@/components/dashboards/action-tile";
 import { ChartTileDialog } from "@/components/dashboards/chart-tile-dialog";
 import { InsightPickerDialog, TextTileDialog } from "@/components/dashboards/dialogs";
@@ -81,9 +83,13 @@ import { toast } from "@/lib/toast";
 export const Route = createFileRoute("/$org/$project/$env/dashboards/$dashboardId")({
   validateSearch: (
     s: Record<string, unknown>,
-  ): { range?: Range; interval?: Interval } & Record<`seg.${string}`, string> => ({
+  ): { range?: Range; interval?: Interval; annotations?: string } & Record<
+    `seg.${string}`,
+    string
+  > => ({
     ...(isRange(s.range) ? { range: s.range } : {}),
     ...(INTERVALS.includes(s.interval as Interval) ? { interval: s.interval as Interval } : {}),
+    ...(typeof s.annotations === "string" ? { annotations: s.annotations } : {}),
     // time heatmap tiles' segment toggles (15 §3.9)
     ...Object.fromEntries(
       Object.entries(s).filter(([k, v]) => k.startsWith("seg.") && typeof v === "string"),
@@ -107,7 +113,11 @@ function DashboardPage() {
   const q = useOpQuery<Dashboard>("dashboards.get", { project_id: project.id, id: dashboardId });
   if (q.isError) return <QueryError error={q.error} retry={() => q.refetch()} />;
   if (!q.data) return <PageSkeleton />;
-  return <DashboardView dashboard={q.data} />;
+  return (
+    <AnnotationScope dashboardId={dashboardId}>
+      <DashboardView dashboard={q.data} />
+    </AnnotationScope>
+  );
 }
 
 function DashboardView({ dashboard: d }: { dashboard: Dashboard }) {
@@ -357,6 +367,7 @@ function DashboardView({ dashboard: d }: { dashboard: Dashboard }) {
                 {t("dash.save_defaults")}
               </Button>
             )}
+            <AnnotationsToggle />
             <LiveControl
               dashboard={d}
               canWrite={canWrite}

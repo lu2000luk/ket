@@ -2,6 +2,7 @@
 // delete); `otel_metric` insights in the metric builder, `ad_spend` ones in the spend builder. SQL insights (`kind: "sql"`) live in the SQL editor: they redirect to `/sql?insight=<id>`.
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { SpendInsightEditor, type SpendQuery } from "@/components/ad-spend/spend-insight-editor";
+import { AnnotationScope } from "@/components/annotations/context";
 import { InsightEditor } from "@/components/insights/editor";
 import type { Viz } from "@/components/insights/result-view";
 import { MetricInsightEditor } from "@/components/otel/metric-editor";
@@ -11,6 +12,13 @@ import type { InsightQuery, SavedInsight } from "@/lib/insights/types";
 import type { MetricQuery } from "@/lib/otel";
 
 export const Route = createFileRoute("/$org/$project/$env/insights/$insightId")({
+  // `from` and `to` (dates) open it on that range: where an annotation of it is
+  validateSearch: (
+    s: Record<string, unknown>,
+  ): { annotations?: string; from?: string; to?: string } => ({
+    ...(typeof s.annotations === "string" ? { annotations: s.annotations } : {}),
+    ...(isDay(s.from) && isDay(s.to) ? { from: s.from, to: s.to } : {}),
+  }),
   loader: async ({ context, params }) => {
     const ins = await context.queryClient.ensureQueryData(
       opQuery<SavedInsight>(context.api, "insights.get", {
@@ -29,9 +37,21 @@ export const Route = createFileRoute("/$org/$project/$env/insights/$insightId")(
   component: SavedInsightPage,
 });
 
+const isDay = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
+
 function SavedInsightPage() {
+  const { insightId } = Route.useParams();
+  return (
+    <AnnotationScope insightId={insightId}>
+      <SavedInsightEditor />
+    </AnnotationScope>
+  );
+}
+
+function SavedInsightEditor() {
   const { org, project, env } = Route.useRouteContext();
   const { insightId } = Route.useParams();
+  const { from, to } = Route.useSearch();
   const q = useOpQuery<SavedInsight>("insights.get", { project_id: project.id, id: insightId });
   if (q.isError) return <QueryError error={q.error} retry={() => q.refetch()} />;
   const ins = q.data;
@@ -68,7 +88,7 @@ function SavedInsightPage() {
       project={project}
       env={env}
       saved={ins}
-      initial={ast}
+      initial={from && to ? { ...ast, date_range: { from, to } } : ast}
       initialViz={viz}
     />
   );
