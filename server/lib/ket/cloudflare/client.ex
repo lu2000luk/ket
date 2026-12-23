@@ -297,9 +297,14 @@ defmodule Ket.Cloudflare.Client do
 
   defp api_error(resp, errors, opts) do
     e = List.first(Enum.filter(errors, &is_map/1)) || %{}
-    code = e["code"]
-    refused(resp, code, text(e["message"]), opts)
+    refused(resp, e["code"], text(detailed(e)), opts)
   end
+
+  # Workers Observability answers "Bad Request" with the reason in `detail`
+  defp detailed(%{"message" => m, "detail" => d}) when is_binary(m) and is_binary(d) and d != "",
+    do: m <> ": " <> d
+
+  defp detailed(e), do: e["message"]
 
   defp graphql_error(resp, errors, opts) do
     e = List.first(Enum.filter(errors, &is_map/1)) || %{}

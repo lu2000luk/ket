@@ -587,6 +587,7 @@ Registered prefixes (all plan files MUST use these; add new ones here):
 | `krv` | KRM config version: one resolved config pushed to a monitor (26 §5.2) | `gfd` | Grafana dashboard generated and synced by Ket (26 §17.3) |
 | `rsc` | Railway scale change: one replica layout change of a Railway service, manual or autoscale (27 §14.1, R-46) | `cfd` | Cloudflare OTLP destination binding: one destination Ket serves, with its bound key (28 §6, R-47) |
 | `cfj` | Cloudflare Logpush job binding: one Logpush job delivering to Ket, with its bound key (28 §12) | `dcb` | docs bundle: one downloaded docs markdown tree of the server's release line (30 §14.3, R-50) |
+| `cfw` | Cloudflare worker export: a Worker whose export to Ket was turned on through the API, with the settings it had before (28 §8.4, R-47) | | |
 | `act` | action: a named event or element matcher (23 §3.1, R-42) | `tfm` | transformation step of an env's ingest pipeline (23 §4.1) |
 | `dsn` | event destination: real-time template or script destination (23 §5.1) | `dlq` | destination dead letter (23 §5.2) |
 | `drp` | destination replay run (23 §5.2) | `wst` | warehouse synced table (23 §6.1) |
@@ -1306,6 +1307,7 @@ All env vars, validated at boot by `Ket.Config` (NimbleOptions); invalid config 
 | `KET_CLOUDFLARE_TOKEN_CHECK_TIMEOUT_MS` / `KET_CLOUDFLARE_TOKEN_WARN_DAYS` / `KET_CLOUDFLARE_API_MAX_PAGES` | 30000 / 7 / 20 | time limit of one whole token check; days before a token's expiry that its connection shows `degraded`; pages read of one Cloudflare list (28 §7) |
 | `KET_CLOUDFLARE_MAX_ACCOUNTS` / `KET_CLOUDFLARE_MAX_SERVICES` / `KET_CLOUDFLARE_FLUSH_S` | 20 / 200 / 60 | accounts per connection; workers in one destination's `service_map`; how often delivery counters are written (28 §20, §23) |
 | `KET_LOGPUSH_MAX_LINES` / `KET_LOGPUSH_TIMEOUT_S` / `KET_LOGPUSH_EDGE_ROWS_PER_S` / `KET_LOGPUSH_MAX_JOBS` / `KET_LOGPUSH_MAX_RATIO` / `KET_LOGPUSH_MAX_ANNOTATIONS` / `KET_LOGPUSH_UPLOAD_INTERVAL_S` | 500000 / 120 / 500 / 50 / 200 / 50 / 30 | lines of one Logpush upload; seconds an upload may take; edge requests without a kept trace stored per second and env; Logpush jobs per env; decompressed to compressed size above which an upload is refused; annotations per chunk of 2,000 lines; `max_upload_interval_seconds` of Ket's jobs (28 §22) |
+| `KET_CLOUDFLARE_SILENCE_AFTER_S` / `KET_CLOUDFLARE_FIRST_DELIVERY_H` | 1800 / 24 | seconds without a delivery after which a Cloudflare destination counts as silent unless it sets its own (0 = never); hours after which one that never got data shows a checklist (28 §9) |
 | `KET_WAL_DIR` / `KET_WAL_MAX_BYTES` | `/var/lib/ket/wal` / 20 GiB | §6.3 |
 | `KET_FORWARD_MAX_LAG_S` / `KET_FORWARD_MAX_LAG_BYTES` | 900 / 512 MiB | how far an OTel forwarding destination may be behind on a node before its oldest items are dropped (21 §5.2) |
 | `KET_FORWARD_PENDING_BYTES` / `KET_FORWARD_STATS_DAYS` | 16 MiB / 7 | telemetry one forwarder (destination and environment) keeps in memory while its destination is slow or away; days the forward rules' counts are kept (21 §5.2) |

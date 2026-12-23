@@ -21,8 +21,10 @@ GET /api/v1/environments/{env_id}/cloudflare/destinations
 
 The Cloudflare OTLP destinations that deliver Workers traces and logs to this environment, oldest first, `limit`
 per page (pass `next` as `after`): name at Cloudflare, signal, endpoint, key, sampling and limit, when the first
-request arrived (verified_at), the last delivery and error, and the totals of stored, rejected, repeated,
-sampled and refused items.
+request arrived (verified_at), whether data still arrives (delivery), the last delivery and error, and the
+totals of stored, rejected, repeated, sampled and refused items. With integration only those of that connection,
+and what its accounts have at Cloudflare that sends to this Ket without being managed by it (unmanaged), which
+cloudflare_destinations.adopt takes over.
 
 ## Parameters
 
@@ -30,6 +32,7 @@ sampled and refused items.
 |---|---|---|---|---|
 | `env_id` | path | string | yes | Environment id (`env_...`) |
 | `after` | query | string |  | `next` of the previous page |
+| `integration` | query | string |  | a Cloudflare connection (id or name): only its destinations, and with them (first page) the `unmanaged` ones |
 | `limit` | query | integer |  | page size (default 50) |
 | `signal` | query | "traces" \| "logs" |  | only this signal |
 
@@ -49,6 +52,8 @@ Response `200`:
 {
   "destinations": [
     {
+      "account_id": null,
+      "cloudflare": null,
       "cloudflare_ref": null,
       "counters": {
         "bytes": 912004,
@@ -61,6 +66,11 @@ Response `200`:
       },
       "created_at": "2027-02-01T10:00:00Z",
       "created_by": "mem_01h455vb4pex5vsknk084sn02q",
+      "delivery": {
+        "checklist": [],
+        "reason": null,
+        "state": "ok"
+      },
       "endpoint": "https://ket.example.com/otlp/v1/traces",
       "env_id": "env_01h455vb4pex5vsknk084sn02q",
       "id": "cfd_01h455vb4pex5vsknk084sn02q",
@@ -80,11 +90,15 @@ Response `200`:
         "shop-api": "api"
       },
       "signal": "traces",
+      "silence_after_s": 1800,
+      "silence_after_s_default": true,
       "updated_at": "2027-02-01T10:00:00Z",
       "verified_at": "2027-02-01T10:01:00Z"
     }
   ],
-  "next": null
+  "next": null,
+  "unmanaged": null,
+  "unmanaged_truncated": false
 }
 ```
 

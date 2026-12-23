@@ -20,7 +20,9 @@ POST /api/v1/environments/{env_id}/cloudflare/destinations/{id}/rotate-key
 
 Issues a new key for the destination and returns it once (token, and header to enter at Cloudflare). The old key
 works for grace_s more seconds (default one day), so nothing is lost while the header is changed at Cloudflare;
-a revoked or expired key is replaced at once. Needs keys:write too.
+a revoked or expired key is replaced at once. For a destination Ket manages at Cloudflare it writes the header
+there itself, returns no token, and ends the old key as soon as data arrives with the new one; this also corrects
+its URL and turns it on again. Needs keys:write too.
 
 ## Parameters
 
@@ -46,6 +48,8 @@ Response `200`:
 
 ```json
 {
+  "account_id": null,
+  "cloudflare": null,
   "cloudflare_ref": null,
   "counters": {
     "bytes": 912004,
@@ -58,6 +62,11 @@ Response `200`:
   },
   "created_at": "2027-02-01T10:00:00Z",
   "created_by": "mem_01h455vb4pex5vsknk084sn02q",
+  "delivery": {
+    "checklist": [],
+    "reason": null,
+    "state": "ok"
+  },
   "endpoint": "https://ket.example.com/otlp/v1/traces",
   "env_id": "env_01h455vb4pex5vsknk084sn02q",
   "header": "Bearer ket_sk_4fQ2xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
@@ -78,6 +87,8 @@ Response `200`:
     "shop-api": "api"
   },
   "signal": "traces",
+  "silence_after_s": 1800,
+  "silence_after_s_default": true,
   "token": "ket_sk_4fQ2xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
   "updated_at": "2027-02-01T10:00:00Z",
   "verified_at": "2027-02-01T10:01:00Z"

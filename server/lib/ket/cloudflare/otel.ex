@@ -98,7 +98,7 @@ defmodule Ket.Cloudflare.Otel do
           prepare: &map(&1, req.signal, d),
           route: &route(&1, d),
           unstored: &unstored(&1, d),
-          accepted: &accepted(&1, d, digest, size)
+          accepted: &accepted(&1, d, digest, size, req.auth[:key_id])
         })
 
       %{req | auth: auth, body: body, encoding: encoding}
@@ -114,7 +114,7 @@ defmodule Ket.Cloudflare.Otel do
     {:error, e}
   end
 
-  defp accepted(result, d, digest, size) do
+  defp accepted(result, d, digest, size, key_id) do
     State.count(d.id, %{
       requests: 1,
       items: length(result.entries),
@@ -126,6 +126,11 @@ defmodule Ket.Cloudflare.Otel do
     # an empty request writes nothing, so repeating it is fine
     if result.items > 0, do: Dedupe.remember(d.id, digest)
     State.delivered(d.id)
+
+    # data, not Cloudflare's test request, with the key a rotation put there: the old one can end
+    if result.items > 0 and d.previous_key_id != nil and key_id == d.key_id,
+      do: Destinations.settled(d)
+
     Destinations.verified(d)
   end
 
