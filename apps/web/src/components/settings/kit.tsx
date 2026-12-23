@@ -301,12 +301,6 @@ export function Coded({ children }: { children: string }) {
   );
 }
 
-const Help = ({ children }: { children: string }) => (
-  <FieldDescription>
-    <Coded>{children}</Coded>
-  </FieldDescription>
-);
-
 export const when = (iso: string | null | undefined) => (iso ? formatDateTime(iso) : "—");
 
 /** A relative time ("3 h ago") with the absolute time on hover (DESIGN.md checklist 24). */
@@ -690,7 +684,11 @@ function SqlField({
           />
         </Suspense>
       </div>
-      {f.help && <Help>{f.help}</Help>}
+      {f.help && (
+        <FieldDescription>
+          <Coded>{f.help}</Coded>
+        </FieldDescription>
+      )}
       {err}
     </Field>
   );
@@ -728,7 +726,11 @@ function FieldInput({
         />
         <div className="flex flex-col gap-1">
           <FieldLabel htmlFor={id}>{f.label}</FieldLabel>
-          {f.help && <Help>{f.help}</Help>}
+          {f.help && (
+            <FieldDescription>
+              <Coded>{f.help}</Coded>
+            </FieldDescription>
+          )}
         </div>
       </Field>
     );
@@ -757,7 +759,11 @@ function FieldInput({
             ))}
           </SelectPopup>
         </Select>
-        {f.help && <Help>{f.help}</Help>}
+        {f.help && (
+          <FieldDescription>
+            <Coded>{f.help}</Coded>
+          </FieldDescription>
+        )}
         {err}
       </Field>
     );
@@ -776,7 +782,11 @@ function FieldInput({
           value={text.split("\n").filter(Boolean)}
           onChange={(v) => onChange(v.join("\n"))}
         />
-        {f.help && <Help>{f.help}</Help>}
+        {f.help && (
+          <FieldDescription>
+            <Coded>{f.help}</Coded>
+          </FieldDescription>
+        )}
         {err}
       </Field>
     );
@@ -822,7 +832,11 @@ function FieldInput({
           onChange={(e) => onChange(e.target.value)}
         />
       )}
-      {f.help && <Help>{f.help}</Help>}
+      {f.help && (
+        <FieldDescription>
+          <Coded>{f.help}</Coded>
+        </FieldDescription>
+      )}
       {err}
     </Field>
   );

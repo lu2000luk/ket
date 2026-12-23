@@ -249,6 +249,7 @@ export const EXTERNAL_SHOTS: Shot[] = [
     play: async (page) => {
       await page.getByRole("tab", { name: "JSON" }).click();
       await page.getByRole("button", { name: "script.json", exact: true }).waitFor();
+      await page.locator(".view-line").first().waitFor();
     },
   },
   {

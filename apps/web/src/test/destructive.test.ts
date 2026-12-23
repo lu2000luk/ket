@@ -23,6 +23,9 @@ const NEAR = 900;
 
 /** A risky call that does not ask, and why that is right. */
 const NO_CONFIRM: Record<string, string> = {
+  "components/annotations/actions.tsx annotations.delete": "undo toast: it is created again",
+  "components/annotations/form.tsx annotations.delete":
+    "the Undo of the toast that says the annotation was added",
   "components/git/refs.tsx git_branches.delete": "undo toast: the branch comes back at its commit",
   "routes/$org.$project.$env.settings.git.tsx git_branches.delete":
     "undo toast: the branch comes back at its commit",

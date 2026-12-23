@@ -1226,7 +1226,7 @@ const cfShots: Shot[] = [
   {
     name: "cloudflare-ray-missing",
     route: `${p}/requests/8f3a1c2b99aa0b1c`,
-    waitFor: "Nothing stored",
+    waitFor: "Nothing stored for this ray id",
   },
 ].map((s) => ({ area, ops: cloudflareOps, ...s }));
 
