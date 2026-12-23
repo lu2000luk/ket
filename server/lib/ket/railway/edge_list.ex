@@ -1,6 +1,6 @@
 defmodule Ket.Railway.EdgeList do
   @moduledoc """
-  The stored edge HTTP logs of an env (27 §11.2, #568): `railway_edge.list` and `railway_edge.list_instance`, the
+  The stored edge HTTP logs of an env, Railway's and Cloudflare's (27 §11.2, 28 §14, #568, #584): `railway_edge.list` and `railway_edge.list_instance`, the
   `/requests` list when it filters by the edge's status or shows the requests Ket never saw (edge only). Newest
   first in a time range (default the last 24 hours), paged by `(ts, edge_request_id)`. The SQL is the neutral form
   `Ket.Analytics` renders per dialect; every value is a bound parameter.
@@ -15,6 +15,7 @@ defmodule Ket.Railway.EdgeList do
                  "(ts = fromUnixTimestamp64Milli({c_ts:Int64}, 'UTC') AND edge_request_id < {c_id:String}))"
   @filters [
     {:status, "status = {status:UInt16}"},
+    {:edge_kind, "edge_kind = {edge_kind:String}"},
     {:edge_region, "edge_region = {edge_region:String}"},
     {:replica_id, "replica_id = {replica_id:String}"},
     {:deployment_id, "deployment_id = {deployment_id:String}"},
@@ -24,7 +25,7 @@ defmodule Ket.Railway.EdgeList do
   @doc """
   Edge HTTP logs of `env_id` (`env_...`), newest first. `filters`: `from` / `to` (DateTime, default the last 24 h),
   `edge_only` (true: only requests Ket never saw; false: only matched ones), `status`, `status_class` (2..5),
-  `edge_region`, `replica_id`, `deployment_id`, `service_id`, `limit` (1..200, default 50), `after`.
+  `edge_kind`, `edge_region`, `replica_id`, `deployment_id`, `service_id`, `limit` (1..200, default 50), `after`.
   `opts`: `:conn`, `:mask_pii`. `{:ok, %{logs: [...], next}}`.
   """
   @spec list(String.t(), map(), keyword()) :: {:ok, map()} | {:error, Error.t()}
@@ -68,6 +69,7 @@ defmodule Ket.Railway.EdgeList do
       conds(
         %{
           status: 1,
+          edge_kind: "x",
           edge_region: "x",
           replica_id: "x",
           deployment_id: "x",

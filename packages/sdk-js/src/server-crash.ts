@@ -100,6 +100,8 @@ export interface CrashDeps {
   contexts?: CrashEvent["contexts"];
   /** Node: source lines of a file (1-based array index 0 = line 1), or null. */
   readSource?: (absPath: string) => string[] | null;
+  /** Headers of the current request scope (`ket-edge-ray`). */
+  headers?: () => Record<string, string>;
   log(...a: unknown[]): void;
 }
 
@@ -252,6 +254,7 @@ export function createCrashes(o: CrashOptions | false | undefined, d: CrashDeps)
         headers: {
           authorization: `Bearer ${d.key}`,
           "content-type": "application/x-ket-envelope",
+          ...d.headers?.(),
         },
         body,
         signal: timeoutSignal(d.timeoutMs),

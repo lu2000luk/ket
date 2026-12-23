@@ -19,13 +19,14 @@ GET /api/v1/environments/{env_id}/request-traces/{id}
 | MCP tool | [`request_traces_get`](../../mcp/insights.md#request_traces_get) |
 
 Opens one kept request by id: a req_ or air_ id (from the ket-request-id header), a 32-hex trace id, the
-client's x-request-id or the edge's request id (X-Railway-Request-Id) (those in from/to, default the last 24
-hours). Returns the summary, the span tree
+client's x-request-id or the edge's request id (X-Railway-Request-Id, a Cloudflare ray id) (those in from/to,
+default the last 24 hours). Returns the summary, the span tree
 (name, kind, start_us offset, duration_us, status, cached, phase: work after the response, aggregate for hot
 loops, attributes, events), the linked records you may open (AI request, script invocations, crash, agent run,
 webhook delivery, ...) with their dashboard path, and the script invocations that name the request (follow_up:
-ran after it), and edge: Railway's HTTP log when it came through Railway's edge (edge status, region, replica,
-time at the edge vs upstream; fetched once when not stored). format "tree" returns a compact indented tree in
+ran after it), and edge: the HTTP log of Railway's or Cloudflare's edge (edge status, region, time at the edge vs
+upstream; Cloudflare: cache, firewall events, Worker outcome). Cloudflare Worker spans of the trace or ray id are
+among the spans (ket.source cloudflare). format "tree" returns a compact indented tree in
 tree instead of spans, to explain where the time went. not_found when the request was not kept or expired.
 
 ## Parameters
@@ -59,8 +60,10 @@ Response `200`:
     "console_url": "https://railway.com/project/8b2f6c1e-4d0a-4b7e-9a51-3f1c2d9e7a10/service/5d7e9f1a-2b3c-4d5e-8f60-718293a4b5c6?environmentId=c3e1a9f0-7b2d-4c5e-8f16-2a9d0b4e6c71",
     "fetched_at": null,
     "http_log": {
+      "cloudflare": null,
       "deployment_id": "9b8c7d6e-5f40-4a1b-9c2d-3e4f5a6b7c8d",
       "downstream_proto": "HTTP/2.0",
+      "edge_kind": "railway",
       "edge_only": false,
       "edge_region": "us-west2",
       "edge_request_id": "Rk3xvBq2SmyQ0aZ1L5cJtw",

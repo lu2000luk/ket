@@ -81,6 +81,16 @@ Cloudflare Tunnel: the peer is the local `cloudflared`, not a Cloudflare address
 header yourself: `KET_TRUSTED_PROXIES=127.0.0.1`, `KET_CLIENT_IP_HEADERS=cf-connecting-ip`,
 `KET_GEO_HEADERS=cloudflare`.
 
+Every kept [request trace](../guides/request-analysis.md#edge-on-cloudflare) also records Cloudflare's ray id and data
+center (`CF-Ray`), and `CF-Worker` when a Worker made the request. Ket takes them only from Cloudflare's addresses, so
+not through a Tunnel. Cloudflare sends no start time. To see how long a request took to reach Ket, add one:
+**Rules → Transform Rules → Modify Request Header**, for all incoming requests, **Set dynamic**, header name
+`x-request-start` and this value:
+
+```txt
+concat("t=", to_string(http.request.timestamp.sec), ".", substring(concat("00", to_string(http.request.timestamp.msec)), -3))
+```
+
 ## Fastly
 
 `KET_TRUSTED_PROXIES=fastly`. Fastly passes a `Fastly-Client-IP` a client sent unless your VCL resets it, and sends

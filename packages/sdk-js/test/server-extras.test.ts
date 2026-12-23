@@ -1,6 +1,7 @@
 // The server client's completeness pass: shortcuts, $ip / user agent, request scopes and middleware,
 // up to 4 requests in flight, the capabilities refresh, the file queue, crash capture (06 §2), Node
 // process hooks, and edge flags without a stream (05 §6.5). Fake fetch and clocks only.
+import { AsyncLocalStorage } from "node:async_hooks";
 import { EventEmitter } from "node:events";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -688,5 +689,35 @@ describe("edge", () => {
       request: { method: "GET", url: "https://w.test/boom" },
     });
     expect(crash.exception[0].mechanism.type).toBe("edge.fetch");
+  });
+
+  test("the edge build sends the invocation's cf-ray as ket-edge-ray, only a real ray id, never across requests", async () => {
+    const edge = mockEdge();
+    vi.stubGlobal("AsyncLocalStorage", AsyncLocalStorage);
+    const k = edgeInit(KEY, { host: HOST, flushIntervalMs: HOUR, flags: false });
+    made.push(k);
+    const headers: Record<string, string>[] = [];
+    const h = wrapFetch(k, async () => {
+      await Promise.resolve();
+      headers.push(k.ai.headers());
+      k.capture({ event: "hit", userId: "u" });
+      return new Response("ok");
+    });
+    const run = (ray?: string) =>
+      h(new Request("https://w.test/", { headers: ray ? { "cf-ray": ray } : {} }), {}, undefined);
+    await run("8f3a1c2d4e5f6071-FRA");
+    await run("nope");
+    await run();
+    expect(headers.map((x) => x["ket-edge-ray"])).toEqual([
+      "8f3a1c2d4e5f6071-FRA",
+      undefined,
+      undefined,
+    ]);
+    const sent = edge.reqs.filter((r) => r.path === "/i/v1/batch");
+    expect(sent.map((r) => r.headers["ket-edge-ray"])).toEqual([
+      "8f3a1c2d4e5f6071-FRA",
+      undefined,
+      undefined,
+    ]);
   });
 });

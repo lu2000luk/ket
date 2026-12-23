@@ -24,8 +24,8 @@ slow, forced and sampled ones): type, route, status, duration_us / ttfb_us / pos
 error counts, keep_reason and the kinds of linked records you may open. Default range: the last 24 hours
 (from/to). Filters: type, route, method, op, status, status_class (5 = 5xx), min_duration_ms, error_code,
 has_error, model, provider, keep_reason, user_id, key_id, script_id, link_kind, source (dashboard, scripts,
-custom_route, ai_proxy, other), and on Railway edge_kind, edge_region, edge_request_id, min_edge_queue_ms,
-replica_id, replica_region, deployment_id. ip and distinct_id are null without pii:read. Open one with request_traces.get. Paged with limit (default 50) and after.
+custom_route, ai_proxy, other), behind an edge edge_kind (railway, cloudflare), edge_region, edge_request_id (a
+ray id), min_edge_queue_ms, and on Railway replica_id, replica_region, deployment_id. ip and distinct_id are null without pii:read. Open one with request_traces.get. Paged with limit (default 50) and after.
 
 ## Parameters
 
@@ -34,9 +34,9 @@ replica_id, replica_region, deployment_id. ip and distinct_id are null without p
 | `env_id` | path | string | yes | Environment id (`env_...`) |
 | `after` | query | string |  | `next` of the previous page |
 | `deployment_id` | query | string |  | a Railway deployment id |
-| `edge_kind` | query | string |  | railway: came through Railway's edge |
-| `edge_region` | query | string |  | the edge's region, e.g. us-west2 |
-| `edge_request_id` | query | string |  | the edge's request id |
+| `edge_kind` | query | string |  | railway or cloudflare: came through that edge |
+| `edge_region` | query | string |  | the edge's region, e.g. us-west2, or a Cloudflare data center, e.g. FRA |
+| `edge_request_id` | query | string |  | the edge's request id; a Cloudflare ray id with or without its data center |
 | `error_code` | query | string |  |  |
 | `from` | query | string (date-time) |  | default 24 hours ago |
 | `has_error` | query | boolean |  | 5xx, a failed span or an error code |

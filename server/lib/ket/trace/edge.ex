@@ -1,11 +1,12 @@
 defmodule Ket.Trace.Edge do
   @moduledoc """
-  The edge a request came through and the node that served it (27 §9, R-46, #566), for the root span, the
+  The edge a request came through and the node that served it (27 §9, 28 §13.1, R-46, R-47, #566, #583), for the root span, the
   `request_traces` edge columns and the tail decision variables (13 §16.2).
 
   `read/3` trusts edge headers only when the proxy resolution (`Ket.Proxy.resolve/2`) put the socket peer in the
   ranges of a preset that owns them: `railway` (every non-private peer, 27 §9.1), so a service on the project's
-  private network cannot forge them. From Railway's edge: `X-Railway-Request-Id` (1 to 128 characters of
+  private network cannot forge them, and `cloudflare` (its published ranges), which wins when a peer is in both. From
+  Railway's edge: `X-Railway-Request-Id` (1 to 128 characters of
   `A-Za-z0-9._:-`, else dropped), `X-Railway-Edge` (the edge's region: `railway/<region>` is normalized to
   `<region>`, other values of `A-Za-z0-9._/-` kept as sent, at most 64 bytes) and `X-Request-Start` (Unix time at
   the edge in ms; seconds, microseconds and a `t=` prefix are accepted too), which gives the edge queue time: Ket's
@@ -15,24 +16,32 @@ defmodule Ket.Trace.Edge do
   The node facts (`RAILWAY_REPLICA_ID`, `RAILWAY_REPLICA_REGION`, `RAILWAY_DEPLOYMENT_ID` of `Ket.Railway.Env`) are
   recorded on every request of a node on Railway, through the edge or not; they are empty elsewhere.
 
-  As built: other edges (Cloudflare's `cf-ray`, 28 §13, #583) add a clause to `read/3` for their own preset and
-  fill the same fields with their own `edge_kind`.
+  From Cloudflare: `CF-Ray` (16 hex digits and an optional `-<data center>`; the request id as sent, the data center
+  as the region), `CF-Worker` (the zone of the Worker that made the subrequest) and `X-Request-Start` when a transform
+  rule of the zone adds it. Another edge adds a clause to `read/3` for its own preset and `edge_kind`.
+
+  `ket-edge-ray` (`caller_ray/1`) is what a Worker using `@ket/js/edge` says about itself, from any peer: a claim, so it
+  becomes a link (`cloudflare_ray`) and never one of the edge fields.
   """
 
   @max_queue_us 900_000_000
   # {values below, factor to µs}: seconds, milliseconds, microseconds, nanoseconds
   @units [{1.0e11, 1_000_000}, {1.0e14, 1000}, {1.0e17, 1}, {1.0e20, 0.001}]
   @request_id ~r/\A[A-Za-z0-9._:-]{1,128}\z/
+  # https://developers.cloudflare.com/fundamentals/reference/http-headers/#cf-ray
+  @ray ~r/\A([0-9a-f]{16})(?:-([A-Z]{3,4}))?\z/
+  @worker ~r/\A[A-Za-z0-9._-]{1,253}\z/
   @region ~r/\A[A-Za-z0-9._\/-]{1,64}\z/
 
   @typedoc "What an edge said about one request."
   @type t :: %{
-          edge_kind: String.t(),
-          edge_request_id: String.t(),
-          edge_region: String.t(),
-          edge_queue_us: non_neg_integer(),
-          skew: boolean(),
-          queue?: boolean()
+          required(:edge_kind) => String.t(),
+          required(:edge_request_id) => String.t(),
+          required(:edge_region) => String.t(),
+          required(:edge_queue_us) => non_neg_integer(),
+          required(:skew) => boolean(),
+          required(:queue?) => boolean(),
+          optional(:worker) => String.t()
         }
 
   @doc """
@@ -41,7 +50,46 @@ defmodule Ket.Trace.Edge do
   """
   @spec read([String.t()], [{String.t(), String.t()}], integer()) :: t() | nil
   def read(presets, headers, start_unix_ns) do
-    if "railway" in presets, do: railway(headers, start_unix_ns)
+    ("cloudflare" in presets && cloudflare(headers, start_unix_ns)) ||
+      ("railway" in presets && railway(headers, start_unix_ns)) || nil
+  end
+
+  @doc "A Cloudflare ray id as `{its 16 digits, the data center or \"\"}`, or nil when `id` is none."
+  @spec ray(term()) :: {String.t(), String.t()} | nil
+  def ray(id) when is_binary(id) do
+    case Regex.run(@ray, id) do
+      [_, ray] -> {ray, ""}
+      [_, ray, colo] -> {ray, colo}
+      nil -> nil
+    end
+  end
+
+  def ray(_), do: nil
+
+  @doc "The ray id a Worker sent about its own invocation (`ket-edge-ray`, 28 §13.3), or nil."
+  @spec caller_ray([{String.t(), String.t()}]) :: String.t() | nil
+  def caller_ray(headers) do
+    v = header(headers, "ket-edge-ray")
+    if ray(v), do: v
+  end
+
+  defp cloudflare(headers, start_unix_ns) do
+    id = header(headers, "cf-ray")
+
+    with {_, colo} <- ray(id) do
+      {queue, skew, queue?} = queue(header(headers, "x-request-start"), start_unix_ns)
+      worker = header(headers, "cf-worker")
+
+      %{
+        edge_kind: "cloudflare",
+        edge_request_id: id,
+        edge_region: colo,
+        edge_queue_us: queue,
+        skew: skew,
+        queue?: queue?,
+        worker: if(worker && Regex.match?(@worker, worker), do: worker, else: "")
+      }
+    end
   end
 
   defp railway(headers, start_unix_ns) do
@@ -156,19 +204,19 @@ defmodule Ket.Trace.Edge do
     )
   end
 
-  @doc "The root span attributes (27 §9.2): `railway.*` and `ket.edge.queue_us` / `ket.edge.skew`."
+  @doc "The root span attributes (27 §9.2, 28 §13.1): `railway.*`, `cloudflare.*`, `ket.edge.queue_us` / `.skew`."
   @spec attrs(t() | nil) :: map()
   def attrs(edge) do
     c = columns(edge)
 
     base =
-      %{
-        "railway.request_id" => c.edge_request_id,
-        "railway.edge" => c.edge_region,
+      edge
+      |> edge_attrs()
+      |> Map.merge(%{
         "railway.replica_id" => c.replica_id,
         "railway.region" => c.replica_region,
         "railway.deployment_id" => c.deployment_id
-      }
+      })
       |> Map.reject(fn {_, v} -> v == "" end)
 
     case edge do
@@ -180,6 +228,18 @@ defmodule Ket.Trace.Edge do
         base
     end
   end
+
+  defp edge_attrs(%{edge_kind: "cloudflare"} = e),
+    do: %{
+      "cloudflare.ray_id" => e.edge_request_id,
+      "cloudflare.colo" => e.edge_region,
+      "cloudflare.worker" => Map.get(e, :worker, "")
+    }
+
+  defp edge_attrs(%{} = e),
+    do: %{"railway.request_id" => e.edge_request_id, "railway.edge" => e.edge_region}
+
+  defp edge_attrs(nil), do: %{}
 
   @doc """
   Resource attributes of Ket's spans on Railway: `ket.platform = "railway"` (OpenTelemetry's `cloud.provider` has

@@ -206,6 +206,17 @@ Campaigns report. Permission `insights:read`, risk read (read-only, idempotent) 
 | `refresh` | boolean \| null |  | Skip the result cache read and store the new result (default false) |
 | `revenue_property` | string \| null |  | numeric event property summed as revenue (default `revenue`) |
 
+### `cloudflare_edge_http_log`
+
+Get Cloudflare's side of a request. Permission `analytics:read`, risk read (read-only, idempotent) · REST: [`cloudflare_edge.http_log`](../api/insights/cloudflare_edge.http_log.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `from` | string (date-time) |  | for a ray id without an HTTP row: default 24 hours ago |
+| `id` | string | yes | a ray id (`cf-ray`, with or without the data center) or Ket's `req_...` |
+| `to` | string (date-time) |  |  |
+
 ### `dashboards_add_tile`
 
 Add a tile to a dashboard. Permission `insights:write`, risk write · REST: [`dashboards.add_tile`](../api/insights/dashboards.add_tile.md).
@@ -933,14 +944,15 @@ Get Railway's HTTP log of a request. Permission `analytics:read`, risk read (rea
 
 ### `railway_edge_list`
 
-List Railway's HTTP logs of an environment. Permission `analytics:read`, risk read (read-only, idempotent) · REST: [`railway_edge.list`](../api/insights/railway_edge.list.md).
+List the edge HTTP logs of an environment. Permission `analytics:read`, risk read (read-only, idempotent) · REST: [`railway_edge.list`](../api/insights/railway_edge.list.md).
 
 | Argument | Type | Required | Description |
 |---|---|---|---|
 | `after` | string |  | `next` of the previous page |
 | `deployment_id` | string |  |  |
+| `edge_kind` | "railway" \| "cloudflare" |  | only this edge's logs (default both) |
 | `edge_only` | boolean |  | true: only requests Ket never saw; false: only requests Ket kept |
-| `edge_region` | string |  |  |
+| `edge_region` | string |  | a Railway region or a Cloudflare data center (FRA) |
 | `env_id` | string | yes | Environment id (`env_...`) |
 | `from` | string (date-time) |  | default 24 hours ago |
 | `limit` | integer |  | page size (default 50) |
@@ -1154,9 +1166,9 @@ List kept request traces. Permission `analytics:read`, risk read (read-only, ide
 |---|---|---|---|
 | `after` | string |  | `next` of the previous page |
 | `deployment_id` | string |  | a Railway deployment id |
-| `edge_kind` | string |  | railway: came through Railway's edge |
-| `edge_region` | string |  | the edge's region, e.g. us-west2 |
-| `edge_request_id` | string |  | the edge's request id |
+| `edge_kind` | string |  | railway or cloudflare: came through that edge |
+| `edge_region` | string |  | the edge's region, e.g. us-west2, or a Cloudflare data center, e.g. FRA |
+| `edge_request_id` | string |  | the edge's request id; a Cloudflare ray id with or without its data center |
 | `env_id` | string | yes | Environment id (`env_...`) |
 | `error_code` | string |  |  |
 | `from` | string (date-time) |  | default 24 hours ago |

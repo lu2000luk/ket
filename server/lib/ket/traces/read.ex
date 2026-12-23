@@ -9,7 +9,8 @@ defmodule Ket.Traces.Read do
       32-hex trace id, by the client's `x-request-id` or by the edge's request id (in a time range, default the
       last 24 hours); then its spans from `otel_spans` (`service_name = 'ket'`, its trace id, the request's time
       span, the subtree of its root, plus the spans Railway recorded above the root: `scope_name = 'railway'`
-      rows of 27 §10.3, the root's parent chain) and the script invocations that name the request
+      rows of 27 §10.3, the root's parent chain, and the spans of the Cloudflare Workers around it:
+      `Ket.Traces.Workers`) and the script invocations that name the request
       (`script_invocations.request_id`: on the request path and follow-up work);
     * `vars/1`: the 13 §16.2 variables a stored summary row still knows (for `request_trace_settings.test`).
 
@@ -18,12 +19,15 @@ defmodule Ket.Traces.Read do
   """
   alias Ket.Compliance.PII
   alias Ket.Error
-  alias Ket.Traces.Store
+  alias Ket.Trace.Edge
+  alias Ket.Traces.{Store, Workers}
 
   @max_limit 200
   # (ts, request_id) below the cursor, spelled out: Doris has no row-value comparison
   @cursor_cond "(ts < fromUnixTimestamp64Milli({c_ts:Int64}, 'UTC') OR " <>
                  "(ts = fromUnixTimestamp64Milli({c_ts:Int64}, 'UTC') AND request_id < {c_id:UUID}))"
+  # a ray id is stored as `cf-ray` sent it, with the data center: its 16 digits find it with or without one
+  @ray_cond "startsWith(edge_request_id, {edge_request_id:String})"
   @day_ms 86_400_000
   @id_window_ms 300_000
   @max_spans 5_000
@@ -97,7 +101,15 @@ defmodule Ket.Traces.Read do
   end
 
   defp conds(params, filters, cursor) do
-    for({k, clause, _} <- @filters, Map.has_key?(params, Atom.to_string(k)), do: clause) ++
+    for(
+      {k, clause, _} <- @filters,
+      Map.has_key?(params, Atom.to_string(k)),
+      do:
+        if(k == :edge_request_id and Edge.ray(params["edge_request_id"]),
+          do: @ray_cond,
+          else: clause
+        )
+    ) ++
       extra_conds(filters) ++ if(cursor, do: [@cursor_cond], else: [])
   end
 
@@ -133,7 +145,7 @@ defmodule Ket.Traces.Read do
       }) ++
       extra_conds(%{has_error: false, source: "dashboard"}) ++
       extra_conds(%{source: "other"}) ++
-      [@cursor_cond]
+      [@ray_cond, @cursor_cond]
   end
 
   defp extra_conds(f) do
@@ -184,7 +196,17 @@ defmodule Ket.Traces.Read do
     end
   end
 
+  defp param(:edge_request_id, _type, v, acc),
+    do: {:cont, {:ok, Map.put(acc, "edge_request_id", bare_ray(v))}}
+
   defp param(k, _type, v, acc), do: {:cont, {:ok, Map.put(acc, Atom.to_string(k), v)}}
+
+  defp bare_ray(v) do
+    case Edge.ray(v) do
+      {ray, _colo} -> ray
+      nil -> v
+    end
+  end
 
   defp range(filters) do
     to = ms(filters[:to]) || System.os_time(:millisecond) + 1
@@ -199,7 +221,7 @@ defmodule Ket.Traces.Read do
 
   @doc """
   One kept request of `env_id` by `id`: a `req_` or `air_` id, a 32-hex trace id, the client's `x-request-id` or the
-  edge's request id (`X-Railway-Request-Id`, 27 §9.2) (`opts` `:from` / `:to` bound the last three, default the last
+  edge's request id (`X-Railway-Request-Id`, 27 §9.2, or a Cloudflare ray id) (`opts` `:from` / `:to` bound the last three, default the last
   24 hours; the newest match wins). `{:ok, %{trace, spans, invocations, start_ns}}`: the summary, the spans of its
   root's subtree (oldest first), the script invocations that name the request and the unix nanoseconds the span
   offsets count from (nil without spans); `not_found` when nothing is stored.
@@ -252,6 +274,11 @@ defmodule Ket.Traces.Read do
             {:ok, "trace_id = {tid:String}",
              %{"tid" => String.downcase(id), "from" => from, "to" => to}}
 
+          Edge.ray(id) ->
+            {:ok,
+             "(client_request_id = {cid:String} OR startsWith(edge_request_id, {eid:String}))",
+             %{"cid" => id, "eid" => bare_ray(id), "from" => from, "to" => to}}
+
           # the client's x-request-id, or the edge's request id (27 §9.2)
           Regex.match?(@client_id, id) ->
             {:ok, "(client_request_id = {cid:String} OR edge_request_id = {eid:String})",
@@ -261,7 +288,7 @@ defmodule Ket.Traces.Read do
             {:error,
              Error.new(
                :invalid_input,
-               "id must be a req_ or air_ id, a 32-hex trace id, a client request id or an edge request id"
+               "id must be a req_ or air_ id, a 32-hex trace id, a client request id or an edge request id (a Cloudflare ray id)"
              )}
         end
     end
@@ -269,13 +296,20 @@ defmodule Ket.Traces.Read do
 
   def lookup(_id, _opts), do: {:error, Error.new(:invalid_input, "id is required")}
 
+  @span_columns "span_id, parent_span_id, name, kind, status_code, status_message, start_ns, duration_ns, attrs, " <>
+                  "events, links, source, service_name"
+
+  @doc false
+  # Worker spans by ray id, for the dialect goldens
+  def worker_spans_sql, do: Workers.spans_sql(@span_columns)
+
   @doc false
   def spans_sql do
     """
-    SELECT span_id, parent_span_id, name, kind, status_code, status_message, start_ns, duration_ns, attrs, events,
-      links
+    SELECT #{@span_columns}
     FROM otel_spans
-    WHERE env_id = {env:UUID} AND (service_name = 'ket' OR scope_name = 'railway') AND trace_id = {tid:String}
+    WHERE env_id = {env:UUID} AND (service_name = 'ket' OR scope_name = 'railway' OR #{Workers.source_cond()})
+      AND trace_id = {tid:String}
       AND ts >= fromUnixTimestamp64Milli({s_from:Int64}, 'UTC') AND ts <= fromUnixTimestamp64Milli({s_to:Int64}, 'UTC')
     ORDER BY start_ns LIMIT {max:UInt32}
     """
@@ -285,8 +319,12 @@ defmodule Ket.Traces.Read do
     start = DateTime.to_unix(trace.ts, :millisecond)
     span_ms = div(trace.duration_us + trace.post_us, 1000)
 
-    # Railway's edge span starts before Ket's root: by the edge queue time, and its own time at the edge
-    lead_ms = if trace.edge_kind, do: div(trace.edge_queue_us || 0, 1000) + 60_000, else: 0
+    # an edge's span starts before Ket's root: by the edge queue time, and its own time at the edge; so does the
+    # Worker's that sent its traceparent
+    lead_ms =
+      if trace.edge_kind || trace.client_traced,
+        do: div(trace.edge_queue_us || 0, 1000) + Workers.window_ms(),
+        else: 0
 
     params = %{
       "env" => env,
@@ -296,15 +334,42 @@ defmodule Ket.Traces.Read do
       "max" => @max_spans
     }
 
-    with {:ok, rows} <- query(opts, spans_sql(), params) do
+    with {:ok, rows} <- query(opts, spans_sql(), params),
+         {:ok, rows} <- with_workers(rows, env, trace, opts) do
       tree = rows |> Enum.map(&span_map/1) |> subtree(trace.root_span_id)
       t0 = tree |> Enum.map(& &1.start_ns) |> Enum.min(fn -> nil end)
       {:ok, {tree |> offsets() |> Enum.map(&mask_span(&1, opts)), t0}}
     end
   end
 
-  defp span_map([id, parent, name, kind, status, message, start_ns, dur, attrs, events, links]) do
-    attrs = decode(attrs, %{})
+  # 28 §13.5: by ray id only when no Worker span shares the trace id
+  defp with_workers(rows, env, trace, opts) do
+    if Enum.any?(rows, &worker_row?/1) do
+      {:ok, rows}
+    else
+      params = %{"env" => env, "max" => @max_spans}
+
+      with {:ok, workers} <- Workers.by_ray(trace, @span_columns, params, &query(opts, &1, &2)),
+           do: {:ok, rows ++ workers}
+    end
+  end
+
+  defp worker_row?(row), do: Workers.source?(Enum.at(row, -2))
+
+  defp span_map([
+         id,
+         parent,
+         name,
+         kind,
+         status,
+         message,
+         start_ns,
+         dur,
+         attrs,
+         events,
+         links | from
+       ]) do
+    attrs = attrs |> decode(%{}) |> recorded_by(from)
 
     %{
       span_id: id,
@@ -344,7 +409,8 @@ defmodule Ket.Traces.Read do
   end
 
   # a trace id can hold more than one request (a distributed trace through Ket twice): only this root's subtree, and
-  # the imported spans above it (27 §10.3: the edge span is the root's parent)
+  # the imported spans above it (27 §10.3: the edge span is the root's parent), and every Worker span: those above the
+  # root, and beside it when the Worker's trace is another one
   defp subtree(spans, root) do
     children = Enum.group_by(spans, & &1.parent_span_id)
     by_id = Map.new(spans, &{&1.span_id, &1})
@@ -354,16 +420,24 @@ defmodule Ket.Traces.Read do
         spans
 
       r ->
-        (ancestors(r, by_id, [], 64) ++ collect([r], children, [])) |> Enum.sort_by(& &1.start_ns)
+        (Enum.filter(spans, &worker?/1) ++
+           ancestors(r, by_id, [], 64) ++ collect([r], children, []))
+        |> Enum.uniq_by(& &1.span_id)
+        |> Enum.sort_by(& &1.start_ns)
     end
   end
+
+  defp worker?(s), do: s.attributes["ket.source"] == "cloudflare"
 
   defp ancestors(_s, _by_id, acc, 0), do: acc
 
   defp ancestors(s, by_id, acc, depth) do
     case by_id[s.parent_span_id] do
-      %{attributes: %{"ket.source" => "railway"}} = p -> ancestors(p, by_id, [p | acc], depth - 1)
-      _ -> acc
+      %{attributes: %{"ket.source" => s}} = p when s in ["railway", "cloudflare"] ->
+        ancestors(p, by_id, [p | acc], depth - 1)
+
+      _ ->
+        acc
     end
   end
 
@@ -371,6 +445,20 @@ defmodule Ket.Traces.Read do
 
   defp collect([s | rest], children, acc),
     do: collect(Map.get(children, s.span_id, []) ++ rest, children, [s | acc])
+
+  # a Worker's span is known by its row's source, not by what a sender wrote into its attributes
+  defp recorded_by(attrs, [source, service]) do
+    cond do
+      Workers.source?(source) ->
+        Map.merge(attrs, %{"ket.source" => "cloudflare", "service.name" => service})
+
+      attrs["ket.source"] == "cloudflare" ->
+        Map.delete(attrs, "ket.source")
+
+      true ->
+        attrs
+    end
+  end
 
   defp offsets([]), do: []
 

@@ -212,6 +212,8 @@ defmodule Ket.Ops.RequestTraces.Export do
 
   # the spans as request_traces.get shows them to this caller: links of kinds it may not open stripped
   defp visible(actor, target, %{trace: row, spans: spans}) do
+    # a Worker's spans are the customer's (another trace id when joined by ray id): include_federated adds them
+    spans = Enum.reject(spans, &(&1.attributes["ket.source"] == "cloudflare"))
     allowed = Trace.allow(actor, target)
 
     resolved =
