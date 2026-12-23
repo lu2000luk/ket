@@ -128,8 +128,10 @@ defmodule Ket.Ops.GitSource.MigrationOutput do
               properties: %{
                 reason: %Schema{
                   type: :string,
-                  enum: ~w(pending_deploy_requests unmapped_branch not_empty mirror_taken),
-                  description: "machine-readable"
+                  enum:
+                    ~w(pending_deploy_requests unmapped_branch not_empty first_commit mirror_taken),
+                  description:
+                    "machine-readable; `first_commit`: `force_into_empty_branches` moves it aside"
                 },
                 message: %Schema{type: :string, description: "what it is and how to fix it"}
               }

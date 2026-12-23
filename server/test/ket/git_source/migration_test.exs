@@ -326,7 +326,7 @@ defmodule Ket.GitSource.MigrationTest do
     refs = project!(c)
     readme = Fake.commit!(c.work, "main", %{"README.md" => "hi\n"}, "Initial commit")
 
-    assert {:error, %Error{details: %{reason: "not_empty"}} = e} =
+    assert {:error, %Error{details: %{reason: "first_commit"}} = e} =
              op(c, "git_source.migrate_to_forge", to_forge())
 
     assert e.message =~ "acme/app holds commits Ket does not have (main)"

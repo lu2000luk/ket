@@ -325,7 +325,7 @@ defmodule Ket.GitSource.Migration do
           "Use an empty repository, or follow this one as it is with git_source.update (its branches win there)"
 
     %{
-      reason: "not_empty",
+      reason: if(initial?, do: "first_commit", else: "not_empty"),
       message: "#{s.repository} holds commits Ket does not have (#{names}#{more}). #{fix}."
     }
   end
