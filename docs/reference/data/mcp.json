@@ -145840,6 +145840,20 @@
               "object",
               "null"
             ]
+          },
+          "warnings": {
+            "description": "what the answer leaves out: parts of a file that were not read, other locales, values that were kept",
+            "items": {
+              "description": "",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           }
         },
         "type": "object"

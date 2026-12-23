@@ -102,7 +102,8 @@ Response `200`:
   "summary": "One recipient is missing.",
   "task": "check",
   "text": null,
-  "vars": {}
+  "vars": {},
+  "warnings": []
 }
 ```
 

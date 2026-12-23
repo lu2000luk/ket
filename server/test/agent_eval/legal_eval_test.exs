@@ -10,6 +10,7 @@ defmodule Ket.AgentEval.LegalTest do
 
   alias Ket.{Actor, Agent, AI, Legal, Ops, Storage, Tenancy}
   alias Ket.Agent.Tools
+  alias Ket.AI.Plugins.FileParser
   alias Ket.AI.{ProviderRow, Providers}
   alias Ket.Audit.Entry
   alias Ket.Legal.Document
@@ -24,6 +25,39 @@ defmodule Ket.AgentEval.LegalTest do
     @moduledoc false
     def legal(input, _opts),
       do: {:ok, %{pdf: "%PDF-1.7\n#{:erlang.phash2(input)}\n%%EOF", pages: 1, fields: []}}
+  end
+
+  defmodule ScriptedModel do
+    @moduledoc false
+    # answers `content` after running `fun`: what somebody else does while the model works
+    @behaviour Plug
+    import Plug.Conn
+
+    @impl true
+    def init(opts), do: opts
+
+    @impl true
+    def call(conn, {content, fun}) do
+      {:ok, _, conn} = read_body(conn)
+      fun.()
+
+      body = %{
+        id: "x",
+        object: "chat.completion",
+        created: 0,
+        model: "gpt",
+        choices: [
+          %{
+            index: 0,
+            finish_reason: "stop",
+            message: %{role: "assistant", content: Jason.encode!(content)}
+          }
+        ],
+        usage: %{prompt_tokens: 1, completion_tokens: 1, total_tokens: 2}
+      }
+
+      conn |> put_resp_content_type("application/json") |> send_resp(200, Jason.encode!(body))
+    end
   end
 
   setup do
@@ -300,6 +334,122 @@ defmodule Ket.AgentEval.LegalTest do
       assert [entry | _] = Repo.all(from(e in Entry, where: e.op == "read:legal_assist.run"))
       assert entry.changes["task"] == [nil, "draft"]
       refute is_map_key(entry.changes, "prompt")
+    end
+  end
+
+  describe "answers of a scripted model" do
+    # -> the case of `id` with a model that answers `content` after `fun`
+    defp scripted(c, id, content, fun \\ fn -> :ok end, change \\ & &1) do
+      server =
+        start_supervised!(
+          {Bandit,
+           plug: {ScriptedModel, {content, fun}}, ip: :loopback, port: 0, startup_log: false}
+        )
+
+      {:ok, {_, port}} = ThousandIsland.listener_info(server)
+      kase = @cases |> Path.join(id <> ".json") |> File.read!() |> Jason.decode!()
+      setup_case(%{c | up: "http://127.0.0.1:#{port}/v1"}, change.(kase))
+    end
+
+    @edit %{
+      "edits" => [%{"find" => "EUR 100,000", "replace" => "EUR 250,000"}],
+      "change_summary" => "Cap raised.",
+      "confidence" => 0.9
+    }
+
+    test "a template somebody changed meanwhile is not overwritten", c do
+      kase =
+        scripted(c, "legal_draft_edits", @edit, fn ->
+          {:ok, t} = call(c, "legal_templates.get", %{"id" => "nda"})
+          locales = put_in(json(t)["content"]["locales"], ["en", "title"], "Corrected")
+          input = %{"id" => "nda", "content" => %{"locales" => locales}}
+          {:ok, _} = call(c, "legal_templates.update", input)
+        end)
+
+      out = run!(c, "legal_assist.run", kase["input"])
+      assert out.saved == nil
+      assert out.content["locales"]["en"]["body"] =~ "EUR 250,000"
+      assert [%{message: "not saved: nda was changed while" <> _}] = out.errors
+
+      after_edit = json(run!(c, "legal_templates.get", %{"id" => "nda"}))
+      assert after_edit["content"]["locales"]["en"]["title"] == "Corrected"
+      assert after_edit["content"]["locales"]["en"]["body"] =~ "EUR 100,000"
+    end
+
+    test "the locales a draft did not change are named", c do
+      kase =
+        scripted(c, "legal_draft_edits", @edit, fn -> :ok end, fn kase ->
+          update_in(kase, ["template", "locales"], &Map.put(&1, "de", &1["en"]))
+        end)
+
+      out = run!(c, "legal_assist.run", kase["input"])
+      assert ["only en was changed: de still say" <> _] = out.warnings
+      assert out.saved
+    end
+
+    test "fill keeps a value the request does not name", c do
+      answer = %{"vars" => %{"months" => 24, "city" => "Berlin"}, "confidence" => 0.9}
+
+      kase =
+        scripted(c, "legal_fill_document", answer, fn -> :ok end, fn kase ->
+          put_in(kase, ["document", "vars"], %{"months" => 12})
+        end)
+
+      input = Map.put(kase["input"], "prompt", "They sign in Berlin.")
+      out = run!(c, "legal_assist.run", input)
+      assert out.vars == %{"city" => "Berlin"}
+      assert ["vars.months keeps its value; the model proposed 24" <> _] = out.warnings
+      doc = json(run!(c, "legal_documents.get", %{"id" => input["document_id"]}))
+      assert doc["document"]["vars"] == %{"months" => 12, "city" => "Berlin"}
+
+      out =
+        run!(c, "legal_assist.run", Map.put(input, "prompt", "Change the term in months to 24."))
+
+      assert out.vars == %{"months" => 24}
+      assert out.warnings == []
+    end
+
+    test "a quote of nothing but marks is not verified", c do
+      answer = %{
+        "explanation" => [%{"clause" => "1", "quote" => "***", "text" => "x"}],
+        "confidence" => 0.9
+      }
+
+      scripted(c, "legal_draft_clause", answer)
+      out = run!(c, "legal_assist.run", %{"task" => "explain", "text" => "Some clause."})
+      assert [%{verified: false}] = out.explanation
+    end
+  end
+
+  describe "limits of a file" do
+    defp boot!(pairs) do
+      boot = Application.get_env(:ket, :boot, [])
+      Application.put_env(:ket, :boot, Keyword.merge(boot, pairs))
+      on_exit(fn -> Application.put_env(:ket, :boot, boot) end)
+    end
+
+    defp explain(bytes),
+      do: %{"task" => "explain", "file" => %{"name" => "f", "data" => Base.encode64(bytes)}}
+
+    test "a PDF or DOCX over its limit is refused, never cut", c do
+      boot!(legal_assist_max_pages: 1, legal_assist_docx_max_mb: 1)
+      pdf = File.read!(Path.expand("../fixtures/ai/plugins/hello.pdf", __DIR__))
+      assert {:error, %{code: :payload_too_large} = e} = call(c, "legal_assist.run", explain(pdf))
+      assert e.message =~ "over 1 pages (KET_LEGAL_ASSIST_MAX_PAGES)"
+
+      xml = "<w:p>#{String.duplicate(" ", 2_000_000)}</w:p>"
+      {:ok, {_, zip}} = :zip.create(~c"r.docx", [{~c"word/document.xml", xml}], [:memory])
+      assert {:error, %{code: :payload_too_large} = e} = call(c, "legal_assist.run", explain(zip))
+      assert e.message =~ "KET_LEGAL_ASSIST_DOCX_MAX_MB"
+
+      assert {:ok, _, nil} = FileParser.extract(pdf, 2, 1000)
+      assert {:ok, "Hello", :text} = FileParser.extract(pdf, 2, 5)
+    end
+
+    test "a file that cannot be read counts for the rate limit", c do
+      boot!(legal_assist_per_minute: 1)
+      results = for _ <- 1..3, do: call(c, "legal_assist.run", explain("PK broken"))
+      assert Enum.any?(results, &match?({:error, %{code: :rate_limited}}, &1))
     end
   end
 

@@ -9677,7 +9677,7 @@ export interface Schemas {
     findings?: Array<{
       fix?: string | null;
       item?: string | null;
-      kind?: "missing_recipient" | "removed_recipient" | "transfer_without_safeguard" | "missing_location" | "retention_differs" | "missing_legal_basis" | "contradiction";
+      kind?: "missing_recipient" | "removed_recipient" | "transfer_without_safeguard" | "missing_location" | "retention_differs" | "missing_legal_basis" | "retention_unreadable" | "contradiction";
       message?: string;
       /** the words of the document */
       quote?: string | null;
@@ -9708,6 +9708,8 @@ export interface Schemas {
     text?: string | null;
     /** values of the template's own variables (`vars.*`), by name */
     vars?: { [key: string]: unknown };
+    /** what the answer leaves out: parts of a file that were not read, other locales, values that were kept */
+    warnings?: Array<string>;
   };
   LegalDocument: {
     /** customer: signed with a party; own: the owner's records; public: a policy to publish */

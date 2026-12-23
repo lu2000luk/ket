@@ -258,6 +258,8 @@ docker compose exec ket /opt/ket/bin/ket-entry doctor
 | <a id="ket_legal_template_max_kb"></a>`KET_LEGAL_TEMPLATE_MAX_KB` | integer ≥ 1 | `256` | largest body of one legal template, KiB (1..4096) |
 | <a id="ket_legal_pdf_max_mb"></a>`KET_LEGAL_PDF_MAX_MB` | integer ≥ 1 | `25` | largest PDF legal_documents.create_from_pdf takes, MiB (1..100) |
 | <a id="ket_legal_assist_max_kb"></a>`KET_LEGAL_ASSIST_MAX_KB` | integer ≥ 1 | `400` | legal helper (legal_assist.run): longest text of one document it sends to the model, KiB (1..4096) |
+| <a id="ket_legal_assist_max_pages"></a>`KET_LEGAL_ASSIST_MAX_PAGES` | integer ≥ 1 | `500` | legal helper: most pages of a PDF it reads; a longer one is refused, never cut (1..10000) |
+| <a id="ket_legal_assist_docx_max_mb"></a>`KET_LEGAL_ASSIST_DOCX_MAX_MB` | integer ≥ 1 | `16` | legal helper: most text parts of a DOCX unpacked, MiB (1..64) |
 | <a id="ket_legal_assist_per_minute"></a>`KET_LEGAL_ASSIST_PER_MINUTE` | integer ≥ 1 | `10` | legal helper: calls per member and minute (1..1000) |
 | <a id="ket_legal_assist_timeout_s"></a>`KET_LEGAL_ASSIST_TIMEOUT_S` | integer ≥ 1 | `300` | legal helper: how long one model answer may take, seconds (10..1800) |
 | <a id="ket_external_hook_max_bytes"></a>`KET_EXTERNAL_HOOK_MAX_BYTES` | integer ≥ 1 | `262144` | external scripts (n8n, Node-RED, Activepieces, Windmill, any workflow; 12 §5): largest request body; a longer ctx is cut and carries a single-use ctx_url. |

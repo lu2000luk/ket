@@ -67,6 +67,8 @@ defmodule Ket.Config do
     legal_template_max_kb: [type: {:in, 1..4096}, default: 256],
     legal_pdf_max_mb: [type: {:in, 1..100}, default: 25],
     legal_assist_max_kb: [type: {:in, 1..4096}, default: 400],
+    legal_assist_max_pages: [type: {:in, 1..10_000}, default: 500],
+    legal_assist_docx_max_mb: [type: {:in, 1..64}, default: 16],
     legal_assist_per_minute: [type: {:in, 1..1000}, default: 10],
     legal_assist_timeout_s: [type: {:in, 10..1800}, default: 300],
     external_hook_max_bytes: [type: :pos_integer, default: 262_144],
@@ -288,6 +290,9 @@ defmodule Ket.Config do
     {:legal_pdf_max_mb, "KET_LEGAL_PDF_MAX_MB", :pos_int, false},
     # the legal helper (22 §17): text of one document, calls per member and minute, one model answer
     {:legal_assist_max_kb, "KET_LEGAL_ASSIST_MAX_KB", :pos_int, false},
+    # and what a file may be: pages of a PDF, unpacked XML of a DOCX (a zip bomb is refused)
+    {:legal_assist_max_pages, "KET_LEGAL_ASSIST_MAX_PAGES", :pos_int, false},
+    {:legal_assist_docx_max_mb, "KET_LEGAL_ASSIST_DOCX_MAX_MB", :pos_int, false},
     {:legal_assist_per_minute, "KET_LEGAL_ASSIST_PER_MINUTE", :pos_int, false},
     {:legal_assist_timeout_s, "KET_LEGAL_ASSIST_TIMEOUT_S", :pos_int, false},
     {:external_hook_max_bytes, "KET_EXTERNAL_HOOK_MAX_BYTES", :pos_int, false},

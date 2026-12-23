@@ -161,7 +161,7 @@ defmodule Ket.Ops.Legal.AssistRun do
                 Common.string("", %{
                   enum:
                     ~w(missing_recipient removed_recipient transfer_without_safeguard missing_location retention_differs
-                       missing_legal_basis contradiction)
+                       missing_legal_basis retention_unreadable contradiction)
                 }),
               severity: Common.string("", %{enum: ~w(high medium low)}),
               item: Common.nullable(""),
@@ -199,6 +199,12 @@ defmodule Ket.Ops.Legal.AssistRun do
         },
         masked: %Schema{type: :boolean, description: "people were hidden from the model"},
         repaired: %Schema{type: :boolean, description: "a second model call corrected the first"},
+        warnings: %Schema{
+          type: :array,
+          items: Common.string(""),
+          description:
+            "what the answer leaves out: parts of a file that were not read, other locales, values that were kept"
+        },
         errors: %Schema{
           type: :array,
           items: %Schema{type: :object, properties: %{message: Common.string("")}}
@@ -271,6 +277,7 @@ defmodule Ket.Ops.Legal.AssistRun do
           saved: nil,
           masked: true,
           repaired: false,
+          warnings: [],
           errors: [],
           confidence: 0.9,
           cost_micros: 5200

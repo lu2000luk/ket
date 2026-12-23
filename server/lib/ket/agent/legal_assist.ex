@@ -13,7 +13,8 @@ defmodule Ket.Agent.LegalAssist do
   | `summarize` | the change of the sub-processor list | `text` for the notice, naming every changed entry |
 
   A quotation the model made up is worse than none: an answer with a quote that is not in the text it names is sent
-  back once, and what is still wrong then is marked `verified: false`. Nothing here sends, signs, approves or
+  back once, and what is still wrong then is marked `verified: false`. `warnings` says what the answer leaves out: parts
+  of a file that were not read, other locales, values that were kept. A file over a limit is refused, never cut. Nothing here sends, signs, approves or
   publishes. With `save` a draft goes into the template (`legal_templates.create`, `.update`) or the values into the
   document (`legal_documents.update`) as the caller, unpublished and not rendered; those Ops check the permission,
   keep the audit entry and store the change summary as the draft's note.
@@ -42,7 +43,6 @@ defmodule Ket.Agent.LegalAssist do
   @risks ~w(high medium low)
   @disclaimer "Not legal advice: have a lawyer check it before you rely on it."
   @min_confidence 0.6
-  @max_pages 500
   @note_max 500
   @names "[names hidden]"
 
@@ -81,8 +81,8 @@ defmodule Ket.Agent.LegalAssist do
 
     with :ok <- allowed(ctx, opts[:mask]),
          :ok <- inputs(ctx),
-         {:ok, ctx} <- prepare(ctx.task, ctx),
          :ok <- throttle(actor),
+         {:ok, ctx} <- prepare(ctx.task, ctx),
          {:ok, out} <- answer(ctx),
          do: save(ctx, out)
   end
@@ -190,7 +190,7 @@ defmodule Ket.Agent.LegalAssist do
   defp given(a, keys), do: Enum.count(keys, &(a[&1] != nil))
   defp blank?(s), do: not is_binary(s) or String.trim(s) == ""
 
-  # per node, fixed one-minute window per member (each call is 1-2 model calls)
+  # per node, fixed one-minute window per member (each call is 1-2 model calls); before a file is unpacked
   defp throttle(actor) do
     max = boot(:legal_assist_per_minute, 10)
 
@@ -398,7 +398,7 @@ defmodule Ket.Agent.LegalAssist do
   # --- texts --------------------------------------------------------------------------------------------------------
 
   defp with_subject(ctx, key, {:ok, %{text: text} = s}) do
-    max = boot(:legal_assist_max_kb, 400)
+    max = max_kb()
 
     cond do
       String.trim(text) == "" ->
@@ -407,11 +407,7 @@ defmodule Ket.Agent.LegalAssist do
         )
 
       byte_size(text) > max * 1024 ->
-        {:error,
-         Error.new(
-           :payload_too_large,
-           "#{s.name} has over #{max} KiB of text (KET_LEGAL_ASSIST_MAX_KB): send the part in question as text"
-         )}
+        too_long(s.name)
 
       true ->
         {:ok, Map.put(ctx, key, s)}
@@ -419,6 +415,37 @@ defmodule Ket.Agent.LegalAssist do
   end
 
   defp with_subject(_ctx, _key, {:error, _} = e), do: e
+
+  defp max_kb, do: boot(:legal_assist_max_kb, 400)
+
+  defp too_long(name),
+    do:
+      too_large(
+        "#{name} has over #{max_kb()} KiB of text (KET_LEGAL_ASSIST_MAX_KB): send the part in question as text"
+      )
+
+  defp too_large(message), do: {:error, Error.new(:payload_too_large, message)}
+
+  # a text that was cut would be answered as if it were whole
+  defp pdf_text(pdf, name) do
+    pages = boot(:legal_assist_max_pages, 500)
+
+    case FileParser.extract(pdf, pages, max_kb() * 1024) do
+      {:ok, text, nil} ->
+        {:ok, text}
+
+      {:ok, _, :text} ->
+        too_long(name)
+
+      {:ok, _, :pages} ->
+        too_large(
+          "#{name} has over #{pages} pages (KET_LEGAL_ASSIST_MAX_PAGES): send the part in question"
+        )
+
+      {:error, _} = e ->
+        e
+    end
+  end
 
   defp subject(%{a: a} = ctx) do
     if a[:document_id] || a[:template_id], do: stored(ctx), else: given_text(ctx)
@@ -462,7 +489,7 @@ defmodule Ket.Agent.LegalAssist do
         )
 
       nil ->
-        with {:ok, pdf} <- Documents.pdf(v), do: FileParser.extract(pdf, @max_pages)
+        with {:ok, pdf} <- Documents.pdf(v), do: pdf_text(pdf, d.number)
     end
   end
 
@@ -475,8 +502,8 @@ defmodule Ket.Agent.LegalAssist do
 
     with {:ok, bytes} <- decode(file[:data], name),
          :ok <- size(bytes, name, max),
-         {:ok, text, revisions} <- file_text(bytes, name),
-         do: {:ok, %{name: name, title: nil, text: text, revisions: revisions}}
+         {:ok, read} <- file_text(bytes, name),
+         do: {:ok, Map.merge(%{name: name, title: nil, revisions: 0}, read)}
   end
 
   defp decode(data, name) do
@@ -495,20 +522,30 @@ defmodule Ket.Agent.LegalAssist do
   end
 
   # by content: names and media types lie
-  defp file_text("%PDF-" <> _ = bytes, _name) do
-    with {:ok, text} <- FileParser.extract(bytes, @max_pages), do: {:ok, text, 0}
+  defp file_text("%PDF-" <> _ = bytes, name) do
+    with {:ok, text} <- pdf_text(bytes, name), do: {:ok, %{text: text}}
   end
 
   defp file_text("PK" <> _ = bytes, name) do
-    case Docx.text(bytes) do
-      {:ok, %{text: text, revisions: n}} -> {:ok, text, n}
-      {:error, message} -> invalid("#{name}: #{message}")
+    max = boot(:legal_assist_docx_max_mb, 16)
+
+    case Docx.text(bytes, max * 1024 * 1024) do
+      {:ok, read} ->
+        {:ok, read}
+
+      {:error, :too_large} ->
+        too_large(
+          "#{name} unpacks to over #{max} MiB (KET_LEGAL_ASSIST_DOCX_MAX_MB): send the part in question as text"
+        )
+
+      {:error, message} ->
+        invalid("#{name}: #{message}")
     end
   end
 
   defp file_text(bytes, name) do
     if String.valid?(bytes) and not String.contains?(bytes, <<0>>),
-      do: {:ok, bytes, 0},
+      do: {:ok, %{text: bytes}},
       else: invalid("#{name} is not a DOCX, PDF or text file (an old .doc: save it as .docx)")
   end
 
@@ -576,7 +613,8 @@ defmodule Ket.Agent.LegalAssist do
     {"""
      Task: review the counterparty's version ("theirs") of our document ("ours"). List every deviation in substance: wording
      that changes duties, amounts, dates, liability, rights or data protection; not layout, numbering or spelling. In theirs,
-     {+text+} is a tracked insertion, [-text-] a tracked deletion and [comment: text] a comment; an untracked change counts too,
+     {+text+} is a tracked insertion, [-text-] a tracked deletion, [comment: text] a comment, [footnote: text] and [endnote: text]
+     a note at its place, part of the contract; an untracked change counts too,
      and say in "issue" when one was not tracked although others were. Placeholders of ours ({{ … }}) filled in are no deviation.
      risk: high = new or unlimited liability, a lost right, or breaks a legal requirement; medium = a cost or duty to negotiate;
      low = acceptable or cosmetic. suggestion: the answer to give, with replacement wording where it helps.
@@ -770,6 +808,7 @@ defmodule Ket.Agent.LegalAssist do
     findings: [],
     vars: %{},
     ask: [],
+    warnings: [],
     errors: [],
     confidence: 0.0
   }
@@ -798,7 +837,7 @@ defmodule Ket.Agent.LegalAssist do
     with {:ok, body} <- drafted_body(ctx, m),
          content = drafted(ctx, m, body),
          :ok <- lint(ctx, content) do
-      out = %{@empty | change_summary: note, summary: note}
+      out = %{@empty | change_summary: note, summary: note, warnings: other_locales(ctx)}
 
       if ctx.a[:clause],
         do: %{out | text: body, content: Map.take(content, ["vars_schema", "filled_by"])},
@@ -810,10 +849,12 @@ defmodule Ket.Agent.LegalAssist do
   end
 
   defp checked("explain", ctx, m) do
+    texts = readings(ctx.subject.text)
+
     items =
       for %{"text" => t} = i <- maps(m["explanation"]), is_binary(t) do
         %{clause: str(i["clause"], 300), text: t}
-        |> quoted(:quote, i["quote"], ctx.subject.text)
+        |> quoted(:quote, i["quote"], texts)
       end
 
     errors =
@@ -823,6 +864,8 @@ defmodule Ket.Agent.LegalAssist do
   end
 
   defp checked("review", ctx, m) do
+    {ours, theirs} = {readings(ctx.ours.text), readings(ctx.theirs.text)}
+
     items =
       for %{"issue" => issue} = i <- maps(m["deviations"]), is_binary(issue) do
         %{
@@ -832,8 +875,8 @@ defmodule Ket.Agent.LegalAssist do
           issue: issue,
           suggestion: str(i["suggestion"], 5_000)
         }
-        |> quoted(:ours, i["ours"], ctx.ours.text)
-        |> quoted(:theirs, i["theirs"], ctx.theirs.text)
+        |> quoted(:ours, i["ours"], ours)
+        |> quoted(:theirs, i["theirs"], theirs)
       end
 
     errors =
@@ -845,6 +888,8 @@ defmodule Ket.Agent.LegalAssist do
   end
 
   defp checked("check", ctx, m) do
+    texts = readings(ctx.subject.text)
+
     added =
       for %{"message" => message} = f <- maps(m["findings"]), is_binary(message) do
         %{
@@ -855,7 +900,7 @@ defmodule Ket.Agent.LegalAssist do
           fix: str(f["fix"], 2_000),
           source: "model"
         }
-        |> quoted(:quote, f["quote"], ctx.subject.text)
+        |> quoted(:quote, f["quote"], texts)
       end
 
     found = Enum.map(ctx.found, &Map.put(&1, :verified, true))
@@ -869,6 +914,7 @@ defmodule Ket.Agent.LegalAssist do
 
   defp checked("fill", ctx, m) do
     vars = if is_map(m["vars"]), do: Map.reject(m["vars"], fn {_, v} -> is_nil(v) end), else: %{}
+    {kept, vars} = Map.split_with(vars, fn {k, v} -> keeps?(ctx, k, v) end)
 
     errors =
       case Render.check_vars(ctx.content, Map.merge(ctx.document.vars, vars), partial: true) do
@@ -892,7 +938,7 @@ defmodule Ket.Agent.LegalAssist do
           not is_map_key(vars, String.replace_prefix(n, "vars.", "")),
           do: %{name: n, question: known[n] || question(ctx, n)}
 
-    %{@empty | vars: vars, ask: ask, errors: errors}
+    %{@empty | vars: vars, ask: ask, warnings: kept(ctx, kept), errors: errors}
   end
 
   defp checked("summarize", ctx, m) do
@@ -914,6 +960,28 @@ defmodule Ket.Agent.LegalAssist do
       end
 
     %{@empty | text: if(errors == [], do: text), errors: errors}
+  end
+
+  # --- fill ---------------------------------------------------------------------------------------------------------
+
+  # a variable that has a value changes only when the request names it
+  defp keeps?(ctx, name, value) do
+    has = ctx.document.vars[name]
+    has not in [nil, ""] and (has == value or not named?(ctx, name))
+  end
+
+  defp named?(ctx, name) do
+    title = get_in(ctx.content, ["vars_schema", "properties", name, "title"])
+    names = for n when is_binary(n) <- [name, String.replace(name, "_", " "), title], do: n
+    prompt = ctx.a[:prompt] || ""
+
+    Enum.any?(names, &(prompt =~ ~r/(?<![\p{L}\p{N}_])#{Regex.escape(&1)}(?![\p{L}\p{N}_])/iu))
+  end
+
+  defp kept(ctx, kept) do
+    for {name, value} <- kept, ctx.document.vars[name] != value do
+      "vars.#{name} keeps its value; the model proposed #{Jason.encode!(value)}. To change it, name #{name} in the prompt."
+    end
   end
 
   # --- draft --------------------------------------------------------------------------------------------------------
@@ -947,6 +1015,18 @@ defmodule Ket.Agent.LegalAssist do
         {:halt, {:error, "an edit needs find and replace"}}
     end)
   end
+
+  # a draft changes one locale: the reader has to know that the others now say something else
+  defp other_locales(%{base: %{"locales" => all}, a: a, locale: l}) when map_size(all) > 1 do
+    if a[:clause],
+      do: [],
+      else: [
+        "only #{l} was changed: #{all |> Map.delete(l) |> Map.keys() |> Enum.sort() |> Enum.join(", ")} still say what " <>
+          "they said; draft the change for each of them (locale)"
+      ]
+  end
+
+  defp other_locales(_ctx), do: []
 
   # a clause stands alone: its own text is what is checked
   defp drafted(%{a: %{clause: true}} = ctx, m, body) do
@@ -998,23 +1078,23 @@ defmodule Ket.Agent.LegalAssist do
   # --- quotes -------------------------------------------------------------------------------------------------------
 
   # `verified` is false once any quote of the item is not in its text
-  defp quoted(item, key, quote, text) do
+  defp quoted(item, key, quote, texts) do
     quote = str(quote, 2_000)
-    ok = quote == nil or in_text?(quote, text)
+    ok = quote == nil or in_text?(quote, texts)
     item |> Map.put(key, quote) |> Map.update(:verified, ok, &(&1 and ok))
   end
 
-  # white space, Markdown marks and quotation marks do not count; a redline is read with, without and before its marks
-  defp in_text?(quote, text) do
-    q = flat(quote)
-    bare = flat(Docx.clean(quote))
+  # a redline is read with, without and before its marks; made once for all quotes of an answer
+  defp readings(text), do: Enum.map([text, Docx.clean(text), Docx.original(text)], &flat/1)
 
-    Enum.any?([text, Docx.clean(text), Docx.original(text)], fn t ->
-      t = flat(t)
-      String.contains?(t, q) or (bare != "" and String.contains?(t, bare))
-    end)
+  # a quote of nothing but marks says nothing: it is not found
+  defp in_text?(quote, texts) do
+    for q <- [flat(quote), flat(Docx.clean(quote))], q != "", reduce: false do
+      found -> found or Enum.any?(texts, &String.contains?(&1, q))
+    end
   end
 
+  # white space, Markdown marks and quotation marks do not count
   defp flat(s) do
     s
     |> String.replace(~r/[\\*_#`>|]/, "")
@@ -1075,11 +1155,14 @@ defmodule Ket.Agent.LegalAssist do
       risk: worst(out),
       change: change(ctx, out),
       revisions: get_in(ctx, [:theirs, :revisions]),
+      warnings: unread(ctx) ++ out.warnings,
       saved: nil,
       repaired: repaired,
       cost_micros: cost
     })
   end
+
+  defp unread(ctx), do: (ctx[:theirs] || ctx[:subject] || %{})[:warnings] || []
 
   # an unverified quote is marked on its item; only an answer with nothing usable failed
   defp status(task, out) do
@@ -1137,17 +1220,43 @@ defmodule Ket.Agent.LegalAssist do
     input =
       input |> Map.put("project_id", pid(ctx)) |> Map.reject(fn {_, v} -> is_nil(v) end)
 
-    case ops().run(op, ctx.actor, input, save_opts(ctx.op_opts, op)) do
-      {:ok, res} ->
-        id = res[:id] || get_in(res, [:document, :id])
-        {:ok, tagged(ctx, %{out | saved: %{op: op, id: id}})}
-
+    with :ok <- unchanged(ctx, op),
+         {:ok, res} <- ops().run(op, ctx.actor, input, save_opts(ctx.op_opts, op)) do
+      id = res[:id] || get_in(res, [:document, :id])
+      {:ok, tagged(ctx, %{out | saved: %{op: op, id: id}})}
+    else
       # the answer is paid for: it is returned with the reason it was not stored
       {:error, %Error{} = e} ->
         errors = out.errors ++ [error("not saved: " <> e.message)]
         {:ok, tagged(ctx, %{out | errors: errors})}
     end
   end
+
+  # the model answered for minutes from what was read before: somebody's edit since then stays
+  # shortcut: not one transaction with the save, an edit in the milliseconds between is lost; pass an expected
+  # version to the Op if that happens
+  defp unchanged(ctx, "legal_templates.update") do
+    with {:ok, t} <- Templates.get(pid(ctx), ctx.template.id),
+         {:ok, now} <- Templates.draft(t),
+         do: same(now == ctx.base, ctx.template.key)
+  end
+
+  defp unchanged(ctx, "legal_documents.update") do
+    with {:ok, d} <- Documents.get(pid(ctx), ctx.document.id),
+         do: same(d.vars == ctx.document.vars, ctx.document.number)
+  end
+
+  defp unchanged(_ctx, _op), do: :ok
+
+  defp same(true, _name), do: :ok
+
+  defp same(false, name),
+    do:
+      {:error,
+       Error.new(
+         :conflict,
+         "#{name} was changed while the helper worked. Run it again on the new text, or enter this answer yourself"
+       )}
 
   # a model's `save` passed the confirmation gate of `legal_assist.run` (`Ket.Ops`): the member's approval covers the
   # one Op that stores it

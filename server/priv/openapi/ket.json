@@ -44849,6 +44849,7 @@
                     "missing_location",
                     "retention_differs",
                     "missing_legal_basis",
+                    "retention_unreadable",
                     "contradiction"
                   ],
                   "type": "string",
@@ -44991,6 +44992,18 @@
             "additionalProperties": true,
             "description": "values of the template's own variables (`vars.*`), by name",
             "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "warnings": {
+            "description": "what the answer leaves out: parts of a file that were not read, other locales, values that were kept",
+            "items": {
+              "description": "",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
             "x-struct": null,
             "x-validate": null
           }
@@ -286798,7 +286811,8 @@
                       "summary": "One recipient is missing.",
                       "task": "check",
                       "text": null,
-                      "vars": {}
+                      "vars": {},
+                      "warnings": []
                     }
                   }
                 },
