@@ -127,4 +127,34 @@ policies.policy("checkout").decide = async (ctx) => {
 policies.policy("checkout").target = async () => ({ vector: [1, 2] });
 behavior.vector({ id: "usr_1" }, "core").then((v) => sink(v?.dims, v?.cluster));
 
+// utils.ket and utils.obs (21 §10): without generated types every Op is open
+capabilities({ ketPeers: { partner: "write" }, obs: "read" });
+schedules.cron("peers", "0 * * * *").run = async (ctx) => {
+  const partner = utils.ket.connect("partner", { env: "shop/prod" });
+  sink((await partner.op("flags.list")).flags, await partner.op("flags.get", { key: "a" }));
+  const r = await partner.sql<{ n: number }>(
+    "SELECT count() AS n FROM events",
+    {},
+    { dialect: "ketql" },
+  );
+  sink(r.rows[0]?.n, (await partner.info()).dataKinds);
+  await partner.events.trigger("synced", { user: { appId: "u1" }, props: { from: "shop" } });
+  await partner.events.trigger("synced", ctx);
+  sink((await partner.users.get({ appId: "u1" }))?.props.plan);
+  sink((await partner.insights.run("ins_1", { range: "7d" })).data[0]);
+  sink(await partner.flags.get("beta", { appId: "u1" }), await partner.computed.get("score"));
+  const spans = await utils.obs.query({
+    shape: "trace_search",
+    query: { service: "api" },
+    sources: "all",
+  });
+  sink(spans.partial, spans.sources[0]?.status);
+  sink(await utils.obs.promql("up"), await utils.obs.logql('{app="api"}', { limit: 10 }));
+  sink(await utils.obs.traceql("{ status = error }"), await utils.obs.sources());
+  // @ts-expect-error a peer user has no kv
+  sink((await partner.users.get({ appId: "u1" }))?.kv);
+};
+// @ts-expect-error obs only reads
+capabilities({ obs: "write" });
+
 export {};

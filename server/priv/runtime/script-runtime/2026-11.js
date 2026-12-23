@@ -1041,6 +1041,173 @@ var metrics = {
     }
   }
 };
+var seconds = (ms) => ms === void 0 ? void 0 : ms / 1e3;
+var obs = {
+  query: (q) => {
+    const left = cur().deadline - Date.now();
+    const wait = Math.min(q.timeoutMs ?? 1e4, left);
+    return cur().call("obs.query", {
+      shape: q.shape,
+      query: q.query,
+      sources: q.sources === "all" ? void 0 : q.sources,
+      timeout_ms: Math.round(Math.min(6e4, Math.max(100, wait)))
+    });
+  },
+  sources: async () => (await cur().call("obs.sources", {})).sources,
+  promql: (query, o = {}) => cur().call(
+    "obs.promql",
+    o.start === void 0 ? { kind: "query", query, time: iso(o.end) } : {
+      kind: "query_range",
+      query,
+      start: iso(o.start),
+      end: iso(o.end),
+      step_s: seconds(o.stepMs)
+    }
+  ),
+  logql: (query, o = {}) => cur().call("obs.logql", {
+    kind: "query_range",
+    query,
+    start: iso(o.start),
+    end: iso(o.end),
+    limit: o.limit,
+    step_s: seconds(o.stepMs)
+  }),
+  // a stepMs asks for a metrics query (rate(), count_over_time(), …), as Tempo's own two endpoints
+  traceql: (query, o = {}) => cur().call("obs.traceql", {
+    kind: o.stepMs === void 0 ? "search" : "metrics",
+    query,
+    start: iso(o.start),
+    end: iso(o.end),
+    limit: o.limit,
+    step_s: seconds(o.stepMs)
+  })
+};
+function peerRef(u) {
+  const o = u ?? {};
+  if (o.appId) return { app_id: o.appId };
+  if (typeof o.kv === "object")
+    throw new KetError(
+      "invalid_input",
+      "this user has no appId, so the other Ket instance cannot know them: identify the user first"
+    );
+  return uref(u);
+}
+function appId(u) {
+  const r = peerRef(u);
+  if (typeof r === "string")
+    throw new KetError("invalid_input", "expected {appId}: flags are evaluated for an app user id");
+  return r.app_id;
+}
+function connect(peer, base = {}) {
+  const run = (op, input, o = {}) => cur().call("ket_peers.op", {
+    peer,
+    op,
+    input,
+    env: o.env ?? base.env,
+    user: o.user,
+    wait: o.wait,
+    timeout_ms: o.timeoutMs
+  });
+  const user = (o) => ({ user: o.user ? peerRef(o.user) : void 0 });
+  return {
+    name: peer,
+    info: () => cur().call("ket_peers.info", { peer }),
+    op: (name, input = {}, o = {}) => run(name, input, o),
+    sql: (query, params = {}, o = {}) => cur().call("ket_peers.sql", {
+      peer,
+      query,
+      params,
+      env: o.env ?? base.env,
+      dialect: o.dialect,
+      timeout_ms: o.timeoutMs
+    }),
+    events: {
+      async trigger(name, from = {}) {
+        const isCtx = typeof from.toJSON === "function";
+        const o = isCtx ? { user: from.user } : from;
+        const uuid = crypto.randomUUID();
+        const ts = o.ts ?? Date.now();
+        const ref = o.user ? peerRef(o.user) : void 0;
+        if (typeof ref === "string")
+          throw new KetError("invalid_input", "expected a user with an appId");
+        const r = await run(
+          "events.capture",
+          {
+            events: [
+              {
+                event: name,
+                uuid,
+                ts,
+                properties: o.props,
+                ...ref ? { app_user_id: ref.app_id } : { anonymous_id: `ket:${uuid}` }
+              }
+            ],
+            trust_timestamps: true
+          }
+        );
+        const no = r.rejected?.[0];
+        if (no)
+          throw new KetError(
+            "invalid_input",
+            `${peer} refused the event ${name}: ${no.message ?? no.code ?? "rejected"}`,
+            no
+          );
+        return { id: `evt_${uuid.replaceAll("-", "")}` };
+      }
+    },
+    users: {
+      async get(ref) {
+        try {
+          const u = await run("users.get", {}, { user: peerRef(ref) });
+          return {
+            id: u.user_id,
+            appId: u.app_user_id ?? null,
+            createdAt: epoch(u.first_seen),
+            lastSeenAt: epoch(u.last_seen),
+            props: u.properties ?? {}
+          };
+        } catch (e) {
+          if (e instanceof KetError && e.code === "not_found") return null;
+          throw e;
+        }
+      }
+    },
+    insights: {
+      async run(id, o = {}) {
+        return insightTable(
+          await run("insights.export", {
+            insight_id: id,
+            format: "json",
+            store: false,
+            inline: true,
+            ...insightOpts(o)
+          })
+        );
+      }
+    },
+    flags: {
+      async get(key, ref) {
+        const r = await run("flags.evaluate", {
+          keys: [key],
+          context: ref ? { user: { appId: appId(ref) } } : {}
+        });
+        return r.flags[key]?.value;
+      },
+      override: (ref, key, variant, o = {}) => run(
+        variant === null ? "flags.clear_user_override" : "flags.set_user_override",
+        variant === null ? { key } : { key, variant, ttl_ms: o.ttlMs },
+        { user: peerRef(ref) }
+      ).then(() => void 0)
+    },
+    computed: {
+      get: async (key, o = {}) => (await run("computed.get", { key }, user(o))).value ?? void 0,
+      set: (key, value, o = {}) => run("computed.set", { key, value, ttl_ms: o.ttlMs, public: o.public }, user(o)).then(
+        () => void 0
+      ),
+      delete: (key, o = {}) => run("computed.delete", { key }, user(o)).then(() => void 0)
+    }
+  };
+}
 var railwayUtils = {
   status: () => cur().call("railway.status", {}),
   replicas: (q = {}) => cur().call("railway.replicas", { service: q.service }),
@@ -1172,6 +1339,8 @@ var utils = {
   adSpend,
   annotations,
   metrics,
+  obs,
+  ket: { connect },
   railway: railwayUtils,
   legal,
   surveys,
@@ -1645,22 +1814,32 @@ var insightOpts = (o) => {
   if (o.filters) v.filters = o.filters;
   return { variables: v, params: o.params, timezone: o.timezone };
 };
-async function exportFile(args) {
-  const r = await cur().call("insights.export", { ...args, inline: true });
+var exportFile = async (args) => exported(await cur().call("insights.export", { ...args, inline: true }));
+function exported(r) {
   if (!r.content_base64)
     throw new KetError("invalid_input", `${r.name} is over 8 MiB: export it with the API instead`);
   return { ...r, data: unb64(r.content_base64) };
 }
+function insightTable(answer) {
+  const r = exported(answer);
+  const t = JSON.parse(new TextDecoder().decode(r.data));
+  return {
+    columns: t.columns,
+    data: t.rows,
+    meta: { name: r.name, rows: r.rows, truncated: r.truncated }
+  };
+}
 var insights = {
-  async run(id, o = {}) {
-    const r = await exportFile({ insight_id: id, format: "json", store: false, ...insightOpts(o) });
-    const t = JSON.parse(new TextDecoder().decode(r.data));
-    return {
-      columns: t.columns,
-      data: t.rows,
-      meta: { name: r.name, rows: r.rows, truncated: r.truncated }
-    };
-  },
+  // store: false: no stored file, exr_ row or link per read (scripts call this from routes and hooks)
+  run: async (id, o = {}) => insightTable(
+    await cur().call("insights.export", {
+      insight_id: id,
+      format: "json",
+      store: false,
+      inline: true,
+      ...insightOpts(o)
+    })
+  ),
   async export(target, o = {}) {
     if (target.report) {
       const r2 = await cur().call("reports.export", {
