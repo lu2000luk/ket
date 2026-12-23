@@ -169,4 +169,20 @@ defmodule KetWeb.OpsRouterSessionTest do
     conn = call(:post, "/api/v1/environments/#{prod.id}/scripts/hello/deploy", c, body, csrf)
     refute json(conn)["code"] == "reauth_required"
   end
+
+  test "signing, a stored signature and the seal need sudo mode (22 §14.4)", c do
+    {:ok, prj} = Tenancy.create_project(%{org_id: c.org.id, slug: "app", name: "App"})
+    Repo.update_all(Ket.Accounts.Session, set: [sudo_at: nil])
+    csrf = [{"x-ket-csrf", c.csrf}]
+    legal = "/api/v1/projects/#{prj.id}/legal"
+
+    for {method, path, body} <- [
+          {:post, "/envelopes/lge_01h455vb4pex5vsknk084sn02q/countersign", %{}},
+          {:put, "/settings/signature", %{kind: "typed", name: "O"}},
+          {:put, "/settings/seal", %{name: "Acme"}}
+        ] do
+      conn = call(method, legal <> path, c, body, csrf)
+      assert conn.status == 403 and json(conn)["code"] == "reauth_required", path
+    end
+  end
 end
