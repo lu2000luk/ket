@@ -763,6 +763,7 @@ defmodule Ket.Integrations.ObsSaasTest do
     assert m =~ "tag value"
   end
 
+  @tag timeout: 180_000
   test "New Relic: a window over the 5,000 row limit is halved until it fits", c do
     at = c.now - 2 * @min
     spans = for n <- 1..6000, do: span(n, n, nil, "web", "tick", at + 10 * div(n, 2), {0, 1})

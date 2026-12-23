@@ -1161,7 +1161,8 @@ defmodule Ket.Test.FakeObsSaas do
   # --- expressions ---
 
   # a boolean expression over `leaf.(condition)`; `words` are the vendor's or, and, not
-  defp eval(expr, words, leaf), do: holds?(memo({expr, words}, fn -> parse(expr, words) end), leaf)
+  defp eval(expr, words, leaf),
+    do: holds?(memo({expr, words}, fn -> parse(expr, words) end), leaf)
 
   # a condition is parsed once per request, not once per row
   defp memo(key, fun) do
@@ -1250,15 +1251,14 @@ defmodule Ket.Test.FakeObsSaas do
 
   defp rule(c, rules) do
     {i, args} =
-      memo({:rule, c}, fn ->
-        rules
-        |> Enum.with_index()
-        |> Enum.find_value(fn {{re, _}, i} -> with [_ | args] <- Regex.run(re, c), do: {i, args} end)
-      end) || raise "the fake does not know the condition #{c}"
+      memo({:rule, c}, fn -> rules |> Enum.with_index() |> Enum.find_value(&args(&1, c)) end) ||
+        raise "the fake does not know the condition #{c}"
 
     {_, fun} = Enum.at(rules, i)
     fun.(args)
   end
+
+  defp args({{re, _fun}, i}, c), do: with([_ | args] <- Regex.run(re, c), do: {i, args})
 
   defp catch_error_message(fun) do
     {:ok, fun.()}

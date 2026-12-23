@@ -26,6 +26,8 @@ defmodule Ket.Integrations.Obs.NewRelic do
   @ids 100
   # span events read for a page of spans; a page with more is read again in halves
   @max_events 10_000
+  # above the smallest window of `Ket.Integrations.Obs`
+  @halved_ms 2000
   @names 1000
   # TIMESERIES returns at most 366 buckets
   @buckets 366
@@ -162,7 +164,11 @@ defmodule Ket.Integrations.Obs.NewRelic do
   end
 
   defp page(inst, _mode, %{signal: "traces", from_ms: from, to_ms: to, limit: limit}) do
-    with {:ok, spans, more?} <- spans(inst, services(inst), {from, to}, limit, :asc),
+    # the runner reads a full page of a longer window again in halves, so its events would be asked for in vain
+    read = if to - from > @halved_ms, do: &unless_full/3, else: &with_events/3
+
+    with {:ok, rows, more?} <- rows(inst, "Span", services(inst), {from, to}, limit, :asc),
+         {:ok, spans, more?} <- read.(inst, rows, more?),
          do: Common.page(inst, "traces", spans, more?)
   end
 
@@ -173,9 +179,19 @@ defmodule Ket.Integrations.Obs.NewRelic do
 
   defp spans(inst, conds, window, limit, order) do
     with {:ok, rows, more?} <- rows(inst, "Span", conds, window, limit, order),
-         rows = for(r <- rows, s = span(r), s["trace_id"] && s["span_id"], do: {r, s}),
-         having = for({r, s} <- rows, (Otlp.int(r["nr.spanEventCount"]) || 0) > 0, do: s),
-         {:ok, events, more_events?} <- events(inst, having) do
+         do: with_events(inst, rows, more?)
+  end
+
+  defp unless_full(_inst, rows, true), do: {:ok, for({_, s} <- pairs(rows), do: s), true}
+  defp unless_full(inst, rows, false), do: with_events(inst, rows, false)
+
+  defp pairs(rows), do: for(r <- rows, s = span(r), s["trace_id"] && s["span_id"], do: {r, s})
+
+  defp with_events(inst, rows, more?) do
+    rows = pairs(rows)
+    having = for {r, s} <- rows, (Otlp.int(r["nr.spanEventCount"]) || 0) > 0, do: s
+
+    with {:ok, events, more_events?} <- events(inst, having) do
       events = Enum.group_by(events, &Otlp.hex(&1["span.id"]), &event/1)
       spans = for {_, s} <- rows, do: Map.put(s, "events", events[s["span_id"]] || [])
       {:ok, spans, more? or more_events?}
