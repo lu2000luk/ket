@@ -811,6 +811,15 @@ Sync, backfill, runs and health of `ket` and vendor installs use the existing `i
   - Queries.
 - **Constraints.** No page descriptions (owner rule). Vitest with the mocked API; Playwright screenshot reviews light and dark at 1280 and 1024.
 
+**As built (Milestone H, #414).**
+- **Installs.** The page of an observability install has the tabs Overview, Pull, Federation, Backfill and Forwarding, and only those its matrix has; the add form shows the matrix and the push guide. Two settings every observability kind now takes came with it: `pull_filter` (KEX over a forward rule's variables, applied in `Ket.Otel.Import` before the anti-join; the run counts `filtered`) and `federated_signals` (which signals live queries ask it for).
+- **Forward rules.** One component on every Forwarding tab (Push on a Ket): drag or arrow-key reordering, an editor sheet, and the preview of the newest stored items beside the form with the dropped ones kept in the list and the step that dropped them.
+- **Observability settings (env).** Tabs Query APIs (#403), Receiver (`otel_settings`, "Only forward" asks first) and SDK tracing (`tracing_settings`). Product metrics keep their own page (#406).
+- **Shares** are at `/:org/settings/ket-shares` ("Ket shares": "Shares" already names dashboard links), requests at `…/ket-shares/requests`. New Op `ket_shares.preview` (`shares:admin`, `POST /api/v1/orgs/:org_id/ket_shares/preview`): the Ops a draft allows with the reason and fix for the others, the variables and errors of its row filters, and one filter tested on the newest rows.
+- **Pairing code.** Shown whole on the connecting side; the sharing side shows it without its last group, which the approver types from what the other admin reads out. Studies of code comparison find that people confirm without looking, and that having to enter the code removes that error.
+- **Peers.** Tabs Overview, Ops, Copies, Push and Queries on the install page. New Op `ket_peers.pairings` (`integrations:read`, `GET /api/v1/environments/:env_id/ket_peers/pairings`) lists the pairings an environment started. A shared environment is an insight source, `peer:<int_id>/<env_id>` in `insights.query`, `insights.run` and `insights.sources` (not in `insights.web`).
+- **Not built here:** the §14 list of data Ket does not hold for a data subject request, and a live preview of `pull_filter`.
+
 ## 17. Test plan (fake vendors and an in-test Ket only)
 
 - **Fake vendors.** `Ket.Test.FakeObs` (a Bandit server in the test suite) serves recorded responses and stateful fakes per kind for the endpoints of §3.4 (auth headers checked, paging cursors, rate-limit `429`s, `Retry-After`, partial pages). Fixtures are recorded from vendor docs examples and open-source servers run locally by the developer (Jaeger, Zipkin, Tempo, Loki, Prometheus, OpenObserve, SigNoz, Uptrace, HyperDX, Elasticsearch); SaaS fixtures are built from documented examples **[verify against a real account by the owner before release, optional]**.

@@ -17,6 +17,9 @@ curl -X POST https://ket.example.com/api/v1/orgs/<org_id>/ket_shares \
 
 The answer holds the share key (`ket_shr_…`) once.
 
+In the dashboard: organization settings → **Ket shares** → **New share**. The form lists the Ops the draft allows while
+you edit, and tests a row filter on the newest rows of an environment (`ket_shares.preview` does both in the API).
+
 ## Connect with a key or with a code
 
 | | Share key | Pairing code |
@@ -40,7 +43,22 @@ curl -X POST https://local.example.com/api/v1/orgs/<org_id>/integrations \
   }'
 ```
 
+In the dashboard: the environment's settings → **Integrations** → **Add integration** → **Ket** → **I have a share key**.
+
 ### With a pairing code
+
+In the dashboard:
+
+1. On the sharing instance, an instance admin opens organization settings → **Ket shares** → **Requests** and sets
+   **Take requests** to 30 minutes.
+2. On the connecting instance, open the environment's settings → **Integrations** → **Add integration** → **Ket** →
+   **Ask for access**. Send the request and read the code to the other admin. The integration page shows the code until
+   the request is decided.
+3. On the sharing instance, open the request, turn off what you do not want to give, type the last 4 characters of the
+   code you were told and approve. The page never shows those characters itself, so a request that somebody else sent
+   cannot be approved by habit.
+
+With the API:
 
 1. On the sharing instance, an instance admin opens the door for 30 minutes:
 
@@ -74,7 +92,7 @@ curl -X POST https://local.example.com/api/v1/orgs/<org_id>/integrations \
    ```
 
 4. Within seconds the integration `partner` appears on the connecting instance. `ket_peers.pair_status` shows how a
-   pairing stands.
+   pairing stands, `ket_peers.pairings` lists all of the environment.
 
 The code proves that the request you approve is the one the other admin made: it is computed from the request's
 own encryption key, so a request somebody else filed, or changed on the way, has another code. The share key
@@ -133,7 +151,10 @@ anything (`product_metrics.preview`, `script_logs.query`, `alert_rules.test`) ne
 
 All of these run live on the sharing instance and are read-only. `integration` is the name of the `ket` integration.
 
-- **Insights:** `ket_peers.query` takes an insight as `insights.query` does and answers the same.
+- **Insights:** `ket_peers.query` takes an insight as `insights.query` does and answers the same. Or name the other
+  environment as the `source` of an insight here, `peer:<int_id>/<env_id>`: `insights.query`, saved insights and
+  dashboard tiles then ask the other instance each time. `insights.sources` lists these sources, the insight editor has
+  them in its source picker.
 - **SQL:** `ket_peers.sql` runs a SELECT, in KetQL or the SQL of the other side's analytics database. The share needs
   `sql: true` and `pii: "raw"`, because the values of a query cannot be masked. Only the views of the shared data kinds exist.
 - **Traces, logs and metrics:** the other instance is a source of the [federated queries](opentelemetry.md) here, named
@@ -251,6 +272,20 @@ the central instance, which notifies through that environment's default routes a
   [audit log](../admin/audit-log.md) with actor kind `peer`, the share's `ksh_` id and the peer's instance id.
 
 These Ops need `shares:read` or `shares:admin`, which org owners and admins have.
+
+## In the dashboard
+
+The page of a `ket` integration has these tabs:
+
+| Tab | What it has |
+|---|---|
+| Overview | version, protocol, shared data, expiry, last contact and **Refresh** (`ket_peers.handshake`) |
+| Ops | every allowed Op with its input form and **Run** |
+| Copies | the environments copied here (`sync`), a backfill and the runs |
+| Push | the forward rules that send to this instance, and what it takes |
+| Queries | insights and SQL on the shared environments |
+
+A share's page has its key, what it allows, and its calls and errors over time.
 
 ## The handshake
 

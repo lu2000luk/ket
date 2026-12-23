@@ -2,7 +2,8 @@
 
 Ket takes OpenTelemetry traces and logs at `/otlp/v1/traces` and `/otlp/v1/logs`. Any OpenTelemetry SDK or
 Collector can send there with a Ket key in the `Authorization` header; the packages on this page do the setup in
-one call and read the environment's tracing settings (on or off, sample rate) from Ket. The
+one call and read the environment's tracing settings (on or off, sample rate, what each platform records) from Ket:
+the environment's settings → **Observability** → **SDK tracing**, or `tracing_settings.update`. The
 [OpenTelemetry guide](../../guides/opentelemetry.md) covers the endpoints, limits and Collector setup.
 
 ## Servers

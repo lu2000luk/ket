@@ -73,6 +73,13 @@ Operators: `eq`, `neq`, `in`, `nin`, `contains`, `not_contains`, `regex`, `gt`, 
 `$other`). Bots are left out unless you set `exclude_bots: false`; `exclude_test_accounts: true` also drops test
 accounts.
 
+## Sources
+
+`source` picks whose events count: `sdk`, `all`, one analytics import (`import:umami`), or an environment another Ket
+instance shares with you (`peer:<int_id>/<env_id>`, [asked live](ket-to-ket.md#query-shared-data)). Without it the
+environment's primary source is used. `insights.sources` lists them, and the insight editor shows a picker when there is
+more than one.
+
 ## Time
 
 - `date_range.from` and `to` take relative values (`-30d`, `-12w`, `-6M`, `-1y`; units `m h d w M y`), dates
