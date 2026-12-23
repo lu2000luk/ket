@@ -57,7 +57,7 @@ config :ket, Ket.Scripts.Deployments,
 config :ket, Ket.Scripts.GitDeploy,
   tree_checks: [Ket.Messaging.Templates.RepoSource, Ket.UiKit.Source, Ket.Legal.RepoSource],
   deploy_gates: [Ket.UiKit.Source],
-  deploy_hooks: [Ket.UiKit.Source, Ket.Legal.RepoSource],
+  deploy_hooks: [Ket.UiKit.Source, Ket.Legal.RepoSource, Ket.GitSource],
   prebuilds: [Ket.UiKit.Source]
 
 # 14 §7: forge webhooks also reach the projects whose primary repository is there, and what changes in Ket first (a

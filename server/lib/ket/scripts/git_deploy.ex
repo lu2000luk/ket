@@ -794,6 +794,100 @@ defmodule Ket.Scripts.GitDeploy do
     end)
   end
 
+  @doc """
+  What a pull request against `env/<env>` would deploy (14 §7.5): the script directories that differ between `base`
+  (where it left the branch) and its head `head`, put into the live set. `{:ok, changes, cap_diff}`, `:nothing`, or
+  `{:ng, reason}` when it could not deploy (a failed build). `options` as a push's.
+  """
+  @spec proposal(Ket.Actor.t(), map(), map(), Object.sha(), Object.sha(), map()) ::
+          {:ok, [map()], map()} | :nothing | {:ng, String.t()}
+  def proposal(actor, project, env, base, head, options) do
+    pid = project.id
+    {old, new} = {dirs(pid, base), dirs(pid, head)}
+    slugs = changed_dirs(old, new)
+    target = Enum.reduce(slugs, live_dirs(env.id), &put_dir(&2, &1, new[&1]))
+    ctx = %{actor: actor, project: project, repo: repo(pid)}
+
+    with :ok <- tree_checks(pid, env, head),
+         {:ok, changes, cap_diff} <- env_changes(pid, env, target, options) do
+      if changes == [] and
+           (tops(pid, base) == tops(pid, head) or deploy_gate(ctx, env, head) == nil),
+         do: :nothing,
+         else: {:ok, changes, cap_diff}
+    end
+  end
+
+  @doc """
+  Whether request `b` of an env branch deploys nothing but what the approved requests `as` showed (14 §7.5): the same
+  versions the same way, no other capability, and every other top-level entry of its commit as it is deployed or as
+  one of them has it.
+  """
+  @spec covered?(DeployRequest.t(), [DeployRequest.t()]) :: boolean()
+  def covered?(b, as) do
+    key = &Map.take(&1, ~w(op slug track rollout_bp version branch))
+    shown = for a <- as, c <- a.changes, into: MapSet.new(), do: key.(c)
+
+    caps =
+      Enum.reduce(as, %{}, fn a, acc -> Map.merge(acc, a.cap_diff, fn _, x, y -> x ++ y end) end)
+
+    Enum.all?(b.changes, &MapSet.member?(shown, key.(&1))) and
+      Enum.all?(b.cap_diff, fn {slug, list} -> list -- Map.get(caps, slug, []) == [] end) and
+      tops_covered?(b, as)
+  end
+
+  defp tops_covered?(b, as) do
+    env = Tenancy.get_environment(b.env_id)
+    pid = env.project_id
+    deployed = GitStore.ref(repo(pid), deployed_ref(env.slug))
+    known = for sha <- [deployed.sha | Enum.map(as, & &1.commit_sha)], do: tops(pid, sha)
+    ours = tops(pid, b.commit_sha)
+    names = Enum.uniq(Enum.flat_map([ours | known], &Map.keys/1))
+    Enum.all?(names, fn n -> Enum.any?(known, &(Map.get(&1, n) == Map.get(ours, n))) end)
+  end
+
+  # the top-level entries of a commit besides scripts/
+  defp tops(pid, commit) do
+    for {mode, name, sha} <- entries(pid, root_or_nil(pid, commit)),
+        name != "scripts",
+        into: %{},
+        do: {name, {mode, sha}}
+  end
+
+  defp changed_dirs(old, new),
+    do:
+      (Map.keys(old) ++ Map.keys(new))
+      |> Enum.uniq()
+      |> Enum.filter(&(old[&1] != new[&1]))
+      |> Enum.sort()
+
+  @doc """
+  The script directories of commit `sha` with their versions, sorted (14 §7.5 checks): `[%{slug, tree, version,
+  changed}]`; `version` nil when none was built, `changed` against commit `from` (nil: all of them).
+  """
+  @spec versions(String.t(), Object.sha(), Object.sha() | nil) :: [map()]
+  def versions(pid, sha, from) do
+    old = dirs(pid, from)
+
+    for {slug, tree} <- Enum.sort(dirs(pid, sha)),
+        do: %{
+          slug: slug,
+          tree: tree,
+          version: version_of(pid, slug, tree),
+          changed: old[slug] != tree
+        }
+  end
+
+  @doc "The text of file `name` directly in script directory `tree`, or nil."
+  @spec dir_file(String.t(), Object.sha(), String.t()) :: String.t() | nil
+  def dir_file(pid, tree, name) do
+    with {_, _, sha} <- entry(pid, tree, name),
+         {:ok, :blob, body} <- GitStore.body(pid, sha) do
+      body
+    else
+      _ -> nil
+    end
+  end
+
   defp env_by_slug(pid, slug) do
     case Enum.find(Tenancy.list_environments(pid), &(&1.slug == slug)) do
       nil -> {:ng, "no environment #{slug}"}
@@ -930,6 +1024,10 @@ defmodule Ket.Scripts.GitDeploy do
     cond do
       protected?(env) ->
         {:request, "#{env.slug} requires approval for deploys"}
+
+      # who pushed to the forge may not deploy, and the follower acts for them (14 §7.5)
+      is_binary(option(options, :hold)) ->
+        {:request, option(options, :hold)}
 
       # a linked remote's sync with `auto_deploy: off` (03 §21.6)
       option(options, :auto_deploy) in [:off, "off"] ->
