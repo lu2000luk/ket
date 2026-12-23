@@ -19,7 +19,7 @@ GET /api/v1/projects/{project_id}/legal/requests
 | Paged | `limit` / `after` |
 | MCP tool | [`legal_requests_list`](../../mcp/legal.md#legal_requests_list) |
 
-Lists what counterparties sent for a decision, newest first: objections to an announced sub-processor change. Filters: type, status, document_id. Texts, names and addresses are null without pii:read. Paged with limit/after.
+Lists what counterparties sent for a decision, newest first: documents asked for on a request page and objections to an announced sub-processor change. Filters: type, status, document_id, page_id. Texts, names and addresses are null without pii:read. Paged with limit/after.
 
 ## Parameters
 
@@ -29,8 +29,9 @@ Lists what counterparties sent for a decision, newest first: objections to an an
 | `after` | query | string |  | `next` of the previous page |
 | `document_id` | query | string |  | `lgd_` id |
 | `limit` | query | integer |  | page size (default 50) |
-| `status` | query | "needs_review" \| "approved" \| "rejected" |  |  |
-| `type` | query | "objection" |  |  |
+| `page_id` | query | string |  | `lrp_` id |
+| `status` | query | string |  |  |
+| `type` | query | "objection" \| "document" |  |  |
 
 ## Example
 
@@ -51,22 +52,72 @@ Response `200`:
   "requests": [
     {
       "answer": null,
+      "company": {
+        "address": "Beispielweg 1, 10115 Berlin",
+        "country": "DE",
+        "legal_name": "Example GmbH",
+        "registration_number": "HRB 12345",
+        "vat_number": null,
+        "website": "https://example.com"
+      },
+      "country": "DE",
       "created_at": "2026-12-10T09:00:00.000000Z",
+      "custom": {},
+      "decided_at": null,
+      "decided_by": null,
+      "document_id": null,
+      "document_version": null,
+      "email": "erika@example.com",
+      "envelope_id": null,
+      "error": null,
+      "id": "lrq_01h455vb4pex5vsknk084sn02q",
+      "locale": "en",
+      "masked": false,
+      "name": "Erika Muster",
+      "page_id": "lrp_01h455vb4pex5vsknk084sn02q",
+      "party_id": null,
+      "party_name": null,
+      "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+      "reason": "approval",
+      "status": "needs_review",
+      "subscriber_id": null,
+      "template": "ket-dpa",
+      "text": null,
+      "title": "CEO",
+      "type": "document",
+      "vars": {},
+      "verified_at": "2026-12-10T09:00:00.000000Z"
+    },
+    {
+      "answer": null,
+      "company": null,
+      "country": null,
+      "created_at": "2026-12-10T09:00:00.000000Z",
+      "custom": null,
       "decided_at": null,
       "decided_by": null,
       "document_id": "lgd_01h455vb4pex5vsknk084sn02q",
       "document_version": 2,
       "email": "privacy@example.com",
+      "envelope_id": null,
+      "error": null,
       "id": "lrq_01h455vb4pex5vsknk084sn02q",
+      "locale": null,
       "masked": false,
       "name": "Erika Muster, Example GmbH",
+      "page_id": null,
       "party_id": "lgp_01h455vb4pex5vsknk084sn02q",
       "party_name": "Example GmbH",
       "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+      "reason": null,
       "status": "needs_review",
       "subscriber_id": null,
+      "template": null,
       "text": "We do not agree to processing in the US without data residency.",
-      "type": "objection"
+      "title": null,
+      "type": "objection",
+      "vars": null,
+      "verified_at": null
     }
   ]
 }

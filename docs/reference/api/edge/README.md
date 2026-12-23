@@ -61,12 +61,18 @@
 | [`edge.p_v1_dsr_widget_js.get`](edge.p_v1_dsr_widget_js.get.md) | `GET /p/v1/dsr/widget.js` | Data request form widget |
 | [`edge.p_v1_legal_objection_token_.get`](edge.p_v1_legal_objection_token_.get.md) | `GET /p/v1/legal/objection/{token}` | Object to a sub-processor change |
 | [`edge.p_v1_legal_objection_token_.post`](edge.p_v1_legal_objection_token_.post.md) | `POST /p/v1/legal/objection/{token}` | Object to a sub-processor change |
+| [`edge.p_v1_legal_org_project_request_slug_.get`](edge.p_v1_legal_org_project_request_slug_.get.md) | `GET /p/v1/legal/{org}/{project}/request/{slug}` | Request an agreement |
+| [`edge.p_v1_legal_org_project_request_slug_.post`](edge.p_v1_legal_org_project_request_slug_.post.md) | `POST /p/v1/legal/{org}/{project}/request/{slug}` | Send a request for an agreement |
 | [`edge.p_v1_legal_org_project_slug_.get`](edge.p_v1_legal_org_project_slug_.get.md) | `GET /p/v1/legal/{org}/{project}/{slug}` | Published legal document |
 | [`edge.p_v1_legal_org_project_slug_json.get`](edge.p_v1_legal_org_project_slug_json.get.md) | `GET /p/v1/legal/{org}/{project}/{slug}.json` | Published legal document as JSON |
 | [`edge.p_v1_legal_org_project_slug_md.get`](edge.p_v1_legal_org_project_slug_md.get.md) | `GET /p/v1/legal/{org}/{project}/{slug}.md` | Published legal document as Markdown |
 | [`edge.p_v1_legal_org_project_slug_pdf.get`](edge.p_v1_legal_org_project_slug_pdf.get.md) | `GET /p/v1/legal/{org}/{project}/{slug}.pdf` | Published legal document as PDF |
 | [`edge.p_v1_legal_org_project_slug_subscribe.post`](edge.p_v1_legal_org_project_slug_subscribe.post.md) | `POST /p/v1/legal/{org}/{project}/{slug}/subscribe` | Subscribe to sub-processor changes |
 | [`edge.p_v1_legal_org_project_slug_v_version_.get`](edge.p_v1_legal_org_project_slug_v_version_.get.md) | `GET /p/v1/legal/{org}/{project}/{slug}/v/{version}` | Earlier version of a legal document |
+| [`edge.p_v1_legal_request_token_.get`](edge.p_v1_legal_request_token_.get.md) | `GET /p/v1/legal/request/{token}` | Confirm a request for an agreement |
+| [`edge.p_v1_legal_request_token_.post`](edge.p_v1_legal_request_token_.post.md) | `POST /p/v1/legal/request/{token}` | Confirm a request for an agreement |
+| [`edge.p_v1_legal_status_token_.get`](edge.p_v1_legal_status_token_.get.md) | `GET /p/v1/legal/status/{token}` | Status of a request for an agreement |
+| [`edge.p_v1_legal_status_token_.post`](edge.p_v1_legal_status_token_.post.md) | `POST /p/v1/legal/status/{token}` | Send a checked request for an agreement |
 | [`edge.p_v1_legal_subscription_token_.get`](edge.p_v1_legal_subscription_token_.get.md) | `GET /p/v1/legal/subscription/{token}` | Confirm a subscription |
 | [`edge.p_v1_legal_subscription_token_.post`](edge.p_v1_legal_subscription_token_.post.md) | `POST /p/v1/legal/subscription/{token}` | Confirm a subscription |
 | [`edge.p_v1_legal_unsubscribe_token_.get`](edge.p_v1_legal_unsubscribe_token_.get.md) | `GET /p/v1/legal/unsubscribe/{token}` | Stop sub-processor notices |

@@ -18,7 +18,7 @@ POST /api/v1/projects/{project_id}/legal/requests/{id}/reject
 | Confirmation | always |
 | MCP tool | [`legal_requests_reject`](../../mcp/legal.md#legal_requests_reject) |
 
-Rejects a request that needs review; answer is mailed to the sender. An agreement may let a customer end it when you keep a sub-processor it objected to: check the DPA first. Final.
+Rejects a request that needs review; answer is mailed to the sender, a document needs one. An agreement may let a customer end it when you keep a sub-processor it objected to: check the DPA first. Final.
 
 ## Parameters
 
@@ -26,7 +26,7 @@ Rejects a request that needs review; answer is mailed to the sender. An agreemen
 |---|---|---|---|---|
 | `project_id` | path | string | yes | Project id (`prj_...`) |
 | `id` | path | string | yes | `lrq_` id |
-| `answer` | body | string |  | mailed to who sent it; left out: nothing is sent |
+| `answer` | body | string |  | the reason, mailed to who sent it; needed for a document, shown on its status page |
 
 ## Example
 
@@ -44,22 +44,34 @@ Response `200`:
 ```json
 {
   "answer": null,
+  "company": null,
+  "country": null,
   "created_at": "2026-12-10T09:00:00.000000Z",
+  "custom": null,
   "decided_at": "2026-12-10T09:00:00.000000Z",
   "decided_by": "mem_01h455vb4pex5vsknk084sn02q",
   "document_id": "lgd_01h455vb4pex5vsknk084sn02q",
   "document_version": 2,
   "email": "privacy@example.com",
+  "envelope_id": null,
+  "error": null,
   "id": "lrq_01h455vb4pex5vsknk084sn02q",
+  "locale": null,
   "masked": false,
   "name": "Erika Muster, Example GmbH",
+  "page_id": null,
   "party_id": "lgp_01h455vb4pex5vsknk084sn02q",
   "party_name": "Example GmbH",
   "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+  "reason": null,
   "status": "rejected",
   "subscriber_id": null,
+  "template": null,
   "text": "We do not agree to processing in the US without data residency.",
-  "type": "objection"
+  "title": null,
+  "type": "objection",
+  "vars": null,
+  "verified_at": null
 }
 ```
 

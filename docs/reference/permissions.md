@@ -100,13 +100,13 @@ Each Op page names its permission. The Roles column names the built-in roles gra
 
 | Permission | Org-level | Roles | Ops |
 |---|---|---|---|
-| <a id="analytics-read"></a>`analytics:read` |  | `owner`, `admin`, `viewer`, `project_admin`, `developer`, `analyst` | 46 |
-| <a id="analytics-write"></a>`analytics:write` |  | `owner`, `admin`, `project_admin`, `developer` | 6 |
+| <a id="analytics-read"></a>`analytics:read` |  | `owner`, `admin`, `viewer`, `project_admin`, `developer`, `analyst` | 50 |
+| <a id="analytics-write"></a>`analytics:write` |  | `owner`, `admin`, `project_admin`, `developer` | 7 |
 | <a id="analytics-delete"></a>`analytics:delete` |  | `owner`, `admin`, `project_admin` | 0 |
 | <a id="analytics-deploy"></a>`analytics:deploy` |  | `owner`, `admin`, `project_admin`, `developer` | 0 |
 | <a id="analytics-admin"></a>`analytics:admin` |  | `owner`, `admin`, `project_admin` | 0 |
-| <a id="insights-read"></a>`insights:read` |  | `owner`, `admin`, `viewer`, `project_admin`, `developer`, `analyst` | 45 |
-| <a id="insights-write"></a>`insights:write` |  | `owner`, `admin`, `project_admin`, `developer` | 29 |
+| <a id="insights-read"></a>`insights:read` |  | `owner`, `admin`, `viewer`, `project_admin`, `developer`, `analyst` | 47 |
+| <a id="insights-write"></a>`insights:write` |  | `owner`, `admin`, `project_admin`, `developer` | 31 |
 | <a id="insights-delete"></a>`insights:delete` |  | `owner`, `admin`, `project_admin` | 0 |
 | <a id="insights-deploy"></a>`insights:deploy` |  | `owner`, `admin`, `project_admin`, `developer` | 0 |
 | <a id="insights-admin"></a>`insights:admin` |  | `owner`, `admin`, `project_admin` | 1 |
@@ -211,7 +211,7 @@ Each Op page names its permission. The Roles column names the built-in roles gra
 | <a id="audiences-deploy"></a>`audiences:deploy` |  | `owner`, `admin`, `project_admin`, `developer` | 0 |
 | <a id="audiences-admin"></a>`audiences:admin` |  | `owner`, `admin`, `project_admin` | 0 |
 | <a id="alerts-read"></a>`alerts:read` |  | `owner`, `admin`, `viewer`, `project_admin`, `developer`, `analyst` | 10 |
-| <a id="alerts-write"></a>`alerts:write` |  | `owner`, `admin`, `project_admin`, `developer` | 12 |
+| <a id="alerts-write"></a>`alerts:write` |  | `owner`, `admin`, `project_admin`, `developer` | 13 |
 | <a id="alerts-delete"></a>`alerts:delete` |  | `owner`, `admin`, `project_admin` | 0 |
 | <a id="alerts-deploy"></a>`alerts:deploy` |  | `owner`, `admin`, `project_admin`, `developer` | 0 |
 | <a id="alerts-admin"></a>`alerts:admin` |  | `owner`, `admin`, `project_admin` | 0 |
@@ -275,11 +275,11 @@ Each Op page names its permission. The Roles column names the built-in roles gra
 | <a id="dsr-delete"></a>`dsr:delete` |  | `owner`, `admin`, `project_admin` | 0 |
 | <a id="dsr-deploy"></a>`dsr:deploy` |  | `owner`, `admin`, `project_admin` | 0 |
 | <a id="dsr-admin"></a>`dsr:admin` |  | `owner`, `admin`, `project_admin` | 0 |
-| <a id="integrations-read"></a>`integrations:read` |  | `owner`, `admin`, `viewer`, `project_admin`, `developer`, `analyst` | 24 |
-| <a id="integrations-write"></a>`integrations:write` |  | `owner`, `admin`, `project_admin`, `developer` | 28 |
-| <a id="integrations-delete"></a>`integrations:delete` |  | `owner`, `admin`, `project_admin` | 2 |
+| <a id="integrations-read"></a>`integrations:read` |  | `owner`, `admin`, `viewer`, `project_admin`, `developer`, `analyst` | 31 |
+| <a id="integrations-write"></a>`integrations:write` |  | `owner`, `admin`, `project_admin`, `developer` | 33 |
+| <a id="integrations-delete"></a>`integrations:delete` |  | `owner`, `admin`, `project_admin` | 3 |
 | <a id="integrations-deploy"></a>`integrations:deploy` |  | `owner`, `admin`, `project_admin`, `developer` | 0 |
-| <a id="integrations-admin"></a>`integrations:admin` |  | `owner`, `admin`, `project_admin` | 5 |
+| <a id="integrations-admin"></a>`integrations:admin` |  | `owner`, `admin`, `project_admin` | 8 |
 | <a id="backups-read"></a>`backups:read` |  | `owner`, `admin`, `project_admin` | 8 |
 | <a id="backups-write"></a>`backups:write` |  | `owner`, `admin`, `project_admin` | 8 |
 | <a id="backups-delete"></a>`backups:delete` |  | `owner`, `admin`, `project_admin` | 2 |
@@ -300,21 +300,21 @@ Each Op page names its permission. The Roles column names the built-in roles gra
 | <a id="annotations-delete"></a>`annotations:delete` |  | `owner`, `admin`, `project_admin` | 0 |
 | <a id="annotations-deploy"></a>`annotations:deploy` |  | `owner`, `admin`, `project_admin`, `developer` | 0 |
 | <a id="annotations-admin"></a>`annotations:admin` |  | `owner`, `admin`, `project_admin` | 0 |
-| <a id="monitors-read"></a>`monitors:read` |  | `owner`, `admin`, `viewer`, `project_admin`, `developer`, `analyst` | 20 |
-| <a id="monitors-write"></a>`monitors:write` |  | `owner`, `admin`, `project_admin`, `developer` | 18 |
+| <a id="monitors-read"></a>`monitors:read` |  | `owner`, `admin`, `viewer`, `project_admin`, `developer`, `analyst` | 21 |
+| <a id="monitors-write"></a>`monitors:write` |  | `owner`, `admin`, `project_admin`, `developer` | 21 |
 | <a id="monitors-delete"></a>`monitors:delete` |  | `owner`, `admin`, `project_admin` | 1 |
 | <a id="monitors-deploy"></a>`monitors:deploy` |  | `owner`, `admin`, `project_admin`, `developer` | 0 |
 | <a id="monitors-admin"></a>`monitors:admin` |  | `owner`, `admin`, `project_admin` | 6 |
-| <a id="shares-read"></a>`shares:read` | yes | `owner`, `admin` | 7 |
+| <a id="shares-read"></a>`shares:read` | yes | `owner`, `admin` | 8 |
 | <a id="shares-write"></a>`shares:write` | yes | `owner`, `admin` | 0 |
 | <a id="shares-delete"></a>`shares:delete` | yes | `owner`, `admin` | 0 |
 | <a id="shares-deploy"></a>`shares:deploy` | yes | `owner`, `admin` | 0 |
 | <a id="shares-admin"></a>`shares:admin` | yes | `owner`, `admin` | 8 |
-| <a id="legal-read"></a>`legal:read` |  | `owner`, `admin`, `project_admin` | 20 |
-| <a id="legal-write"></a>`legal:write` |  | `owner`, `admin`, `project_admin` | 13 |
+| <a id="legal-read"></a>`legal:read` |  | `owner`, `admin`, `project_admin` | 30 |
+| <a id="legal-write"></a>`legal:write` |  | `owner`, `admin`, `project_admin` | 16 |
 | <a id="legal-delete"></a>`legal:delete` | yes | `owner`, `admin` | 2 |
 | <a id="legal-deploy"></a>`legal:deploy` |  | `owner`, `admin`, `project_admin` | 0 |
-| <a id="legal-admin"></a>`legal:admin` | yes | `owner`, `admin` | 11 |
+| <a id="legal-admin"></a>`legal:admin` | yes | `owner`, `admin` | 25 |
 | <a id="pii-read"></a>`pii:read` |  | `owner`, `admin`, `project_admin` | 0 |
 | <a id="data-export"></a>`data:export` |  | `owner`, `admin`, `project_admin` | 19 |
 | <a id="members-manage"></a>`members:manage` | yes | `owner`, `admin` | 0 |

@@ -62,7 +62,25 @@ Response `200`:
     "vat_number": null,
     "website": null
   },
+  "cookies": [
+    {
+      "lifetime": "30 days",
+      "name": "session_id",
+      "necessary": true,
+      "purpose": "keeps you signed in",
+      "type": "cookie"
+    }
+  ],
   "default_locale": "en",
+  "legal_bases": {
+    "analytics": "legitimate_interests"
+  },
+  "notice_days": 30,
+  "page": {
+    "theme": {
+      "accent": "#1d4ed8"
+    }
+  },
   "paper": "a4",
   "seal": {
     "issuer": "Acme Ltd",
