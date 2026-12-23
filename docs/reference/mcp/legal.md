@@ -3,6 +3,35 @@
 
 [All toolsets](README.md)
 
+### `legal_assist_run`
+
+Draft, explain, review or check a legal text. Permission `legal:read`, risk read (read-only, idempotent) · REST: [`legal_assist.run`](../api/legal/legal_assist.run.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `audience` | "customer" \| "own" \| "public" |  | customer: signed with a party; own: the owner's records; public: a policy to publish |
+| `clause` | boolean |  | draft: one clause as text instead of a template |
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `document_id` | string |  | explain, review, check, fill, summarize: the document, by id or number |
+| `env_id` | string |  | whose facts and AI providers are used; default: the document's, else the first production one (`env_...` or its slug) |
+| `file` | object |  | explain, review, check: a DOCX (tracked changes are read), PDF or text file |
+| `include_personal` | boolean |  | let the model read names and emails of the counterparty's people (needs pii:read); hidden by default |
+| `key` | string |  | draft with save: key of the new template |
+| `locale` | string |  | locale, e.g. en or pt-BR |
+| `model_mode` | "smart" \| "fast" |  | default: smart |
+| `name` | string |  | draft with save: its display name |
+| `party_id` | string |  | fill of a template: the counterparty (`lgp_...`) |
+| `project_id` | string | yes | Project id (`prj_...`) |
+| `prompt` | string |  | draft: what to write or change (required); other tasks: what to look at, or for fill what the customer asked for |
+| `reader` | string |  | explain: for whom, e.g. an engineer; default: someone without legal training |
+| `save` | boolean |  | store the draft in the template (unpublished), or the values in the document (not rendered); needs legal:write |
+| `selection` | string |  | explain: only this passage |
+| `task` | "draft" \| "explain" \| "review" \| "check" \| "fill" \| "summarize" | yes |  |
+| `template_id` | string |  | draft (to change it), explain, review, fill: the template, by id or key |
+| `text` | string |  | explain, review, check: the text itself instead of a file |
+| `type` | "dpa" \| "baa" \| "subprocessors" \| "ropa" \| "privacy_policy" \| "cookie_policy" \| "terms" \| "custom" |  | what kind of document |
+| `version` | integer |  | version of the document or template to read; default: the current one |
+
 ### `legal_documents_archive`
 
 Archive a legal document. Permission `legal:write`, risk write (idempotent) · REST: [`legal_documents.archive`](../api/legal/legal_documents.archive.md).
@@ -496,6 +525,7 @@ Create a legal template. Permission `legal:write`, risk write · REST: [`legal_t
 | `content` | object | yes | the template text. Markdown with Liquid: owner.*, party.*, doc.*, generated.*, vars.*; signature tags {% signature "party" %}, {% initials "party" %}, {% date_signed "party" %} (roles owner, party, witness) |
 | `key` | string | yes | lower-case name, e.g. acme-nda; `ket-` is reserved |
 | `name` | string |  | display name (default: the key) |
+| `note` | string |  | what changes in the draft; the default note of the version it becomes |
 | `project_id` | string | yes | Project id (`prj_...`) |
 | `type` | "dpa" \| "baa" \| "subprocessors" \| "ropa" \| "privacy_policy" \| "cookie_policy" \| "terms" \| "custom" |  | what kind of document |
 
@@ -581,7 +611,7 @@ Publish a legal template's draft. Permission `legal:write`, risk write · REST: 
 |---|---|---|---|
 | `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
 | `id` | string | yes | template id (`lgt_...`) or key, e.g. `ket-dpa` |
-| `note` | string |  | what changed |
+| `note` | string |  | what changed (default: the draft's note) |
 | `project_id` | string | yes | Project id (`prj_...`) |
 
 ### `legal_templates_update`
@@ -595,6 +625,7 @@ Change a legal template's draft. Permission `legal:write`, risk write (idempoten
 | `content` | object |  | the template text. Markdown with Liquid: owner.*, party.*, doc.*, generated.*, vars.*; signature tags {% signature "party" %}, {% initials "party" %}, {% date_signed "party" %} (roles owner, party, witness) |
 | `id` | string | yes | template id (`lgt_...`) or key, e.g. `ket-dpa` |
 | `name` | string |  | display name |
+| `note` | string |  | what changes in the draft; the default note of the version it becomes |
 | `project_id` | string | yes | Project id (`prj_...`) |
 | `script_send` | boolean |  | let scripts send its documents for signature without a member (utils.legal.send); any template; a member with legal:admin only |
 | `type` | "dpa" \| "baa" \| "subprocessors" \| "ropa" \| "privacy_policy" \| "cookie_policy" \| "terms" \| "custom" |  | what kind of document |

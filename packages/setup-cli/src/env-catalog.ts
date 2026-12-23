@@ -640,6 +640,31 @@ export const ENV_GROUPS: { group: string; vars: EnvVar[] }[] = [
         "help": "reads of the public legal pages (/p/v1/legal) per second and client address (1..10000), ten times that at once"
       },
       {
+        "name": "KET_LEGAL_ASSIST_MAX_KB",
+        "def": "400",
+        "help": "legal helper (legal_assist.run): longest text of one document it sends to the model, KiB (1..4096)"
+      },
+      {
+        "name": "KET_LEGAL_ASSIST_MAX_PAGES",
+        "def": "500",
+        "help": "legal helper: most pages of a PDF it reads; a longer one is refused, never cut (1..10000)"
+      },
+      {
+        "name": "KET_LEGAL_ASSIST_DOCX_MAX_MB",
+        "def": "16",
+        "help": "legal helper: most text parts of a DOCX unpacked, MiB (1..64)"
+      },
+      {
+        "name": "KET_LEGAL_ASSIST_PER_MINUTE",
+        "def": "10",
+        "help": "legal helper: calls per member and minute (1..1000)"
+      },
+      {
+        "name": "KET_LEGAL_ASSIST_TIMEOUT_S",
+        "def": "300",
+        "help": "legal helper: how long one model answer may take, seconds (10..1800)"
+      },
+      {
         "name": "KET_EXTERNAL_HOOK_MAX_BYTES",
         "def": "262144",
         "help": "external scripts (n8n, Node-RED, Activepieces, Windmill, any workflow; 12 §5): largest request body; a longer ctx is cut and carries a single-use ctx_url"

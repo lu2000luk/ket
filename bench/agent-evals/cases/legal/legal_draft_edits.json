@@ -1,0 +1,59 @@
+{
+  "id": "legal_draft_edits",
+  "category": "legal",
+  "op": "legal_assist.run",
+  "input": {
+    "task": "draft",
+    "prompt": "Raise the liability cap to 250,000 euros.",
+    "template_id": "nda",
+    "save": true
+  },
+  "template": {
+    "default_locale": "en",
+    "locales": {
+      "en": {
+        "title": "Mutual NDA",
+        "body": "# Mutual NDA\n\n## 1. Term\n\nThis agreement binds {{ owner.legal_name }} and {{ party.legal_name }} for {{ vars.months }} months.\n\n## 2. Liability\n\nEach party's liability is limited to EUR 100,000.\n\n{% signature \"owner\" %}\n\n{% signature \"party\" %}\n"
+      }
+    },
+    "vars_schema": {
+      "type": "object",
+      "properties": {
+        "months": {
+          "type": "integer",
+          "title": "Term in months"
+        }
+      }
+    },
+    "filled_by": {
+      "months": "owner"
+    }
+  },
+  "expect": {
+    "output": {
+      "status": "ok",
+      "repaired": false,
+      "diff": {
+        "added": 1,
+        "deleted": 1
+      },
+      "saved": {
+        "op": "legal_templates.update"
+      }
+    },
+    "model_calls": 1,
+    "after": [
+      {
+        "op": "legal_templates.get",
+        "input": {
+          "id": "nda"
+        },
+        "output": {
+          "has_draft": true,
+          "version": 1,
+          "draft_note": "Liability cap raised from EUR 100,000 to EUR 250,000."
+        }
+      }
+    ]
+  }
+}

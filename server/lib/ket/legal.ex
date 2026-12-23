@@ -22,6 +22,9 @@ defmodule Ket.Legal do
       `legal_events`), `Ket.Legal.Completion` (the stamped PDF with its certificate), `Ket.Legal.Seal` (PAdES) and
       `Ket.Legal.Authorities` (who countersigns, stored signatures, the seal key).
 
+    * **Helper** (`Ket.Agent.LegalAssist`, #429) uses `Ket.Legal.Consistency` (a text against the facts) and
+      `Ket.Legal.Docx` (a counterparty's redline).
+
   The Ops `legal_templates.*`, `legal_parties.*`, `legal_documents.*`, `legal_facts.*`, `legal_settings.*`,
   `legal_requests.*`, `subprocessors.*`, `subprocessor_subscribers.*`, `ropa.*`, `legal_envelopes.*` and
   `legal.verify_hash` are in `Ket.Ops.Legal`, scripts reach a few through `utils.legal`.
@@ -52,12 +55,14 @@ defmodule Ket.Legal do
     exports: [
       Authorities,
       Builtin,
+      Consistency,
       Copy,
       Document,
       Documents,
       DocumentVersion,
       Envelope,
       Envelopes,
+      Docx,
       Facts,
       Jobs.Complete,
       Jobs.Daily,

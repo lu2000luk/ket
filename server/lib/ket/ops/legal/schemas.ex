@@ -286,6 +286,7 @@ defmodule Ket.Ops.Legal.Common do
         type: :boolean,
         description: "scripts may send its documents for signature (legal_envelopes.request)"
       },
+      draft_note: nullable("what changed in the draft"),
       created_by: nullable(""),
       created_at: at(""),
       updated_at: at("")
@@ -305,6 +306,7 @@ defmodule Ket.Ops.Legal.Common do
       version: t.version,
       has_draft: t.draft != nil,
       script_send: t.script_send,
+      draft_note: t.draft_note,
       created_by: t.created_by,
       created_at: t.inserted_at,
       updated_at: t.updated_at
@@ -325,6 +327,7 @@ defmodule Ket.Ops.Legal.Common do
         version: 1,
         has_draft: false,
         script_send: false,
+        draft_note: nil,
         created_by: @ids.member,
         created_at: @now,
         updated_at: @now

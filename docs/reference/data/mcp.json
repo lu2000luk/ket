@@ -147253,6 +147253,620 @@
     {
       "_meta": {
         "io.ket/core": false,
+        "io.ket/op": "legal_assist.run",
+        "io.ket/permission": "legal:read",
+        "io.ket/risk": "read",
+        "io.ket/toolset": "legal"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Draft, explain, review or check a legal text"
+      },
+      "description": "Draft, explain, review or check a legal text.\n\nThe legal helper; every answer carries a disclaimer to show: it is not legal advice. Tasks: draft (prompt → a\nchecked template, a change to template_id with a diff, or one clause), explain (a document, template, file or text in\nplain words), review (the counterparty's DOCX/PDF/text against our document_id or template_id: deviations with\nrisk and a suggested answer), check (a policy or DPA against what the install does: missing sub-processors, other\nretention periods, purposes without a legal basis), fill (a document's empty variables from its party, the settings\nand prompt; ask lists what is unknown), summarize (the sub-processor change, for the note of\nsubprocessors.publish_notice). Quotes are looked up in the text: verified false means not found. save stores a draft\nor the values, never published, rendered or sent (legal:write; a model needs the member's approval). Calls the agent's\nmodel: needs agent:read; counted per member and minute; audited.\n\nRisk: read. Permission: legal:read.\nExample input: {\"document_id\":\"PRIV-2026-0001\",\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\",\"task\":\"check\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "audience": {
+            "description": "customer: signed with a party; own: the owner's records; public: a policy to publish",
+            "enum": [
+              "customer",
+              "own",
+              "public"
+            ],
+            "type": "string"
+          },
+          "clause": {
+            "description": "draft: one clause as text instead of a template",
+            "type": "boolean"
+          },
+          "confirmation_id": {
+            "description": "`prp_` id of an approved proposal: repeats a call that answered confirmation_required",
+            "type": "string"
+          },
+          "document_id": {
+            "description": "explain, review, check, fill, summarize: the document, by id or number",
+            "type": "string"
+          },
+          "env_id": {
+            "description": "whose facts and AI providers are used; default: the document's, else the first production one (`env_...` or its slug)",
+            "type": "string"
+          },
+          "file": {
+            "additionalProperties": false,
+            "description": "explain, review, check: a DOCX (tracked changes are read), PDF or text file",
+            "properties": {
+              "data": {
+                "description": "base64",
+                "type": "string"
+              },
+              "name": {
+                "description": "file name",
+                "maxLength": 255,
+                "type": "string"
+              }
+            },
+            "required": [
+              "data"
+            ],
+            "type": "object"
+          },
+          "include_personal": {
+            "description": "let the model read names and emails of the counterparty's people (needs pii:read); hidden by default",
+            "type": "boolean"
+          },
+          "key": {
+            "description": "draft with save: key of the new template",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "locale": {
+            "description": "locale, e.g. en or pt-BR",
+            "maxLength": 20,
+            "type": "string"
+          },
+          "model_mode": {
+            "description": "default: smart",
+            "enum": [
+              "smart",
+              "fast"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "description": "draft with save: its display name",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "party_id": {
+            "description": "fill of a template: the counterparty (`lgp_...`)",
+            "type": "string"
+          },
+          "project_id": {
+            "description": "Project id (`prj_...`)",
+            "type": "string"
+          },
+          "prompt": {
+            "description": "draft: what to write or change (required); other tasks: what to look at, or for fill what the customer asked for",
+            "maxLength": 8000,
+            "type": "string"
+          },
+          "reader": {
+            "description": "explain: for whom, e.g. an engineer; default: someone without legal training",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "save": {
+            "description": "store the draft in the template (unpublished), or the values in the document (not rendered); needs legal:write",
+            "type": "boolean"
+          },
+          "selection": {
+            "description": "explain: only this passage",
+            "maxLength": 20000,
+            "type": "string"
+          },
+          "task": {
+            "description": "",
+            "enum": [
+              "draft",
+              "explain",
+              "review",
+              "check",
+              "fill",
+              "summarize"
+            ],
+            "type": "string"
+          },
+          "template_id": {
+            "description": "draft (to change it), explain, review, fill: the template, by id or key",
+            "type": "string"
+          },
+          "text": {
+            "description": "explain, review, check: the text itself instead of a file",
+            "maxLength": 4194304,
+            "type": "string"
+          },
+          "type": {
+            "description": "what kind of document",
+            "enum": [
+              "dpa",
+              "baa",
+              "subprocessors",
+              "ropa",
+              "privacy_policy",
+              "cookie_policy",
+              "terms",
+              "custom"
+            ],
+            "type": "string"
+          },
+          "version": {
+            "description": "version of the document or template to read; default: the current one",
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "project_id",
+          "task"
+        ],
+        "type": "object"
+      },
+      "name": "legal_assist_run",
+      "outputSchema": {
+        "properties": {
+          "ask": {
+            "description": "fill: what is still empty and nobody told",
+            "items": {
+              "properties": {
+                "name": {
+                  "description": "e.g. vars.months",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "question": {
+                  "description": "",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "change_summary": {
+            "description": "draft: what it does or changes",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "confidence": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "content": {
+            "description": "draft: the template content, checked like legal_templates.create; of a clause only its variables",
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "cost_micros": {
+            "description": "",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "deviations": {
+            "description": "review: worst first",
+            "items": {
+              "properties": {
+                "change": {
+                  "description": "",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "clause": {
+                  "description": "number or heading",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "issue": {
+                  "description": "what it changes",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "ours": {
+                  "description": "the words of our text",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "risk": {
+                  "description": "",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "suggestion": {
+                  "description": "the answer to give",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "theirs": {
+                  "description": "the counterparty's words",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "verified": {
+                  "description": "false: a quote is not in the text it names",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "diff": {
+            "description": "draft of an existing template: its text before and after",
+            "properties": {
+              "added": {
+                "description": "added lines",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "deleted": {
+                "description": "deleted lines",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "hunks": {
+                "items": {
+                  "properties": {
+                    "lines": {
+                      "description": "each prefixed with a space, `-` or `+`",
+                      "items": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "type": [
+                        "array",
+                        "null"
+                      ]
+                    },
+                    "new_lines": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "new_start": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "old_lines": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "old_start": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    }
+                  },
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "disclaimer": {
+            "description": "show it with every answer",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "errors": {
+            "items": {
+              "properties": {
+                "message": {
+                  "description": "",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "explanation": {
+            "items": {
+              "properties": {
+                "clause": {
+                  "description": "number or heading",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "quote": {
+                  "description": "",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "text": {
+                  "description": "in plain words",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "verified": {
+                  "description": "false: a quote is not in the text it names",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "findings": {
+            "description": "check: worst first",
+            "items": {
+              "properties": {
+                "fix": {
+                  "description": "",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "item": {
+                  "description": "",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "kind": {
+                  "description": "",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "message": {
+                  "description": "",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "quote": {
+                  "description": "the words of the document",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "severity": {
+                  "description": "",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "source": {
+                  "description": "facts: compared by Ket; model: read by the model",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "verified": {
+                  "description": "false: a quote is not in the text it names",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "masked": {
+            "description": "people were hidden from the model",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "repaired": {
+            "description": "a second model call corrected the first",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "revisions": {
+            "description": "review: tracked changes in the counterparty's DOCX",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "risk": {
+            "description": "the worst risk or severity",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "saved": {
+            "description": "the Op that stored the result and what it changed",
+            "properties": {
+              "id": {
+                "description": "",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "op": {
+                "description": "",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "status": {
+            "description": "low_confidence: usable, look twice; failed: see errors",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "summary": {
+            "description": "",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "task": {
+            "description": "",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "text": {
+            "description": "draft of a clause: its Markdown; summarize: the note for the notice",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "vars": {
+            "description": "values of the template's own variables (`vars.*`), by name",
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "warnings": {
+            "description": "what the answer leaves out: parts of a file that were not read, other locales, values that were kept",
+            "items": {
+              "description": "",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Draft, explain, review or check a legal text"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
         "io.ket/op": "legal_documents.archive",
         "io.ket/permission": "legal:write",
         "io.ket/risk": "write",
@@ -160331,6 +160945,11 @@
             "maxLength": 200,
             "type": "string"
           },
+          "note": {
+            "description": "what changes in the draft; the default note of the version it becomes",
+            "maxLength": 500,
+            "type": "string"
+          },
           "project_id": {
             "description": "Project id (`prj_...`)",
             "type": "string"
@@ -160441,6 +161060,13 @@
           },
           "created_by": {
             "description": "",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "draft_note": {
+            "description": "what changed in the draft",
             "type": [
               "string",
               "null"
@@ -160598,6 +161224,13 @@
           },
           "created_by": {
             "description": "",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "draft_note": {
+            "description": "what changed in the draft",
             "type": [
               "string",
               "null"
@@ -160964,6 +161597,13 @@
               "null"
             ]
           },
+          "draft_note": {
+            "description": "what changed in the draft",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "envs": {
             "description": "repo templates: slugs of the environments that have the file deployed",
             "items": {
@@ -161186,6 +161826,13 @@
               "null"
             ]
           },
+          "draft_note": {
+            "description": "what changed in the draft",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "envs": {
             "description": "repo templates: slugs of the environments that have the file deployed",
             "items": {
@@ -161386,6 +162033,13 @@
                 },
                 "created_by": {
                   "description": "",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "draft_note": {
+                  "description": "what changed in the draft",
                   "type": [
                     "string",
                     "null"
@@ -161737,7 +162391,7 @@
             "type": "string"
           },
           "note": {
-            "description": "what changed",
+            "description": "what changed (default: the draft's note)",
             "maxLength": 500,
             "type": "string"
           },
@@ -161836,6 +162490,13 @@
           },
           "created_by": {
             "description": "",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "draft_note": {
+            "description": "what changed in the draft",
             "type": [
               "string",
               "null"
@@ -162027,6 +162688,11 @@
             "maxLength": 200,
             "type": "string"
           },
+          "note": {
+            "description": "what changes in the draft; the default note of the version it becomes",
+            "maxLength": 500,
+            "type": "string"
+          },
           "project_id": {
             "description": "Project id (`prj_...`)",
             "type": "string"
@@ -162140,6 +162806,13 @@
           },
           "created_by": {
             "description": "",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "draft_note": {
+            "description": "what changed in the draft",
             "type": [
               "string",
               "null"

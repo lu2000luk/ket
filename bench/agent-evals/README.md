@@ -104,3 +104,13 @@ MIX_ENV=test KET_TEST_DB=libsql scripts/dmix test test/agent_eval/scripts_eval_t
 A turn's hash covers the case id, the turn, the static system prompt and the tool definitions; a stale case prints
 the new hashes. Until live recording is built for them, these cassettes are written by hand: put the printed hashes
 in the lines after checking the case still passes.
+
+## Legal helper cases (#429)
+
+`cases/legal/` run in `server/test/agent_eval/legal_eval_test.exs`, one per task of `legal_assist.run` plus a review with
+an invented quote. The answers replay from `cassettes/legal_*.json`; templates, documents, facts, the checks of the
+answer and the Ops that save it are real. A `docx` in a case is packed into the file the Op gets.
+
+```sh
+MIX_ENV=test KET_TEST_DB=libsql scripts/dmix test test/agent_eval/legal_eval_test.exs
+```

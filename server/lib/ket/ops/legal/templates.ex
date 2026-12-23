@@ -395,6 +395,13 @@ defmodule Ket.Ops.Legal.TemplatesCreate do
         name: Common.string("display name (default: the key)", %{maxLength: 200}),
         type: Common.type(),
         audience: Common.audience(),
+        note:
+          Common.string(
+            "what changes in the draft; the default note of the version it becomes",
+            %{
+              maxLength: 500
+            }
+          ),
         content: Common.content()
       },
       required: [:project_id, :key, :content],
@@ -441,6 +448,7 @@ defmodule Ket.Ops.Legal.TemplatesCreate do
       name: input.name,
       type: input.type,
       audience: input.audience,
+      note: input.note,
       content: Common.json(input.content)
     }
 
@@ -472,6 +480,13 @@ defmodule Ket.Ops.Legal.TemplatesUpdate do
         name: Common.string("display name", %{maxLength: 200}),
         type: Common.type(),
         audience: Common.audience(),
+        note:
+          Common.string(
+            "what changes in the draft; the default note of the version it becomes",
+            %{
+              maxLength: 500
+            }
+          ),
         content: Common.content(),
         script_send: %Schema{
           type: :boolean,
@@ -521,6 +536,7 @@ defmodule Ket.Ops.Legal.TemplatesUpdate do
            name: input.name,
            type: input.type,
            audience: input.audience,
+           note: input.note,
            content: input.content && Common.json(input.content)
          },
          {:ok, new} <- if(only_approval?(input), do: {:ok, t}, else: Templates.update(t, attrs)),
@@ -543,7 +559,7 @@ defmodule Ket.Ops.Legal.TemplatesUpdate do
   defp only_approval?(input),
     do:
       input.script_send != nil and
-        Enum.all?([input.name, input.type, input.audience, input.content], &is_nil/1)
+        Enum.all?([input.name, input.type, input.audience, input.note, input.content], &is_nil/1)
 
   # sending is a member's decision, for one envelope or once for the template (22 §18)
   defp approval(_actor, %{script_send: nil}, _target), do: :ok
@@ -577,7 +593,7 @@ defmodule Ket.Ops.Legal.TemplatesPublish do
       properties: %{
         project_id: Common.project(),
         id: Common.template_id(),
-        note: Common.string("what changed", %{maxLength: 500})
+        note: Common.string("what changed (default: the draft's note)", %{maxLength: 500})
       },
       required: [:project_id, :id],
       additionalProperties: false
