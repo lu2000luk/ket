@@ -241,6 +241,7 @@ docker compose exec ket /opt/ket/bin/ket-entry doctor
 | <a id="ket_render_fonts_dir"></a>`KET_RENDER_FONTS_DIR` | string |  | a directory of TrueType (.ttf) fonts for characters the bundled Inter fonts lack in legal PDFs (Chinese, Arabic, …); at most 8 MiB are used per render. |
 | <a id="ket_legal_template_max_kb"></a>`KET_LEGAL_TEMPLATE_MAX_KB` | integer ≥ 1 | `256` | largest body of one legal template, KiB (1..4096) |
 | <a id="ket_legal_pdf_max_mb"></a>`KET_LEGAL_PDF_MAX_MB` | integer ≥ 1 | `25` | largest PDF legal_documents.create_from_pdf takes, MiB (1..100) |
+| <a id="ket_legal_pages_per_second"></a>`KET_LEGAL_PAGES_PER_SECOND` | integer ≥ 1 | `20` | reads of the public legal pages (/p/v1/legal) per second and client address (1..10000), ten times that at once. |
 | <a id="ket_external_hook_max_bytes"></a>`KET_EXTERNAL_HOOK_MAX_BYTES` | integer ≥ 1 | `262144` | external scripts (n8n, Node-RED, Activepieces, Windmill, any workflow; 12 §5): largest request body; a longer ctx is cut and carries a single-use ctx_url. |
 | <a id="ket_external_hook_ctx_ttl_s"></a>`KET_EXTERNAL_HOOK_CTX_TTL_S` | integer ≥ 1 | `900` | how long that ctx_url works, seconds. |
 | <a id="ket_external_hook_max_timeout_ms"></a>`KET_EXTERNAL_HOOK_MAX_TIMEOUT_MS` | integer ≥ 1 | `30000` | the longest timeout_ms an external script may ask for. |

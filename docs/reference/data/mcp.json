@@ -146626,6 +146626,27 @@
                   "null"
                 ]
               },
+              "confirmation_days": {
+                "description": "days until an unconfirmed address is deleted (default 7)",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "confirmation_resend_minutes": {
+                "description": "minutes before an address can get another confirmation mail (default 10)",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "confirmations_per_address": {
+                "description": "most confirmation mails to one address until it is confirmed or deleted (default 3)",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
               "confirmations_per_hour": {
                 "description": "most confirmation mails per hour (default 100)",
                 "type": [
@@ -146653,7 +146674,7 @@
                     "null"
                   ]
                 },
-                "description": "locale → text key → text, in place of the English default. Keys: versions, version, current, published, effective, past, pdf, markdown, languages, changes, change_added, change_removed, change_changed, not_found, not_found_text, dead_link, dead_link_text, rate_limited, rate_limited_text, unavailable, unavailable_text, subscribe, subscribe_text, email, email_invalid, subscribe_button, subscribed, subscribed_text, confirm, confirm_text, confirm_button, confirmed, confirmed_text, unsubscribe, unsubscribe_text, unsubscribe_button, unsubscribed, unsubscribed_text, objection, objection_text, objection_reason, objection_reason_missing, objection_name, objection_button, objected, objected_text, objection_closed, objection_closed_text, confirm_subject, confirm_mail, notice_subject, notice_mail, notice_reason_party, notice_reason_subscriber, answer_subject, answer_mail",
+                "description": "locale → text key → text, in place of the built-in text (en, de, fr, es; other languages read English). Keys: versions, version, current, published, effective, past, pdf, markdown, languages, changes, change_added, change_removed, change_changed, not_found, not_found_text, dead_link, dead_link_text, rate_limited, rate_limited_text, unavailable, unavailable_text, subscribe, subscribe_text, email, email_invalid, subscribe_button, subscribed, subscribed_text, confirm, confirm_text, confirm_button, confirmed, confirmed_text, unsubscribe, unsubscribe_text, unsubscribe_button, unsubscribed, unsubscribed_text, objection, objection_text, objection_reason, objection_reason_missing, objection_name, objection_button, objected, objected_text, objection_closed, objection_closed_text, confirm_subject, confirm_mail, notice_subject, notice_mail, notice_reason_party, notice_reason_subscriber, answer_subject, answer_mail",
                 "type": [
                   "object",
                   "null"
@@ -147009,6 +147030,33 @@
                   "null"
                 ]
               },
+              "confirmation_days": {
+                "description": "days until an unconfirmed address is deleted (default 7)",
+                "maximum": 30,
+                "minimum": 1,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "confirmation_resend_minutes": {
+                "description": "minutes before an address can get another confirmation mail (default 10)",
+                "maximum": 1440,
+                "minimum": 1,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "confirmations_per_address": {
+                "description": "most confirmation mails to one address until it is confirmed or deleted (default 3)",
+                "maximum": 20,
+                "minimum": 1,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
               "confirmations_per_hour": {
                 "description": "most confirmation mails per hour (default 100)",
                 "maximum": 10000,
@@ -147032,7 +147080,7 @@
                   },
                   "type": "object"
                 },
-                "description": "locale → text key → text, in place of the English default. Keys: versions, version, current, published, effective, past, pdf, markdown, languages, changes, change_added, change_removed, change_changed, not_found, not_found_text, dead_link, dead_link_text, rate_limited, rate_limited_text, unavailable, unavailable_text, subscribe, subscribe_text, email, email_invalid, subscribe_button, subscribed, subscribed_text, confirm, confirm_text, confirm_button, confirmed, confirmed_text, unsubscribe, unsubscribe_text, unsubscribe_button, unsubscribed, unsubscribed_text, objection, objection_text, objection_reason, objection_reason_missing, objection_name, objection_button, objected, objected_text, objection_closed, objection_closed_text, confirm_subject, confirm_mail, notice_subject, notice_mail, notice_reason_party, notice_reason_subscriber, answer_subject, answer_mail",
+                "description": "locale → text key → text, in place of the built-in text (en, de, fr, es; other languages read English). Keys: versions, version, current, published, effective, past, pdf, markdown, languages, changes, change_added, change_removed, change_changed, not_found, not_found_text, dead_link, dead_link_text, rate_limited, rate_limited_text, unavailable, unavailable_text, subscribe, subscribe_text, email, email_invalid, subscribe_button, subscribed, subscribed_text, confirm, confirm_text, confirm_button, confirmed, confirmed_text, unsubscribe, unsubscribe_text, unsubscribe_button, unsubscribed, unsubscribed_text, objection, objection_text, objection_reason, objection_reason_missing, objection_name, objection_button, objected, objected_text, objection_closed, objection_closed_text, confirm_subject, confirm_mail, notice_subject, notice_mail, notice_reason_party, notice_reason_subscriber, answer_subject, answer_mail",
                 "type": [
                   "object",
                   "null"
@@ -147346,6 +147394,27 @@
                   "null"
                 ]
               },
+              "confirmation_days": {
+                "description": "days until an unconfirmed address is deleted (default 7)",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "confirmation_resend_minutes": {
+                "description": "minutes before an address can get another confirmation mail (default 10)",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "confirmations_per_address": {
+                "description": "most confirmation mails to one address until it is confirmed or deleted (default 3)",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
               "confirmations_per_hour": {
                 "description": "most confirmation mails per hour (default 100)",
                 "type": [
@@ -147373,7 +147442,7 @@
                     "null"
                   ]
                 },
-                "description": "locale → text key → text, in place of the English default. Keys: versions, version, current, published, effective, past, pdf, markdown, languages, changes, change_added, change_removed, change_changed, not_found, not_found_text, dead_link, dead_link_text, rate_limited, rate_limited_text, unavailable, unavailable_text, subscribe, subscribe_text, email, email_invalid, subscribe_button, subscribed, subscribed_text, confirm, confirm_text, confirm_button, confirmed, confirmed_text, unsubscribe, unsubscribe_text, unsubscribe_button, unsubscribed, unsubscribed_text, objection, objection_text, objection_reason, objection_reason_missing, objection_name, objection_button, objected, objected_text, objection_closed, objection_closed_text, confirm_subject, confirm_mail, notice_subject, notice_mail, notice_reason_party, notice_reason_subscriber, answer_subject, answer_mail",
+                "description": "locale → text key → text, in place of the built-in text (en, de, fr, es; other languages read English). Keys: versions, version, current, published, effective, past, pdf, markdown, languages, changes, change_added, change_removed, change_changed, not_found, not_found_text, dead_link, dead_link_text, rate_limited, rate_limited_text, unavailable, unavailable_text, subscribe, subscribe_text, email, email_invalid, subscribe_button, subscribed, subscribed_text, confirm, confirm_text, confirm_button, confirmed, confirmed_text, unsubscribe, unsubscribe_text, unsubscribe_button, unsubscribed, unsubscribed_text, objection, objection_text, objection_reason, objection_reason_missing, objection_name, objection_button, objected, objected_text, objection_closed, objection_closed_text, confirm_subject, confirm_mail, notice_subject, notice_mail, notice_reason_party, notice_reason_subscriber, answer_subject, answer_mail",
                 "type": [
                   "object",
                   "null"

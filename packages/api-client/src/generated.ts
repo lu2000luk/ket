@@ -9401,11 +9401,17 @@ export interface Schemas {
     page?: {
       /** sites that may show a document in a frame, e.g. https://example.com; empty: any */
       allowed_origins?: Array<string> | null;
+      /** days until an unconfirmed address is deleted (default 7) */
+      confirmation_days?: number | null;
+      /** minutes before an address can get another confirmation mail (default 10) */
+      confirmation_resend_minutes?: number | null;
+      /** most confirmation mails to one address until it is confirmed or deleted (default 3) */
+      confirmations_per_address?: number | null;
       /** most confirmation mails per hour (default 100) */
       confirmations_per_hour?: number | null;
       /** anybody can sign up for change notices (default true) */
       subscriptions?: boolean | null;
-      /** locale → text key → text, in place of the English default. Keys: versions, version, current, published, effective, past, pdf, markdown, languages, changes, change_added, change_removed, change_changed, not_found, not_found_text, dead_link, dead_link_text, rate_limited, rate_limited_text, unavailable, unavailable_text, subscribe, subscribe_text, email, email_invalid, subscribe_button, subscribed, subscribed_text, confirm, confirm_text, confirm_button, confirmed, confirmed_text, unsubscribe, unsubscribe_text, unsubscribe_button, unsubscribed, unsubscribed_text, objection, objection_text, objection_reason, objection_reason_missing, objection_name, objection_button, objected, objected_text, objection_closed, objection_closed_text, confirm_subject, confirm_mail, notice_subject, notice_mail, notice_reason_party, notice_reason_subscriber, answer_subject, answer_mail */
+      /** locale → text key → text, in place of the built-in text (en, de, fr, es; other languages read English). Keys: versions, version, current, published, effective, past, pdf, markdown, languages, changes, change_added, change_removed, change_changed, not_found, not_found_text, dead_link, dead_link_text, rate_limited, rate_limited_text, unavailable, unavailable_text, subscribe, subscribe_text, email, email_invalid, subscribe_button, subscribed, subscribed_text, confirm, confirm_text, confirm_button, confirmed, confirmed_text, unsubscribe, unsubscribe_text, unsubscribe_button, unsubscribed, unsubscribed_text, objection, objection_text, objection_reason, objection_reason_missing, objection_name, objection_button, objected, objected_text, objection_closed, objection_closed_text, confirm_subject, confirm_mail, notice_subject, notice_mail, notice_reason_party, notice_reason_subscriber, answer_subject, answer_mail */
       texts?: { [key: string]: { [key: string]: string } } | null;
       /** every color of the pages comes from accent, background and contrast */
       theme?: {
@@ -29473,11 +29479,17 @@ export interface Ops {
       page?: {
         /** sites that may show a document in a frame, e.g. https://example.com; empty: any */
         allowed_origins?: Array<string> | null;
+        /** days until an unconfirmed address is deleted (default 7) */
+        confirmation_days?: number | null;
+        /** minutes before an address can get another confirmation mail (default 10) */
+        confirmation_resend_minutes?: number | null;
+        /** most confirmation mails to one address until it is confirmed or deleted (default 3) */
+        confirmations_per_address?: number | null;
         /** most confirmation mails per hour (default 100) */
         confirmations_per_hour?: number | null;
         /** anybody can sign up for change notices (default true) */
         subscriptions?: boolean | null;
-        /** locale → text key → text, in place of the English default. Keys: versions, version, current, published, effective, past, pdf, markdown, languages, changes, change_added, change_removed, change_changed, not_found, not_found_text, dead_link, dead_link_text, rate_limited, rate_limited_text, unavailable, unavailable_text, subscribe, subscribe_text, email, email_invalid, subscribe_button, subscribed, subscribed_text, confirm, confirm_text, confirm_button, confirmed, confirmed_text, unsubscribe, unsubscribe_text, unsubscribe_button, unsubscribed, unsubscribed_text, objection, objection_text, objection_reason, objection_reason_missing, objection_name, objection_button, objected, objected_text, objection_closed, objection_closed_text, confirm_subject, confirm_mail, notice_subject, notice_mail, notice_reason_party, notice_reason_subscriber, answer_subject, answer_mail */
+        /** locale → text key → text, in place of the built-in text (en, de, fr, es; other languages read English). Keys: versions, version, current, published, effective, past, pdf, markdown, languages, changes, change_added, change_removed, change_changed, not_found, not_found_text, dead_link, dead_link_text, rate_limited, rate_limited_text, unavailable, unavailable_text, subscribe, subscribe_text, email, email_invalid, subscribe_button, subscribed, subscribed_text, confirm, confirm_text, confirm_button, confirmed, confirmed_text, unsubscribe, unsubscribe_text, unsubscribe_button, unsubscribed, unsubscribed_text, objection, objection_text, objection_reason, objection_reason_missing, objection_name, objection_button, objected, objected_text, objection_closed, objection_closed_text, confirm_subject, confirm_mail, notice_subject, notice_mail, notice_reason_party, notice_reason_subscriber, answer_subject, answer_mail */
         texts?: { [key: string]: { [key: string]: string } } | null;
         /** every color of the pages comes from accent, background and contrast */
         theme?: {

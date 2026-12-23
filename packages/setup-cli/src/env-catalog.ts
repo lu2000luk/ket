@@ -575,6 +575,11 @@ export const ENV_GROUPS: { group: string; vars: EnvVar[] }[] = [
         "help": "largest PDF legal_documents.create_from_pdf takes, MiB (1..100)"
       },
       {
+        "name": "KET_LEGAL_PAGES_PER_SECOND",
+        "def": "20",
+        "help": "reads of the public legal pages (/p/v1/legal) per second and client address (1..10000), ten times that at once"
+      },
+      {
         "name": "KET_EXTERNAL_HOOK_MAX_BYTES",
         "def": "262144",
         "help": "external scripts (n8n, Node-RED, Activepieces, Windmill, any workflow; 12 §5): largest request body; a longer ctx is cut and carries a single-use ctx_url"
