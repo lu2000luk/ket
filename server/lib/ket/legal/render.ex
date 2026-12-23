@@ -433,6 +433,19 @@ defmodule Ket.Legal.Render do
     end
   end
 
+  @doc "The page sizes of an uploaded PDF (nil: none asked) and the characters of `text` no font can draw."
+  @spec info(binary() | nil, String.t()) ::
+          {:ok, %{pages: [%{w: number(), h: number()}], missing: [String.t()]}}
+          | {:error, Error.t()}
+  def info(pdf, text), do: renderer().legal_info(pdf, text, [])
+
+  @doc """
+  The bytes that turn `pdf` into the signed file (`runtime/render/src/stamp.ts` `StampInput`): `{:ok, %{update:,
+  missing:, contents: %{at:, length:} | nil}}`.
+  """
+  @spec stamp(binary(), map()) :: {:ok, map()} | {:error, Error.t()}
+  def stamp(pdf, input), do: renderer().legal_stamp(pdf, input, [])
+
   @doc "Lower-case hex SHA-256."
   def sha256(bin), do: :sha256 |> :crypto.hash(bin) |> Base.encode16(case: :lower)
 

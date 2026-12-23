@@ -188,7 +188,7 @@ end
 defmodule Ket.Ops.Legal.DocumentsGet do
   @moduledoc "Op `legal_documents.get` (22 §18)."
 
-  alias Ket.Legal.{Documents, Markdown, Publishing}
+  alias Ket.Legal.{Documents, Envelopes, Markdown, Publishing}
   alias Ket.Ops.Legal.Common
 
   defmodule Input do
@@ -212,6 +212,7 @@ defmodule Ket.Ops.Legal.DocumentsGet do
   defmodule Output do
     @moduledoc false
     require OpenApiSpex
+    alias Ket.Legal.Envelope
     alias Ket.Ops.Legal.{Common, DocumentItem, DocumentVersionItem, FactChange}
     alias OpenApiSpex.Schema
 
@@ -230,6 +231,21 @@ defmodule Ket.Ops.Legal.DocumentsGet do
           description:
             "what the install does differently since the published version was rendered, in the parts its text prints"
         },
+        envelope: %Schema{
+          type: :object,
+          nullable: true,
+          description:
+            "the newest signing request that was sent (legal_envelopes.get has its signers)",
+          properties: %{
+            id: Common.string("`lge_` id"),
+            status: Common.string("where the signing stands", %{enum: Envelope.statuses()}),
+            version: Common.number("the version it is about"),
+            sent_at: Common.at_or_null("when it was sent"),
+            expires_at: Common.at_or_null("when signing ends"),
+            completed_at: Common.at_or_null("when everybody had signed"),
+            sha256: Common.nullable("SHA-256 of the signed PDF")
+          }
+        },
         masked: %Schema{
           type: :boolean,
           description: "the party's people are replaced by ••• : the caller lacks `pii:read`"
@@ -243,9 +259,9 @@ defmodule Ket.Ops.Legal.DocumentsGet do
     summary: "Get a legal document",
     description: """
     Returns a legal document with one version of it (the current one by default): its text as Markdown and safe HTML,
-    the SHA-256 of its PDF and the boxes of its signature tags. version is null before the first render
-    (legal_documents.render). facts_changes lists what the install does differently since the published version was
-    rendered. Without pii:read the names and emails of the party's people read as •••. The PDF itself
+    the SHA-256 of its PDF, the boxes of its signature tags and its newest signing request. version is null before the
+    first render (legal_documents.render). facts_changes lists what the install does differently since the published
+    version was rendered. Without pii:read the names and emails of the party's people read as •••. The PDF itself
     comes from legal_documents.download.
     """,
     permission: "legal:read",
@@ -266,6 +282,7 @@ defmodule Ket.Ops.Legal.DocumentsGet do
           html: "<h1>Data Processing Agreement</h1>\n<p>Between Acme Ltd and Example GmbH…</p>\n",
           fields: [Common.field_example()],
           facts_changes: [],
+          envelope: nil,
           masked: false
         },
         note: "its current version"
@@ -290,8 +307,17 @@ defmodule Ket.Ops.Legal.DocumentsGet do
          html: md && md |> Markdown.blocks() |> Markdown.html(),
          fields: if(v, do: v.fields, else: []),
          facts_changes: stale,
+         envelope: envelope(d),
          masked: mask? and v != nil and Documents.personal?(v)
        }}
+    end
+  end
+
+  defp envelope(d) do
+    if e = Envelopes.latest(d.id) do
+      e
+      |> Map.take(~w(id status sent_at expires_at completed_at)a)
+      |> Map.merge(%{version: Envelopes.subjects([e])[e.id].version, sha256: e.final_sha256})
     end
   end
 

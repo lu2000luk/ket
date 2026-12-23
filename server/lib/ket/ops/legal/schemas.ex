@@ -15,6 +15,7 @@ defmodule Ket.Ops.Legal.Common do
     Render,
     RepoSource,
     Ropa,
+    Sealed,
     Settings,
     Template,
     Templates
@@ -281,6 +282,10 @@ defmodule Ket.Ops.Legal.Common do
         ),
       version: number("the last published, shipped or deployed version; 0: never published"),
       has_draft: %Schema{type: :boolean, description: "unpublished changes (stored templates)"},
+      script_send: %Schema{
+        type: :boolean,
+        description: "scripts may send its documents for signature (legal_envelopes.request)"
+      },
       created_by: nullable(""),
       created_at: at(""),
       updated_at: at("")
@@ -299,6 +304,7 @@ defmodule Ket.Ops.Legal.Common do
       source: t.source,
       version: t.version,
       has_draft: t.draft != nil,
+      script_send: t.script_send,
       created_by: t.created_by,
       created_at: t.inserted_at,
       updated_at: t.updated_at
@@ -318,6 +324,7 @@ defmodule Ket.Ops.Legal.Common do
         source: "stored",
         version: 1,
         has_draft: false,
+        script_send: false,
         created_by: @ids.member,
         created_at: @now,
         updated_at: @now
@@ -707,7 +714,19 @@ defmodule Ket.Ops.Legal.Common do
           "days between a sub-processor notice and its effective date; keep it equal to your DPA",
           %{minimum: 1, maximum: 365}
         ),
-      page: page()
+      page: page(),
+      signing: %Schema{
+        type: :object,
+        description: "the built-in e-signature; null puts an option back to its default",
+        properties: signing(),
+        additionalProperties: false
+      },
+      signing_authorities: %Schema{
+        type: :array,
+        maxItems: 50,
+        items: %Schema{type: :string},
+        description: "members (`mem_...`) who may sign for the owner"
+      }
     }
   end
 
@@ -766,6 +785,112 @@ defmodule Ket.Ops.Legal.Common do
       },
       additionalProperties: false
     }
+  end
+
+  @doc false
+  # what only `legal_settings.get` and the answers show
+  def settings_facts do
+    %{
+      seal: %Schema{
+        type: :object,
+        nullable: true,
+        description: "the certificate that seals signed PDFs; null: they are not sealed",
+        properties: %{
+          subject: string("who it names"),
+          issuer: string("who signed the certificate"),
+          not_after: at("signed PDFs are not sealed after this"),
+          sha256: string("fingerprint of the certificate"),
+          self_signed: %Schema{
+            type: :boolean,
+            description:
+              "PDF readers show an unknown issuer until the certificate is trusted there"
+          }
+        }
+      },
+      stored_signatures: %Schema{
+        type: :array,
+        description: "members with a stored signature (legal_settings.set_signature)",
+        items: %Schema{
+          type: :object,
+          properties: %{
+            member_id: string("whose (`mem_...`)"),
+            kind: string("typed or drawn", %{enum: ~w(typed drawn)}),
+            auto_countersign: %Schema{
+              type: :boolean,
+              description: "it may be used without them (signers with auto: true)"
+            }
+          }
+        }
+      }
+    }
+  end
+
+  @signing %{
+    expiry_days: "days a signer has",
+    reminder_days: "days between reminders; 0: none",
+    reminder_max: "most reminders per signer",
+    verification:
+      "how signers by email prove who they are: a link and an emailed code, or the link alone",
+    code_ttl_min: "minutes an emailed code works",
+    code_attempts: "wrong codes until a new one is needed",
+    codes_max: "most codes mailed to one signer",
+    access_attempts: "wrong access codes until a member sends a reminder",
+    session_hours: "hours a signer stays verified in their browser",
+    max_signers: "most signers of an envelope",
+    attach_max_mb: "largest signed PDF attached to emails; a larger one is a link",
+    retention_days: "days voided, declined and expired envelopes are kept",
+    contact:
+      "who signers ask for a paper copy, an email address or URL (default: the privacy contact)",
+    accent: "color of the buttons of the signing page, e.g. #1d4ed8",
+    background: "background color of the signing page",
+    contrast: "how much stronger lines and muted text are",
+    scheme: "colors of the signing page; auto follows the signer's device",
+    disclosure: "your own consent text by locale, Markdown; {contact} is filled in"
+  }
+
+  defp signing do
+    Map.new(@signing, fn {k, what} ->
+      extra =
+        case Settings.signing_range(Atom.to_string(k)) do
+          %Range{first: a, last: b} ->
+            %{type: :integer, minimum: a, maximum: b}
+
+          l when is_list(l) ->
+            %{enum: l ++ [nil]}
+
+          :map ->
+            %{type: :object, additionalProperties: %Schema{type: :string, maxLength: 10_000}}
+
+          :color ->
+            %{pattern: "^#[0-9a-fA-F]{6}$"}
+
+          :text ->
+            %{maxLength: 300}
+        end
+
+      {k, nullable(what, extra)}
+    end)
+  end
+
+  @doc false
+  # signatures live in the sealed part of the row
+  def settings_detail(s) do
+    with {:ok, sealed} <- Sealed.open(s) do
+      stored =
+        for {id, sig} <- Enum.sort(sealed["signatures"] || %{}),
+            do: %{member_id: id, kind: sig["kind"], auto_countersign: sig["auto"] == true}
+
+      {:ok,
+       s
+       |> settings()
+       |> Map.merge(%{
+         signing: Settings.signing(s),
+         signing_authorities: s.signing_authorities,
+         seal: s.seal,
+         stored_signatures: stored
+       })}
+    end
+  end
 
   defp company,
     do:
@@ -812,7 +937,17 @@ defmodule Ket.Ops.Legal.Common do
       ],
       legal_bases: %{analytics: "legitimate_interests"},
       notice_days: 30,
-      page: %{theme: %{accent: "#1d4ed8"}}
+      page: %{theme: %{accent: "#1d4ed8"}},
+      signing: %Settings{} |> Settings.signing() |> Map.put("expiry_days", 14),
+      signing_authorities: [@ids.member],
+      seal: %{
+        subject: "Acme Ltd",
+        issuer: "Acme Ltd",
+        not_after: "2031-12-10T09:00:00Z",
+        sha256: "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+        self_signed: true
+      },
+      stored_signatures: [%{member_id: @ids.member, kind: "drawn", auto_countersign: true}]
     }
   end
 

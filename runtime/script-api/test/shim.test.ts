@@ -853,7 +853,7 @@ describe("globals", () => {
     expect(ops).toContainEqual({ op: "annotations.delete", args: { id: "ann_1" } });
   });
 
-  test("utils.legal: issue with a new or known party, list and status", async () => {
+  test("utils.legal: issue with a new or known party, list, status and send", async () => {
     const row = {
       id: "lgd_1",
       number: "DPA-2026-0001",
@@ -880,12 +880,38 @@ describe("globals", () => {
       expiresAt: null,
       tags: [],
     };
-    const { env, seen } = fake((op) =>
-      op === "legal_documents.list"
-        ? { ok: true, data: { documents: [row], next: null } }
-        : op === "legal_documents.get"
-          ? { ok: true, data: { document: row, version: null } }
-          : { ok: true, data: { document: row, version: { version: 1, sha256: "ab" } } },
+    const envelope = {
+      id: "lge_1",
+      status: "completed",
+      version: 1,
+      sent_at: "2026-12-10T09:00:00Z",
+      expires_at: "2027-01-09T09:00:00Z",
+      completed_at: "2026-12-11T09:00:00Z",
+      sha256: "cd",
+    };
+    const sent = {
+      id: "lge_1",
+      status: "completed",
+      sentAt: "2026-12-10T09:00:00Z",
+      expiresAt: "2027-01-09T09:00:00Z",
+      signedAt: "2026-12-11T09:00:00Z",
+      sha256: "cd",
+    };
+    const { env, seen } = fake((op, args) =>
+      op === "legal_envelopes.request"
+        ? { ok: true, data: envelope }
+        : op === "legal_documents.list"
+          ? { ok: true, data: { documents: [row], next: null } }
+          : op === "legal_documents.get"
+            ? {
+                ok: true,
+                data: {
+                  document: row,
+                  version: null,
+                  envelope: args.id === "lgd_1" ? envelope : null,
+                },
+              }
+            : { ok: true, data: { document: row, version: { version: 1, sha256: "ab" } } },
     );
     g.crash.report = async () => [
       await g.utils.legal.issue("ket-dpa", {
@@ -895,13 +921,23 @@ describe("globals", () => {
       await g.utils.legal.issue("ket-dpa", { party: "lgp_1" }),
       await g.utils.legal.documents({ type: "dpa", party: "lgp_1" }),
       await g.utils.legal.status("DPA-2026-0001"),
+      await g.utils.legal.status("lgd_1"),
+      await g.utils.legal.send("lgd_1", {
+        signers: [
+          { name: "Erika Muster", email: "e@example.com" },
+          { memberId: "mem_1", auto: true },
+        ],
+        expiryDays: 14,
+      }),
     ];
     const out = (await entry(env).e.invoke(call("crash.report"))) as G;
     expect(out.result).toEqual([
       { ...shown, sha256: "ab" },
       { ...shown, sha256: "ab" },
       [shown],
-      { ...shown, sha256: null },
+      { ...shown, sha256: null, envelope: null },
+      { ...shown, sha256: null, envelope: sent },
+      sent,
     ]);
     const ops = seen.flatMap((s) => s.ops ?? [{ op: s.op, args: s.args }]);
     expect(ops).toContainEqual({
@@ -922,6 +958,17 @@ describe("globals", () => {
       args: { type: "dpa", party_id: "lgp_1" },
     });
     expect(ops).toContainEqual({ op: "legal_documents.get", args: { id: "DPA-2026-0001" } });
+    expect(ops).toContainEqual({
+      op: "legal_envelopes.request",
+      args: {
+        document_id: "lgd_1",
+        signers: [
+          { name: "Erika Muster", email: "e@example.com" },
+          { member_id: "mem_1", auto: true },
+        ],
+        expiry_days: 14,
+      },
+    });
   });
 
   test("utils.metrics: KRM series without gaps, latest, promql kinds, monitors (null when missing)", async () => {

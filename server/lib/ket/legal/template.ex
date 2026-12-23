@@ -23,6 +23,8 @@ defmodule Ket.Legal.Template do
     field :source, :string
     field :draft, Ket.Types.JSON
     field :version, :integer, default: 0
+    # scripts may send its documents for signature (`utils.legal.send`)
+    field :script_send, :boolean, default: false
     field :created_by, :string
     field :deleted_at, :utc_datetime_usec
     timestamps()

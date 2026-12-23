@@ -3872,6 +3872,71 @@
       "type": "integration.recovered"
     },
     {
+      "description": "A signer declined, which ends the envelope. The reason is in legal_envelopes.get.",
+      "example": {
+        "completed_at": null,
+        "effective_at": "2026-12-10",
+        "envelope_id": "lge_01h455vb4pex5vsknk084sn02q",
+        "expires_at": null,
+        "id": "lgd_01h455vb4pex5vsknk084sn02q",
+        "number": "DPA-2026-0001",
+        "party_id": "lgp_01h455vb4pex5vsknk084sn02q",
+        "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+        "renewal_days": null,
+        "sha256": null,
+        "status": "declined",
+        "title": "Data Processing Agreement",
+        "type": "dpa"
+      },
+      "schema": {
+        "properties": {
+          "completed_at": {
+            "type": "null"
+          },
+          "effective_at": {
+            "type": "string"
+          },
+          "envelope_id": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": "null"
+          },
+          "id": {
+            "type": "string"
+          },
+          "number": {
+            "type": "string"
+          },
+          "party_id": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "renewal_days": {
+            "type": "null"
+          },
+          "sha256": {
+            "type": "null"
+          },
+          "status": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "org",
+      "subscribable": true,
+      "type": "legal_document.declined"
+    },
+    {
       "description": "A legal document's renewal reminder is due: `expires_at` is at most `renewal_days` away. Sent once per document (again after `expires_at` or `renewal_days` changed).",
       "example": {
         "effective_at": "2026-01-01",
@@ -3881,7 +3946,6 @@
         "party_id": "lgp_01h455vb4pex5vsknk084sn02q",
         "project_id": "prj_01h455vb4pex5vsknk084sn02q",
         "renewal_days": 60,
-        "slug": null,
         "status": "ready",
         "title": "Data Processing Agreement",
         "type": "dpa"
@@ -3909,9 +3973,6 @@
           "renewal_days": {
             "type": "integer"
           },
-          "slug": {
-            "type": "null"
-          },
           "status": {
             "type": "string"
           },
@@ -3929,179 +3990,40 @@
       "type": "legal_document.expiring"
     },
     {
-      "description": "The install does something else than the published document says, found by the daily check: `changes` lists the entries, `draft_version` the version rendered for a sub-processor document (null: none). Sent once per change.",
+      "description": "Not everybody signed in time: the envelope is closed and the document `ready` again.",
       "example": {
-        "changes": [
-          {
-            "change": "added",
-            "item": "ai_provider: OpenAI (api.openai.com)",
-            "section": "subprocessors"
-          }
-        ],
-        "draft_version": 3,
-        "effective_at": null,
+        "completed_at": null,
+        "effective_at": "2026-12-10",
+        "envelope_id": "lge_01h455vb4pex5vsknk084sn02q",
         "expires_at": null,
         "id": "lgd_01h455vb4pex5vsknk084sn02q",
-        "number": "SUB-2026-0001",
-        "party_id": null,
-        "project_id": "prj_01h455vb4pex5vsknk084sn02q",
-        "published_version": 2,
-        "renewal_days": null,
-        "slug": "subprocessors",
-        "status": "published",
-        "title": "Sub-processors",
-        "type": "subprocessors"
-      },
-      "schema": {
-        "properties": {
-          "changes": {
-            "items": {
-              "properties": {
-                "change": {
-                  "type": "string"
-                },
-                "item": {
-                  "type": "string"
-                },
-                "section": {
-                  "type": "string"
-                }
-              },
-              "type": "object"
-            },
-            "type": "array"
-          },
-          "draft_version": {
-            "type": "integer"
-          },
-          "effective_at": {
-            "type": "null"
-          },
-          "expires_at": {
-            "type": "null"
-          },
-          "id": {
-            "type": "string"
-          },
-          "number": {
-            "type": "string"
-          },
-          "party_id": {
-            "type": "null"
-          },
-          "project_id": {
-            "type": "string"
-          },
-          "published_version": {
-            "type": "integer"
-          },
-          "renewal_days": {
-            "type": "null"
-          },
-          "slug": {
-            "type": "string"
-          },
-          "status": {
-            "type": "string"
-          },
-          "title": {
-            "type": "string"
-          },
-          "type": {
-            "type": "string"
-          }
-        },
-        "type": "object"
-      },
-      "scope": "org",
-      "subscribable": true,
-      "type": "legal_document.facts_changed"
-    },
-    {
-      "description": "A version of a policy or record went public at `url`. An earlier version stays readable there under `/v/<n>`.",
-      "example": {
-        "effective_at": null,
-        "expires_at": null,
-        "id": "lgd_01h455vb4pex5vsknk084sn02q",
-        "number": "SUB-2026-0001",
-        "party_id": null,
-        "project_id": "prj_01h455vb4pex5vsknk084sn02q",
-        "renewal_days": null,
-        "slug": "subprocessors",
-        "status": "published",
-        "title": "Sub-processors",
-        "type": "subprocessors",
-        "url": "https://ket.example.com/p/v1/legal/acme/app/subprocessors",
-        "version": 2
-      },
-      "schema": {
-        "properties": {
-          "effective_at": {
-            "type": "null"
-          },
-          "expires_at": {
-            "type": "null"
-          },
-          "id": {
-            "type": "string"
-          },
-          "number": {
-            "type": "string"
-          },
-          "party_id": {
-            "type": "null"
-          },
-          "project_id": {
-            "type": "string"
-          },
-          "renewal_days": {
-            "type": "null"
-          },
-          "slug": {
-            "type": "string"
-          },
-          "status": {
-            "type": "string"
-          },
-          "title": {
-            "type": "string"
-          },
-          "type": {
-            "type": "string"
-          },
-          "url": {
-            "type": "string"
-          },
-          "version": {
-            "type": "integer"
-          }
-        },
-        "type": "object"
-      },
-      "scope": "org",
-      "subscribable": true,
-      "type": "legal_document.published"
-    },
-    {
-      "description": "Somebody objected to an announced sub-processor change. The text and the sender are read with `legal_requests.get`.",
-      "example": {
-        "document_id": "lgd_01h455vb4pex5vsknk084sn02q",
-        "document_version": 3,
-        "id": "lrq_01h455vb4pex5vsknk084sn02q",
+        "number": "DPA-2026-0001",
         "party_id": "lgp_01h455vb4pex5vsknk084sn02q",
         "project_id": "prj_01h455vb4pex5vsknk084sn02q",
-        "status": "needs_review",
-        "type": "objection"
+        "renewal_days": null,
+        "sha256": null,
+        "status": "ready",
+        "title": "Data Processing Agreement",
+        "type": "dpa"
       },
       "schema": {
         "properties": {
-          "document_id": {
+          "completed_at": {
+            "type": "null"
+          },
+          "effective_at": {
             "type": "string"
           },
-          "document_version": {
-            "type": "integer"
+          "envelope_id": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": "null"
           },
           "id": {
+            "type": "string"
+          },
+          "number": {
             "type": "string"
           },
           "party_id": {
@@ -4110,7 +4032,16 @@
           "project_id": {
             "type": "string"
           },
+          "renewal_days": {
+            "type": "null"
+          },
+          "sha256": {
+            "type": "null"
+          },
           "status": {
+            "type": "string"
+          },
+          "title": {
             "type": "string"
           },
           "type": {
@@ -4121,7 +4052,73 @@
       },
       "scope": "org",
       "subscribable": true,
-      "type": "legal_request.received"
+      "type": "legal_document.signature_expired"
+    },
+    {
+      "description": "Everybody has signed a legal document: the signed PDF is stored (legal_envelopes.download) and `sha256` is its hash. Names of signers are not in the event.",
+      "example": {
+        "completed_at": "2026-12-11T10:00:00.000000Z",
+        "effective_at": "2026-12-10",
+        "envelope_id": "lge_01h455vb4pex5vsknk084sn02q",
+        "expires_at": null,
+        "id": "lgd_01h455vb4pex5vsknk084sn02q",
+        "number": "DPA-2026-0001",
+        "party_id": "lgp_01h455vb4pex5vsknk084sn02q",
+        "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+        "renewal_days": null,
+        "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+        "status": "signed",
+        "title": "Data Processing Agreement",
+        "type": "dpa"
+      },
+      "schema": {
+        "properties": {
+          "completed_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "effective_at": {
+            "type": "string"
+          },
+          "envelope_id": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": "null"
+          },
+          "id": {
+            "type": "string"
+          },
+          "number": {
+            "type": "string"
+          },
+          "party_id": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "renewal_days": {
+            "type": "null"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "org",
+      "subscribable": true,
+      "type": "legal_document.signed"
     },
     {
       "description": "Not sent yet (no Op emits it in this version). A member joined the org or one of its projects (invite accepted, SCIM or SSO provisioning); `role` is the granted role, `project_id` null for an org-level membership.",
@@ -5105,63 +5102,6 @@
       "scope": "org",
       "subscribable": true,
       "type": "sso.connection_changed"
-    },
-    {
-      "description": "A change of the sub-processors was published and announced; it takes effect on `effective_at`.",
-      "example": {
-        "changes": [
-          {
-            "change": "added",
-            "name": "OpenAI"
-          }
-        ],
-        "document_id": "lgd_01h455vb4pex5vsknk084sn02q",
-        "effective_at": "2027-01-22",
-        "number": "SUB-2026-0001",
-        "project_id": "prj_01h455vb4pex5vsknk084sn02q",
-        "url": "https://ket.example.com/p/v1/legal/acme/app/subprocessors",
-        "version": 3
-      },
-      "schema": {
-        "properties": {
-          "changes": {
-            "items": {
-              "properties": {
-                "change": {
-                  "type": "string"
-                },
-                "name": {
-                  "type": "string"
-                }
-              },
-              "type": "object"
-            },
-            "type": "array"
-          },
-          "document_id": {
-            "type": "string"
-          },
-          "effective_at": {
-            "type": "string"
-          },
-          "number": {
-            "type": "string"
-          },
-          "project_id": {
-            "type": "string"
-          },
-          "url": {
-            "type": "string"
-          },
-          "version": {
-            "type": "integer"
-          }
-        },
-        "type": "object"
-      },
-      "scope": "org",
-      "subscribable": true,
-      "type": "subprocessors.changed"
     },
     {
       "description": "Sent by webhooks.test only; every endpoint receives it regardless of its events.",

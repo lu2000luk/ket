@@ -5,6 +5,7 @@
 
 | Operation | Route | Summary |
 |---|---|---|
+| [`legal.verify_hash`](legal.verify_hash.md) | `GET /api/v1/legal/verify/{sha256}` | Check whether a PDF was issued here |
 | [`legal_documents.archive`](legal_documents.archive.md) | `POST /api/v1/projects/{project_id}/legal/documents/{id}/archive` | Archive a legal document |
 | [`legal_documents.create`](legal_documents.create.md) | `POST /api/v1/projects/{project_id}/legal/documents` | Issue a legal document |
 | [`legal_documents.create_from_pdf`](legal_documents.create_from_pdf.md) | `POST /api/v1/projects/{project_id}/legal/documents/from-pdf` | Add a legal document from a PDF |
@@ -12,13 +13,21 @@
 | [`legal_documents.download`](legal_documents.download.md) | `GET /api/v1/projects/{project_id}/legal/documents/{id}/download` | Download a legal document's PDF |
 | [`legal_documents.get`](legal_documents.get.md) | `GET /api/v1/projects/{project_id}/legal/documents/{id}` | Get a legal document |
 | [`legal_documents.list`](legal_documents.list.md) | `GET /api/v1/projects/{project_id}/legal/documents` | List legal documents |
-| [`legal_documents.public_url`](legal_documents.public_url.md) | `GET /api/v1/projects/{project_id}/legal/documents/{id}/public-url` | Get the public addresses of a legal document |
-| [`legal_documents.publish`](legal_documents.publish.md) | `POST /api/v1/projects/{project_id}/legal/documents/{id}/publish` | Publish a legal document |
 | [`legal_documents.render`](legal_documents.render.md) | `POST /api/v1/projects/{project_id}/legal/documents/{id}/render` | Render the next version of a legal document |
-| [`legal_documents.unpublish`](legal_documents.unpublish.md) | `POST /api/v1/projects/{project_id}/legal/documents/{id}/unpublish` | Take a published legal document down |
 | [`legal_documents.update`](legal_documents.update.md) | `PATCH /api/v1/projects/{project_id}/legal/documents/{id}` | Change a legal document |
 | [`legal_documents.versions`](legal_documents.versions.md) | `GET /api/v1/projects/{project_id}/legal/documents/{id}/versions` | List a legal document's versions |
-| [`legal_documents.void`](legal_documents.void.md) | `POST /api/v1/projects/{project_id}/legal/documents/{id}/void` | Void a legal document |
+| [`legal_envelopes.countersign`](legal_envelopes.countersign.md) | `POST /api/v1/projects/{project_id}/legal/envelopes/{id}/countersign` | Sign an envelope as a member |
+| [`legal_envelopes.create`](legal_envelopes.create.md) | `POST /api/v1/projects/{project_id}/legal/envelopes` | Prepare a document for signature |
+| [`legal_envelopes.download`](legal_envelopes.download.md) | `GET /api/v1/projects/{project_id}/legal/envelopes/{id}/download` | Download the signed PDF |
+| [`legal_envelopes.get`](legal_envelopes.get.md) | `GET /api/v1/projects/{project_id}/legal/envelopes/{id}` | Get a signing request |
+| [`legal_envelopes.list`](legal_envelopes.list.md) | `GET /api/v1/projects/{project_id}/legal/envelopes` | List signing requests |
+| [`legal_envelopes.remind`](legal_envelopes.remind.md) | `POST /api/v1/projects/{project_id}/legal/envelopes/{id}/remind` | Remind the signers |
+| [`legal_envelopes.request`](legal_envelopes.request.md) | `POST /api/v1/projects/{project_id}/legal/envelopes/request` | Send a document of a pre-approved template for signature |
+| [`legal_envelopes.send`](legal_envelopes.send.md) | `POST /api/v1/projects/{project_id}/legal/envelopes/{id}/send` | Send a document for signature |
+| [`legal_envelopes.trail`](legal_envelopes.trail.md) | `GET /api/v1/projects/{project_id}/legal/envelopes/{id}/trail` | Read the signing trail of an envelope |
+| [`legal_envelopes.update`](legal_envelopes.update.md) | `PATCH /api/v1/projects/{project_id}/legal/envelopes/{id}` | Change a draft envelope |
+| [`legal_envelopes.verify`](legal_envelopes.verify.md) | `GET /api/v1/projects/{project_id}/legal/envelopes/{id}/verify` | Check the evidence of an envelope |
+| [`legal_envelopes.void`](legal_envelopes.void.md) | `POST /api/v1/projects/{project_id}/legal/envelopes/{id}/void` | Withdraw a signing request |
 | [`legal_facts.diff`](legal_facts.diff.md) | `GET /api/v1/projects/{project_id}/legal/facts/diff` | Show what changed since a legal document was rendered |
 | [`legal_facts.get`](legal_facts.get.md) | `GET /api/v1/projects/{project_id}/legal/facts` | Show the facts legal documents are filled from |
 | [`legal_parties.create`](legal_parties.create.md) | `POST /api/v1/projects/{project_id}/legal/parties` | Add a legal counterparty |
@@ -26,11 +35,11 @@
 | [`legal_parties.get`](legal_parties.get.md) | `GET /api/v1/projects/{project_id}/legal/parties/{id}` | Get a legal counterparty |
 | [`legal_parties.list`](legal_parties.list.md) | `GET /api/v1/projects/{project_id}/legal/parties` | List legal counterparties |
 | [`legal_parties.update`](legal_parties.update.md) | `PATCH /api/v1/projects/{project_id}/legal/parties/{id}` | Change a legal counterparty |
-| [`legal_requests.approve`](legal_requests.approve.md) | `POST /api/v1/projects/{project_id}/legal/requests/{id}/approve` | Accept a legal request |
-| [`legal_requests.get`](legal_requests.get.md) | `GET /api/v1/projects/{project_id}/legal/requests/{id}` | Get a legal request |
-| [`legal_requests.list`](legal_requests.list.md) | `GET /api/v1/projects/{project_id}/legal/requests` | List legal requests |
-| [`legal_requests.reject`](legal_requests.reject.md) | `POST /api/v1/projects/{project_id}/legal/requests/{id}/reject` | Reject a legal request |
+| [`legal_settings.delete_seal`](legal_settings.delete_seal.md) | `DELETE /api/v1/projects/{project_id}/legal/settings/seal` | Remove the seal of signed PDFs |
+| [`legal_settings.delete_signature`](legal_settings.delete_signature.md) | `DELETE /api/v1/projects/{project_id}/legal/settings/signature/{member_id}` | Remove a stored signature |
 | [`legal_settings.get`](legal_settings.get.md) | `GET /api/v1/projects/{project_id}/legal/settings` | Get the project's legal settings |
+| [`legal_settings.set_seal`](legal_settings.set_seal.md) | `PUT /api/v1/projects/{project_id}/legal/settings/seal` | Set the seal of signed PDFs |
+| [`legal_settings.set_signature`](legal_settings.set_signature.md) | `PUT /api/v1/projects/{project_id}/legal/settings/signature` | Store your own signature |
 | [`legal_settings.update`](legal_settings.update.md) | `PATCH /api/v1/projects/{project_id}/legal/settings` | Change the project's legal settings |
 | [`legal_templates.create`](legal_templates.create.md) | `POST /api/v1/projects/{project_id}/legal/templates` | Create a legal template |
 | [`legal_templates.delete`](legal_templates.delete.md) | `DELETE /api/v1/projects/{project_id}/legal/templates/{id}` | Delete a legal template |
@@ -42,11 +51,3 @@
 | [`legal_templates.publish`](legal_templates.publish.md) | `POST /api/v1/projects/{project_id}/legal/templates/{id}/publish` | Publish a legal template's draft |
 | [`legal_templates.update`](legal_templates.update.md) | `PATCH /api/v1/projects/{project_id}/legal/templates/{id}` | Change a legal template's draft |
 | [`legal_templates.versions`](legal_templates.versions.md) | `GET /api/v1/projects/{project_id}/legal/templates/{id}/versions` | List a legal template's versions |
-| [`ropa.export`](ropa.export.md) | `GET /api/v1/projects/{project_id}/legal/ropa/export` | Export the record of processing activities |
-| [`ropa.get`](ropa.get.md) | `GET /api/v1/projects/{project_id}/legal/ropa` | Get the record of processing activities |
-| [`ropa.update_manual`](ropa.update_manual.md) | `PATCH /api/v1/projects/{project_id}/legal/ropa` | Add or correct a processing activity |
-| [`subprocessor_subscribers.list`](subprocessor_subscribers.list.md) | `GET /api/v1/projects/{project_id}/legal/subprocessors/subscribers` | List who gets sub-processor notices |
-| [`subprocessor_subscribers.remove`](subprocessor_subscribers.remove.md) | `DELETE /api/v1/projects/{project_id}/legal/subprocessors/subscribers/{id}` | Delete a sub-processor notice subscriber |
-| [`subprocessors.list`](subprocessors.list.md) | `GET /api/v1/projects/{project_id}/legal/subprocessors` | List the sub-processors |
-| [`subprocessors.publish_notice`](subprocessors.publish_notice.md) | `POST /api/v1/projects/{project_id}/legal/subprocessors/notice` | Publish the sub-processor list and tell customers |
-| [`subprocessors.update_entry`](subprocessors.update_entry.md) | `PATCH /api/v1/projects/{project_id}/legal/subprocessors` | Correct, hide or add a sub-processor |

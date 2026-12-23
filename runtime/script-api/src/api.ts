@@ -989,7 +989,16 @@ const legalDocument = (d: Obj) => ({
   tags: d.tags ?? [],
 });
 
-/** Bridge ops legal_documents.list / create / get; dates are YYYY-MM-DD on both sides. */
+const legalEnvelope = (e: Obj) => ({
+  id: e.id,
+  status: e.status,
+  sentAt: e.sent_at ?? null,
+  expiresAt: e.expires_at ?? null,
+  signedAt: e.completed_at ?? null,
+  sha256: e.sha256 ?? null,
+});
+
+/** Bridge ops legal_documents.list / create / get, legal_envelopes.request; dates are YYYY-MM-DD on both sides. */
 const legal = {
   documents: async (
     q: { type?: string; party?: string; status?: string; tag?: string; limit?: number } = {},
@@ -1036,10 +1045,35 @@ const legal = {
     return { ...legalDocument(document), sha256: version.sha256 };
   },
   status: async (document: string) => {
-    const r = await cur().call<{ document: Obj; version: Obj | null }>("legal_documents.get", {
-      id: document,
+    const r = await cur().call<{ document: Obj; version: Obj | null; envelope: Obj | null }>(
+      "legal_documents.get",
+      { id: document },
+    );
+    return {
+      ...legalDocument(r.document),
+      sha256: r.version?.sha256 ?? null,
+      envelope: r.envelope ? legalEnvelope(r.envelope) : null,
+    };
+  },
+  send: async (
+    document: string,
+    o: {
+      signers: readonly Obj[];
+      order?: string;
+      message?: string;
+      locale?: string;
+      expiryDays?: number;
+      reminderDays?: number;
+      reminderMax?: number;
+    },
+  ) => {
+    const { signers, ...rest } = o ?? {};
+    const e = await cur().call<Obj>("legal_envelopes.request", {
+      ...snakeKeys(rest),
+      document_id: document,
+      signers: signers?.map((s) => snakeKeys(s)),
     });
-    return { ...legalDocument(r.document), sha256: r.version?.sha256 ?? null };
+    return legalEnvelope(e);
   },
 };
 

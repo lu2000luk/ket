@@ -58,6 +58,8 @@ settings, see the [reference](../reference/README.md).
 
 - [Legal documents](legal-documents.md): DPAs, BAAs, sub-processor lists, records of processing and policies from
   templates filled with your install's facts, public policy pages and sub-processor notices
+- [E-signature](e-signature.md): send a document for signature, how signers are verified, the signing trail, the seal
+  and the verification page
 
 ## UI Kit
 

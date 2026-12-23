@@ -453,6 +453,7 @@ end
 defmodule Ket.Ops.Legal.TemplatesUpdate do
   @moduledoc "Op `legal_templates.update` (22 §18)."
 
+  alias Ket.{Authz, Error}
   alias Ket.Legal.Templates
   alias Ket.Ops.Legal.{Common, TemplateDetail}
 
@@ -460,6 +461,7 @@ defmodule Ket.Ops.Legal.TemplatesUpdate do
     @moduledoc false
     require OpenApiSpex
     alias Ket.Ops.Legal.Common
+    alias OpenApiSpex.Schema
 
     OpenApiSpex.schema(%{
       title: "LegalTemplatesUpdateInput",
@@ -470,7 +472,12 @@ defmodule Ket.Ops.Legal.TemplatesUpdate do
         name: Common.string("display name", %{maxLength: 200}),
         type: Common.type(),
         audience: Common.audience(),
-        content: Common.content()
+        content: Common.content(),
+        script_send: %Schema{
+          type: :boolean,
+          description:
+            "let scripts send its documents for signature without a member (utils.legal.send); any template; a member with legal:admin only"
+        }
       },
       required: [:project_id, :id],
       additionalProperties: false
@@ -484,7 +491,7 @@ defmodule Ket.Ops.Legal.TemplatesUpdate do
     Changes a stored legal template: name, type, audience, or its text in the draft (the published version stays in use
     until legal_templates.publish). Each key sent in content replaces that key (locales as a whole), omitted ones are kept.
     The draft is checked like on create. Built-in templates are read-only (legal_templates.duplicate), repo ones change in
-    legal/<key>.md.
+    legal/<key>.md. script_send, a member's approval that scripts send its documents by themselves, works on every template.
     """,
     permission: "legal:write",
     scope: :project,
@@ -507,18 +514,22 @@ defmodule Ket.Ops.Legal.TemplatesUpdate do
     ]
 
   @impl true
-  def run(_actor, input, opts) do
-    with {:ok, t} <- Templates.get(opts[:target].project_id, input.id),
+  def run(actor, input, opts) do
+    with :ok <- approval(actor, input, opts[:target]),
+         {:ok, t} <- Templates.get(opts[:target].project_id, input.id),
          attrs = %{
            name: input.name,
            type: input.type,
            audience: input.audience,
            content: input.content && Common.json(input.content)
          },
-         {:ok, new} <- Templates.update(t, attrs),
+         {:ok, new} <- if(only_approval?(input), do: {:ok, t}, else: Templates.update(t, attrs)),
+         {:ok, new} <- Templates.script_send(new, input.script_send),
          {:ok, content, n} <- Common.content_of(new, nil) do
       changes =
-        for k <- [:name, :type, :audience], Map.get(t, k) != Map.get(new, k), into: %{} do
+        for k <- [:name, :type, :audience, :script_send],
+            Map.get(t, k) != Map.get(new, k),
+            into: %{} do
           {k, [Map.get(t, k), Map.get(new, k)]}
         end
 
@@ -527,6 +538,25 @@ defmodule Ket.Ops.Legal.TemplatesUpdate do
 
       {:ok, Common.detail(new, content, n), changes}
     end
+  end
+
+  defp only_approval?(input),
+    do:
+      input.script_send != nil and
+        Enum.all?([input.name, input.type, input.audience, input.content], &is_nil/1)
+
+  # sending is a member's decision, for one envelope or once for the template (22 §18)
+  defp approval(_actor, %{script_send: nil}, _target), do: :ok
+
+  defp approval(actor, _input, target) do
+    if actor.kind == :member and actor.via != :mcp and Authz.can?(actor, "legal:admin", target),
+      do: :ok,
+      else:
+        {:error,
+         Error.new(
+           :forbidden,
+           "script_send is set by a member with legal:admin, not by keys, scripts or agents"
+         )}
   end
 end
 

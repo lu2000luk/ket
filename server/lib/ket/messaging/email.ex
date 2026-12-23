@@ -22,8 +22,8 @@ defmodule Ket.Messaging.Email do
   }
 
   @doc """
-  Sends `msg` (`delivery_id`, `to` `%{"email", "name"}`, `subject`, `html`, `text`, `headers`, `reply_to`) through
-  `provider` with the connection's `config` and decrypted `secrets`.
+  Sends `msg` (`delivery_id`, `to` `%{"email", "name"}`, `subject`, `html`, `text`, `headers`, `reply_to`,
+  `attachments`: `[%{name:, type:, data:}]`) through `provider` with the connection's `config` and decrypted `secrets`.
   """
   @spec send(String.t(), map(), map(), map()) ::
           {:ok, String.t()} | {:retry, String.t()} | {:rejected, String.t()}
@@ -58,7 +58,11 @@ defmodule Ket.Messaging.Email do
         headers: headers
       )
 
-    email
+    (msg["attachments"] || [])
+    |> Enum.reduce(email, fn a, email ->
+      file = Swoosh.Attachment.new({:data, a.data}, filename: a.name, content_type: a.type)
+      Swoosh.Email.attachment(email, file)
+    end)
     |> reply_to(msg["reply_to"] || config["reply_to"])
     |> provider_options(provider, config, msg)
   end

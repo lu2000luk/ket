@@ -124,17 +124,35 @@ interface Line {
 
 const isField = (f: Frag): f is Field => "field" in f;
 
+export type FontFile = { name: string; data: Uint8Array };
+
 export function legalPdf(
   input: LegalInput,
   /** TrueType files: regular, bold, then fallbacks for characters those two lack */
-  files: { name: string; data: Uint8Array }[],
+  files: FontFile[],
 ): LegalOutput {
+  const fonts = files.map((f, i) => new FontUse(parseTtf(f.data, f.name), `F${i}`));
+  const { width, height, pages, fields, missing } = layout(input, fonts);
+  if (missing.length) throw new MissingGlyphs(missing);
+  const pdf = writePdf({
+    width,
+    height,
+    title: input.title,
+    lang: input.lang,
+    id: input.id,
+    fonts,
+    pages,
+  });
+  return { pdf, pages: pages.length, fields };
+}
+
+/** The pages of a document before they are written; `missing` lists characters no font has. */
+export function layout(input: LegalInput, fonts: FontUse[]) {
   if (!input || !Array.isArray(input.blocks)) throw new TypeError("blocks is required");
   const paper = PAPER[input.paper];
   if (!paper) throw new TypeError("paper must be a4 or letter");
   if (!/^[0-9a-f]{32}$/.test(input.id)) throw new TypeError("id must be 32 hex characters");
   const [W, H] = paper;
-  const fonts = files.map((f) => new FontUse(parseTtf(f.data, f.name)));
   const [regular, bold, ...extra] = fonts;
   const missing = new Set<string>();
   const pages: Page[] = [];
@@ -284,7 +302,7 @@ export function legalPdf(
     size: number,
     italic: boolean,
   ) =>
-    `BT /F${fonts.indexOf(font)} ${num(size)} Tf 1 0 ${italic ? "0.2" : "0"} 1 ${num(x)} ${num(at)} Tm ` +
+    `BT /${font.tag} ${num(size)} Tf 1 0 ${italic ? "0.2" : "0"} 1 ${num(x)} ${num(at)} Tm ` +
     `<${font.hex(text)}> Tj ET`;
   const fill = (x: number, at: number, w: number, h: number, color: string) =>
     page.ops.push(`${color} rg ${num(x)} ${num(at)} ${num(w)} ${num(h)} re f`);
@@ -482,17 +500,7 @@ export function legalPdf(
     draw(no, W - MARGIN - no.w, FOOTER, foot);
   });
 
-  if (missing.size) throw new MissingGlyphs([...missing]);
-  const pdf = writePdf({
-    width: W,
-    height: H,
-    title: input.title,
-    lang: input.lang,
-    id: input.id,
-    fonts,
-    pages,
-  });
-  return { pdf, pages: count, fields };
+  return { width: W, height: H, pages, fields, missing: [...missing] };
 }
 
 const r2 = (n: number) => Math.round(n * 100) / 100;

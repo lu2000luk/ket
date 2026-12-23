@@ -85,7 +85,8 @@ defmodule KetWeb.ApiSpec do
     |> OpenApiSpex.resolve_schema_modules()
   end
 
-  @public ~w(shares.view shares.export peering.request_create peering.request_status)
+  @public ~w(shares.view shares.export peering.request_create peering.request_status
+             legal.verify_hash)
 
   @doc false
   # `{method, "/api/v1/.../{param}", %Operation{}}` for every registered Op

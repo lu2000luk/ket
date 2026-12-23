@@ -19,7 +19,7 @@ PATCH /api/v1/projects/{project_id}/legal/settings
 | Idempotent | yes |
 | MCP tool | [`legal_settings_update`](../../mcp/legal.md#legal_settings_update) |
 
-Changes the owner's company facts (merged; null or an empty text removes one), default locale, paper, cookies (the whole list), legal bases, notice days or the public pages (theme, texts, origins; merged). Documents already rendered keep their text; the next render uses the new facts, the pages change at once.
+Changes the owner's company facts (merged; null or an empty text removes one), the default locale, the paper size, e-signature options (signing, merged; null: the default) or signing_authorities (all of them). Documents already rendered keep their text and sent envelopes their dates. The seal has legal_settings.set_seal.
 
 ## Parameters
 
@@ -27,12 +27,10 @@ Changes the owner's company facts (merged; null or an empty text removes one), d
 |---|---|---|---|---|
 | `project_id` | path | string | yes | Project id (`prj_...`) |
 | `company` | body | object |  | the owner's company facts templates read as owner.* |
-| `cookies` | body | object[] |  | cookies and storage of your sites, for the cookie policy (an update replaces the list). What the Ket SDK stores is listed by itself; an entry with the same name replaces it, with hidden: true it goes |
 | `default_locale` | body | string |  | locale, e.g. en or pt-BR |
-| `legal_bases` | body | object |  | the legal basis (GDPR Art 6) of a consent purpose (analytics, marketing, personalization, replay, ai_logging) or processing activity (analytics, crashes, feedback, ai, messaging, privacy, agreements, accounts); merged, null removes one |
-| `notice_days` | body | integer |  | days between a sub-processor notice and its effective date; keep it equal to your DPA |
-| `page` | body | object |  | the public pages and notice mails; the given keys replace the stored ones, null removes one |
 | `paper` | body | "a4" \| "letter" |  | paper of rendered PDFs |
+| `signing` | body | object |  | the built-in e-signature; null puts an option back to its default |
+| `signing_authorities` | body | string[] |  | members (`mem_...`) who may sign for the owner |
 
 ## Example
 
@@ -71,26 +69,45 @@ Response `200`:
     "vat_number": null,
     "website": null
   },
-  "cookies": [
-    {
-      "lifetime": "30 days",
-      "name": "session_id",
-      "necessary": true,
-      "purpose": "keeps you signed in",
-      "type": "cookie"
-    }
-  ],
   "default_locale": "en",
-  "legal_bases": {
-    "analytics": "legitimate_interests"
+  "paper": "a4",
+  "seal": {
+    "issuer": "Acme Ltd",
+    "not_after": "2031-12-10T09:00:00Z",
+    "self_signed": true,
+    "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+    "subject": "Acme Ltd"
   },
-  "notice_days": 30,
-  "page": {
-    "theme": {
-      "accent": "#1d4ed8"
+  "signing": {
+    "accent": "#1d4ed8",
+    "access_attempts": 10,
+    "attach_max_mb": 10,
+    "background": "#ffffff",
+    "code_attempts": 5,
+    "code_ttl_min": 15,
+    "codes_max": 10,
+    "contact": null,
+    "contrast": 30,
+    "disclosure": {},
+    "expiry_days": 14,
+    "max_signers": 10,
+    "reminder_days": 3,
+    "reminder_max": 3,
+    "retention_days": 365,
+    "scheme": "auto",
+    "session_hours": 12,
+    "verification": "link_and_code"
+  },
+  "signing_authorities": [
+    "mem_01h455vb4pex5vsknk084sn02q"
+  ],
+  "stored_signatures": [
+    {
+      "auto_countersign": true,
+      "kind": "drawn",
+      "member_id": "mem_01h455vb4pex5vsknk084sn02q"
     }
-  },
-  "paper": "a4"
+  ]
 }
 ```
 

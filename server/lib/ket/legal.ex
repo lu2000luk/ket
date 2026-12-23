@@ -10,20 +10,26 @@ defmodule Ket.Legal do
     * **Parties** (`Ket.Legal.Parties`, `lgp_`): counterparties; the names and emails of their people are sealed.
     * **Documents** (`Ket.Legal.Documents`, `lgd_`) and their immutable versions (`ldv_`): rendered text, PDF with its
       SHA-256 and signature field boxes, and the facts it was made from (`Ket.Legal.Facts`).
-    * **Settings** (`Ket.Legal.Settings`): the company facts behind `owner.*`, and what the owner changes in the
-      generated lists: sub-processors (`Ket.Legal.Subprocessors`), processing activities (`Ket.Legal.Ropa`), cookies.
+    * **Settings** (`Ket.Legal.Settings`): the company facts behind `owner.*`, what signing uses, and what the owner
+      changes in the generated lists: sub-processors (`Ket.Legal.Subprocessors`), processing activities
+      (`Ket.Legal.Ropa`), cookies.
     * **Publishing** (`Ket.Legal.Publishing`, #425): policies at `/p/v1/legal/<org>/<project>/<slug>` with every past
       version (`Ket.Legal.Page` is their HTML, `KetWeb.Legal` serves them); `Refresh` looks daily for facts that
       changed since; `Notices` announces sub-processor changes to subscribers (`Subscribers`, `sps_`) and DPA parties,
       whose objections become `Requests` (`lrq_`).
+    * **Built-in e-signature** (22 §14, #426): `Ket.Legal.Envelopes` (`lge_`: a document sent to signers `lgs_`),
+      `Ket.Legal.Signing` (the signers' side, served by `KetWeb.LegalPages`), `Ket.Legal.Trail` (the hash chain of
+      `legal_events`), `Ket.Legal.Completion` (the stamped PDF with its certificate), `Ket.Legal.Seal` (PAdES) and
+      `Ket.Legal.Authorities` (who countersigns, stored signatures, the seal key).
 
   The Ops `legal_templates.*`, `legal_parties.*`, `legal_documents.*`, `legal_facts.*`, `legal_settings.*`,
-  `legal_requests.*`, `subprocessors.*`, `subprocessor_subscribers.*` and `ropa.*` are in `Ket.Ops.Legal`, scripts reach
-  a few through `utils.legal`.
+  `legal_envelopes.*`, `legal.verify_hash`, `legal_requests.*`, `subprocessors.*`, `subprocessor_subscribers.*` and
+  `ropa.*` are in `Ket.Ops.Legal`, scripts reach a few through `utils.legal`.
   """
   use Boundary,
     deps: [
       Ket.Actor,
+      Ket.Audit,
       Ket.Compliance,
       Ket.Crashes,
       Ket.DataRequests,
@@ -44,13 +50,19 @@ defmodule Ket.Legal do
       Ket.Webhooks
     ],
     exports: [
+      Authorities,
       Builtin,
       Copy,
       Document,
       Documents,
       DocumentVersion,
+      Envelope,
+      Envelopes,
       Facts,
+      Jobs.Complete,
       Jobs.Daily,
+      Jobs.Mail,
+      Jobs.Sweep,
       Mail,
       Markdown,
       Notices,
@@ -64,32 +76,39 @@ defmodule Ket.Legal do
       Request,
       Requests,
       Ropa,
+      Seal,
       Sealed,
       Settings,
+      Signature,
+      Signer,
+      Signing,
+      SignText,
+      SignTokens,
       Source,
       Subprocessors,
       Subscriber,
       Subscribers,
       Template,
       Templates,
-      TemplateVersion
+      TemplateVersion,
+      Trail
     ]
 
   alias Ket.{Actor, Repo, Tenancy, Webhooks}
   alias Ket.Legal.{Documents, Jobs, Overrides, Settings}
 
-  @doc "The Oban crontab entry of the daily job."
-  def jobs, do: [crontab: [Jobs.Daily.cron()]]
+  @doc "The Oban crontab entries of the daily job and of the hourly envelope sweep."
+  def jobs, do: [crontab: [Jobs.Daily.cron(), Jobs.Sweep.cron()]]
 
   @doc "The project's legal settings (defaults when never saved)."
   defdelegate settings(project_id), to: Documents
 
   @doc """
-  Changes the settings; the keys of `company`, `legal_bases` and `page` are merged, an empty or null value removes one,
-  `cookies` replaces the list. `{:ok, {old, new}}`.
+  Changes the settings; the keys of `company`, `legal_bases`, `page` and `signing` are merged, an empty or null value
+  removes one (an option of `signing` goes back to its default), `cookies` replaces the list. `{:ok, {old, new}}`.
   """
   @spec update_settings(String.t(), map()) ::
-          {:ok, {Settings.t(), Settings.t()}} | {:error, Ecto.Changeset.t()}
+          {:ok, {Settings.t(), Settings.t()}} | {:error, Ecto.Changeset.t() | Ket.Error.t()}
   def update_settings(project_id, attrs) do
     old = Overrides.lock_settings(project_id)
 
@@ -98,13 +117,19 @@ defmodule Ket.Legal do
       |> Map.merge(Map.new(attrs[:company] || %{}, fn {k, v} -> {to_string(k), trim(v)} end))
       |> Map.reject(fn {_, v} -> v in [nil, ""] end)
 
+    signing =
+      old.signing
+      |> Map.merge(Map.new(attrs[:signing] || %{}, fn {k, v} -> {to_string(k), v} end))
+      |> Map.reject(fn {_, v} -> is_nil(v) end)
+
     attrs =
       attrs
-      |> Map.put(:company, company)
+      |> Map.merge(%{company: company, signing: signing})
       |> merged(:legal_bases, old.legal_bases)
       |> merged(:page, old.page)
 
-    with {:ok, new} <- old |> Settings.changeset(attrs) |> Repo.insert_or_update(),
+    with :ok <- authorities(project_id, attrs[:signing_authorities]),
+         {:ok, new} <- old |> Settings.changeset(attrs) |> Repo.insert_or_update(),
          do: {:ok, {old, new}}
   end
 
@@ -116,6 +141,24 @@ defmodule Ket.Legal do
 
       _ ->
         attrs
+    end
+  end
+
+  defp authorities(_project_id, nil), do: :ok
+
+  defp authorities(project_id, ids) do
+    project = Tenancy.get_project(project_id)
+
+    case Enum.find(ids, &(Tenancy.member_roles(&1, project.org_id, project_id) == [])) do
+      nil ->
+        :ok
+
+      id ->
+        {:error,
+         Ket.Error.new(
+           :invalid_input,
+           "signing_authorities: #{id} is not an enabled member of the project (members.list)"
+         )}
     end
   end
 
