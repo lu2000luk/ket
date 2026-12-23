@@ -24,6 +24,7 @@ const PROJECT_LEVEL = [
   "ai/prompts",
   "messaging/templates",
   "offers",
+  "compliance/legal",
 ];
 // env-level pages under a project-level area (08 §2.5 level E): keep the page, drop the resource id
 const ENV_LEVEL = ["settings/keys"];
