@@ -237,7 +237,10 @@ export function RequestsGrid({
       className: "w-32",
       cell: (r) => (
         <span className="inline-flex items-center justify-end gap-2">
-          <span aria-hidden className="h-1.5 w-10 overflow-hidden rounded-full bg-gray-300">
+          <span
+            aria-hidden
+            className="hidden h-1.5 w-10 overflow-hidden rounded-full bg-gray-300 lg:block"
+          >
             <span
               className={cn(
                 "block h-full rounded-full",
