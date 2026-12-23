@@ -127,8 +127,8 @@ follow them with dsr.list.
 `GET /api/v1/orgs/:org_id/compliance/subprocessors` · permission `compliance:read`
 
 Generates the subprocessor list from the install's configuration, so it cannot drift: the app database,
-ClickHouse, Valkey and object storage hosts, the KMS, AI providers and web search providers, webhook
-endpoints, export destinations and audit sinks of the org. Each entry has its host (never a credential or
+ClickHouse, Valkey and object storage hosts, the KMS, the mail server, AI and web search providers,
+integrations, message channels, CRMs, webhook endpoints, export destinations and audit sinks of the org. Each entry has its host (never a credential or
 path), region when configured, purpose, the personal data that reaches it and where it is configured;
 entries with the same category, name and host are merged. markdown is the same list as a page for your own
 notice or DPA annex. Hosts you run yourself are infrastructure, not subprocessors.

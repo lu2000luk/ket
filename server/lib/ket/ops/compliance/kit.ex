@@ -113,7 +113,8 @@ defmodule Ket.Ops.Compliance.Subprocessors do
         category: %Schema{
           type: :string,
           description:
-            "infrastructure, key_management, ai_provider, ai_search, webhook, export_destination or audit_sink"
+            "infrastructure, key_management, email, ai_provider, ai_search, integration, messaging, crm, webhook, " <>
+              "export_destination or audit_sink"
         },
         name: %Schema{type: :string},
         host: %Schema{type: :string, nullable: true, description: "nil: inside the install"},
@@ -124,7 +125,24 @@ defmodule Ket.Ops.Compliance.Subprocessors do
           type: :string,
           description: "org, or the prj_/env_ ids it is configured in"
         },
-        count: %Schema{type: :integer, description: "configured items merged into this entry"}
+        count: %Schema{type: :integer, description: "configured items merged into this entry"},
+        country: %Schema{
+          type: :string,
+          nullable: true,
+          description: "ISO 3166-1 code of the vendor's country, when Ket knows the vendor"
+        },
+        mechanism: %Schema{
+          type: :string,
+          nullable: true,
+          description:
+            "what usually covers a transfer to it: adequacy, sccs, dpf, bcr, derogation"
+        },
+        dpa_url: %Schema{type: :string, nullable: true, description: "the vendor's DPA"},
+        since: %Schema{type: :string, format: :date, nullable: true},
+        personal: %Schema{
+          type: :boolean,
+          description: "false: no personal data of end users reaches it"
+        }
       }
     }
 
@@ -143,8 +161,8 @@ defmodule Ket.Ops.Compliance.Subprocessors do
     summary: "List the install's subprocessors",
     description: """
     Generates the subprocessor list from the install's configuration, so it cannot drift: the app database,
-    ClickHouse, Valkey and object storage hosts, the KMS, AI providers and web search providers, webhook
-    endpoints, export destinations and audit sinks of the org. Each entry has its host (never a credential or
+    ClickHouse, Valkey and object storage hosts, the KMS, the mail server, AI and web search providers,
+    integrations, message channels, CRMs, webhook endpoints, export destinations and audit sinks of the org. Each entry has its host (never a credential or
     path), region when configured, purpose, the personal data that reaches it and where it is configured;
     entries with the same category, name and host are merged. markdown is the same list as a page for your own
     notice or DPA annex. Hosts you run yourself are infrastructure, not subprocessors.
@@ -166,10 +184,15 @@ defmodule Ket.Ops.Compliance.Subprocessors do
               name: "Anthropic",
               host: "api.anthropic.com",
               region: "us",
-              purpose: "AI proxy upstream (claude)",
-              data: "prompts, completions and files sent through the AI proxy",
+              purpose: "AI features",
+              data: "prompts, answers and files of AI features",
               scope: "org",
-              count: 1
+              count: 1,
+              country: "US",
+              mechanism: "sccs",
+              dpa_url: "https://www.anthropic.com/legal/data-processing-addendum",
+              since: "2026-03-01",
+              personal: true
             }
           ],
           markdown: "# Subprocessors\n\n| Category | Name | Host | ..."

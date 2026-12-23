@@ -11,10 +11,10 @@ locale: en
 {{ owner.legal_name }} uses the third parties below to process personal data on behalf of its customers. Last updated {{ doc.date }}.
 
 {% if generated.subprocessors.size > 0 %}
-| Sub-processor | Purpose | Personal data | Location |
-|---|---|---|---|
+| Sub-processor | Purpose | Personal data | Location | Transfer safeguard |
+|---|---|---|---|---|
 {%- for s in generated.subprocessors %}
-| {{ s.name }}{% if s.host %} ({{ s.host }}){% endif %} | {{ s.purpose }} | {{ s.data }} | {{ s.location | default: "on request" }} |
+| {{ s.name }}{% if s.host %} ({{ s.host }}){% endif %} | {{ s.purpose }} | {{ s.data }} | {{ s.location | default: "on request" }} | {{ s.safeguard | default: "not needed" }} |
 {%- endfor %}
 {% elsif generated.infrastructure.size == 0 %}
 We currently use no sub-processors.
@@ -32,7 +32,7 @@ We currently use no sub-processors.
 
 ## Changes
 
-We tell customers about a new or replaced sub-processor at least {{ vars.notice_days }} days before it takes effect, so that they can object under their data processing agreement.
+We tell customers about a new or replaced sub-processor at least {{ generated.notice.days }} days before it takes effect, so that they can object under their data processing agreement.
 
 ## Contact
 

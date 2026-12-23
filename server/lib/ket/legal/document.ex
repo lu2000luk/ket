@@ -5,15 +5,20 @@ defmodule Ket.Legal.Document do
   is unique in the project (`DPA-2026-0001`). `env_id` is the environment its facts and repo template come from.
 
   `status`: `draft` (never rendered, or changed since the last render) → `ready` (its current version matches its
-  data) → later rows move it on (`out_for_signature`, `signed`, `declined`, `void`, `superseded`: #426;
-  `published`: #425); `archived` from any of them. Its data changes only while `draft` or `ready`.
+  data) → `published` (its current version is what the public address serves), `void` (`void_reason`), or what
+  #426 moves on (`out_for_signature`, `signed`, `declined`, `superseded`); `archived` from any of them. Its data
+  changes only while `draft`, `ready` or `published`.
+
+  `published_version` is what `/p/v1/legal/<org>/<project>/<slug>` serves (22 §13.4), nil when nothing is. It stays
+  while the document gets newer versions, so a published document that is edited reads `draft` or `ready` and its
+  address keeps the old text until the next publish. Documents with the same `slug` are the languages of one page.
   """
   use Ket.ID.Schema, prefix: "lgd"
 
   @type t :: %__MODULE__{}
 
   @statuses ~w(draft ready out_for_signature signed declined void superseded published archived)
-  @editable ~w(draft ready)
+  @editable ~w(draft ready published)
 
   schema "legal_documents" do
     field :project_id, Ket.ID.Type, prefix: "prj"
@@ -35,6 +40,12 @@ defmodule Ket.Legal.Document do
     field :renewal_days, :integer
     field :renewal_notified_at, :utc_datetime_usec
     field :archived_at, :utc_datetime_usec
+    field :slug, :string
+    field :published_version, :integer
+    field :published_at, :utc_datetime_usec
+    field :voided_at, :utc_datetime_usec
+    field :void_reason, :string
+    field :facts_notified, :string
     field :created_by, :string
     timestamps()
   end

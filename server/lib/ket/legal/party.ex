@@ -3,7 +3,8 @@ defmodule Ket.Legal.Party do
   A counterparty of legal documents (`legal_parties`, `lgp_`, 22 §12): the company's registered facts, an optional
   link to a Ket group (`group_type`, `group_key`: the customer's account), and `people`: `%{"signatory" =>
   %{"name", "title", "email"}, "contacts" => [%{"name", "email", "phone", "role"}]}`, personal data stored as the
-  `Ket.Legal.Sealed` value `sealed`/`kid` and loaded by `Ket.Legal.Parties`.
+  `Ket.Legal.Sealed` value `sealed`/`kid` and loaded by `Ket.Legal.Parties`. `notices`: its contacts get the
+  sub-processor change notices when it has a DPA (22 §13.2).
   """
   use Ket.ID.Schema, prefix: "lgp"
 
@@ -25,6 +26,7 @@ defmodule Ket.Legal.Party do
     field :sealed, :binary, redact: true
     field :kid, :string
     field :people, :map, virtual: true, default: %{}
+    field :notices, :boolean, default: true
     field :created_by, :string
     field :deleted_at, :utc_datetime_usec
     timestamps()
@@ -36,7 +38,7 @@ defmodule Ket.Legal.Party do
   @doc false
   def changeset(p, attrs) do
     p
-    |> cast(attrs, @fields ++ [:sealed, :kid, :created_by])
+    |> cast(attrs, @fields ++ [:notices, :sealed, :kid, :created_by])
     |> validate_required([:project_id, :legal_name])
     |> validate_length(:legal_name, max: 300)
     |> validate_length(:address, max: 1000)

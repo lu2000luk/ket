@@ -57,6 +57,7 @@ Response `200`:
       "audience": "customer",
       "created_at": "2026-12-10T09:00:00.000000Z",
       "created_by": "mem_01h455vb4pex5vsknk084sn02q",
+      "draft_note": null,
       "has_draft": false,
       "id": "lgt_01h455vb4pex5vsknk084sn02q",
       "key": "acme-nda",

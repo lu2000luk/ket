@@ -14,8 +14,8 @@ Every version is stored with its PDF and the facts it was made from.
 | `ket-ropa` | record of processing activities (GDPR Art 30) |
 | `ket-privacy-policy`, `ket-cookie-policy`, `ket-terms` | public policies |
 
-Org owners and admins can do everything here; project admins read and write but cannot delete or change the company
-facts. Other roles have no access. Names, emails and phone numbers of your customers' people read as `•••` without
+Org owners and admins can do everything here; project admins read and write but cannot publish, notify, delete or
+change the company facts. Other roles have no access. Names, emails and phone numbers of your customers' people read as `•••` without
 `pii:read`.
 
 ## Issue a DPA for a customer
@@ -66,13 +66,115 @@ A document keeps the template version it was issued from. Pass `update_template:
 latest one. `legal_facts.diff` shows what changed in your install since a document was rendered, for example a new AI
 provider that is missing from a signed DPA.
 
-Sub-processor lists name every host outside the install that receives personal data: AI and search providers, webhook
-endpoints, export destinations, and also a hosted database, ClickHouse or object storage. An AI provider is named after
-the company behind its address, otherwise by the name you gave it, so give an OpenAI-compatible provider the name of its
-company. Hosts such as `localhost` or `postgres` are the install itself and are left out. Check the list before you send
-it.
-
 With `expires_at` and `renewal_days`, the webhook `legal_document.expiring` is sent that many days before the end.
+
+## Publish a policy
+
+`legal_documents.publish` puts a rendered policy or record at a public address:
+
+```sh
+curl -X POST "$KET_URL/api/v1/projects/$PROJECT/legal/documents/PRIV-2026-0001/publish" \
+  -H "Authorization: Bearer $KET_TOKEN" -H "Content-Type: application/json" \
+  -d '{"note": "New section about AI features", "reprompt": true}'
+```
+
+The page is `https://<your Ket>/p/v1/legal/<org>/<project>/privacy`. It works without JavaScript and shows the published
+version with its changelog. The same address serves other forms:
+
+| Address | Content |
+|---|---|
+| `…/privacy.md`, `.json`, `.pdf` | the text, the data with HTML, and the PDF; `.json` can be read from any website |
+| `…/privacy/v/2`, `/v/2.pdf` | any version that was ever published |
+| `…/privacy?lang=de` | another language: a second document with the same slug and the locale `de` |
+
+- Slugs default to `privacy`, `cookies`, `terms`, `subprocessors` and `ropa`. Pass `slug` for another one.
+- A change stays private until you render and publish it. `legal_documents.unpublish` takes the address down.
+- `reprompt: true` on a privacy or cookie policy asks every visitor for [consent](../admin/consent.md) again: it sets the cookie
+  banner's `policyVersion`. Leave it out when only the wording changed. The banner's policy link is set for you.
+- `legal_documents.public_url` returns every address and an `<iframe>` snippet. `page.allowed_origins` of
+  `legal_settings.update` limits which sites may frame the page.
+- `page.theme` (colors, corner radius, font, logo) and `page.texts` (every sentence of the pages and mails, per language)
+  change how it looks and reads.
+
+Every day Ket compares published documents with the install. When facts a document prints have changed, org owners and
+admins get an email, the webhook `legal_document.facts_changed` is sent, and `legal_documents.get` lists the
+`facts_changes`. Nothing is published by itself.
+
+## Sub-processors
+
+`subprocessors.list` shows the third parties your install sends personal data to: AI and search providers, integrations
+(alert channels, observability vendors, connected Ket installs, backups, form platforms), message channels, CRMs, export
+destinations, webhook endpoints, the mail server, and a hosted database, ClickHouse or object storage. Ket knows the
+company, the country, the transfer mechanism and the DPA of common vendors as of its release: check them against your
+contracts.
+
+- Hosts such as `localhost` or `postgres` are the install itself and are left out.
+- An AI provider is named after the company behind its address, otherwise by the name you gave it.
+- `missing` names what a complete entry still needs: `location` or `mechanism`.
+- `subprocessors.update_entry` corrects an entry, hides it (a test install), or adds a company Ket cannot see, such as
+  your hosting provider:
+
+  ```sh
+  curl -X PATCH "$KET_URL/api/v1/projects/$PROJECT/legal/subprocessors" \
+    -H "Authorization: Bearer $KET_TOKEN" -H "Content-Type: application/json" \
+    -d '{"name": "Example Hosting GmbH", "category": "hosting", "purpose": "servers",
+         "data": "all data of the service", "location": "Falkenstein", "country": "DE"}'
+  ```
+
+### Tell customers about a change
+
+Most DPAs promise customers notice before a new sub-processor starts (GDPR Art 28(2)).
+
+1. Publish the `ket-subprocessors` document once. Visitors of the page can subscribe with their email address and a
+   confirmation link.
+2. After you add an integration, the daily check renders the next version and emails the owners and admins.
+3. See who would be told with `dry_run`, then send:
+
+   ```sh
+   curl -X POST "$KET_URL/api/v1/projects/$PROJECT/legal/subprocessors/notice" \
+     -H "Authorization: Bearer $KET_TOKEN" -H "Content-Type: application/json" \
+     -d '{"note": "We add an AI provider for support answers.", "dry_run": true}'
+   ```
+
+This publishes the version and emails the changes, the effective date and an objection link to every confirmed
+subscriber and to the contacts of every counterparty with a DPA. The date is `notice_days` of the legal settings away
+(default 30): keep it equal to your DPA. Switch a counterparty off with `legal_parties.update` and `notices: false`.
+
+Objections arrive in `legal_requests.list` and as the webhook `legal_request.received`, until the change takes effect.
+`legal_requests.approve` or `legal_requests.reject` records the decision, and `answer` is emailed to the customer.
+Accepting an objection changes nothing in your install: turn the integration off yourself.
+
+Emails go through the environment's default email connection, else `KET_SMTP_URL`. Links need `KET_PUBLIC_URL`.
+
+## Record of processing
+
+`ropa.get` builds the record under GDPR Art 30 from what an environment uses: analytics (naming the properties your event
+catalog marks as personal), crashes, feedback, AI features, messages, privacy requests, agreements and team accounts,
+each with purpose, legal basis, recipients, transfers and retention. Ket does not know your payroll or accounting: add
+such activities, or correct a generated one, with `ropa.update_manual`.
+
+`ropa.export` returns an Excel workbook or a CSV file. The document `ket-ropa` is the dated PDF.
+
+Pick the legal basis per purpose in the legal settings. Without one, documents say "consent where it is required,
+otherwise legitimate interests":
+
+```json
+{ "legal_bases": { "analytics": "consent", "crashes": "legitimate_interests" } }
+```
+
+## Cookie policy
+
+`ket-cookie-policy` prints the purposes of your consent banner, what applies in which region, and what the JavaScript SDK
+stores in the browser. Add the cookies of your own site to the settings:
+
+```json
+{ "cookies": [{ "name": "session", "purpose": "keeps you signed in", "lifetime": "30 days", "necessary": true }] }
+```
+
+- In cookieless mode the SDK stores nothing, and the list has only your own entries.
+- Two SDK cookies exist only with an option, so Ket cannot tell whether you use them. Add `ket_consent_*` when you set
+  `persistence: "cookie"`, and `ket_aid` when you set `anonymousIdCookie`.
+- The same list is exported for your own pages: `import { STORAGE_KEYS } from "@ket/js/storage-keys"`.
 
 ## Write your own templates
 
@@ -97,7 +199,7 @@ Between {{ owner.legal_name }} and {{ party.legal_name }}, for {{ vars.months }}
 | `owner.*` | your company facts |
 | `party.*` | `legal_name`, `address`, `country`, `registration_number`, `vat_number`, `website`, `signatory_name`, `signatory_title`, `signatory_email`, `contact_name`, `contact_email`, `contacts` |
 | `doc.*` | `number`, `title`, `type`, `version`, `locale`, `date`, `effective_at`, `expires_at` |
-| `generated.*` | `subprocessors`, `infrastructure`, `toms`, `processing`, `retention`, `purposes`, `consent`, `cookies`, `env` (see `legal_facts.get`) |
+| `generated.*` | `subprocessors`, `infrastructure`, `transfers`, `activities`, `toms`, `processing`, `retention`, `purposes`, `consent`, `cookies`, `data_request`, `notice`, `env` (see `legal_facts.get`) |
 | `vars.*` | variables of the template, declared in `vars_schema` (JSON Schema) |
 
 - An unknown name, a Liquid error or a signature tag with a wrong role is refused when you save.
@@ -159,9 +261,11 @@ cannot send, sign or delete.
 
 ## Storage and fonts
 
-Contacts, signatories, document texts and PDFs are encrypted at rest when a keyring or KMS is configured
+Contacts, signatories, document texts, PDFs, subscriber addresses and objections are encrypted at rest when a keyring or KMS is configured
 (`KET_ENCRYPTION_KEYS`, `KET_KMS_URI`). `vault.rewrap` moves them to a new key too. Deleting a counterparty erases its
-people; archived documents keep their text. The `vars` and the title of a document are stored and shown as they are,
+people; archived documents keep their text. Unsubscribing erases the address, `subprocessor_subscribers.remove` the whole
+entry, and an address nobody confirmed is deleted after 7 days. The text of a published version is stored readable,
+because it is public. The `vars` and the title of a document are stored and shown as they are,
 also without `pii:read`: put people into the counterparty, not into variables.
 
 PDFs use the Inter font, which covers Latin, Greek and Cyrillic. For other scripts, put TrueType fonts into a

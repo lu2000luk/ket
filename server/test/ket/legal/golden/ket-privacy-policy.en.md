@@ -23,10 +23,10 @@ We receive this data from the devices you use the service with and from what you
 |---|---|
 | Providing the service and support | performance of a contract, Art 6(1)(b) |
 | Keeping the service secure and finding errors | legitimate interest in a safe and working service, Art 6(1)(f) |
-| Analytics: to measure how the product is used and improve it | consent where it is required, Art 6(1)(a), otherwise legitimate interest, Art 6(1)(f) |
+| Analytics: to measure how the product is used and improve it | consent, Art 6(1)(a) |
 | Meeting legal obligations | legal obligation, Art 6(1)(c) |
 
-Consent: nothing beyond strictly necessary data is collected before you consent. You can withdraw consent at any time with effect for the future.
+Consent: what applies depends on where you are. You can withdraw consent at any time with effect for the future.
 
 ## Who receives it
 
@@ -44,9 +44,13 @@ We disclose data to authorities only where the law requires it.
 
 Some providers process data outside the European Economic Area. We transfer data only to countries with an adequacy decision or under the Standard Contractual Clauses of the European Commission. You can ask us for a copy of them.
 
+| Provider | Country | Safeguard |
+|---|---|---|
+| Example \| AI \*Inc\* | US | EU-US Data Privacy Framework (Art 45 GDPR) |
+
 ## Your rights
 
-Depending on where you live, you can ask us for access to your data, a copy in a portable format, correction, deletion or restriction, object to processing based on legitimate interests, and withdraw consent. Write to privacy@acme.example. We answer within the time the law sets.
+Depending on where you live, you can ask us for access to your data, a copy in a portable format, correction, deletion or restriction, object to processing based on legitimate interests, and withdraw consent. Use our [request form](https://ket.example/p/v1/dsr/acme/app/privacy\_requests) or write to privacy@acme.example. We answer within the time the law sets.
 
 You can complain to a data protection authority.
 

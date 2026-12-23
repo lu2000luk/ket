@@ -71,7 +71,18 @@ Response `200`:
       "queries": false,
       "syncs": false,
       "testable": true,
-      "title": "Slack"
+      "title": "Slack",
+      "vendor": {
+        "country": "US",
+        "data": "alert titles, details and links, which can name a person",
+        "dpa_url": "https://slack.com/terms-of-service/data-processing",
+        "hosts": [],
+        "location": null,
+        "mechanism": "sccs",
+        "name": "Slack Technologies, LLC",
+        "personal": true,
+        "purpose": "alert notifications"
+      }
     }
   ]
 }

@@ -26,7 +26,7 @@ Makes the draft of a stored legal template its next version: new documents use i
 |---|---|---|---|---|
 | `project_id` | path | string | yes | Project id (`prj_...`) |
 | `id` | path | string | yes | template id (`lgt_...`) or key, e.g. `ket-dpa` |
-| `note` | body | string |  | what changed |
+| `note` | body | string |  | what changed (default: the draft's note) |
 
 ## Example
 
@@ -69,6 +69,7 @@ Response `200`:
   },
   "created_at": "2026-12-10T09:00:00.000000Z",
   "created_by": "mem_01h455vb4pex5vsknk084sn02q",
+  "draft_note": null,
   "envs": [],
   "has_draft": false,
   "id": "lgt_01h455vb4pex5vsknk084sn02q",

@@ -6,7 +6,12 @@ This policy describes the cookies and similar storage Acme Ltd uses on its websi
 
 ## Your choice
 
-Consent: nothing beyond strictly necessary data is collected before you consent. Strictly necessary storage works without consent. You can change your choice at any time, and delete cookies in your browser.
+Consent: what applies depends on where you are. Strictly necessary storage works without consent. You can change your choice at any time, and delete cookies in your browser. We honour the Global Privacy Control signal of your browser.
+
+| Where you are | What applies |
+|---|---|
+| AT, DE | nothing beyond strictly necessary data is collected before you consent |
+| US, everywhere else | data is collected until you object |
 
 ## Purposes
 
@@ -17,9 +22,12 @@ Consent: nothing beyond strictly necessary data is collected before you consent.
 
 ## Cookies and storage
 
-| Name | Provider | Purpose | Lifetime |
-|---|---|---|---|
-| session\_id | Acme Ltd | keeps you signed in | 30 days |
+| Name | Type | Provider | Purpose | Lifetime | Consent |
+|---|---|---|---|---|---|
+| session\_id | cookie | Acme Ltd | keeps you signed in | 30 days | not needed |
+| ket:\*:s | localStorage | Acme Ltd | remembers this browser with a random id | until deleted | needed |
+
+An asterisk stands for an identifier of the site.
 
 ## Contact
 

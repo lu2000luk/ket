@@ -70,6 +70,7 @@ Response `200`:
   },
   "created_at": "2026-12-10T09:00:00.000000Z",
   "created_by": "mem_01h455vb4pex5vsknk084sn02q",
+  "draft_note": null,
   "envs": [],
   "has_draft": true,
   "id": "lgt_01h455vb4pex5vsknk084sn02q",

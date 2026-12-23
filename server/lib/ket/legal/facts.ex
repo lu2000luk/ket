@@ -1,25 +1,35 @@
 defmodule Ket.Legal.Facts do
   @moduledoc """
   What the install does, as one JSON snapshot templates read as `generated.*` and every document version keeps
-  (22 §13), so a signed agreement holds the facts it was signed with. `snapshot/2` reads one environment of a project:
+  (22 §13), so a signed agreement holds the facts it was signed with. `snapshot/3` reads one environment of a project:
 
-    * `subprocessors`: third parties personal data reaches (`Ket.Compliance.Subprocessors`: name, category, host,
-      purpose, data, location); `infrastructure`: the databases, storage and key services with a host of their own.
-      Both are recipients an agreement must name; hosts inside the install (`localhost`, a container name) are in
-      neither;
+    * `subprocessors`: third parties personal data reaches, with the owner's changes and manual entries
+      (`Ket.Legal.Subprocessors`: `key`, `name`, `category`, `host`, `purpose`, `data`, `location`, `country`,
+      `mechanism`, `safeguard` in words, `dpa_url`, `since`); `infrastructure`: the databases, storage and key services
+      with a host of their own. Both are recipients an agreement must name; hosts inside the install are in neither;
+      `transfers`: the entries of both outside the EEA;
+    * `activities`: the record of processing (`Ket.Legal.Ropa`);
     * `toms`: the technical measures by GDPR Art 32 category (`Ket.Compliance.Controls`);
     * `processing`: nature, data subjects, data categories and retention lines of Annex I;
-    * `retention` and `purposes`: the env's retention per data kind and the consent purposes its banner lists;
-    * `consent`: the env's consent mode, `cookies`: the cookie inventory, `env`: the environment read.
-
-  Seam (#425): integration vendor metadata, transfer mechanisms, overrides, manual entries, the RoPA activities and the
-  cookie inventory (empty until then) join this map; a new key is available to templates once it is in `keys/0`.
+    * `retention` and `purposes`: the env's retention per data kind and the consent purposes its banner lists, each
+      with its `legal_basis`;
+    * `consent`: the env's consent mode, `regions`: what applies where when the mode is `auto`; `cookies`: what the JS
+      SDK stores in a browser (`priv/legal/sdk-storage.json`, the same list as `@ket/js/storage-keys`; nothing in
+      cookieless mode) and the owner's own; an owner's entry with the name of an SDK one replaces it;
+    * `data_request`: the published data request form (`name`, `url`); `notice`: `days` before a new sub-processor takes effect;
+      `env`: the environment read.
   """
-  alias Ket.Compliance.{Banner, Consent, Controls, PrivacyNotice, Retention, Subprocessors}
-  alias Ket.{Error, Tenancy}
+  import Ecto.Query, only: [from: 2]
 
-  @keys ~w(env subprocessors infrastructure toms processing retention purposes consent cookies)
-  @infrastructure ~w(infrastructure key_management)
+  alias Ket.Compliance.{Banner, Consent, Controls, PrivacyNotice, Retention}
+  alias Ket.DataRequests.{Form, Forms}
+  alias Ket.{Error, Repo, Tenancy}
+  alias Ket.Legal.{Documents, Ropa, Subprocessors}
+
+  @keys ~w(env subprocessors infrastructure transfers activities toms processing retention purposes consent cookies
+    data_request notice)
+  # they change without a change of what the install does
+  @quiet ~w(since dpa_url)
   @purposes %{
     "analytics" => {"Analytics", "to measure how the product is used and improve it"},
     "marketing" => {"Marketing", "to send and measure marketing messages and advertising"},
@@ -34,6 +44,13 @@ defmodule Ket.Legal.Facts do
     "deliveries" => "messages sent to users",
     "consent_records" => "consent choices (kept as proof)"
   }
+
+  @sdk_file Path.expand("../../../priv/legal/sdk-storage.json", __DIR__)
+  @external_resource @sdk_file
+  @sdk @sdk_file |> File.read!() |> Jason.decode!()
+
+  @doc "What the JS SDK stores in a browser; `option` names the setting an entry needs, others are always there."
+  def sdk_storage, do: @sdk
 
   @doc "The names under `generated.*`."
   def keys, do: @keys
@@ -63,36 +80,33 @@ defmodule Ket.Legal.Facts do
     end
   end
 
-  @doc "The snapshot of `env` for `org_id`."
-  @spec snapshot(String.t(), struct()) :: map()
-  def snapshot(org_id, env) do
-    scopes = ["org", env.project_id, env.id]
+  @doc "The snapshot of `env` for `org_id`; `settings` are the project's (`Ket.Legal.Settings`)."
+  @spec snapshot(String.t(), struct(), struct() | nil) :: map()
+  def snapshot(org_id, env, settings \\ nil) do
+    settings = settings || Documents.settings(env.project_id)
+    recipients = org_id |> Subprocessors.list(env, settings) |> Enum.reject(& &1.hidden)
 
     {infrastructure, others} =
-      org_id
-      |> Subprocessors.list()
-      |> Enum.filter(fn e ->
-        external?(e.host) and e.scope |> String.split(", ") |> Enum.any?(&(&1 in scopes))
-      end)
-      |> Enum.split_with(&(&1.category in @infrastructure))
+      Enum.split_with(recipients, &(&1.category in Subprocessors.infrastructure()))
 
-    retention =
-      for r <- Retention.list(env), label = PrivacyNotice.label(r.data_kind) do
-        %{
-          "kind" => r.data_kind,
-          "label" => label,
-          "category" => @neutral[r.data_kind] || label,
-          "days" => r.days
-        }
-      end
+    activities = env |> Ropa.list(settings, recipients) |> Enum.reject(& &1.hidden)
 
+    retention = retention(env)
     consent = Consent.from_settings(env.settings)
     banner = Banner.from_stored(Consent.stored(env.settings)["banner"])
 
     %{
       "env" => %{"id" => env.id, "name" => env.name, "slug" => env.slug},
-      "subprocessors" => Enum.map(others, &entry/1),
-      "infrastructure" => Enum.map(infrastructure, &entry/1),
+      "subprocessors" => Enum.map(others, &Subprocessors.fact/1),
+      "infrastructure" => Enum.map(infrastructure, &Subprocessors.fact/1),
+      "transfers" =>
+        for(
+          e <- recipients,
+          e.transfer,
+          do: e |> Subprocessors.fact() |> Map.take(~w(key name country safeguard))
+        ),
+      "activities" =>
+        for(a <- activities, do: Map.new([:key | Ropa.fields()], &{to_string(&1), a[&1]})),
       "toms" =>
         for m <- Controls.measures() do
           %{"title" => m.title, "gdpr" => m.gdpr, "measures" => Enum.map(m.technical, &plain/1)}
@@ -104,43 +118,95 @@ defmodule Ket.Legal.Facts do
         "data_categories" => Enum.map(retention, & &1["category"])
       },
       "retention" => retention,
-      "purposes" =>
-        for p <- banner.purposes, {name, text} = Map.get(@purposes, p, {p, p}) do
-          %{"key" => p, "name" => name, "description" => text}
-        end,
+      "purposes" => Enum.map(banner.purposes, &purpose(&1, settings.legal_bases[&1])),
       "consent" => %{
         "mode" => to_string(consent.mode),
-        "description" => PrivacyNotice.mode_text(consent.mode) || to_string(consent.mode)
+        "description" => PrivacyNotice.mode_text(consent.mode) || to_string(consent.mode),
+        "regions" => regions(consent)
       },
-      "cookies" => []
+      "cookies" => cookies(consent.mode, settings.cookies),
+      "data_request" => data_request(env.id),
+      "notice" => %{"days" => settings.notice_days}
     }
   end
 
-  # a loopback address or a bare name (`postgres` in a compose file) is the install itself. Private addresses count as
-  # external: a managed database is often reached over one, and a recipient left out is worse than one to delete
-  defp external?(nil), do: false
-  defp external?("127." <> _), do: false
-  defp external?(host) when host in ["::1", "host.docker.internal"], do: false
-  defp external?(host), do: String.contains?(host, [".", ":"])
+  defp retention(env) do
+    for r <- Retention.list(env), label = PrivacyNotice.label(r.data_kind) do
+      %{
+        "kind" => r.data_kind,
+        "label" => label,
+        "category" => @neutral[r.data_kind] || label,
+        "days" => r.days
+      }
+    end
+  end
+
+  defp purpose(key, basis) do
+    {name, text} = Map.get(@purposes, key, {key, key})
+
+    %{
+      "key" => key,
+      "name" => name,
+      "description" => text,
+      "legal_basis" => Ropa.basis(basis) || Ropa.open_basis()
+    }
+  end
+
+  defp regions(%{mode: :auto, region_map: map}) do
+    map
+    |> Enum.group_by(&elem(&1, 1), &elem(&1, 0))
+    |> Enum.map(fn {mode, codes} ->
+      {rest, codes} = Enum.split_with(codes, &(&1 == "*"))
+      where = Enum.sort(codes) ++ if(rest == [], do: [], else: ["everywhere else"])
+
+      %{
+        "key" => to_string(mode),
+        "description" => PrivacyNotice.mode_text(mode),
+        "regions" => Enum.join(where, ", ")
+      }
+    end)
+    |> Enum.sort_by(& &1["key"])
+  end
+
+  defp regions(_), do: []
+
+  defp cookies(mode, own) do
+    names = Enum.map(own, & &1["name"])
+
+    sdk =
+      for c <- @sdk, mode != :cookieless, c["option"] == nil, c["name"] not in names do
+        Map.put(c, "provider", nil)
+      end
+
+    sdk ++
+      for c <- own, c["hidden"] != true do
+        Map.merge(
+          %{"provider" => nil, "lifetime" => nil, "type" => "cookie", "necessary" => false},
+          Map.delete(c, "hidden")
+        )
+      end
+  end
+
+  defp data_request(env_id) do
+    q =
+      from(f in Form,
+        where: f.env_id == ^env_id and f.status == "published" and is_nil(f.deleted_at),
+        order_by: [asc: f.published_at, asc: f.id],
+        limit: 1
+      )
+
+    with %Form{} = f <- Repo.one(q),
+         "http" <> _ = url <- Forms.url(f),
+         do: %{"name" => f.name, "url" => url},
+         else: (_ -> nil)
+  end
 
   # an agreement names no Ops: " (`audit.verify`)" goes, other code marks are dropped
   defp plain(text), do: text |> String.replace(~r/ \(`[^`]+`\)/, "") |> String.replace("`", "")
 
-  # markup and separators of admin-set names are escaped where a template prints them
-  defp entry(e) do
-    %{
-      "category" => e.category,
-      "name" => e.name,
-      "host" => e.host,
-      "purpose" => e.purpose,
-      "data" => e.data,
-      "location" => e.region
-    }
-  end
-
   @doc """
   What changed between two snapshots: `[%{section, change: "added" | "removed" | "changed", item, before, after}]`,
-  lists compared by the name (and host) of their entries.
+  lists compared by the name (and host) of their entries. A new `since` day or `dpa_url` alone is no change.
   """
   @spec diff(map() | nil, map()) :: [map()]
   def diff(old, new) do
@@ -150,7 +216,7 @@ defmodule Ket.Legal.Facts do
       a = index(section, old[section])
       b = index(section, new[section])
 
-      for k <- Enum.uniq(Map.keys(a) ++ Map.keys(b)) |> Enum.sort(), a[k] != b[k] do
+      for k <- Enum.uniq(Map.keys(a) ++ Map.keys(b)) |> Enum.sort(), loud(a[k]) != loud(b[k]) do
         %{
           section: section,
           item: k,
@@ -166,6 +232,9 @@ defmodule Ket.Legal.Facts do
       end
     end)
   end
+
+  defp loud(%{} = e), do: Map.drop(e, @quiet)
+  defp loud(e), do: e
 
   defp index(_section, nil), do: %{}
   defp index(section, map) when is_map(map), do: %{section => map}

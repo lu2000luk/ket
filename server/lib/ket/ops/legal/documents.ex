@@ -1,3 +1,40 @@
+defmodule Ket.Ops.Legal.FactChange do
+  @moduledoc false
+  require OpenApiSpex
+  alias Ket.Ops.Legal.Common
+  alias OpenApiSpex.Schema
+
+  OpenApiSpex.schema(%{
+    title: "LegalFactChange",
+    type: :object,
+    properties: %{
+      section: Common.string("the generated.* section, e.g. subprocessors"),
+      item: Common.string("the entry, e.g. a subprocessor's category and name"),
+      change: Common.string("", %{enum: ~w(added removed changed)}),
+      before: %Schema{type: :object, nullable: true, additionalProperties: true},
+      after: %Schema{type: :object, nullable: true, additionalProperties: true}
+    }
+  })
+
+  @doc false
+  def example do
+    %{
+      section: "subprocessors",
+      item: "ai_provider: OpenAI (api.openai.com)",
+      change: "added",
+      before: nil,
+      after: %{
+        category: "ai_provider",
+        name: "OpenAI",
+        host: "api.openai.com",
+        purpose: "AI requests",
+        data: "prompts and completions",
+        location: "us"
+      }
+    }
+  end
+end
+
 defmodule Ket.Ops.Legal.DocumentItem do
   @moduledoc false
   require OpenApiSpex
@@ -57,7 +94,7 @@ end
 defmodule Ket.Ops.Legal.DocumentsList do
   @moduledoc "Op `legal_documents.list` (22 §18)."
 
-  alias Ket.Legal.Documents
+  alias Ket.Legal.{Documents, Publishing}
   alias Ket.Ops.Legal.Common
   alias Ket.Ops.Page
 
@@ -133,7 +170,17 @@ defmodule Ket.Ops.Legal.DocumentsList do
 
     with {:ok, {rows, next}} <- Documents.list(pid, filters, Page.opts(input)) do
       names = Common.party_names(pid, rows)
-      {:ok, %{documents: Enum.map(rows, &Common.document(&1, names[&1.party_id])), next: next}}
+      now = Publishing.facts(opts[:target].org_id, pid, rows)
+
+      view = fn d ->
+        Common.document(
+          d,
+          names[d.party_id],
+          d.published_version && Publishing.stale(d, now) != []
+        )
+      end
+
+      {:ok, %{documents: Enum.map(rows, view), next: next}}
     end
   end
 end
@@ -141,7 +188,7 @@ end
 defmodule Ket.Ops.Legal.DocumentsGet do
   @moduledoc "Op `legal_documents.get` (22 §18)."
 
-  alias Ket.Legal.{Documents, Markdown}
+  alias Ket.Legal.{Documents, Markdown, Publishing}
   alias Ket.Ops.Legal.Common
 
   defmodule Input do
@@ -165,7 +212,7 @@ defmodule Ket.Ops.Legal.DocumentsGet do
   defmodule Output do
     @moduledoc false
     require OpenApiSpex
-    alias Ket.Ops.Legal.{Common, DocumentItem, DocumentVersionItem}
+    alias Ket.Ops.Legal.{Common, DocumentItem, DocumentVersionItem, FactChange}
     alias OpenApiSpex.Schema
 
     OpenApiSpex.schema(%{
@@ -177,6 +224,12 @@ defmodule Ket.Ops.Legal.DocumentsGet do
         markdown: Common.nullable("the text; null for an upload or before the first render"),
         html: Common.nullable("the text as safe HTML"),
         fields: Common.fields_schema(),
+        facts_changes: %Schema{
+          type: :array,
+          items: FactChange,
+          description:
+            "what the install does differently since the published version was rendered, in the parts its text prints"
+        },
         masked: %Schema{
           type: :boolean,
           description: "the party's people are replaced by ••• : the caller lacks `pii:read`"
@@ -191,7 +244,8 @@ defmodule Ket.Ops.Legal.DocumentsGet do
     description: """
     Returns a legal document with one version of it (the current one by default): its text as Markdown and safe HTML,
     the SHA-256 of its PDF and the boxes of its signature tags. version is null before the first render
-    (legal_documents.render). Without pii:read the names and emails of the party's people read as •••. The PDF itself
+    (legal_documents.render). facts_changes lists what the install does differently since the published version was
+    rendered. Without pii:read the names and emails of the party's people read as •••. The PDF itself
     comes from legal_documents.download.
     """,
     permission: "legal:read",
@@ -211,6 +265,7 @@ defmodule Ket.Ops.Legal.DocumentsGet do
           markdown: "# Data Processing Agreement\n\nBetween Acme Ltd and Example GmbH…",
           html: "<h1>Data Processing Agreement</h1>\n<p>Between Acme Ltd and Example GmbH…</p>\n",
           fields: [Common.field_example()],
+          facts_changes: [],
           masked: false
         },
         note: "its current version"
@@ -224,14 +279,17 @@ defmodule Ket.Ops.Legal.DocumentsGet do
     with {:ok, d} <- Documents.get(opts[:target].project_id, input.id),
          {:ok, v} <- version(d, input.version) do
       md = v && Documents.markdown(v, mask?)
+      stale = Publishing.stale(d, Publishing.facts(opts[:target].org_id, d.project_id, [d]))
+      names = Common.party_names(d.project_id, [d])
 
       {:ok,
        %{
-         document: Common.document_view(d),
+         document: Common.document(d, names[d.party_id], d.published_version && stale != []),
          version: Common.version(v),
          markdown: md,
          html: md && md |> Markdown.blocks() |> Markdown.html(),
          fields: if(v, do: v.fields, else: []),
+         facts_changes: stale,
          masked: mask? and v != nil and Documents.personal?(v)
        }}
     end
@@ -307,43 +365,6 @@ defmodule Ket.Ops.Legal.DocumentsVersions do
     with {:ok, d} <- Documents.get(opts[:target].project_id, input.id),
          {:ok, {rows, next}} <- Documents.versions(d, limit: input.limit, after: input.after),
          do: {:ok, %{versions: Enum.map(rows, &Common.version/1), next: next}}
-  end
-end
-
-defmodule Ket.Ops.Legal.FactChange do
-  @moduledoc false
-  require OpenApiSpex
-  alias Ket.Ops.Legal.Common
-  alias OpenApiSpex.Schema
-
-  OpenApiSpex.schema(%{
-    title: "LegalFactChange",
-    type: :object,
-    properties: %{
-      section: Common.string("the generated.* section, e.g. subprocessors"),
-      item: Common.string("the entry, e.g. a subprocessor's category and name"),
-      change: Common.string("", %{enum: ~w(added removed changed)}),
-      before: %Schema{type: :object, nullable: true, additionalProperties: true},
-      after: %Schema{type: :object, nullable: true, additionalProperties: true}
-    }
-  })
-
-  @doc false
-  def example do
-    %{
-      section: "subprocessors",
-      item: "ai_provider: OpenAI (api.openai.com)",
-      change: "added",
-      before: nil,
-      after: %{
-        category: "ai_provider",
-        name: "OpenAI",
-        host: "api.openai.com",
-        purpose: "AI requests",
-        data: "prompts and completions",
-        location: "us"
-      }
-    }
   end
 end
 
@@ -789,9 +810,10 @@ defmodule Ket.Ops.Legal.DocumentsUpdate do
     name: "legal_documents.update",
     summary: "Change a legal document",
     description: """
-    Changes a document that is still draft or ready: title, party, vars (merged), locale, dates, reminder, tags, or
+    Changes a document that is draft, ready or published: title, party, vars (merged), locale, dates, reminder, tags, or
     update_template to move it to the template's current version (compare with legal_templates.diff). A change that
-    touches the text makes it a draft again: render it to get the next version. Earlier versions stay.
+    touches the text makes it a draft again: render it to get the next version. Earlier versions stay, and a
+    published document's address keeps showing the published version.
     """,
     permission: "legal:write",
     scope: :project,
@@ -1085,7 +1107,7 @@ defmodule Ket.Ops.Legal.DocumentsArchive do
     summary: "Archive a legal document",
     description:
       "Takes a legal document out of the lists and stops its reminder. Its versions and PDFs are kept and can still be " <>
-        "read and downloaded. Refused while it is out for signature.",
+        "read and downloaded. Refused while it is out for signature or public (legal_documents.unpublish).",
     permission: "legal:write",
     scope: :project,
     input: Input,

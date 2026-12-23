@@ -46,7 +46,7 @@ defmodule Ket.DataRequests.Mail do
     with true <- may?(f, s, kind, first?),
          {:ok, to} <- Submissions.contact(s) do
       vars = Map.merge(vars(f, s, kind, first?), extra)
-      send_mail(f, s, kind, to, render(f, s, kind, vars))
+      send_mail(f.env_id, "#{s.id}-#{kind}", to, render(f, s, kind, vars))
     else
       _ -> :ok
     end
@@ -153,14 +153,23 @@ defmodule Ket.DataRequests.Mail do
     end)
   end
 
-  defp send_mail(f, s, kind, to, m) do
-    case Connections.default_of(f.env_id, "email") do
+  @doc """
+  Sends the text `m` (`%{subject, text}`) to one address the way this environment sends email; `ref` names the
+  message to the provider. The answers of `deliver/5`.
+  """
+  @spec send_text(String.t(), String.t(), String.t(), map()) ::
+          :ok | {:cancel, String.t()} | {:error, String.t()}
+  def send_text(env_id, ref, to, m),
+    do: send_mail(env_id, ref, to, Map.put(m, :html, html(m.text)))
+
+  defp send_mail(env_id, ref, to, m) do
+    case Connections.default_of(env_id, "email") do
       nil ->
         plain(to, m)
 
       c ->
         msg = %{
-          "delivery_id" => "#{s.id}-#{kind}",
+          "delivery_id" => ref,
           "to" => %{"email" => to},
           "subject" => m.subject,
           "html" => m.html,

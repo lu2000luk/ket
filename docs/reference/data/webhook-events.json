@@ -3881,6 +3881,7 @@
         "party_id": "lgp_01h455vb4pex5vsknk084sn02q",
         "project_id": "prj_01h455vb4pex5vsknk084sn02q",
         "renewal_days": 60,
+        "slug": null,
         "status": "ready",
         "title": "Data Processing Agreement",
         "type": "dpa"
@@ -3908,6 +3909,9 @@
           "renewal_days": {
             "type": "integer"
           },
+          "slug": {
+            "type": "null"
+          },
           "status": {
             "type": "string"
           },
@@ -3923,6 +3927,201 @@
       "scope": "org",
       "subscribable": true,
       "type": "legal_document.expiring"
+    },
+    {
+      "description": "The install does something else than the published document says, found by the daily check: `changes` lists the entries, `draft_version` the version rendered for a sub-processor document (null: none). Sent once per change.",
+      "example": {
+        "changes": [
+          {
+            "change": "added",
+            "item": "ai_provider: OpenAI (api.openai.com)",
+            "section": "subprocessors"
+          }
+        ],
+        "draft_version": 3,
+        "effective_at": null,
+        "expires_at": null,
+        "id": "lgd_01h455vb4pex5vsknk084sn02q",
+        "number": "SUB-2026-0001",
+        "party_id": null,
+        "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+        "published_version": 2,
+        "renewal_days": null,
+        "slug": "subprocessors",
+        "status": "published",
+        "title": "Sub-processors",
+        "type": "subprocessors"
+      },
+      "schema": {
+        "properties": {
+          "changes": {
+            "items": {
+              "properties": {
+                "change": {
+                  "type": "string"
+                },
+                "item": {
+                  "type": "string"
+                },
+                "section": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "draft_version": {
+            "type": "integer"
+          },
+          "effective_at": {
+            "type": "null"
+          },
+          "expires_at": {
+            "type": "null"
+          },
+          "id": {
+            "type": "string"
+          },
+          "number": {
+            "type": "string"
+          },
+          "party_id": {
+            "type": "null"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "published_version": {
+            "type": "integer"
+          },
+          "renewal_days": {
+            "type": "null"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "org",
+      "subscribable": true,
+      "type": "legal_document.facts_changed"
+    },
+    {
+      "description": "A version of a policy or record went public at `url`. An earlier version stays readable there under `/v/<n>`.",
+      "example": {
+        "effective_at": null,
+        "expires_at": null,
+        "id": "lgd_01h455vb4pex5vsknk084sn02q",
+        "number": "SUB-2026-0001",
+        "party_id": null,
+        "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+        "renewal_days": null,
+        "slug": "subprocessors",
+        "status": "published",
+        "title": "Sub-processors",
+        "type": "subprocessors",
+        "url": "https://ket.example.com/p/v1/legal/acme/app/subprocessors",
+        "version": 2
+      },
+      "schema": {
+        "properties": {
+          "effective_at": {
+            "type": "null"
+          },
+          "expires_at": {
+            "type": "null"
+          },
+          "id": {
+            "type": "string"
+          },
+          "number": {
+            "type": "string"
+          },
+          "party_id": {
+            "type": "null"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "renewal_days": {
+            "type": "null"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "org",
+      "subscribable": true,
+      "type": "legal_document.published"
+    },
+    {
+      "description": "Somebody objected to an announced sub-processor change. The text and the sender are read with `legal_requests.get`.",
+      "example": {
+        "document_id": "lgd_01h455vb4pex5vsknk084sn02q",
+        "document_version": 3,
+        "id": "lrq_01h455vb4pex5vsknk084sn02q",
+        "party_id": "lgp_01h455vb4pex5vsknk084sn02q",
+        "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+        "status": "needs_review",
+        "type": "objection"
+      },
+      "schema": {
+        "properties": {
+          "document_id": {
+            "type": "string"
+          },
+          "document_version": {
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "party_id": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "org",
+      "subscribable": true,
+      "type": "legal_request.received"
     },
     {
       "description": "Not sent yet (no Op emits it in this version). A member joined the org or one of its projects (invite accepted, SCIM or SSO provisioning); `role` is the granted role, `project_id` null for an org-level membership.",
@@ -4906,6 +5105,63 @@
       "scope": "org",
       "subscribable": true,
       "type": "sso.connection_changed"
+    },
+    {
+      "description": "A change of the sub-processors was published and announced; it takes effect on `effective_at`.",
+      "example": {
+        "changes": [
+          {
+            "change": "added",
+            "name": "OpenAI"
+          }
+        ],
+        "document_id": "lgd_01h455vb4pex5vsknk084sn02q",
+        "effective_at": "2027-01-22",
+        "number": "SUB-2026-0001",
+        "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+        "url": "https://ket.example.com/p/v1/legal/acme/app/subprocessors",
+        "version": 3
+      },
+      "schema": {
+        "properties": {
+          "changes": {
+            "items": {
+              "properties": {
+                "change": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "document_id": {
+            "type": "string"
+          },
+          "effective_at": {
+            "type": "string"
+          },
+          "number": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "org",
+      "subscribable": true,
+      "type": "subprocessors.changed"
     },
     {
       "description": "Sent by webhooks.test only; every endpoint receives it regardless of its events.",
