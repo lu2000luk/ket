@@ -3,6 +3,7 @@
 import { Dialog as CommandDialogPrimitive } from "@base-ui/react/dialog";
 import { SearchIcon } from "lucide-react";
 import type * as React from "react";
+import { useReturnFocus } from "@/components/ui/return-focus";
 import { cn } from "@/lib/utils";
 import {
   Autocomplete,
@@ -78,6 +79,7 @@ export function CommandDialogPopup({
   portalProps?: CommandDialogPrimitive.Portal.Props;
   backdropClassName?: string;
 }): React.ReactElement {
+  const { mark, ...focus } = useReturnFocus();
   return (
     <CommandDialogPortal {...portalProps}>
       <CommandDialogBackdrop className={backdropClassName} />
@@ -88,8 +90,10 @@ export function CommandDialogPopup({
             className,
           )}
           data-slot="command-dialog-popup"
+          {...focus}
           {...props}
         >
+          {mark}
           {children}
         </CommandDialogPrimitive.Popup>
       </CommandDialogViewport>

@@ -8,6 +8,7 @@ import type React from "react";
 import { useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { DialogBackdrop } from "@/components/ui/dialog";
+import { useReturnFocus } from "@/components/ui/return-focus";
 import { cn } from "@/lib/utils";
 
 export const Sheet: typeof DialogPrimitive.Root = DialogPrimitive.Root;
@@ -35,6 +36,7 @@ export function SheetPopup({
   size?: "sm" | "md" | "lg";
   showCloseButton?: boolean;
 }): React.ReactElement {
+  const { mark, ...focus } = useReturnFocus();
   return (
     <DialogPrimitive.Portal>
       <DialogBackdrop />
@@ -50,8 +52,10 @@ export function SheetPopup({
           size && { sm: "[--sheet-w:480px]", md: "[--sheet-w:560px]", lg: "[--sheet-w:720px]" }[size],
           className,
         )}
+        {...focus}
         {...props}
       >
+        {mark}
         {children}
         {showCloseButton && (
           <DialogPrimitive.Close

@@ -7,6 +7,7 @@ import { XIcon } from "lucide-react";
 import type React from "react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { useReturnFocus } from "@/components/ui/return-focus";
 import { ScrollArea } from "@/components/ui/scroll-area";
 
 export const DialogCreateHandle: typeof DialogPrimitive.createHandle =
@@ -78,6 +79,7 @@ export function DialogPopup({
   closeProps?: DialogPrimitive.Close.Props;
   portalProps?: DialogPrimitive.Portal.Props;
 }): React.ReactElement {
+  const { mark, ...focus } = useReturnFocus();
   return (
     <DialogPortal {...portalProps}>
       <DialogBackdrop />
@@ -96,8 +98,10 @@ export function DialogPopup({
             className,
           )}
           data-slot="dialog-popup"
+          {...focus}
           {...props}
         >
+          {mark}
           {children}
           {showCloseButton && (
             <DialogPrimitive.Close

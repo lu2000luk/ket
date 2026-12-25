@@ -2,6 +2,7 @@
 
 import { AlertDialog as AlertDialogPrimitive } from "@base-ui/react/alert-dialog";
 import type React from "react";
+import { useReturnFocus } from "@/components/ui/return-focus";
 import { cn } from "@/lib/utils";
 
 export const AlertDialogCreateHandle: typeof AlertDialogPrimitive.createHandle =
@@ -57,11 +58,13 @@ export function AlertDialogPopup({
   className,
   bottomStickOnMobile = true,
   portalProps,
+  children,
   ...props
 }: AlertDialogPrimitive.Popup.Props & {
   bottomStickOnMobile?: boolean;
   portalProps?: AlertDialogPrimitive.Portal.Props;
 }): React.ReactElement {
+  const { mark, ...focus } = useReturnFocus();
   return (
     <AlertDialogPortal {...portalProps}>
       <AlertDialogBackdrop />
@@ -79,8 +82,12 @@ export function AlertDialogPopup({
             className,
           )}
           data-slot="alert-dialog-popup"
+          {...focus}
           {...props}
-        />
+        >
+          {mark}
+          {children}
+        </AlertDialogPrimitive.Popup>
       </AlertDialogViewport>
     </AlertDialogPortal>
   );
