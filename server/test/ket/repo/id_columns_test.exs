@@ -1,5 +1,5 @@
 defmodule Ket.Repo.IDColumnsTest do
-  # `Ket.ID.Type` reads and writes 16 raw bytes: SQLite takes them in a text column too, Postgres refuses the first query
+  # `Ket.ID.Type` reads and writes 16 raw bytes: SQLite takes them in a text column, Postgres refuses the first query
   use Ket.RepoCase, async: false
 
   # loads every module: slow on a cold, busy machine
