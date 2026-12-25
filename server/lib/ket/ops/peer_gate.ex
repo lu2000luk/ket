@@ -185,7 +185,7 @@ defmodule Ket.Ops.PeerGate do
     alert_settings approval_requests artifact_sources artifacts cap channels config_vars connector_settings connectors deploy_requests
     cloudflare cloudflare_crons cloudflare_destinations cloudflare_logpush cloudflare_tail cloudflare_usage
     cloudflare_workers cloudflare_zones environments forge_pull_requests forges forward_rules git git_blobs git_branches git_commits git_refs git_remotes git_repos git_source git_trees
-    grafana_dashboards incoming_webhooks integration_runs integrations krm krm_config krm_profiles krm_runtimes
+    grafana_dashboards incoming_webhooks integration_runs integrations krm krm_config krm_downloads krm_profiles krm_runtimes
     krm_settings layers links mcp_settings messaging_settings metrics orgs projects railway_deployments railway_edge_settings
     railway_replicas railway_services railway_tracing railway_usage registries release_sources revenue_settings revenue_sources
     script_breakers script_cache script_deployments script_egress script_handlers script_runtime script_schedules
