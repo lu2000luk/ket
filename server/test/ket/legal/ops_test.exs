@@ -546,6 +546,18 @@ defmodule Ket.Legal.OpsTest do
       assert %{status: "draft", current_version: 0} = Repo.get!(Document, id)
       assert count(DocumentVersion) == 0
       refute File.exists?(Path.join(c.root, built.pdf_key))
+
+      # an exception deletes the file too
+      {:ok, built} =
+        Legal.Documents.build(Repo.get!(Document, id), %{org_id: c.org.id, project_id: c.p})
+
+      assert File.exists?(Path.join(c.root, built.pdf_key))
+
+      assert_raise RuntimeError, "commit failed", fn ->
+        Legal.Documents.or_discard(built, fn -> raise "commit failed" end)
+      end
+
+      refute File.exists?(Path.join(c.root, built.pdf_key))
     end
 
     test "a new template version reaches a document only when asked", c do

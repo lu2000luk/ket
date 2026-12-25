@@ -478,13 +478,28 @@ defmodule Ket.Legal.Documents do
     end
   end
 
-  @doc "The result of `fun`; when it is an error, the uploaded PDF of `built` (or nil) is deleted: no row names it."
+  @doc """
+  The result of `fun`; when it is an error or `fun` raises, the uploaded PDF of `built` (or nil) is deleted. After an
+  exception only when no row names it: a commit whose answer got lost may have saved the version.
+  """
   @spec or_discard(map() | nil, (-> result)) :: result
         when result: {:ok, term()} | {:error, term()}
   def or_discard(built, fun) do
     result = fun.()
     if built && match?({:error, _}, result), do: Storage.delete(built.pdf_key)
     result
+  rescue
+    e ->
+      # inside a transaction the exception undoes the row
+      if built && (Repo.in_transaction?() or unsaved?(built.id)), do: Storage.delete(built.pdf_key)
+      reraise e, __STACKTRACE__
+  end
+
+  # false when the database cannot tell: an orphaned file is better than a lost one
+  defp unsaved?(id) do
+    not Repo.exists?(from(v in DocumentVersion, where: v.id == ^id))
+  rescue
+    _ -> false
   end
 
   @doc "Makes a `store/3`d build the next version of `d` and the document `ready`. Call it in a write transaction."
