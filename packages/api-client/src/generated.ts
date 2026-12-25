@@ -10069,9 +10069,11 @@ export interface Schemas {
     versions?: Array<Schemas["KrmConfigVersion"]>;
   };
   KrmDownloadsListOutput: {
+    /** one entry per binary, empty when this Ket has none */
     downloads: Array<{
       /** ends in -gpu for the NVIDIA builds */
       arch?: string;
+      /** linux, macos, windows or freebsd */
       os?: string;
       /** SHA-256 checksum of the binary, in hex */
       sha256?: string;

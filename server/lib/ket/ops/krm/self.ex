@@ -596,10 +596,11 @@ defmodule Ket.Ops.Krm.DownloadsList do
         public: %Schema{type: :boolean, description: "whether a download needs no key"},
         downloads: %Schema{
           type: :array,
+          description: "one entry per binary, empty when this Ket has none",
           items: %Schema{
             type: :object,
             properties: %{
-              os: %Schema{type: :string},
+              os: %Schema{type: :string, description: "linux, macos, windows or freebsd"},
               arch: %Schema{type: :string, description: "ends in -gpu for the NVIDIA builds"},
               version: %Schema{
                 type: :string,

@@ -195334,6 +195334,7 @@
       "outputSchema": {
         "properties": {
           "downloads": {
+            "description": "one entry per binary, empty when this Ket has none",
             "items": {
               "properties": {
                 "arch": {
@@ -195344,6 +195345,7 @@
                   ]
                 },
                 "os": {
+                  "description": "linux, macos, windows or freebsd",
                   "type": [
                     "string",
                     "null"

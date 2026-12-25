@@ -44852,6 +44852,7 @@
       "KrmDownloadsListOutput": {
         "properties": {
           "downloads": {
+            "description": "one entry per binary, empty when this Ket has none",
             "items": {
               "properties": {
                 "arch": {
@@ -44861,6 +44862,7 @@
                   "x-validate": null
                 },
                 "os": {
+                  "description": "linux, macos, windows or freebsd",
                   "type": "string",
                   "x-struct": null,
                   "x-validate": null
