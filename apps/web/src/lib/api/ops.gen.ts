@@ -815,6 +815,7 @@ export const OPS = {
   "krm_config.update": ["PATCH", "/environments/{env_id}/krm-monitors/{monitor}/config", "Change a KRM monitor's own config overrides"],
   "krm_config.validate": ["POST", "/environments/{env_id}/krm-config/validate", "Validate a KRM config"],
   "krm_config.versions": ["GET", "/environments/{env_id}/krm-monitors/{monitor}/config/versions", "List a KRM monitor's config versions"],
+  "krm_downloads.list": ["GET", "/environments/{env_id}/krm-downloads", "List the KRM binaries this Ket serves"],
   "krm_enrollment.create": ["POST", "/environments/{env_id}/krm-enrollment-keys", "Create a KRM enrollment key"],
   "krm_enrollment.list": ["GET", "/environments/{env_id}/krm-enrollment-keys", "List KRM enrollment keys"],
   "krm_enrollment.revoke": ["DELETE", "/environments/{env_id}/krm-enrollment-keys/{key_id}", "Revoke a KRM enrollment key"],

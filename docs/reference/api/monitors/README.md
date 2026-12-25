@@ -22,6 +22,7 @@
 | [`krm_config.update`](krm_config.update.md) | `PATCH /api/v1/environments/{env_id}/krm-monitors/{monitor}/config` | Change a KRM monitor's own config overrides |
 | [`krm_config.validate`](krm_config.validate.md) | `POST /api/v1/environments/{env_id}/krm-config/validate` | Validate a KRM config |
 | [`krm_config.versions`](krm_config.versions.md) | `GET /api/v1/environments/{env_id}/krm-monitors/{monitor}/config/versions` | List a KRM monitor's config versions |
+| [`krm_downloads.list`](krm_downloads.list.md) | `GET /api/v1/environments/{env_id}/krm-downloads` | List the KRM binaries this Ket serves |
 | [`krm_enrollment.create`](krm_enrollment.create.md) | `POST /api/v1/environments/{env_id}/krm-enrollment-keys` | Create a KRM enrollment key |
 | [`krm_enrollment.list`](krm_enrollment.list.md) | `GET /api/v1/environments/{env_id}/krm-enrollment-keys` | List KRM enrollment keys |
 | [`krm_enrollment.revoke`](krm_enrollment.revoke.md) | `DELETE /api/v1/environments/{env_id}/krm-enrollment-keys/{key_id}` | Revoke a KRM enrollment key |

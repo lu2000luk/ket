@@ -22,6 +22,7 @@ POST /api/v1/environments/{env_id}/krm-monitors/{monitor}/install-commands
 Copyable commands that install the KRM agent for one monitor (`krm_` id or name): a service install per
 platform (linux, macos, freebsd on x86_64/aarch64 with curl + sha256 check + `krm service install`; windows in
 elevated PowerShell), the docker one-liner, Helm values and a manual krm.toml. Narrow with os, arch, method.
+`note` says what a command still needs, e.g. when this Ket has no binary for that system (krm_downloads.list).
 The token shows as `<TOKEN>`; mint_token: true (monitors:admin, humans only) mints a new monitor token, embeds
 it and returns it once. endpoint defaults to this Ket's public URL.
 
@@ -56,8 +57,9 @@ Response `200`:
   "commands": [
     {
       "arch": null,
-      "command": "docker run -d --name ket-krm --restart unless-stopped -e KRM_NAME=web-1 -e KRM_ENDPOINT=https://ket.example.com -e KRM_TOKEN=<TOKEN> ket-krm:1.4.0",
+      "command": "docker run -d --name ket-krm --restart unless-stopped -e KRM_NAME=web-1 -e KRM_ENDPOINT=https://ket.example.com -e KRM_TOKEN=<TOKEN> ghcr.io/acme/ket-krm:1.4.0",
       "method": "docker",
+      "note": null,
       "os": "linux"
     }
   ],

@@ -195304,6 +195304,105 @@
     {
       "_meta": {
         "io.ket/core": false,
+        "io.ket/op": "krm_downloads.list",
+        "io.ket/permission": "monitors:read",
+        "io.ket/risk": "read",
+        "io.ket/toolset": "monitors"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "List the KRM binaries this Ket serves"
+      },
+      "description": "List the KRM binaries this Ket serves.\n\nThe KRM binaries in KET_KRM_DIST_DIR (at most nine: linux, macos, windows and freebsd, and the linux GPU builds):\nversion, size, SHA-256 and download URL. Empty when the Ket image was built without KRM. A download needs no key\nwhile `public` is true (krm_instance_settings.update); otherwise it takes a monitor token or an enrollment key as\na Bearer token.\n\nRisk: read. Permission: monitors:read.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "env_id": {
+            "description": "Environment id (`env_...`)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "env_id"
+        ],
+        "type": "object"
+      },
+      "name": "krm_downloads_list",
+      "outputSchema": {
+        "properties": {
+          "downloads": {
+            "items": {
+              "properties": {
+                "arch": {
+                  "description": "ends in -gpu for the NVIDIA builds",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "os": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "sha256": {
+                  "description": "SHA-256 checksum of the binary, in hex",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "size": {
+                  "description": "bytes",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "url": {
+                  "description": "the binary; its checksum is at …/sha256",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "version": {
+                  "description": "null when the folder has no SHA256SUMS",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "public": {
+            "description": "whether a download needs no key",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "List the KRM binaries this Ket serves"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
         "io.ket/op": "krm_enrollment.list",
         "io.ket/permission": "monitors:admin",
         "io.ket/risk": "read",
@@ -198542,7 +198641,7 @@
         "readOnlyHint": false,
         "title": "Get the install commands of a KRM monitor"
       },
-      "description": "Get the install commands of a KRM monitor.\n\nCopyable commands that install the KRM agent for one monitor (`krm_` id or name): a service install per\nplatform (linux, macos, freebsd on x86_64/aarch64 with curl + sha256 check + `krm service install`; windows in\nelevated PowerShell), the docker one-liner, Helm values and a manual krm.toml. Narrow with os, arch, method.\nThe token shows as `<TOKEN>`; mint_token: true (monitors:admin, humans only) mints a new monitor token, embeds\nit and returns it once. endpoint defaults to this Ket's public URL.\n\nRisk: write. Permission: monitors:read.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"method\":\"docker\",\"monitor\":\"web-1\"}",
+      "description": "Get the install commands of a KRM monitor.\n\nCopyable commands that install the KRM agent for one monitor (`krm_` id or name): a service install per\nplatform (linux, macos, freebsd on x86_64/aarch64 with curl + sha256 check + `krm service install`; windows in\nelevated PowerShell), the docker one-liner, Helm values and a manual krm.toml. Narrow with os, arch, method.\n`note` says what a command still needs, e.g. when this Ket has no binary for that system (krm_downloads.list).\nThe token shows as `<TOKEN>`; mint_token: true (monitors:admin, humans only) mints a new monitor token, embeds\nit and returns it once. endpoint defaults to this Ket's public URL.\n\nRisk: write. Permission: monitors:read.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"method\":\"docker\",\"monitor\":\"web-1\"}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -198614,6 +198713,13 @@
                   ]
                 },
                 "method": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "note": {
+                  "description": "what the command still needs, e.g. this Ket has no binary for that system",
                   "type": [
                     "string",
                     "null"

@@ -31,7 +31,7 @@ Ops are MCP tools: see the [MCP reference](../mcp/README.md). The machine-readab
 | [legal](legal/README.md) | 75 |  |
 | [messaging](messaging/README.md) | 117 |  |
 | [meta](meta/README.md) | 7 |  |
-| [monitors](monitors/README.md) | 67 |  |
+| [monitors](monitors/README.md) | 68 |  |
 | [offers](offers/README.md) | 10 |  |
 | [peering](peering/README.md) | 33 |  |
 | [projects](projects/README.md) | 105 |  |

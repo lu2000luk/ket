@@ -31,7 +31,7 @@ keeps read tools only and `?profile=docs` serves the docs tools only. Usage: [MC
 | [legal](legal.md) | 69 |
 | [messaging](messaging.md) | 117 |
 | [meta](meta.md) | 5 |
-| [monitors](monitors.md) | 60 |
+| [monitors](monitors.md) | 61 |
 | [offers](offers.md) | 10 |
 | [peering](peering.md) | 20 |
 | [projects](projects.md) | 92 |

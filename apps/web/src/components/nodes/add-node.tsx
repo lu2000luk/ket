@@ -230,6 +230,7 @@ export function CommandTabs({ commands }: { commands: Command[] | undefined }) {
               <div key={`${c.method}-${c.os}-${c.arch}`} className="flex flex-col gap-1.5">
                 {c.arch && <span className="text-meta text-muted-foreground">{c.arch}</span>}
                 <CodeBlock value={c.command ?? ""} label={`${PLATFORM_LABEL[p]} ${c.arch ?? ""}`} />
+                {c.note && <p className="text-meta text-muted-foreground">{c.note}</p>}
               </div>
             ))
           )}

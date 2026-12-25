@@ -136,6 +136,14 @@ List a KRM monitor's config versions. Permission `monitors:read`, risk read (rea
 | `limit` | integer |  | page size (default 50) |
 | `monitor` | string | yes | the monitor: `krm_` id or name |
 
+### `krm_downloads_list`
+
+List the KRM binaries this Ket serves. Permission `monitors:read`, risk read (read-only, idempotent) · REST: [`krm_downloads.list`](../api/monitors/krm_downloads.list.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `env_id` | string | yes | Environment id (`env_...`) |
+
 ### `krm_enrollment_list`
 
 List KRM enrollment keys. Permission `monitors:admin`, risk read (read-only, idempotent) · REST: [`krm_enrollment.list`](../api/monitors/krm_enrollment.list.md).

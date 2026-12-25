@@ -570,3 +570,101 @@ defmodule Ket.Ops.Krm.InstanceSettingsUpdate do
     end
   end
 end
+
+defmodule Ket.Ops.Krm.DownloadsList do
+  @moduledoc "Op `krm_downloads.list` (26 §11.4)."
+  alias Ket.Krm.Downloads
+  alias Ket.Ops.Krm.Schemas
+  alias Ket.Ops.Proposals
+  alias OpenApiSpex.Schema
+
+  defmodule Input do
+    @moduledoc false
+    require OpenApiSpex
+    alias Ket.Ops.Krm.Schemas
+    OpenApiSpex.schema(Schemas.input("KrmDownloadsListInput", %{}))
+  end
+
+  defmodule Output do
+    @moduledoc false
+    require OpenApiSpex
+
+    OpenApiSpex.schema(%{
+      title: "KrmDownloadsListOutput",
+      type: :object,
+      properties: %{
+        public: %Schema{type: :boolean, description: "whether a download needs no key"},
+        downloads: %Schema{
+          type: :array,
+          items: %Schema{
+            type: :object,
+            properties: %{
+              os: %Schema{type: :string},
+              arch: %Schema{type: :string, description: "ends in -gpu for the NVIDIA builds"},
+              version: %Schema{
+                type: :string,
+                nullable: true,
+                description: "null when the folder has no SHA256SUMS"
+              },
+              size: %Schema{type: :integer, description: "bytes"},
+              sha256: %Schema{
+                type: :string,
+                description: "SHA-256 checksum of the binary, in hex"
+              },
+              url: %Schema{type: :string, description: "the binary; its checksum is at …/sha256"}
+            }
+          }
+        }
+      },
+      required: [:public, :downloads]
+    })
+  end
+
+  use Ket.Op,
+    name: "krm_downloads.list",
+    summary: "List the KRM binaries this Ket serves",
+    description: """
+    The KRM binaries in KET_KRM_DIST_DIR (at most nine: linux, macos, windows and freebsd, and the linux GPU builds):
+    version, size, SHA-256 and download URL. Empty when the Ket image was built without KRM. A download needs no key
+    while `public` is true (krm_instance_settings.update); otherwise it takes a monitor token or an enrollment key as
+    a Bearer token.
+    """,
+    permission: "monitors:read",
+    scope: :environment,
+    input: Input,
+    output: Output,
+    http: {:get, "/api/v1/environments/:env_id/krm-downloads"},
+    risk: :read,
+    toolset: :monitors,
+    examples: [
+      %{
+        input: %{env_id: Schemas.ids().env_id},
+        output: %{
+          public: true,
+          downloads: [
+            %{
+              os: "linux",
+              arch: "x86_64",
+              version: "1.4.0",
+              size: 7_340_032,
+              sha256: "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+              url: "https://ket.example.com/krm/v1/download/linux/x86_64"
+            }
+          ]
+        },
+        note: "a Ket with one binary"
+      }
+    ]
+
+  @impl true
+  def run(_actor, _input, _opts) do
+    downloads =
+      for d <- Downloads.list() do
+        d
+        |> Map.delete(:path)
+        |> Map.put(:url, "#{Proposals.public_base()}/krm/v1/download/#{d.os}/#{d.arch}")
+      end
+
+    {:ok, %{public: Downloads.public?(), downloads: downloads}}
+  end
+end

@@ -247,7 +247,7 @@ jobs:
         with:
           working_directory: deploy/helm
           install_args: node helm
-      - run: mise x -- node check.mjs
+      - run: mise x -- node check.mjs && mise x -- node check-krm.mjs
         working-directory: deploy/helm
 
   # 01 §3.4, 03 §8: the four owner examples in real workerd against mock AI, Redis connector and Discord
@@ -642,6 +642,7 @@ jobs:
           build-args: |
             KRM_VERSION=${{ inputs.krm_version }}
             KRM_RELEASE_URL=${{ github.server_url }}/${{ github.repository }}/releases/download
+            KRM_IMAGE=${{ env.IMAGE }}-krm
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - uses: aquasecurity/trivy-action@v0.36.0
@@ -695,6 +696,7 @@ jobs:
           build-args: |
             KRM_VERSION=${{ inputs.krm_version }}
             KRM_RELEASE_URL=${{ github.server_url }}/${{ github.repository }}/releases/download
+            KRM_IMAGE=${{ env.IMAGE }}-krm
           sbom: true
           provenance: mode=max
           tags: ${{ steps.meta.outputs.tags }}

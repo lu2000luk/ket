@@ -35,6 +35,7 @@ helm install ket deploy/helm/ket -n ket \
 | PodDisruptionBudget, HPA | | per group (`roles.<group>.pdb`, `.hpa`); no HPA for `edge`, whose removed pods would keep unflushed WAL |
 | NetworkPolicy | | HTTP from anywhere, Erlang distribution (EPMD 4369 and `cluster.distPort`) and the admin port within the release |
 | Deployment and Service `<release>-docs` | | `docs.enabled=true`: the docs site image (`<image.repository>-docs`); the Ingress sends `/docs` to it and Ket gets `KET_DOCS_UPSTREAM` |
+| DaemonSet `<release>-krm` | | `krm.daemonset.enabled=true`: the node agent on every node (`<image.repository>-krm`), enrolled with the key in `krm.daemonset.enrollmentKeySecret` |
 | ServiceMonitor, PrometheusRule, dashboards | | `monitoring.*`; the rules and dashboards come from `files/` (filled by roadmap #125) |
 
 ## Values

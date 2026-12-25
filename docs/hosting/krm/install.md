@@ -16,6 +16,26 @@ underscores, up to 63.
 
 ## 2. Get the binary
 
+**Nodes → Add node** shows a command per system that downloads the binary from your Ket, checks it and installs the
+service. Ket serves the binaries its image was built with:
+
+```sh
+curl -fsSL -o krm "$KET_URL/krm/v1/download/linux/x86_64"
+echo "$(curl -fsSL "$KET_URL/krm/v1/download/linux/x86_64/sha256")  krm" | sha256sum -c -
+```
+
+- [`krm_downloads.list`](../../reference/api/monitors/krm_downloads.list.md) lists what is there: `linux`, `macos`,
+  `windows` and `freebsd` with `x86_64` or `aarch64`, and `linux/x86_64-gpu` and `linux/aarch64-gpu`.
+- An answer of 404 says the image was built without KRM. Put the files of a release into a folder as
+  `<os>-<arch>/krm` (`krm.exe` on Windows) with its `SHA256SUMS`, and name the folder in
+  [`KET_KRM_DIST_DIR`](../../reference/env-vars.md#ket_krm_dist_dir).
+- Downloads need no key. With **Public downloads** off in the instance settings under Nodes they take a monitor token or
+  an enrollment key (`Authorization: Bearer ket_krm_…`), and the shown commands send it.
+- One address can take 60 binaries an hour
+  ([`KET_KRM_DOWNLOADS_PER_HOUR`](../../reference/env-vars.md#ket_krm_downloads_per_hour)).
+
+### From a release
+
 Each KRM version is a GitHub release `krm-v<version>` of the Ket repository with one file per system and a
 `SHA256SUMS`:
 
@@ -105,7 +125,8 @@ docker run -d --name ket-krm --restart unless-stopped --pid host --network host 
   ghcr.io/<owner>/ket-krm:<version>
 ```
 
-`-e KRM_TOKEN` without a value takes it from your shell. The mounts let the agent see the host instead of its own
+[`KET_KRM_IMAGE`](../../reference/env-vars.md#ket_krm_image) sets the image the dashboard shows here. Images built by the
+release workflow have it set. `-e KRM_TOKEN` without a value takes it from your shell. The mounts let the agent see the host instead of its own
 container, and the volume keeps the offline buffer across updates. Leave out the socket mount to skip container
 metrics: whoever controls a process with that socket controls the machine, even when it is mounted read-only.
 
@@ -120,8 +141,7 @@ DaemonSet on:
 kubectl -n ket create secret generic ket-krm-enroll --from-literal=key=<enrollment key>
 helm upgrade ket deploy/helm/ket -n ket --reuse-values \
   --set krm.daemonset.enabled=true \
-  --set krm.daemonset.enrollmentKeySecret=ket-krm-enroll \
-  --set krm.daemonset.image.repository=ghcr.io/<owner>/ket-krm
+  --set krm.daemonset.enrollmentKeySecret=ket-krm-enroll
 ```
 
 | Value under `krm.daemonset` | Default |
@@ -129,7 +149,7 @@ helm upgrade ket deploy/helm/ket -n ket --reuse-values \
 | `enabled` | `false` |
 | `enrollmentKeySecret`, `enrollmentKeySecretKey` | none (required), `key` |
 | `endpoint` | the chart's `publicUrl` |
-| `image.repository`, `image.tag` | `ket-krm`, the chart's app version |
+| `image.repository`, `image.tag` | `<image.repository>-krm`, the chart's app version |
 | `tolerations` | every taint, so control plane nodes report too |
 | `resources`, `nodeSelector`, `priorityClassName`, `podAnnotations`, `env` | see the chart |
 

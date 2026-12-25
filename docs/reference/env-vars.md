@@ -242,6 +242,9 @@ docker compose exec ket /opt/ket/bin/ket-entry doctor
 | <a id="ket_symcache_max_bytes"></a>`KET_SYMCACHE_MAX_BYTES` | integer ≥ 1 | `10737418240` | cap on the symbol caches the symbolizer keeps mapped, bytes (10 GiB) |
 | <a id="ket_krm_bin"></a>`KET_KRM_BIN` | string | `/opt/ket/krm/krm` | the KRM self-monitor: the binary it runs (the image bundles it) and its local socket (default $KET_DATA_DIR/krm/krm.sock); host metrics need the krm-host override (krm-host.yml) |
 | <a id="ket_krm_socket"></a>`KET_KRM_SOCKET` | string |  | the self-monitor's local socket. Example: `/var/lib/ket/krm/krm.sock`. |
+| <a id="ket_krm_dist_dir"></a>`KET_KRM_DIST_DIR` | string | `/opt/ket/krm` | the folder of the KRM binaries Ket serves at /krm/v1/download: &lt;os>-&lt;arch>/krm (krm.exe on Windows) and the release's SHA256SUMS; the image has them when it was built with KRM_VERSION. |
+| <a id="ket_krm_image"></a>`KET_KRM_IMAGE` | string |  | the KRM image in the docker install command of a node, with Ket's version as its tag unless it names one; images built by the release workflow have it set. Example: `ghcr.io/acme/ket-krm`. |
+| <a id="ket_krm_downloads_per_hour"></a>`KET_KRM_DOWNLOADS_PER_HOUR` | integer ≥ 1 | `60` | KRM binaries one client address may download an hour (1..100000) |
 
 ## Scripts runtime
 

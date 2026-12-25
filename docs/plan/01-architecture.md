@@ -1340,6 +1340,7 @@ All env vars, validated at boot by `Ket.Config` (NimbleOptions); invalid config 
 | `KET_MEMORY_PROFILE` | `default` | Later (#279): `small` selects lazy role start, smaller pools and buffers for single-node installs |
 | `KET_OTLP_GRPC_PORT` | — (off) | OTLP gRPC listener (Cowboy, `grpc_server`); OTLP/HTTP is always on the public port under `/otlp/v1/*` (12 §6.2) |
 | `KET_KRM_BIN` / `KET_KRM_DIST_DIR` / `KET_KRM_SOCKET` | `krm` of the image's platform under `/opt/ket/krm/` / `/opt/ket/krm` / `<KET_DATA_DIR>/krm/krm.sock` | the KRM binary the self-monitor runs, the directory of per-platform binaries served at `/krm/v1/download`, and the local UDS listener for the self-monitor (26 §10, §11.4, R-45) |
+| `KET_KRM_IMAGE` / `KET_KRM_DOWNLOADS_PER_HOUR` | — / 60 | the KRM image named in the docker install command (the Ket image is built with it); KRM binaries one client address may download an hour (1..100000) (26 §11.4) |
 | `KET_INGEST_SYNC_HOOK_MAX_MS` | 1000 | how long ingest waits for sync event hooks before the 200 (02 §6.9, 03 §6.3) |
 | `KET_INGEST_REGION_HEADER` / `KET_INGEST_REGION_SUBDIVISION_HEADER` | — | consent region from a trusted proxy's geo header, e.g. `cf-ipcountry` / `cf-region-code` (02 §6.5) |
 | `KET_WAL_FSYNC` | `group` | `group`, `interval_10ms`, `none` (02 §6.9; `none` logs a boot warning: acks are not durable) |

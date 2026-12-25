@@ -567,6 +567,12 @@ defmodule Ket.Ops.Krm.MonitorsInstallCommands do
               command: %Schema{
                 type: :string,
                 description: "copyable; `<TOKEN>` unless a token was minted"
+              },
+              note: %Schema{
+                type: :string,
+                nullable: true,
+                description:
+                  "what the command still needs, e.g. this Ket has no binary for that system"
               }
             }
           }
@@ -588,6 +594,7 @@ defmodule Ket.Ops.Krm.MonitorsInstallCommands do
     Copyable commands that install the KRM agent for one monitor (`krm_` id or name): a service install per
     platform (linux, macos, freebsd on x86_64/aarch64 with curl + sha256 check + `krm service install`; windows in
     elevated PowerShell), the docker one-liner, Helm values and a manual krm.toml. Narrow with os, arch, method.
+    `note` says what a command still needs, e.g. when this Ket has no binary for that system (krm_downloads.list).
     The token shows as `<TOKEN>`; mint_token: true (monitors:admin, humans only) mints a new monitor token, embeds
     it and returns it once. endpoint defaults to this Ket's public URL.
     """,
@@ -611,7 +618,8 @@ defmodule Ket.Ops.Krm.MonitorsInstallCommands do
               arch: nil,
               command:
                 "docker run -d --name ket-krm --restart unless-stopped -e KRM_NAME=web-1 " <>
-                  "-e KRM_ENDPOINT=https://ket.example.com -e KRM_TOKEN=<TOKEN> ket-krm:1.4.0"
+                  "-e KRM_ENDPOINT=https://ket.example.com -e KRM_TOKEN=<TOKEN> ghcr.io/acme/ket-krm:1.4.0",
+              note: nil
             }
           ],
           token: nil,

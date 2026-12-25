@@ -44849,6 +44849,72 @@
         "x-struct": "Elixir.Ket.Ops.Admin.AnalyticsInfo.Output",
         "x-validate": null
       },
+      "KrmDownloadsListOutput": {
+        "properties": {
+          "downloads": {
+            "items": {
+              "properties": {
+                "arch": {
+                  "description": "ends in -gpu for the NVIDIA builds",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "os": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "sha256": {
+                  "description": "SHA-256 checksum of the binary, in hex",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "size": {
+                  "description": "bytes",
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "url": {
+                  "description": "the binary; its checksum is at …/sha256",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "version": {
+                  "description": "null when the folder has no SHA256SUMS",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "public": {
+            "description": "whether a download needs no key",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "public",
+          "downloads"
+        ],
+        "title": "KrmDownloadsListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Krm.DownloadsList.Output",
+        "x-validate": null
+      },
       "AdSpendSourcesVersionsOutput": {
         "properties": {
           "kinds": {
@@ -73424,6 +73490,13 @@
                     "helm",
                     "manual"
                   ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "note": {
+                  "description": "what the command still needs, e.g. this Ket has no binary for that system",
+                  "nullable": true,
                   "type": "string",
                   "x-struct": null,
                   "x-validate": null
@@ -233788,6 +233861,91 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/krm-downloads": {
+      "get": {
+        "callbacks": {},
+        "description": "The KRM binaries in KET_KRM_DIST_DIR (at most nine: linux, macos, windows and freebsd, and the linux GPU builds):\nversion, size, SHA-256 and download URL. Empty when the Ket image was built without KRM. A download needs no key\nwhile `public` is true (krm_instance_settings.update); otherwise it takes a monitor token or an enrollment key as\na Bearer token.\n",
+        "operationId": "krm_downloads.list",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a Ket with one binary",
+                    "value": {
+                      "downloads": [
+                        {
+                          "arch": "x86_64",
+                          "os": "linux",
+                          "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+                          "size": 7340032,
+                          "url": "https://ket.example.com/krm/v1/download/linux/x86_64",
+                          "version": "1.4.0"
+                        }
+                      ],
+                      "public": true
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/KrmDownloadsListOutput"
+                }
+              }
+            },
+            "description": "List the KRM binaries this Ket serves"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List the KRM binaries this Ket serves",
+        "tags": [
+          "monitors"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "a Ket with one binary"
+          }
+        ],
+        "x-ket-permission": "monitors:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/p/v1/legal/{org}/{project}/{slug}/v/{version}": {
       "get": {
         "callbacks": {},
@@ -294271,7 +294429,7 @@
     "/api/v1/environments/{env_id}/krm-monitors/{monitor}/install-commands": {
       "post": {
         "callbacks": {},
-        "description": "Copyable commands that install the KRM agent for one monitor (`krm_` id or name): a service install per\nplatform (linux, macos, freebsd on x86_64/aarch64 with curl + sha256 check + `krm service install`; windows in\nelevated PowerShell), the docker one-liner, Helm values and a manual krm.toml. Narrow with os, arch, method.\nThe token shows as `<TOKEN>`; mint_token: true (monitors:admin, humans only) mints a new monitor token, embeds\nit and returns it once. endpoint defaults to this Ket's public URL.\n",
+        "description": "Copyable commands that install the KRM agent for one monitor (`krm_` id or name): a service install per\nplatform (linux, macos, freebsd on x86_64/aarch64 with curl + sha256 check + `krm service install`; windows in\nelevated PowerShell), the docker one-liner, Helm values and a manual krm.toml. Narrow with os, arch, method.\n`note` says what a command still needs, e.g. when this Ket has no binary for that system (krm_downloads.list).\nThe token shows as `<TOKEN>`; mint_token: true (monitors:admin, humans only) mints a new monitor token, embeds\nit and returns it once. endpoint defaults to this Ket's public URL.\n",
         "operationId": "krm_monitors.install_commands",
         "parameters": [
           {
@@ -294368,8 +294526,9 @@
                       "commands": [
                         {
                           "arch": null,
-                          "command": "docker run -d --name ket-krm --restart unless-stopped -e KRM_NAME=web-1 -e KRM_ENDPOINT=https://ket.example.com -e KRM_TOKEN=<TOKEN> ket-krm:1.4.0",
+                          "command": "docker run -d --name ket-krm --restart unless-stopped -e KRM_NAME=web-1 -e KRM_ENDPOINT=https://ket.example.com -e KRM_TOKEN=<TOKEN> ghcr.io/acme/ket-krm:1.4.0",
                           "method": "docker",
+                          "note": null,
                           "os": "linux"
                         }
                       ],

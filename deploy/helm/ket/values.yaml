@@ -137,6 +137,27 @@ docs:
   tolerations: []
   affinity: {}
 
+# KRM, the node agent, on every node (26 §11.3): off by default; needs a Secret with an enrollment key
+krm:
+  daemonset:
+    enabled: false
+    enrollmentKeySecret: ""
+    enrollmentKeySecretKey: key
+    # empty: publicUrl
+    endpoint: ""
+    image:
+      # empty: image.repository + "-krm" (ghcr.io/<org>/ket-krm)
+      repository: ""
+      # empty: the chart's appVersion (KRM versions follow Ket's)
+      tag: ""
+    # empty: every taint, so control plane nodes report too
+    tolerations: []
+    nodeSelector: {}
+    podAnnotations: {}
+    priorityClassName: ""
+    # extra KRM_ variables
+    env: {}
+
 service:
   type: ClusterIP
   httpPort: 8080

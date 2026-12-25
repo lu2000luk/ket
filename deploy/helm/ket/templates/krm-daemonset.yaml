@@ -6,7 +6,7 @@ KRM on every node (26 §11.3, #550), off by default. Each pod enrolls its node w
   krm.daemonset.enrollmentKeySecret     Secret holding the enrollment key (required when enabled)
   krm.daemonset.enrollmentKeySecretKey  key in that Secret [key]
   krm.daemonset.endpoint                Ket base URL [publicUrl]
-  krm.daemonset.image.repository        [ket-krm; published as ghcr.io/<org>/ket-krm]
+  krm.daemonset.image.repository        [image.repository + "-krm": ghcr.io/<org>/ket-krm]
   krm.daemonset.image.tag               [the chart's appVersion: KRM versions follow Ket's]
   krm.daemonset.resources, nodeSelector, tolerations [every taint], priorityClassName, podAnnotations, env
 The pods use their own app.kubernetes.io/name, so Ket's services, cluster DNS and NetworkPolicy never select them.
@@ -57,7 +57,7 @@ spec:
       {{- end }}
       containers:
         - name: krm
-          image: "{{ $image.repository | default "ket-krm" }}:{{ $image.tag | default .Chart.AppVersion }}"
+          image: "{{ $image.repository | default (printf "%s-krm" .Values.image.repository) }}:{{ $image.tag | default .Chart.AppVersion }}"
           imagePullPolicy: {{ $image.pullPolicy | default "IfNotPresent" }}
           args: ["run"]
           env:

@@ -10,17 +10,19 @@ defmodule KetWeb.Krm do
   | `POST /krm/v1/config/ack` | `krm.config_ack` | scope `config` |
   | `POST /krm/v1/status` | `krm.status_report` | a monitor token |
   | `POST /krm/v1/ingest` | `krm.ingest` | scope `ingest` |
+  | `GET /krm/v1/download/<os>/<arch>` and `…/sha256` | none (`Ket.Krm.Downloads`) | none, or any with `public_downloads` off |
 
   Bodies are JSON (≤ 512 KiB); fields an Op does not know are dropped, so a newer agent keeps working. An ingest
   body is a `krm.v1` Batch (protobuf or JSON, zstd or gzip, ≤ 8 MiB), decoded here by `Ket.Krm.Ingest.decode/3`.
-  The self-monitor's local socket serves the same routes without a token (`call_local/3`, `KetWeb.Krm.Local`, #553).
-  Downloads (`/krm/v1/download`, #550) are not served yet.
+  The self-monitor's local socket serves the same routes but the download without a token (`call_local/3`,
+  `KetWeb.Krm.Local`, #553). A download is limited per client address (`KET_KRM_DOWNLOADS_PER_HOUR`); its token may
+  also be the password of HTTP Basic, the only scheme FreeBSD's `fetch` speaks.
   """
   import Plug.Conn
 
   alias Ket.Error
-  alias Ket.Ingest.Inflight
-  alias Ket.Krm.Ingest
+  alias Ket.Ingest.{Inflight, RateLimit}
+  alias Ket.Krm.{Downloads, Ingest}
   alias KetWeb.{EventsTail, Problem, RequestId}
   alias KetWeb.Plugs.ClientIP
 
@@ -28,6 +30,10 @@ defmodule KetWeb.Krm do
   @max_batch 8 * 1024 * 1024
 
   @spec call(Plug.Conn.t(), [String.t()]) :: Plug.Conn.t()
+  def call(%{method: m} = conn, ["download", os, arch | rest])
+      when m in ["GET", "HEAD"] and rest in [[], ["sha256"]],
+      do: download(conn, os, arch, rest)
+
   def call(conn, path) do
     ip = ClientIP.ip(conn)
     dispatch(conn, path, ip, fn conn -> Ket.Krm.authenticate(EventsTail.bearer(conn), ip) end)
@@ -39,6 +45,76 @@ defmodule KetWeb.Krm do
   """
   @spec call_local(Plug.Conn.t(), [String.t()], map()) :: Plug.Conn.t()
   def call_local(conn, path, auth), do: dispatch(conn, path, nil, fn _conn -> {:ok, auth} end)
+
+  # sobelow_skip ["Traversal.SendFile"]
+  # Downloads.get/2 only answers with the file of a known platform
+  defp download(conn, os, arch, rest) do
+    {conn, _rid} = RequestId.put(conn)
+    ip = ClientIP.ip(conn)
+
+    with :ok <- download_rate(ip, rest),
+         :ok <- download_key(conn, ip),
+         {:ok, d} <- Downloads.get(os, arch) do
+      conn =
+        conn
+        |> put_resp_header("cache-control", "no-cache")
+        |> put_resp_header("x-checksum-sha256", d.sha256)
+
+      if rest == [] do
+        name = "krm" <> Path.extname(d.path)
+
+        conn
+        |> put_resp_header("content-type", "application/octet-stream")
+        |> put_resp_header("content-disposition", ~s(attachment; filename="#{name}"))
+        |> send_file(200, d.path)
+      else
+        conn |> put_resp_content_type("text/plain") |> send_resp(200, d.sha256 <> "\n")
+      end
+    else
+      {:error, %Error{code: :unauthenticated} = e} ->
+        conn |> put_resp_header("www-authenticate", ~s(Basic realm="ket")) |> Problem.send(e)
+
+      {:error, e} ->
+        Problem.send(conn, e)
+    end
+  end
+
+  defp download_rate(ip, rest) do
+    per_hour = Application.get_env(:ket, :boot, [])[:krm_downloads_per_hour] || 60
+    key = {:krm_download, rest, RateLimit.ip_bucket(ip)}
+
+    with {:error, s} <- RateLimit.check_local(key, per_hour / 3600, per_hour) do
+      {:error,
+       Error.new(
+         :rate_limited,
+         "more than #{per_hour} KRM downloads an hour from this address: try again in #{s} s, or raise " <>
+           "KET_KRM_DOWNLOADS_PER_HOUR and restart Ket",
+         %{retry_after: s}
+       )}
+    end
+  end
+
+  defp download_key(conn, ip) do
+    with false <- Downloads.public?(),
+         {:error, _} <- Ket.Krm.authenticate(EventsTail.bearer(conn) || basic(conn), ip) do
+      {:error,
+       Error.new(
+         :unauthenticated,
+         "KRM downloads need a key on this Ket: send a monitor token or an enrollment key (ket_krm_…) as " <>
+           "`Authorization: Bearer`, or switch on public downloads (Nodes in the instance settings, or " <>
+           "krm_instance_settings.update with public_downloads: true)"
+       )}
+    else
+      _ -> :ok
+    end
+  end
+
+  defp basic(conn) do
+    case Plug.BasicAuth.parse_basic_auth(conn) do
+      {_user, password} -> password
+      :error -> nil
+    end
+  end
 
   defp dispatch(conn, path, ip, authenticate) do
     case route(conn.method, path) do

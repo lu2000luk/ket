@@ -57,6 +57,7 @@ defmodule Ket.Krm do
     exports: [
       Config,
       ConfigVersion,
+      Downloads,
       Hooks,
       Ingest,
       IngestState,

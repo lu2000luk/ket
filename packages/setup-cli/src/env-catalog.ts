@@ -578,6 +578,21 @@ export const ENV_GROUPS: { group: string; vars: EnvVar[] }[] = [
         "name": "KET_KRM_SOCKET",
         "def": "/var/lib/ket/krm/krm.sock",
         "help": "the self-monitor's local socket"
+      },
+      {
+        "name": "KET_KRM_DIST_DIR",
+        "def": "/opt/ket/krm",
+        "help": "the folder of the KRM binaries Ket serves at /krm/v1/download: <os>-<arch>/krm (krm.exe on Windows) and the release's SHA256SUMS; the image has them when it was built with KRM_VERSION"
+      },
+      {
+        "name": "KET_KRM_IMAGE",
+        "def": "ghcr.io/acme/ket-krm",
+        "help": "the KRM image in the docker install command of a node, with Ket's version as its tag unless it names one; images built by the release workflow have it set"
+      },
+      {
+        "name": "KET_KRM_DOWNLOADS_PER_HOUR",
+        "def": "60",
+        "help": "KRM binaries one client address may download an hour (1..100000)"
       }
     ]
   },

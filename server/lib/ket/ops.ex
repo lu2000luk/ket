@@ -610,6 +610,7 @@ defmodule Ket.Ops do
     Ket.Ops.Krm.SelfDisable,
     Ket.Ops.Krm.InstanceSettingsGet,
     Ket.Ops.Krm.InstanceSettingsUpdate,
+    Ket.Ops.Krm.DownloadsList,
     Ket.Ops.Krm.Hello,
     Ket.Ops.Krm.ConfigPoll,
     Ket.Ops.Krm.ConfigAck,

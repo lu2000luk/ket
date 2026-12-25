@@ -139,6 +139,9 @@ defmodule Ket.Config do
     symcache_dir: [type: :string, default: "/var/lib/ket/symcache"],
     krm_bin: [type: :string, default: "/opt/ket/krm/krm"],
     krm_socket: [type: {:or, [:string, nil]}],
+    krm_dist_dir: [type: :string, default: "/opt/ket/krm"],
+    krm_image: [type: {:or, [:string, nil]}],
+    krm_downloads_per_hour: [type: {:in, 1..100_000}, default: 60],
     symcache_max_bytes: [type: :pos_integer, default: 10 * 1024 * 1024 * 1024],
     webhooks_allow_private_network: [type: :boolean, default: false],
     exports_allow_private_network: [type: :boolean, default: false],
@@ -393,6 +396,11 @@ defmodule Ket.Config do
     # the self-monitor (26 §10): the KRM binary it runs, and its UDS listener (default <KET_DATA_DIR>/krm/krm.sock)
     {:krm_bin, "KET_KRM_BIN", :string, false},
     {:krm_socket, "KET_KRM_SOCKET", :string, false},
+    # the binaries served at /krm/v1/download, how many of them one address may take an hour, and the image the docker
+    # install command names (26 §11.4)
+    {:krm_dist_dir, "KET_KRM_DIST_DIR", :string, false},
+    {:krm_image, "KET_KRM_IMAGE", :string, false},
+    {:krm_downloads_per_hour, "KET_KRM_DOWNLOADS_PER_HOUR", :pos_int, false},
     {:symcache_max_bytes, "KET_SYMCACHE_MAX_BYTES", :pos_int, false},
     # outbound webhooks may reach RFC 1918 / CGNAT / ULA targets (01 §13; loopback and metadata stay blocked)
     {:webhooks_allow_private_network, "KET_WEBHOOKS_ALLOW_PRIVATE_NETWORK", :bool, false},
