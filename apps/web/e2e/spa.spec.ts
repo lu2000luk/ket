@@ -101,6 +101,8 @@ test.describe("S-UI3 component gallery", () => {
     await scan("Select open");
     await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "Tooltip", exact: true }).hover();
+    // it opens after a delay: scan it faded in, not halfway
+    await expect(page.locator('[data-slot="tooltip-popup"]')).toBeVisible();
     await page.waitForTimeout(500);
     await scan("Tooltip open");
     await page.getByRole("button", { name: "Toast", exact: true }).click();
