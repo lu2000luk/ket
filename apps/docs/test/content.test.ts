@@ -1,11 +1,11 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, posix } from "node:path";
 import { describe, expect, it } from "vitest";
 import { type Built, buildSite, writeSite } from "../app/content/build.ts";
 import { makeHighlighter } from "../app/content/highlight.ts";
 import { renderMarkdown } from "../app/content/markdown.ts";
-import { readmeLinks } from "../app/content/nav.ts";
+import { buildNav, readmeLinks } from "../app/content/nav.ts";
 import { pruneNav } from "../app/content/nav-prune.ts";
 import { pagePath } from "../app/content/store.server.ts";
 import { listDocs, parseMeta, pathOf } from "../app/content/tree.ts";
@@ -111,6 +111,26 @@ describe("navigation", () => {
       "guides/setup": "guides/install",
       "guides/servers": "guides/hosting",
     });
+  });
+
+  it("keeps a page in its own folder's tab when an earlier tab links to it", () => {
+    const docs: Record<string, string> = {
+      "README.md": "- [Hosting](hosting/README.md)\n- [Admin](admin/README.md)\n",
+      "hosting/README.md": "- [Alerts](../admin/alerts.md)\n- [Stray](../other/stray.md)\n",
+      "admin/README.md": "- [Alerts](alerts.md)\n",
+      "admin/alerts.md": "",
+      "other/stray.md": "",
+    };
+    const { tabOf } = buildNav({
+      files: Object.keys(docs),
+      text: (f) => docs[f],
+      title: (f) => f,
+      order: () => null,
+      hidden: () => false,
+      resolve: (from, href) => posix.join(posix.dirname(from), href),
+    });
+    expect(tabOf.get("admin/alerts.md")).toBe("admin");
+    expect(tabOf.get("other/stray.md")).toBe("hosting");
   });
 
   it("keeps large groups off the current branch as links", () => {
