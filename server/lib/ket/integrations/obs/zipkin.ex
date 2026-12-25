@@ -140,25 +140,7 @@ defmodule Ket.Integrations.Obs.Zipkin do
     # the API answers newest first and cannot sort by duration: read more when the duration decides
     n = if Common.by_duration?(q), do: @search_max, else: q.limit
 
-    annotation =
-      q.attributes
-      |> Enum.map(fn {k, v} -> "#{k}=#{v}" end)
-      |> then(&if(q.status == "error", do: ["error" | &1], else: &1))
-      |> Enum.join(" and ")
-
-    params =
-      %{
-        "serviceName" => q.service,
-        "spanName" => q.span_name,
-        "annotationQuery" => if(annotation != "", do: annotation),
-        "minDuration" => q.min_duration_ms && trunc(q.min_duration_ms * 1000),
-        "maxDuration" => q.max_duration_ms && trunc(q.max_duration_ms * 1000),
-        "limit" => n
-      }
-      |> Map.merge(window(q.from_ms, q.to_ms))
-      |> Map.reject(fn {_k, v} -> is_nil(v) end)
-
-    case Common.get(inst, "api/v2/traces", params) do
+    case Common.get(inst, "api/v2/traces", search_params(q, n)) do
       {:ok, traces} when is_list(traces) ->
         found = traces |> Wire.from_zipkin() |> Common.passing(q)
         open? = length(traces) >= n and (q.order == "slowest" or length(found) < q.limit)
@@ -196,6 +178,25 @@ defmodule Ket.Integrations.Obs.Zipkin do
   def query(_inst, %{__struct__: _} = q, _opts), do: Common.unsupported("zipkin", q)
 
   def query(_inst, _q, _opts), do: {:error, "zipkin answers normalized queries (Ket.Obs.Query)"}
+
+  defp search_params(q, n) do
+    annotation =
+      q.attributes
+      |> Enum.map(fn {k, v} -> "#{k}=#{v}" end)
+      |> then(&if(q.status == "error", do: ["error" | &1], else: &1))
+      |> Enum.join(" and ")
+
+    %{
+      "serviceName" => q.service,
+      "spanName" => q.span_name,
+      "annotationQuery" => if(annotation != "", do: annotation),
+      "minDuration" => q.min_duration_ms && trunc(q.min_duration_ms * 1000),
+      "maxDuration" => q.max_duration_ms && trunc(q.max_duration_ms * 1000),
+      "limit" => n
+    }
+    |> Map.merge(window(q.from_ms, q.to_ms))
+    |> Map.reject(fn {_k, v} -> is_nil(v) end)
+  end
 
   defp values(inst, path, params) do
     case Common.get(inst, path, params) do
