@@ -137,7 +137,7 @@ test("the op runner asks for every risky Op", () => {
 test("one dialog: nothing else renders its own alert dialog", () => {
   expect(
     Object.entries(sources)
-      .filter(([, text]) => text.includes("<AlertDialogPopup"))
+      .filter(([file, text]) => !file.includes(".test.") && text.includes("<AlertDialogPopup"))
       .map(([file]) => file),
   ).toEqual(["components/ui/confirm-dialog.tsx"]);
 });
