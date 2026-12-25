@@ -15,7 +15,7 @@ defmodule Ket.Migration do
   """
   use Boundary, deps: [Ket.Repo], exports: []
 
-  import Ecto.Migration, only: [add: 3, repo: 0]
+  import Ecto.Migration, only: [add: 3, fragment: 1, repo: 0]
 
   @doc "Adds an ID column that is not the primary key or a foreign key."
   def id(name, opts \\ []) do
@@ -23,15 +23,17 @@ defmodule Ket.Migration do
   end
 
   @doc "Adds a `text` column restricted to `values` by an inline `CHECK` (SQLite cannot add one later)."
-  # Migration-time helper: name/values are literals in migration files, never request input.
-  # sobelow_skip ["DOS.BinToAtom"]
   def enum(name, values, opts \\ []) do
     check = "#{name} IN (#{Enum.map_join(values, ", ", &"'#{&1}'")})"
 
-    # ecto_libsql takes a column :check option, Postgres ignores it but passes a quoted type through
-    if postgres?(),
-      do: add(name, :"text CHECK (#{check})", opts),
-      else: add(name, :text, [check: check] ++ opts)
+    # ecto_libsql takes a column :check option. Postgres ignores it, so there the CHECK follows the default (a type
+    # atom would end at 255 characters, which a long list of values passes).
+    if postgres?() do
+      default = if d = opts[:default], do: "'#{d}'", else: "NULL"
+      add(name, :text, Keyword.put(opts, :default, fragment("#{default} CHECK (#{check})")))
+    else
+      add(name, :text, [check: check] ++ opts)
+    end
   end
 
   defp postgres?, do: Ket.Repo.dialect(repo()) == :postgres
