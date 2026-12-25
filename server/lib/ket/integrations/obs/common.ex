@@ -476,7 +476,7 @@ defmodule Ket.Integrations.Obs.Common do
 
   # the traces read whole in one go: more than asked for when their duration decides
   defp at_once(q),
-    do: if(long?(q) or q.max_duration_ms != nil, do: max(q.limit, @candidates), else: q.limit)
+    do: if(by_duration?(q), do: max(q.limit, @candidates), else: q.limit)
 
   # whether spans that were not read could still change the answer
   defp unsettled?(newest, q),
@@ -497,8 +497,11 @@ defmodule Ket.Integrations.Obs.Common do
 
   defp trace_ids(spans), do: spans |> Enum.map(& &1["trace_id"]) |> Enum.uniq()
 
-  # the summaries that pass the duration filters, in the query's order
-  defp passing(spans, q) do
+  @doc "Whether the duration of the traces decides which ones answer `q`."
+  def by_duration?(q), do: long?(q) or q.max_duration_ms != nil
+
+  @doc "The trace summaries of `spans` that pass the duration filters, in the query's order."
+  def passing(spans, q) do
     sums = spans |> summaries(length(spans)) |> Enum.filter(&duration?(&1, q))
     if q.order == "slowest", do: Enum.sort_by(sums, &(-&1["duration_ms"])), else: sums
   end

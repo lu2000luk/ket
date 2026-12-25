@@ -12,10 +12,13 @@ defmodule Ket.Integrations.Obs.Zipkin do
   alias Ket.Integrations.Obs.{Common, Otlp, Wire}
   alias Ket.Obs.Query
 
+  # traces read by a search that a duration decides (the federated page size)
+  @search_max 1000
+
   @matrix %{
     "push" => Obs.row(["traces"]),
     "pull" => Obs.row(["traces"], %{"page_size" => 100, "max_range_s" => 86_400}),
-    "federated" => Obs.row(["traces"], %{"page_size" => 1000}),
+    "federated" => Obs.row(["traces"], %{"page_size" => @search_max}),
     "backfill" => Obs.row(["traces"], %{"page_size" => 100, "max_range_s" => 86_400}),
     "export" => Obs.row(["traces"], %{"format" => "zipkin_v2_json"}),
     "verify" => []
@@ -134,6 +137,9 @@ defmodule Ket.Integrations.Obs.Zipkin do
   end
 
   def query(inst, %Query.TraceSearch{} = q, _opts) do
+    # the API answers newest first and cannot sort by duration: read more when the duration decides
+    n = if Common.by_duration?(q), do: @search_max, else: q.limit
+
     annotation =
       q.attributes
       |> Enum.map(fn {k, v} -> "#{k}=#{v}" end)
@@ -147,18 +153,16 @@ defmodule Ket.Integrations.Obs.Zipkin do
         "annotationQuery" => if(annotation != "", do: annotation),
         "minDuration" => q.min_duration_ms && trunc(q.min_duration_ms * 1000),
         "maxDuration" => q.max_duration_ms && trunc(q.max_duration_ms * 1000),
-        "limit" => q.limit
+        "limit" => n
       }
       |> Map.merge(window(q.from_ms, q.to_ms))
       |> Map.reject(fn {_k, v} -> is_nil(v) end)
 
     case Common.get(inst, "api/v2/traces", params) do
       {:ok, traces} when is_list(traces) ->
-        {:ok,
-         %{
-           "traces" => traces |> Wire.from_zipkin() |> Common.summaries(q.limit),
-           "partial" => false
-         }}
+        found = traces |> Wire.from_zipkin() |> Common.passing(q)
+        open? = length(traces) >= n and (q.order == "slowest" or length(found) < q.limit)
+        {:ok, %{"traces" => Enum.take(found, q.limit), "partial" => open?}}
 
       {:rate_limited, _} ->
         {:error, "rate limited (HTTP 429)"}

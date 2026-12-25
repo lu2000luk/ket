@@ -14,10 +14,13 @@ defmodule Ket.Integrations.Obs.Jaeger do
   alias Ket.Integrations.Obs.{Common, Otlp, Wire}
   alias Ket.Obs.Query
 
+  # traces read per service by a search that a duration decides (the federated page size)
+  @search_max 1500
+
   @matrix %{
     "push" => Obs.row(["traces"]),
     "pull" => Obs.row(["traces"], %{"page_size" => 100, "max_range_s" => 86_400}),
-    "federated" => Obs.row(["traces"], %{"page_size" => 1500}),
+    "federated" => Obs.row(["traces"], %{"page_size" => @search_max}),
     "backfill" => Obs.row(["traces"], %{"page_size" => 100, "max_range_s" => 86_400}),
     "export" => Obs.row(["traces"], %{"format" => "otlp"}),
     "verify" => ["Jaeger v2 also serves /api/v3/traces (OTLP JSON); Ket reads the v1 query API"]
@@ -151,9 +154,17 @@ defmodule Ket.Integrations.Obs.Jaeger do
     svcs = if q.service, do: {:ok, [q.service]}, else: services(inst)
 
     with {:ok, svcs} <- svcs do
-      {spans, partial} = search(inst, q, Enum.take(svcs, 20))
-      traces = spans |> Common.summaries(q.limit) |> Enum.filter(&Common.duration?(&1, q))
-      {:ok, %{"traces" => traces, "partial" => partial or length(svcs) > 20}}
+      # the API answers newest first and cannot sort by duration: read more when the duration decides
+      n = if Common.by_duration?(q), do: @search_max, else: q.limit
+      {spans, failed?, full?} = search(inst, q, n, Enum.take(svcs, 20))
+      found = Common.passing(spans, q)
+      open? = full? and (q.order == "slowest" or length(found) < q.limit)
+
+      {:ok,
+       %{
+         "traces" => Enum.take(found, q.limit),
+         "partial" => failed? or open? or length(svcs) > 20
+       }}
     end
   end
 
@@ -186,12 +197,12 @@ defmodule Ket.Integrations.Obs.Jaeger do
   defp op_name(%{"name" => n}), do: n
   defp op_name(n), do: n
 
-  defp search(inst, q, svcs) do
+  defp search(inst, q, n, svcs) do
     tag_map = Map.new(q.attributes)
     tag_map = if q.status == "error", do: Map.put(tag_map, "error", "true"), else: tag_map
     tags = if tag_map == %{}, do: nil, else: Jason.encode!(tag_map)
 
-    Enum.reduce(svcs, {[], false}, fn svc, {acc, partial} ->
+    Enum.reduce(svcs, {[], false, false}, fn svc, {acc, failed?, full?} ->
       params =
         %{
           "service" => svc,
@@ -201,13 +212,17 @@ defmodule Ket.Integrations.Obs.Jaeger do
           "end" => Common.us(q.to_ms),
           "minDuration" => q.min_duration_ms && "#{trunc(q.min_duration_ms)}ms",
           "maxDuration" => q.max_duration_ms && "#{trunc(q.max_duration_ms)}ms",
-          "limit" => q.limit
+          "limit" => n
         }
         |> Map.reject(fn {_k, v} -> is_nil(v) end)
 
       case Common.get(inst, "api/traces", params) do
-        {:ok, body} -> {acc ++ Wire.from_jaeger(body), partial}
-        _ -> {acc, true}
+        {:ok, body} ->
+          {acc ++ Wire.from_jaeger(body), failed?,
+           full? or length(List.wrap(body["data"])) >= n}
+
+        _ ->
+          {acc, true, full?}
       end
     end)
   end

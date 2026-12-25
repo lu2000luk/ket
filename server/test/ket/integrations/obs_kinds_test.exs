@@ -454,6 +454,39 @@ defmodule Ket.Integrations.ObsKindsTest do
       end
     end
 
+    test "a duration decides over all traces, not the newest ones", c do
+      # trace 9 takes 5 s, all others 25 ms
+      d = data(c.now)
+      slow = hex(9, 32)
+
+      spans =
+        for s <- d.spans,
+            do:
+              if(s["trace_id"] == slow and s["parent_span_id"] == nil,
+                do: Map.update!(s, "end_ns", &(&1 + 5_000_000_000)),
+                else: s
+              )
+
+      f = FakeObs.start(%{d | spans: spans}, "tok")
+      on_exit(fn -> FakeObs.stop(f) end)
+      window = %{"from_ms" => c.now - 180 * @min, "to_ms" => c.now, "limit" => 2}
+
+      for kind <- ~w(jaeger zipkin) do
+        x = install(%{c | f: f}, kind)
+
+        search = fn params ->
+          {:ok, q} = Query.new("trace_search", Map.merge(window, params))
+          {:ok, r} = x.mod.query(x.inst, q, [])
+          {Enum.map(r["traces"], & &1["trace_id"]), r["partial"]}
+        end
+
+        assert {[^slow, _], false} = search.(%{"order" => "slowest"}), kind
+        assert {[^slow], false} = search.(%{"min_duration_ms" => 1000}), kind
+        assert {[a, b], false} = search.(%{"max_duration_ms" => 1000}), kind
+        assert [a, b] == [hex(1, 32), hex(2, 32)], kind
+      end
+    end
+
     test "tempo refuses attribute keys TraceQL cannot express and escapes services for RE2", c do
       x = install(c, "tempo", %{"services" => ["checkout api"]})
       {:ok, bad} = Query.new("trace_search", %{"attributes" => [["http.status code", "500"]]})
