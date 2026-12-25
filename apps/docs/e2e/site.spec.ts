@@ -167,13 +167,17 @@ test("a copy from before the app shows its outcome once the app is live", async 
 });
 
 test("controls whose app cannot load say so and offer a reload", async ({ page }) => {
-  await page.route(/\/assets\/entry\.client/, (r) => r.abort());
+  let down = true;
+  await page.route(/\/assets\/entry\.client/, (r) => (down ? r.abort() : r.continue()));
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/docs/admin/alerts");
   await page.getByRole("button", { name: /Toggle theme/ }).click();
   const note = page.getByRole("alert");
   await expect(note).toContainText("Check your connection, then reload the page.");
-  await page.unroute(/\/assets\/entry\.client/);
+  // down until the reload itself: an app that still arrives late takes the note away
+  page.on("request", (r) => {
+    if (r.isNavigationRequest()) down = false;
+  });
   await note.getByRole("button", { name: "Reload" }).click();
   await expect(note).toHaveCount(0);
   await expect(page.locator("article h1")).toHaveText("Alerts");
