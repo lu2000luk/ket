@@ -484,6 +484,42 @@ defmodule Ket.GitSource.ForgePrimaryTest do
     assert Enum.filter(branches(c), &String.starts_with?(&1, "ket/")) == []
   end
 
+  test "a forge that says only pull requests reach the branch: no push is tried", c do
+    p = primary!(c)
+    # the same repository on Gitea, whose rules say who may push (GitHub's leave it to the push)
+    repo = %{
+      FakeForge.fixture("gitea/repo")
+      | "clone_url" => Repo.get_by!(Source, project_id: c.prj.id).clone_url
+    }
+
+    base = "/api/v1/repos/acme/app"
+    FakeForge.route(c.fake, "GET", base, {200, repo})
+    rules = FakeForge.fixture("gitea/branch_protections")
+    FakeForge.route(c.fake, "GET", base <> "/branch_protections", {200, rules})
+    FakeForge.route(c.fake, "POST", base <> "/pulls", {201, FakeForge.fixture("gitea/pull")})
+
+    {:ok, _, _} =
+      Integrations.create(
+        %{org_id: c.org.id, project_id: c.prj.id},
+        %{
+          kind: "gitea",
+          name: "gitea",
+          config: %{"base_url" => c.fake.url <> "/api/v1"},
+          credentials: %{"token" => "tok"}
+        },
+        c.admin.id
+      )
+
+    op!(c, "git_source.update", %{integration: "gitea", repository: "acme/app"})
+    # a push to main would be taken: this repository has no rule of its own
+    save = %{branch: "main", message: "guarded", files: files("// v2\n")}
+    out = op!(c, "git_commits.create", save)
+    assert %{pull_request: %{id: id, target_branch: "main", source_branch: b}} = out.forge
+    assert Repo.get!(PullRequest, id).reason == "main only takes pull requests"
+    assert forge(c, "main") == p.main and head(c, "main") == p.main
+    assert forge_tree(c, "refs/heads/" <> b) == out.commit.tree
+  end
+
   test "a rule Ket's credentials bypass does not stop a save, whatever `protected` says", c do
     primary!(c, %{protected: "refuse"})
 
