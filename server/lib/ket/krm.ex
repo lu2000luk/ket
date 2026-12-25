@@ -214,10 +214,12 @@ defmodule Ket.Krm do
   @doc """
   Creates a monitor (`pending`) with its first config version. `attrs`: `name`, `description`, `profile_ids`,
   `labels`, `overrides`, `lock`, `offline_after_s`, `transport_hint`; a platform's poller also sets `platform`,
-  `platform_ref` and `group_key` (27 §6.2). Retired monitors do not count toward `max_monitors`.
+  `platform_ref` and `group_key` (27 §6.2). Retired monitors do not count toward `max_monitors`. `enrolled?`: an agent
+  makes it, which must get in even when its profiles name a secret without a value (its monitor then says so).
   """
-  @spec create_monitor(map(), map(), String.t() | nil) :: {:ok, Monitor.t()} | {:error, term()}
-  def create_monitor(target, attrs, author) do
+  @spec create_monitor(map(), map(), String.t() | nil, boolean()) ::
+          {:ok, Monitor.t()} | {:error, term()}
+  def create_monitor(target, attrs, author, enrolled? \\ false) do
     settings = settings(target.env)
 
     count =
@@ -243,7 +245,7 @@ defmodule Ket.Krm do
            }
            |> Monitor.changeset(attrs)
            |> Repo.insert(),
-         do: push(m, author, "created")
+         do: push(m, author, "created", not enrolled?)
   end
 
   # labels and lock are config keys: they live in the monitor's overrides (level 4)
@@ -481,16 +483,28 @@ defmodule Ket.Krm do
   end
 
   # a new version when the resolved config changed; the agent's long poll wakes on every node after commit
-  defp push(m, author, summary, inputs \\ nil) do
+  defp push(m, author, summary, secrets? \\ true) do
     res = resolve(m)
 
-    case Config.check(res.config) do
-      [] -> write_version(m, res.config, author, summary, inputs)
+    case Config.check(res.config) ++ if(secrets?, do: unset_headers(m, res.config), else: []) do
+      [] -> write_version(m, res.config, author, summary)
       problems -> {:error, invalid(m.name, problems)}
     end
   end
 
-  defp write_version(m, config, author, summary, inputs) do
+  # the agent refuses a whole config whose OTLP headers name a secret without a value: say so when it is saved. A
+  # scrape target or a check without its secret fails alone, on the agent.
+  defp unset_headers(m, config) do
+    for {header, "vault:" <> name} <- get_in(config, ["transport", "otlp", "headers"]) || %{},
+        secret(m, name) == nil,
+        do: %{
+          path: "transport.otlp.headers.#{header}",
+          message:
+            "the secret #{name} has no value in this environment: set it under Settings, Secrets, then save again"
+        }
+  end
+
+  defp write_version(m, config, author, summary) do
     sha = Config.sha256(config)
     current = m.config_version_id && Repo.get(ConfigVersion, m.config_version_id)
 
@@ -506,7 +520,7 @@ defmodule Ket.Krm do
           version: version,
           config: config,
           sha256: sha,
-          inputs: inputs || %{"overrides" => m.overrides, "profile_ids" => m.profile_ids},
+          inputs: %{"overrides" => m.overrides, "profile_ids" => m.profile_ids},
           summary: summary,
           author: author
         })
@@ -633,7 +647,7 @@ defmodule Ket.Krm do
     case Config.check_partial(partial) do
       [] ->
         res = Config.resolve(layers(%{m | overrides: partial}, settings), %{})
-        {Config.check(res.config), res.config}
+        {Config.check(res.config) ++ unset_headers(m, res.config), res.config}
 
       problems ->
         {problems, nil}
@@ -1211,7 +1225,8 @@ defmodule Ket.Krm do
             profile_ids: auth.enroll["profile_ids"] || [],
             labels: auth.enroll["labels"] || %{}
           },
-          auth.key_id
+          auth.key_id,
+          true
         )
     end
   end
@@ -1269,7 +1284,7 @@ defmodule Ket.Krm do
   end
 
   defp current_version(%Monitor{config_version_id: nil} = m) do
-    with {:ok, m} <- push(m, nil, "first contact"), do: current_version(m)
+    with {:ok, m} <- push(m, nil, "first contact", false), do: current_version(m)
   end
 
   defp current_version(m), do: {:ok, Repo.get!(ConfigVersion, m.config_version_id)}

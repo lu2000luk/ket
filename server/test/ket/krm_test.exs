@@ -540,6 +540,12 @@ defmodule Ket.KrmTest do
       %{"collectors" => %{"scrape" => %{"targets" => [target]}}}
     end
 
+    defp secret!(ctx, name) do
+      scope = %{org_id: ctx.org.id, project_id: ctx.env.project_id}
+      attrs = %{name: name, values: %{ctx.env.id => "s3cret"}}
+      {:ok, _} = Ket.Secrets.create(scope, attrs, ctx.owner.id)
+    end
+
     defp refused(ctx, op, params) do
       for actor <- [ctx.weak, ctx.model] do
         assert {:error, %{code: :forbidden, details: %{permission: "secrets:reveal"}}} =
@@ -601,6 +607,7 @@ defmodule Ket.KrmTest do
           "config" => otlp.(%{"headers" => %{"x-key" => "vault:otel"}})
         })
 
+      secret!(ctx, "otel")
       evil = otlp.(%{"endpoint" => "https://evil.example"})
 
       {:ok, _} =
@@ -616,6 +623,26 @@ defmodule Ket.KrmTest do
 
       assert {:ok, _} =
                run("krm_monitors.create", ctx.weak, ctx.env, Map.put(ids, "name", "web-3"))
+    end
+
+    test "an OTLP header whose secret has no value is refused when it is saved", ctx do
+      patch = %{"transport" => %{"otlp" => %{"headers" => %{"x-key" => "vault:otel"}}}}
+      args = %{"monitor" => "web-1", "patch" => patch}
+
+      assert {:error, %{code: :invalid_input, details: %{errors: [problem]}}} =
+               run("krm_config.update", ctx.owner, ctx.env, args)
+
+      assert problem.path == "transport.otlp.headers.x-key"
+      assert problem.message =~ "otel" and problem.message =~ "Settings, Secrets"
+
+      assert {:ok, %{valid: false, problems: [^problem]}} =
+               run("krm_config.validate", ctx.owner, ctx.env, %{
+                 "monitor" => "web-1",
+                 "config" => patch
+               })
+
+      secret!(ctx, "otel")
+      assert {:ok, _} = run("krm_config.update", ctx.owner, ctx.env, args)
     end
 
     test "a token whose agent receives a secret: minting, rotating, enrolling", ctx do
@@ -634,8 +661,14 @@ defmodule Ket.KrmTest do
           "config" => scrape("http://127.0.0.1/m")
         })
 
-      refused(ctx, "krm_monitors.install_commands", mint)
-      assert {:error, %{code: :forbidden}} = run(rotate, ctx.weak, ctx.env, %{"monitor" => "web-1"})
+      for {op, args} <- [
+            {"krm_monitors.install_commands", mint},
+            {rotate, %{"monitor" => "web-1"}}
+          ] do
+        assert {:error, %{code: :forbidden, details: %{permission: "secrets:reveal"}}} =
+                 run(op, ctx.weak, ctx.env, args)
+      end
+
       assert {:ok, _} = run(rotate, ctx.owner, ctx.env, %{"monitor" => "web-1"})
 
       # web-1 is still pending: a key that matches its name could adopt it
