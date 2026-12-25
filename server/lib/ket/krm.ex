@@ -839,6 +839,34 @@ defmodule Ket.Krm do
 
   # --- tokens and enrollment --------------------------------------------------------------------------------------
 
+  @doc "The vault references a token of `m` with `attrs[:scopes]` (default all) receives the values of."
+  @spec token_secrets(Monitor.t(), map()) :: [term()]
+  def token_secrets(m, attrs) do
+    if "config" in (attrs[:scopes] || Key.krm_scopes()),
+      do: Config.secret_uses(resolve(m).config),
+      else: []
+  end
+
+  @doc """
+  The vault references an agent enrolled with a key of `attrs` receives the values of: the env's defaults and the
+  key's profiles, and the configs of the pending monitors the key may adopt.
+  """
+  @spec enrollment_secrets(map(), map()) :: [term()]
+  def enrollment_secrets(%{env_id: env_id}, attrs) do
+    pattern = String.split(attrs[:name_pattern] || "*", "*")
+    new = %Monitor{env_id: env_id, profile_ids: attrs[:profile_ids] || []}
+
+    pending =
+      Repo.all(
+        from(m in Monitor,
+          where: m.env_id == ^env_id and m.state == "pending" and is_nil(m.last_seen_at)
+        )
+      )
+
+    [new | Enum.filter(pending, &Grants.glob?(pattern, &1.name))]
+    |> Enum.flat_map(&Config.secret_uses(resolve(&1).config))
+  end
+
   @doc "The live tokens of a monitor, newest first."
   @spec tokens(Monitor.t()) :: [Key.t()]
   def tokens(m) do

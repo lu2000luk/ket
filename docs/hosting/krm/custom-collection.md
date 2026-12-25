@@ -30,6 +30,10 @@ target that has one, therefore needs the permission `secrets:reveal` besides `mo
 profile and the environment's defaults alike, and a model can never do it. Everything else about such a target
 (interval, timeout, labels) needs only `monitors:write`.
 
+Whoever holds a monitor's token can read the secrets in its config too. Minting or rotating a token for a monitor whose
+config has a reference, and creating an enrollment key whose profiles, environment defaults or pending monitors have
+one, therefore also needs `secrets:reveal`.
+
 ## Commands (`exec`)
 
 ```json

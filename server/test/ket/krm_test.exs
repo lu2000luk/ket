@@ -617,5 +617,47 @@ defmodule Ket.KrmTest do
       assert {:ok, _} =
                run("krm_monitors.create", ctx.weak, ctx.env, Map.put(ids, "name", "web-3"))
     end
+
+    test "a token whose agent receives a secret: minting, rotating, enrolling", ctx do
+      mint = %{"monitor" => "web-1", "mint_token" => true}
+      rotate = "krm_monitors.rotate_token"
+      enroll = "krm_enrollment.create"
+      assert {:ok, _} = run("krm_monitors.install_commands", ctx.weak, ctx.env, mint)
+      assert {:ok, _} = run(rotate, ctx.weak, ctx.env, %{"monitor" => "web-1"})
+
+      patch = %{"monitor" => "web-1", "patch" => scrape("http://127.0.0.1/m")}
+      {:ok, _} = run("krm_config.update", ctx.owner, ctx.env, patch)
+
+      {:ok, p} =
+        run("krm_profiles.create", ctx.owner, ctx.env, %{
+          "name" => "p",
+          "config" => scrape("http://127.0.0.1/m")
+        })
+
+      refused(ctx, "krm_monitors.install_commands", mint)
+      assert {:error, %{code: :forbidden}} = run(rotate, ctx.weak, ctx.env, %{"monitor" => "web-1"})
+      assert {:ok, _} = run(rotate, ctx.owner, ctx.env, %{"monitor" => "web-1"})
+
+      # web-1 is still pending: a key that matches its name could adopt it
+      for args <- [
+            %{"name" => "k", "profile_ids" => [p.id], "name_pattern" => "db-*"},
+            %{"name" => "k", "name_pattern" => "web-*"}
+          ] do
+        assert {:error, %{code: :forbidden, details: %{permission: "secrets:reveal"}}} =
+                 run(enroll, ctx.weak, ctx.env, args)
+
+        assert {:ok, _} = run(enroll, ctx.owner, ctx.env, args)
+      end
+
+      free = %{"name" => "k", "name_pattern" => "db-*"}
+      assert {:ok, _} = run(enroll, ctx.weak, ctx.env, free)
+
+      # a token without the config scope gets the references only
+      monitor!(ctx, "web-9")
+      nine = %{"monitor" => "web-9", "patch" => scrape("http://127.0.0.1/m")}
+      {:ok, _} = run("krm_config.update", ctx.owner, ctx.env, nine)
+      ingest = %{"monitor" => "web-9", "scopes" => ["ingest"]}
+      assert {:ok, _} = run(rotate, ctx.weak, ctx.env, ingest)
+    end
   end
 end

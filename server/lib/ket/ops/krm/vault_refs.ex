@@ -26,4 +26,23 @@ defmodule Ket.Ops.Krm.VaultRefs do
             %{permission: "secrets:reveal"}
           )}
   end
+
+  @doc """
+  Whether `actor` may get a token (a monitor's, or an enrollment key) whose holder is sent the values of `refs`
+  (`Krm.token_secrets/2`, `Krm.enrollment_secrets/2`): the agent API answers with them in clear.
+  """
+  def token_allowed(_actor, _target, []), do: :ok
+
+  def token_allowed(actor, target, _refs) do
+    if not Ket.Actor.model?(actor) and Authz.can?(actor, "secrets:reveal", target),
+      do: :ok,
+      else:
+        {:error,
+         Error.new(
+           :forbidden,
+           "whoever holds this token can read the secrets (vault:…) in the config it receives, so minting it needs " <>
+             "secrets:reveal and a person: ask someone with that permission to mint it, or remove the references",
+           %{permission: "secrets:reveal"}
+         )}
+  end
 end

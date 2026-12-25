@@ -178,7 +178,7 @@ end
 
 defmodule Ket.Ops.Krm.EnrollmentCreate do
   @moduledoc "Op `krm_enrollment.create` (26 §9.2)."
-  alias Ket.Ops.Krm.{EnrollmentView, Schemas}
+  alias Ket.Ops.Krm.{EnrollmentView, Schemas, VaultRefs}
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -253,8 +253,10 @@ defmodule Ket.Ops.Krm.EnrollmentCreate do
   @impl true
   def run(actor, input, opts) do
     attrs = Ket.Op.params(input)
+    refs = Ket.Krm.enrollment_secrets(opts[:target], attrs)
 
-    with {:ok, token, key} <- Ket.Krm.create_enrollment(opts[:target], attrs, actor.id),
+    with :ok <- VaultRefs.token_allowed(actor, opts[:target], refs),
+         {:ok, token, key} <- Ket.Krm.create_enrollment(opts[:target], attrs, actor.id),
          do: {:ok, Map.put(Schemas.enrollment(key), :token, token), %{key: [nil, key.id]}}
   end
 end

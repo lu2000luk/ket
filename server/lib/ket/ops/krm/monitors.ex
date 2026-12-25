@@ -520,7 +520,7 @@ end
 defmodule Ket.Ops.Krm.MonitorsInstallCommands do
   @moduledoc "Op `krm_monitors.install_commands` (26 §13.1)."
   alias Ket.Krm.Install
-  alias Ket.Ops.Krm.Schemas
+  alias Ket.Ops.Krm.{Schemas, VaultRefs}
   alias Ket.Ops.Proposals
   alias OpenApiSpex.Schema
 
@@ -642,9 +642,12 @@ defmodule Ket.Ops.Krm.MonitorsInstallCommands do
   end
 
   defp mint(actor, m, %{mint_token: true}, target) do
-    if Ket.Authz.can?(actor, "monitors:admin", target),
-      do: Ket.Krm.mint_token(m, %{}, actor.id),
-      else: {:error, Ket.Error.new(:forbidden, "minting a monitor token needs monitors:admin")}
+    if Ket.Authz.can?(actor, "monitors:admin", target) do
+      with :ok <- VaultRefs.token_allowed(actor, target, Ket.Krm.token_secrets(m, %{})),
+           do: Ket.Krm.mint_token(m, %{}, actor.id)
+    else
+      {:error, Ket.Error.new(:forbidden, "minting a monitor token needs monitors:admin")}
+    end
   end
 
   defp mint(_actor, _m, _input, _target), do: {:ok, nil, nil}
@@ -713,7 +716,7 @@ end
 
 defmodule Ket.Ops.Krm.MonitorsRotateToken do
   @moduledoc "Op `krm_monitors.rotate_token` (26 §9.2)."
-  alias Ket.Ops.Krm.Schemas
+  alias Ket.Ops.Krm.{Schemas, VaultRefs}
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -792,11 +795,21 @@ defmodule Ket.Ops.Krm.MonitorsRotateToken do
     attrs = Map.take(Ket.Op.params(input), [:name, :scopes, :ip_allow, :expires_at])
 
     with {:ok, m} <- Ket.Krm.get_monitor(opts[:target], input.monitor),
+         scopes = rotated_scopes(m, attrs),
+         :ok <- VaultRefs.token_allowed(actor, opts[:target], Ket.Krm.token_secrets(m, scopes)),
          {:ok, token, key} <- Ket.Krm.rotate_token(m, input.grace_s || 86_400, attrs, actor.id) do
       {:ok, %{token: token, key: Schemas.token(key)}, %{token: [nil, key.id]}}
     else
       {:error, :not_live} -> {:error, Ket.Error.new(:conflict, "the token was revoked meanwhile")}
       error -> error
+    end
+  end
+
+  # a rotation keeps the newest token's scopes, `scopes` counts for a first token only
+  defp rotated_scopes(m, attrs) do
+    case Ket.Krm.tokens(m) do
+      [newest | _] -> %{scopes: newest.scopes}
+      [] -> attrs
     end
   end
 end
