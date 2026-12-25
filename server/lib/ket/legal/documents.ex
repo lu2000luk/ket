@@ -491,7 +491,9 @@ defmodule Ket.Legal.Documents do
   rescue
     e ->
       # inside a transaction the exception undoes the row
-      if built && (Repo.in_transaction?() or unsaved?(built.id)), do: Storage.delete(built.pdf_key)
+      if built && (Repo.in_transaction?() or unsaved?(built.id)),
+        do: Storage.delete(built.pdf_key)
+
       reraise e, __STACKTRACE__
   end
 

@@ -218,8 +218,7 @@ defmodule Ket.Integrations.Obs.Jaeger do
 
       case Common.get(inst, "api/traces", params) do
         {:ok, body} ->
-          {acc ++ Wire.from_jaeger(body), failed?,
-           full? or length(List.wrap(body["data"])) >= n}
+          {acc ++ Wire.from_jaeger(body), failed?, full? or length(List.wrap(body["data"])) >= n}
 
         _ ->
           {acc, true, full?}
