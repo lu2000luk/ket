@@ -186,7 +186,9 @@ defmodule Ket.Krm.StorageTest do
       assert close?(total, increase), "res #{res}"
     end
 
-    parity(Enum.map(got, fn [ts | rest] -> [ts - c.base | rest] end), :rollup_1m)
+    # each backend's fixture ends at its own wall clock: only the whole hour compares
+    whole = for [ts | rest] <- got, ts < c.base + @hour, do: [ts - c.base | rest]
+    parity(whole, :rollup_1m)
 
     # a late point in an old minute: one re-roll fixes 1 m, 1 h and 1 d
     late = c.base + 5 * @min + 1234

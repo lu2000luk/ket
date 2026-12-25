@@ -57,6 +57,8 @@ defmodule KetWeb.OpsRouterTest do
             "report_runs.view" -> {404, "not_found"}
             "peering.request_status" -> {404, "not_found"}
             "peering.request_create" -> {400, "invalid_input"}
+            # the public hash check of signed documents (22 §14.5)
+            "legal.verify_hash" -> {400, "invalid_input"}
             _ -> {401, "unauthenticated"}
           end
 

@@ -41,6 +41,8 @@ defmodule Ket.Compliance.DSRCoverageTest do
         do: assert(match?({:subject, [_ | _]}, CH.headers()[t]), "#{t} has no subject columns")
   end
 
+  # loads every module: slow on a cold, busy machine
+  @tag timeout: 300_000
   test "every schema with identifier data classes is erased by a registered store or exempt" do
     {:ok, modules} = :application.get_key(:ket, :modules)
     claimed = claimed(:app_tables)

@@ -101,7 +101,7 @@ defmodule Ket.Agent.HelpersTest do
                    "allow_writes" => true
                  })
 
-        assert msg =~ "run it read-only"
+        assert msg =~ "allow_writes would change something; run it without"
       end
     end
 

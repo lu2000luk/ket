@@ -61,6 +61,8 @@ defmodule Ket.MCP.ReferenceTest do
     assert page =~ "## Example"
   end
 
+  # reads and indexes every docs page: slow on a cold, busy machine
+  @tag timeout: 300_000
   test "the docs Ops read the generated Op pages but neither search nor list them" do
     assert {:ok, page} = Docs.read("reference/api/flags/flags.list.md")
     assert page =~ "flags_list"

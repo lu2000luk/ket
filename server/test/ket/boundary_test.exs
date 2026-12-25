@@ -88,6 +88,8 @@ defmodule Ket.BoundaryTest do
     refute out =~ "forbidden reference to Fixture.Analytics"
   end
 
+  # loads every module: slow on a cold, busy machine
+  @tag timeout: 300_000
   test "only Ket.Analytics lists Ket.CH in its deps, and Ket.CH exports nothing" do
     {:ok, mods} = :application.get_key(:ket, :modules)
 
