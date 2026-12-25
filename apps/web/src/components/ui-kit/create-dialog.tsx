@@ -125,7 +125,11 @@ export function CreateDialog({
   );
   const list = SHOWN.includes(kind) ? (starters.data?.starters ?? []) : [];
 
-  const create = useOpMutation<{ item?: UiItem | null; branch?: string }>("ui_kit.create");
+  const create = useOpMutation<{
+    item?: UiItem | null;
+    branch?: string;
+    forge?: Parameters<typeof toast.pullRequest>[0];
+  }>("ui_kit.create");
   const nameOk = NAME.test(name);
   const ready = nameOk && !!branch.trim() && (!agent || !!prompt.trim());
 
@@ -159,6 +163,7 @@ export function CreateDialog({
         ...(starter !== NONE ? { starter } : { runtime, format }),
       });
       onOpenChange(false);
+      if (toast.pullRequest(res.forge)) return;
       toast.success(t("uikit.created", { path: res.item?.path ?? name }));
       if (agent && res.item?.id)
         putHandoff(res.item.id, { prompt: prompt.trim(), image: shot?.url ?? null });

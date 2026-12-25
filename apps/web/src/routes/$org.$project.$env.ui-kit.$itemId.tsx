@@ -124,7 +124,12 @@ type FilesOut = {
   commit?: string;
   files?: { path?: string; encoding?: string; content?: string | null; sha?: string }[];
 };
-type CommitResult = { branch?: string; deploy_request_id?: string | null; item?: UiItem | null };
+type CommitResult = {
+  branch?: string;
+  deploy_request_id?: string | null;
+  item?: UiItem | null;
+  forge?: Parameters<typeof toast.pullRequest>[0];
+};
 
 function ItemPage() {
   const { project } = Route.useRouteContext();
@@ -243,7 +248,7 @@ function Editor({ item, branch, tab }: { item: UiItem; branch: string; tab: Tab 
   const doSave = useCallback(async () => {
     if (!dirty || !writable || save.isPending) return;
     try {
-      await save.mutateAsync({
+      const res = await save.mutateAsync({
         project_id: project.id,
         item: path,
         branch,
@@ -251,6 +256,8 @@ function Editor({ item, branch, tab }: { item: UiItem; branch: string; tab: Tab 
         ...(commit ? { parent: commit } : {}),
         message: t("uikit.save_message", { path }),
       });
+      // a forge that takes no push to the branch opened a pull request instead: nothing is saved there yet
+      if (toast.pullRequest(res.forge)) return;
       toast.success(t("uikit.saved", { branch }));
     } catch (err) {
       toast.error(err);
@@ -317,6 +324,7 @@ function Editor({ item, branch, tab }: { item: UiItem; branch: string; tab: Tab 
       });
       await invalidateOp(qc, "ui_kit.get");
       await invalidateOp(qc, "ui_kit.list");
+      if (toast.pullRequest(res.forge)) return;
       if (res.deploy_request_id)
         toast.action(t("uikit.deploy_requested", { env: env.name }), t("repo.open_request"), () =>
           navigate({
@@ -760,7 +768,8 @@ function Editor({ item, branch, tab }: { item: UiItem; branch: string; tab: Tab 
           del.mutate(
             { project_id: project.id, item: path, branch },
             {
-              onSuccess: () => {
+              onSuccess: (res) => {
+                if (toast.pullRequest(res.forge)) return setDialog(null);
                 toast.success(t("uikit.deleted", { path }));
                 void navigate({ to: "/$org/$project/$env/ui-kit", params });
               },
@@ -813,6 +822,7 @@ function DuplicateDialog({
     try {
       const res = await dup.mutateAsync({ project_id: project.id, item: path, name, branch });
       onOpenChange(false);
+      if (toast.pullRequest(res.forge)) return;
       toast.success(t("uikit.created", { path: res.item?.path ?? name }));
       if (res.item?.id)
         void navigate({

@@ -235,6 +235,21 @@ describe("editor", () => {
       { timeout: 3000 },
     );
   });
+
+  it("says a pull request was opened instead of saved, and keeps the edit", async () => {
+    const pull_request = { number: 7, url: "https://forge.example/pr/7", target_branch: "main" };
+    const a = api({
+      "ui_kit.update_files": () => ({ branch: "main", item: null, forge: { pull_request } }),
+    });
+    const { screen, user } = renderRoute(ITEM, { api: a });
+    const src = await screen.findByRole("textbox", { name: "Source of index.tsx" });
+    fireEvent.change(src, { target: { value: "export default () => null\n" } });
+    await screen.findByText("1 unsaved");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText(/pull request.*7|7.*pull request/i)).toBeTruthy();
+    expect(screen.queryByText(/^Saved/)).toBeNull();
+    expect(screen.getByText("1 unsaved")).toBeTruthy();
+  });
 });
 
 // #379 (19 §12): the editor's Agent side. The item goes out as a `ui_kit` workspace; a pending screenshot card is
