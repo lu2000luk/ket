@@ -61,6 +61,7 @@ export const ANNOTATION_KINDS = [
   "broadcast",
   "script_deploy",
   "ai_routing",
+  "infra",
   "grafana",
   "api",
 ];
