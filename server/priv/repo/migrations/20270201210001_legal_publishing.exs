@@ -1,5 +1,6 @@
 defmodule Ket.Repo.Migrations.LegalPublishing do
   use Ecto.Migration
+  import Ket.Migration, only: [id: 1]
 
   # 22 §13 (R-41, #425): public documents at a slug, sub-processor overrides and manual entries, RoPA activities,
   # cookies and legal bases, notice subscribers (`sps_`) and requests (`lrq_`: objections; #428 adds its own types).
@@ -69,7 +70,7 @@ defmodule Ket.Repo.Migrations.LegalPublishing do
       add :document_version, :integer
       add :party_id, references(:legal_parties)
       # no foreign key: a removed subscriber leaves the objection
-      add :subscriber_id, :text
+      id(:subscriber_id)
       add :sealed, :binary, null: false
       add :kid, :text
       # hash of the link it was sent from: one request per link

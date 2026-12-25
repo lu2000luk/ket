@@ -1,5 +1,6 @@
 defmodule Ket.Repo.Migrations.CreateLegalRequestPages do
   use Ecto.Migration
+  import Ket.Migration, only: [id: 1]
 
   # 22 §16 (R-41, #428): public pages where a customer asks for a DPA, BAA or custom agreement (`lrp_`), and what a
   # request from one adds to `legal_requests` (`lrq_`).
@@ -25,9 +26,9 @@ defmodule Ket.Repo.Migrations.CreateLegalRequestPages do
 
     alter table(:legal_requests) do
       # no foreign keys: a request outlives a deleted page or envelope
-      add :page_id, :text
+      id(:page_id)
       add :page_version, :integer
-      add :envelope_id, :text
+      id(:envelope_id)
       # key of the template asked for
       add :template, :text
       add :locale, :text

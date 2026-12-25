@@ -13,7 +13,15 @@ defmodule Ket.QueryFixture do
 
   @path Path.expand("../../priv/ch/migrations", __DIR__)
   @host System.get_env("KET_DEPS_HOST", "127.0.0.1")
-  @conn [hostname: @host, port: 18_123, username: "ket", password: "ket"]
+  # a tile's queries queue on one connection: on a loaded machine they wait instead of being dropped
+  @conn [
+    hostname: @host,
+    port: 18_123,
+    username: "ket",
+    password: "ket",
+    queue_target: 5_000,
+    queue_interval: 10_000
+  ]
 
   @env "00000000-0000-0000-0000-0000000000e1"
   @other_env "00000000-0000-0000-0000-0000000000e2"
